@@ -406,7 +406,7 @@ export const ARBITER_BOOK_STORES = Object.freeze([SMOKE_STORE, LITECTX_STORE]);
  */
 export async function changedSet(workdir, seedRef) {
   const verify = await git(workdir, ['rev-parse', '--verify', `${seedRef}^{commit}`]);
-  if (!verify.ok) return { stop: `INSTRUMENT: the seed commit "${seedRef}" does not exist in ${workdir}`, fault: STOP_FAULTS.FAILED };
+  if (!verify.ok) return { stop: `INSTRUMENT: the starting copy of the work ("${seedRef}") is missing from ${workdir}, so bareloop cannot compare against it. Start a new run`, fault: STOP_FAULTS.FAILED };
   const d = await git(workdir, ['diff', '--name-only', seedRef]);
   if (!d.ok) return { stop: `INSTRUMENT: git diff against "${seedRef}" failed: ${String(d.err).trim()}`, fault: d.fault };
   const u = await git(workdir, ['ls-files', '--others', '--exclude-standard']);
@@ -954,7 +954,7 @@ export function makeSeedTrees() {
       if (cached) return cached;
       const verify = await git(workdir, ['rev-parse', '--verify', `${seedRef}^{commit}`]);
       if (!verify.ok) {
-        const v = { stop: `INSTRUMENT: the seed commit "${seedRef}" does not exist in ${workdir}`, fault: STOP_FAULTS.FAILED };
+        const v = { stop: `INSTRUMENT: the starting copy of the work ("${seedRef}") is missing from ${workdir}, so bareloop cannot compare against it. Start a new run`, fault: STOP_FAULTS.FAILED };
         answers.set(key, v);
         return v;
       }
@@ -1467,7 +1467,7 @@ async function runRubricStep(stage, ctx) {
     if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return stop(`the step cites "${label}", but the source record has no input with that label`);
     let buf;
     try { buf = await readFile(join(ctx.workdir, row.rel)); } catch (e) { return stop(`input "${label}" (${row.rel}) could not be read: ${/** @type {Error} */ (e).message}`); }
-    if (sha256Of(buf) !== row.sha256) return stop(`input "${label}" (${row.rel}) no longer matches the bytes frozen at the source door`);
+    if (sha256Of(buf) !== row.sha256) return stop(`input "${label}" (${row.rel}) has changed since the run started, so it is no longer the input the run was signed with. Start a new run to use the changed input`);
     inputShas[label] = row.sha256;
     inputs[label] = buf.toString('utf8');
   }

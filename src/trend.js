@@ -393,7 +393,7 @@ export function createTrend({ stageOrder = [], limit = FIX_STRIKE_LIMIT, blindCa
               ? `${base}; the close's output was still changing between grades, so something moved that the numbers cannot see`
               : base,
           lever: motion === 'unchanged'
-            ? 'a frozen close output strongly suggests the goal, not the allowance: revise the goal/spec first (a spec edit, so the new hash needs re-approval)'
+            ? 'a close output that has not changed strongly suggests the goal, not the allowance: revise the goal/spec first (a spec edit, so the new hash needs re-approval)'
             : 'read the last close output before choosing between a top-up and a different goal',
           series: rows,
         };

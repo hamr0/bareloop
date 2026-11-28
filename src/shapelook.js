@@ -110,7 +110,7 @@ export async function runShapeLook({
   for (;;) {
     // the cap is checked BEFORE every call, never inside one
     const halt = capStop({ ceilingUsd, ...tallyCalls([...priorCalls, ...calls]) });
-    if (halt) return absent(halt === 'cap-halt' ? `the AI's look at the shape of the answer was not made: the $${ceilingUsd} ceiling was already spent` : 'the AI\'s look at the shape of the answer was not made: spend could not be priced, so the ceiling could not be enforced', SURVEY_CAUSES.NOT_FUNDED, halt);
+    if (halt) return absent(halt === 'cap-halt' ? `the AI's look at the shape of the answer was not made: the $${ceilingUsd} cap was already spent` : 'the AI\'s look at the shape of the answer was not made: spend could not be priced, so the cap could not be enforced', SURVEY_CAUSES.NOT_FUNDED, halt);
     attempts += 1;
     const loop = createLoop({ system: SHAPE_SYSTEM, onLlmResult: undefined, provider, ...priced });
     /** @type {any} */

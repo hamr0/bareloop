@@ -225,7 +225,7 @@ export async function runSheetLook({
         // the cap is checked BEFORE every call, never inside one
         const halt = halted();
         if (halt) {
-          met.stop = { reason: halt === 'cap-halt' ? `the AI's look at the sheet was not made: the $${ceilingUsd} ceiling was already spent` : 'the AI\'s look at the sheet was not made: spend could not be priced, so the ceiling could not be enforced', cause: SURVEY_CAUSES.NOT_FUNDED, budgetStop: halt };
+          met.stop = { reason: halt === 'cap-halt' ? `the AI's look at the sheet was not made: the $${ceilingUsd} cap was already spent` : 'the AI\'s look at the sheet was not made: spend could not be priced, so the cap could not be enforced', cause: SURVEY_CAUSES.NOT_FUNDED, budgetStop: halt };
           return { error: 'stopped' };
         }
         attempts += 1;

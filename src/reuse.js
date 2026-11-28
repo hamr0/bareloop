@@ -1312,7 +1312,7 @@ export function resumeTreeGate({ head, seed, dirty }) {
   if (head !== seed) {
     return {
       ok: false,
-      detail: `HEAD is ${String(head).slice(0, 12)}, not the frozen seed ${String(seed).slice(0, 12)} — something COMMITTED or rebased under the dead run. Nothing in a run does that, so this is operator intervention and the resume stops rather than continuing on a tree it cannot vouch for.`,
+      detail: `HEAD is ${String(head).slice(0, 12)}, not the commit the run started from (${String(seed).slice(0, 12)}). Something was committed or rebased after the run stopped. A run never does that itself, so bareloop stops rather than continue on a tree it cannot vouch for. Restore the branch to that commit, or start a new run.`,
     };
   }
   // `dirty` is not even read for a verdict: it is the expected state. Named in the return
@@ -1923,7 +1923,7 @@ export async function runReuse(opts) {
       const unfundable = remainingCapUsd <= 0
         ? {
           outcome: 'cap-halt',
-          decision: `Try ${rs.n} was killed with ${prior.spendComplete ? '' : 'at least '}$${prior.spentUsd.toFixed(4)} of its $${envelope.perTryBudgetUsd} already spent, so no money remains to restart it. Prior spend folds into the ceiling — a kill can never buy a fresh allotment — so the run stops here with everything earned so far kept.`,
+          decision: `Try ${rs.n} was killed with ${prior.spendComplete ? '' : 'at least '}$${prior.spentUsd.toFixed(4)} of its $${envelope.perTryBudgetUsd} already spent, so no money remains to restart it. Money already spent counts against the cap, so a killed try cannot buy a fresh allowance. The run stops here and keeps everything earned so far.`,
           detail: `remaining for try ${rs.n}: $${remainingCapUsd.toFixed(4)} of $${envelope.perTryBudgetUsd}`,
         }
         : remainingWallMs < MIN_WALL_MS

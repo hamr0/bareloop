@@ -52,3 +52,25 @@ test('no refusal detail in src/source.js carries internal jargon', () => {
   }
   assert.deepEqual(bad, []);
 });
+
+// The same promise for refusal/stop/reason text outside src/source.js. These files mix such text with code
+// and comments, so each phrase below is one that used to reach the person; comment lines are skipped.
+// BARELOOP_OLD_SRC_DIR points the scan at a folder of older copies (used to show the test goes red).
+const OTHER_FILES = ['kinds', 'sheetrun', 'rubricstep', 'reuse', 'trend', 'userrun', 'planrun', 'u-readout', 'shell', 'detectlang', 'authorflow',
+  'checksuggest', 'fencepointcall', 'checklist', 'destpoint', 'noteask', 'reviewpick', 'sheetlook', 'shapelook', 'pagemap', 'authorscout'];
+const OLD_PHRASES = ['source door', 'frozen at the', 'frozen seed', 'the seed commit "', 'carries no seed commit', 'spend ceiling', '} ceiling was already spent',
+  'the ceiling could not be enforced', "preflight's own ceiling", "preflight\\'s own ceiling", 'cost ceiling', 'B ceiling', "language's manifest", "language\\'s manifest",
+  'nearest manifest', 'folds into the ceiling', 'frozen close output', "RUN's (PRD", 'replan ceiling', 'enforced ceiling', "bundle's ceiling", 'under the signed ceiling'];
+
+test('refusal text outside src/source.js carries none of the old jargon phrases', () => {
+  const dir = process.env.BARELOOP_OLD_SRC_DIR ?? fileURLToPath(new URL('../src/', import.meta.url));
+  const bad = [];
+  for (const name of OTHER_FILES) {
+    const lines = readFileSync(`${dir}/${name}.js`, 'utf8').split('\n');
+    lines.forEach((line, i) => {
+      if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
+      for (const p of OLD_PHRASES) if (line.includes(p)) bad.push(`${name}.js:${i + 1} "${p}"`);
+    });
+  }
+  assert.deepEqual(bad, []);
+});

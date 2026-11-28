@@ -154,7 +154,7 @@ export async function runPageMap({
     while (mapping === null) {
       // the cap is checked BEFORE every call, never inside one
       const halt = halted();
-      if (halt) return absent(halt === 'cap-halt' ? `the AI's look at the page was not made: the $${ceilingUsd} ceiling was already spent` : 'the AI\'s look at the page was not made: spend could not be priced, so the ceiling could not be enforced', SURVEY_CAUSES.NOT_FUNDED, halt);
+      if (halt) return absent(halt === 'cap-halt' ? `the AI's look at the page was not made: the $${ceilingUsd} cap was already spent` : 'the AI\'s look at the page was not made: spend could not be priced, so the cap could not be enforced', SURVEY_CAUSES.NOT_FUNDED, halt);
       attempts += 1;
       const loop = createLoop({ system: MAP_SYSTEM, onLlmResult: undefined, provider, ...priced });
       /** @type {any} */

@@ -261,7 +261,7 @@ export async function sh(cmd, args, { cwd, env: declared = {}, timeoutMs = DEFAU
     const left = boxPid !== null && (code === 'ETIMEDOUT' || code === 'ENOBUFS' || code === 'ABORTED') ? await boxSurvivors(boxPid, listBox) : [];
         if (code === 'ABORTED') return { stop: `INSTRUMENT: "${cmd}" was stopped before it finished`, fault: STOP_FAULTS.KILLED, ...(left.length ? { survivors: left } : {}) };
     if (code === 'ETIMEDOUT') return { stop: `INSTRUMENT: "${cmd}" did not finish inside ${timeoutMs}ms`, fault: STOP_FAULTS.TIMED_OUT, ...(left.length ? { survivors: left } : {}) };
-    if (code === 'ENOBUFS') return { stop: `INSTRUMENT: "${cmd}" output exceeded the ${maxBuffer}B ceiling — the output is truncated, so any number read from it is unknown, not zero`, fault: STOP_FAULTS.CRASHED, ...(left.length ? { survivors: left } : {}) };
+    if (code === 'ENOBUFS') return { stop: `INSTRUMENT: "${cmd}" output was bigger than ${maxBuffer >= 1048576 ? `${maxBuffer / 1048576} MB` : `${maxBuffer} bytes`}, so it was cut off and any number read from it is unknown, not zero`, fault: STOP_FAULTS.CRASHED, ...(left.length ? { survivors: left } : {}) };
     return { stop: `INSTRUMENT: "${argv}" could not be run (${code ?? String(r.error.message)})`, fault: STOP_FAULTS.FAILED };
   }
   if (r.status === null) return { stop: `INSTRUMENT: "${cmd}" returned a null exit code (killed by ${r.signal ?? 'an unknown signal'})`, fault: STOP_FAULTS.KILLED };

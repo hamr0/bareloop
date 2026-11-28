@@ -1134,7 +1134,7 @@ async function execute(ctx) {
       // to state: a "0 replans spent" line on every cold-ish resume is noise that trains
       // the eye to skip the line that matters.
       if (rs.replans > 0) {
-        out(`  replans  ${rs.replans} already spent by this run — the ceiling is the RUN's (PRD v1.12), so this leg inherits it rather than a fresh one`
+        out(`  replans  ${rs.replans} already spent by this run — the limit belongs to the whole run, so this leg inherits what is left rather than a fresh one`
           + (rs.replanGrantUsed ? '; the arbiter\'s one extra is spent too' : '; the arbiter\'s one extra is still unearned'));
       }
       out('  patient  continued AS THE RUN LEFT IT — NOT reset to the seed');
@@ -1160,7 +1160,7 @@ async function execute(ctx) {
       if (doomedResume(rs)) {
         out('  ⚠ SAME PLAN, NO REPLANS — this resume re-enters the plan that already failed, and cannot redraw it:');
         out('            a resume does not re-draft (the spine says scout-skipped {reason:"resumed"}); the plan reloads byte-for-byte,');
-        out('            and the replan ceiling shown above is spent, so the one channel that could replace it is gone.');
+        out('            and the replan limit shown above is spent, so the one channel that could replace it is gone.');
         out('            Fine if the gap is MECHANICAL (a named wall, a count) — doomed by construction if the PLAN is the defect: F97 paid $0.82 to find that out.');
       }
       if (dead.specHash && dead.specHash !== specHash) {
@@ -1814,7 +1814,7 @@ async function execute(ctx) {
   // this run actually enforces (Cap $ − drafting spent) is never a second,
   // silent figure a reader has to compute themselves.
   if (DRAFT_SPENT_USD > 0) {
-    out(`   drafting spent $${DRAFT_SPENT_USD.toFixed(4)} — this run's own enforced ceiling is $${(spec.budgetUsd - DRAFT_SPENT_USD).toFixed(4)} of the signed $${spec.budgetUsd}`);
+    out(`   drafting spent $${DRAFT_SPENT_USD.toFixed(4)} — this run's own enforced cap is $${(spec.budgetUsd - DRAFT_SPENT_USD).toFixed(4)} of the signed $${spec.budgetUsd}`);
   }
 
   // F67 — the OUTSIDE watchdog, started before the run and sharing nothing with it.
@@ -1928,7 +1928,7 @@ async function execute(ctx) {
     emit('close-timing', { perStage: closeTimingResolved.timing.perStage, slowestMs: closeTimingResolved.timing.slowestMs, slowestName: closeTimingResolved.timing.slowestName, ceilingMs: null, source: 'estimated' });
     emit('escalation', {
       category: 'close-timing-red', decisionReady: true,
-      decision: `A close stage did not finish within the timing preflight's own ceiling — the close cannot run on this machine in a boundable time, so nothing was run and nothing was spent. Stage(s): ${names}`,
+      decision: `A close stage did not finish its timing test within the time allowed, so the close cannot be given a time limit on this machine. Nothing was run and nothing was spent. Stage(s): ${names}`,
       options: ['investigate why the stage hangs (infra/network/resource issue)', 'sign an explicit closeTimeoutMs override once the real duration is known', 'abandon the task'],
     });
     emit('run-end', { outcome: 'escalated' });
@@ -2316,7 +2316,7 @@ async function execute(ctx) {
       out(`  lever   ${lever}`);
       if (spentUsd !== null && spentUsd >= signed) {
         // the whole signed ceiling is spent: "more than spent, at most signed" is unsatisfiable, so no resume line is printed
-        out(`          · no room left under the signed ceiling: this run spent all of the signed $${signed}, and raising a bundle's ceiling needs your typed yes (--yes)`);
+        out(`          · no room left under the signed cap: this run spent all of the signed $${signed}, and raising a bundle's cap needs your typed yes (--yes)`);
         out('          · abandon the task');
       } else {
         out(`          · choose a larger --budget on the resume line below (the room left is the signed $${signed}; going past it asks you to type yes)`);
@@ -2834,7 +2834,7 @@ export async function main(argv, deps = {}) {
       refreeze = argFlag('resume') === null && argFlag('door') === null && argFlag('decide') === null;
       const seed = manifestRead.manifest.seed;
       if (typeof seed !== 'string' || !seed) {
-        die(`--spec ${specPath}: ${into}/source.json carries no seed commit — not a prepared copy this runner can trust`);
+        die(`--spec ${specPath}: ${into}/source.json has no starting commit recorded, so this is not a copy bareloop prepared and it will not run on it. Prepare the source again`);
       }
       // P6 item 1: a repo job's tree is a WORKTREE in the person's own repo, recorded in the manifest; every other prepared
       // copy keeps its tree at `<into>/tree`

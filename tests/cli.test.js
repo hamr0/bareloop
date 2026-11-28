@@ -362,7 +362,7 @@ test('bareloop run: a MONEY halt that used the WHOLE signed ceiling says no room
   const m = /MONEY HALT — the cap cut the run at \$(-?[\d.]+) left of \$(\d+\.\d+)/.exec(text);
   assert.ok(m, text);
   assert.ok(Number(m[2]) - Number(m[1]) >= 0.0005, `the run spent the whole signed ceiling: ${m[0]}`);
-  assert.match(text, /no room left under the signed ceiling/);
+  assert.match(text, /no room left under the signed cap/);
   assert.doesNotMatch(text, /<more than|choose a larger --budget/, 'no unsatisfiable placeholder');
   assert.equal(text.split('\n').some((l) => /bareloop run .* --resume /.test(l)), false, 'no resume line');
 });

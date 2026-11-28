@@ -136,6 +136,6 @@ export async function runLedgerSuggest({ jobLines, texts, generate, ceilingUsd =
   const beforeRaws = book.raws().length;
   const r = await askStructured({ messages: [{ role: 'user', content: ledgerUserText(jobLines, texts) }], generate, mode: 'tool', retries: 1, label: LEDGER_LABEL, book, channel: ledgerChannel() });
   const extra = r.artifact && Array.isArray(r.artifact.extra) ? r.artifact.extra : [];
-  const reason = r.artifact ? null : (r.budget ? 'the spend ceiling was reached' : (r.providerError ?? r.red?.detail ?? 'the answer could not be read'));
+  const reason = r.artifact ? null : (r.budget ? 'the spend cap was reached' : (r.providerError ?? r.red?.detail ?? 'the answer could not be read'));
   return { extra, reason, calls: book.report().calls.slice(before), raws: book.raws().slice(beforeRaws) };
 }

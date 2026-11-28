@@ -71,6 +71,6 @@ export async function runFencePoint({ jobLines, outside, writeScope = null, gene
   const beforeRaws = book.raws().length;
   const r = await askStructured({ messages: [{ role: 'user', content: fencePointUserText(jobLines, outside, writeScope) }], generate, mode: 'tool', retries: 1, label: FENCE_POINT_LABEL, book, channel: channel() });
   const edits = r.artifact && Array.isArray(r.artifact.edits) ? r.artifact.edits : [];
-  const reason = r.artifact ? null : (r.budget ? 'the spend ceiling was reached' : (r.providerError ?? r.red?.detail ?? 'the answer could not be read'));
+  const reason = r.artifact ? null : (r.budget ? 'the spend cap was reached' : (r.providerError ?? r.red?.detail ?? 'the answer could not be read'));
   return { edits, reason, calls: book.report().calls.slice(before), raws: book.raws().slice(beforeRaws) };
 }

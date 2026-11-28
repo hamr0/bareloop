@@ -254,8 +254,8 @@ function threeDoors(prose, cmd) {
 export function doorTimingRedLines({ names }) {
   return [
     `CLOSE-TIMING-RED (door) — stage(s) never finished the timing preflight: ${names}. `
-      + 'A close stage did not finish within the timing preflight\'s own ceiling — the close cannot run on this '
-      + 'machine in a boundable time, so nothing was run, nothing was recorded, and nothing was spent.',
+      + 'A close stage did not finish its timing test within the time allowed, so the close cannot be given a time limit on this '
+      + 'machine. Nothing was run, nothing was recorded, and nothing was spent.',
     '  investigate why the stage hangs (infra/network/resource issue)',
     '  sign an explicit closeTimeoutMs override once the real duration is known',
     '  abandon the task',

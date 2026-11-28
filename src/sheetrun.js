@@ -75,7 +75,7 @@ async function sheetsOfInputs({ into, roles, tail }) {
     if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return refuse(`The job reads the sheet "${role}", but it has no input with that label.`);
     let buf;
     try { buf = await readFile(join(tree, row.rel)); } catch (e) { return refuse(`Input "${role}" (${row.rel}) could not be read: ${/** @type {Error} */ (e).message}.`); }
-    if (sha256Of(buf) !== row.sha256) return refuse(`Input "${role}" (${row.rel}) no longer matches the bytes frozen at the source door.`);
+    if (sha256Of(buf) !== row.sha256) return refuse(`Input "${role}" (${row.rel}) has changed since the run started. Start a new run to use the changed sheet.`);
     const text = buf.toString('utf8');
     const parsed = parseCsv(text);
     const table = sheetTable(parsed);
@@ -108,7 +108,7 @@ export async function readStageSheets({ workdir, recorded, params }) {
     if (typeof row.tableSha !== 'string' || !SHA_RE.test(row.tableSha)) return { ok: false, why: `input "${role}": this run recorded no table fingerprint for it at its start` };
     let buf;
     try { buf = await readFile(join(workdir, row.rel)); } catch (e) { return { ok: false, why: `input "${role}" (${row.rel}) could not be read: ${/** @type {Error} */ (e).message}` }; }
-    if (sha256Of(buf) !== row.sha256) return { ok: false, why: `input "${role}" (${row.rel}) no longer matches the bytes frozen at the source door - the saved sheet is not the one this run recorded at its start` };
+    if (sha256Of(buf) !== row.sha256) return { ok: false, why: `input "${role}" (${row.rel}) has changed since the run started, so the saved sheet is not the one this run began with. Start a new run to use the changed sheet` };
     tables[role] = sheetTable(parseCsv(buf.toString('utf8')));
     shas[role] = row.tableSha;
   }

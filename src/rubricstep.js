@@ -1371,7 +1371,7 @@ export async function readFrozenInputs(workdir, labels, source = 'files') {
     if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return { ok: false, why: `the source record has no input labelled "${label}"` };
     let buf;
     try { buf = await readFile(join(workdir, row.rel)); } catch (e) { return { ok: false, why: `input "${label}" could not be read: ${/** @type {Error} */ (e).message}` }; }
-    if (sha256Of(buf) !== row.sha256) return { ok: false, why: `input "${label}" no longer matches the bytes frozen at the source door` };
+    if (sha256Of(buf) !== row.sha256) return { ok: false, why: `input "${label}" has changed since the run started. Start a new run to use the changed input` };
     texts[label] = buf.toString('utf8');
   }
   return { ok: true, texts };

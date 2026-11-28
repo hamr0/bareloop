@@ -554,7 +554,7 @@ test('command-exit: output past the buffer ceiling is an instrument stop — a t
   );
   assert.equal(res.verdict, 'instrument-stop');
   assert.equal(res.judged, false);
-  assert.match(res.gapLines.join('\n'), /truncated|exceeded/i);
+  assert.match(res.gapLines.join('\n'), /cut off|bigger than/i);
 });
 
 // ── the time ceiling: a declaration may only TIGHTEN it ──────────────────────

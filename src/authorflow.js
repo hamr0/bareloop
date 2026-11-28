@@ -582,7 +582,7 @@ export const LANGUAGE_PICK_FIELD = Object.freeze({
   id: 'language',
   kind: 'mechanical',
   label: 'Language',
-  prompt: 'This repo has more than one supported language\'s manifest at the same level. Which one is this job about?',
+  prompt: 'This repo has more than one supported language\'s project file at the same level. Which one is this job about?',
 });
 
 /**

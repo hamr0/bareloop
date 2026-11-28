@@ -9,7 +9,7 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Fixed
 
-- **Refusals from the source and destination checks now say in plain words what is wrong and what to do (hamr ruling 2026-11-28).** Every refusal text in `src/source.js` (69 of them) used builder words such as "source door", "hole H7", "hard line #3" and "the export worktree rule", and the panel showed them to the person. They now name the file, folder or address and say what to try; a raw git or network error is kept at the end as `(details: ...)`. The refusal codes are unchanged. A guard test (`tests/plain-source-refusals.test.js`) fails if jargon comes back.
+- **Refusals from the source and destination checks, and the stop texts that reached the person with builder words, now say in plain words what is wrong and what to do (hamr ruling 2026-11-28).** Every refusal text in `src/source.js` (69 of them) used builder words such as "source door", "hole H7", "hard line #3" and "the export worktree rule", and the panel showed them to the person. They now name the file, folder or address and say what to try; a raw git or network error is kept at the end as `(details: ...)`. The refusal codes are unchanged. The same words are fixed in the changed-input stops (`src/kinds.js`, `src/sheetrun.js`, `src/rubricstep.js`), the resume and close-timing stops, and the spend-cap reasons ("ceiling" now reads "cap"). The authoring command-line tools (`run-author`, `interview`) and plan-check details keep their developer wording. A guard test (`tests/plain-source-refusals.test.js`) fails if the old jargon comes back.
 
 ## [0.64.1] - 2026-11-28
 

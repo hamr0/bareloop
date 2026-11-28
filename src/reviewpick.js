@@ -91,7 +91,7 @@ export async function runReviewPick({
   let transportRetried = false;
   let rateRetried = false;
   for (;;) {
-    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return absent('the review question was not asked: the spend ceiling was reached');
+    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return absent('the review question was not asked: the spend cap was reached');
     attempts += 1;
     const loop = createLoop({ system: REVIEW_PICK_SYSTEM, onLlmResult: undefined, provider, ...priced });
     /** @type {any} */

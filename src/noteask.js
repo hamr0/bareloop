@@ -76,7 +76,7 @@ export async function runNoteAsk({
   let transportRetried = false;
   let rateRetried = false;
   for (;;) {
-    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return failed('the note question was not asked: the spend ceiling was reached');
+    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return failed('the note question was not asked: the spend cap was reached');
     attempts += 1;
     const loop = createLoop({ system: NOTE_SYSTEM, onLlmResult: undefined, provider, ...priced });
     /** @type {any} */

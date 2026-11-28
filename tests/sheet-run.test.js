@@ -230,7 +230,7 @@ test('layer 1 alone: a frozen sheet whose BYTES changed (a trailing newline, the
   writeFileSync(f, `${readFileSync(f, 'utf8')}\n`);
   const r = await runStage(w.stage, ctxOf(w));
   assert.equal(r.exitCode, EXIT_STOP);
-  assert.match(r.gapLines.join('\n'), /input "expenses" .*no longer matches the bytes frozen/);
+  assert.match(r.gapLines.join('\n'), /input "expenses" .*has changed since the run started/);
 });
 
 test('layer 2 alone: gradeStep given a table that no longer gives the recorded tableSha is stopped, and the fault names the input (bareguard\'s own refusal compared by sha)', async () => {

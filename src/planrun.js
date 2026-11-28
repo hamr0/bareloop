@@ -1354,7 +1354,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         emit('close-timing', { perStage: timing.perStage, slowestMs: timing.slowestMs, slowestName: timing.slowestName, ceilingMs: null, source: 'estimated' });
         emit('escalation', {
           category: 'close-timing-red', decisionReady: true,
-          decision: `A close stage did not finish within the timing preflight's own ceiling (${TIMING_PREFLIGHT_CEILING_MS}ms) — the close cannot run on this machine in a boundable time, so nothing was run and nothing was spent.`,
+          decision: `A close stage did not finish its timing test within ${TIMING_PREFLIGHT_CEILING_MS} ms, so the close cannot be given a time limit on this machine. Nothing was run and nothing was spent.`,
           options: ['investigate why the stage hangs (infra/network/resource issue)', 'sign an explicit closeTimeoutMs override once the real duration is known', 'abandon the task'],
           detail,
         });

@@ -186,7 +186,7 @@ export async function runDestPoint({
   let transportRetried = false;
   let rateRetried = false;
   for (;;) {
-    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return absent('the folder check was not made: the spend ceiling was reached');
+    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return absent('the folder check was not made: the spend cap was reached');
     attempts += 1;
     const loop = createLoop({ system: DEST_SYSTEM, onLlmResult: undefined, provider, ...priced });
     /** @type {any} */

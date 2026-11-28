@@ -643,8 +643,8 @@ export async function runAuthorScout({
       facts: null,
       cause: SURVEY_CAUSES.NOT_FUNDED,
       reason: budgetStop === 'pricing-red'
-        ? 'the survey was never asked for: spend could not be priced, so the ceiling could not be enforced (F6)'
-        : `the survey was never asked for: the $${ceilingUsd} ceiling was already spent`,
+        ? 'the survey was never asked for: spend could not be priced, so the cap could not be enforced'
+        : `the survey was never asked for: the $${ceilingUsd} cap was already spent`,
       meta: { bytes: 0, rounds: 0, bounded: false, recovered: false, error: null, attempts: 0, attemptsAllowed: allowed },
     });
     // Exhaustion is still the same honest ABSENT — it now says how many times we
@@ -732,7 +732,7 @@ export async function runInputLook({
   let seen = 0;
   let bounded = false;
   const halt0 = capStop({ ceilingUsd, ...tallyCalls(calls) });
-  if (halt0) return absent(`the look was never asked for: the $${ceilingUsd} ceiling was already spent`, SURVEY_CAUSES.NOT_FUNDED, halt0);
+  if (halt0) return absent(`the look was never asked for: the $${ceilingUsd} cap was already spent`, SURVEY_CAUSES.NOT_FUNDED, halt0);
 
   const metered = async (/** @type {any} */ arg) => {
     if ((arg?.kind ?? 'turn') === 'turn') {
@@ -749,7 +749,7 @@ export async function runInputLook({
   if (box.calls.length === 0 && !r?.error) {
     // THE RESERVED FINAL ROUND: no more looking - the only tool is the answer form
     const halt = capStop({ ceilingUsd, ...tallyCalls(calls) });
-    if (halt) return absent(`the look stopped on the cost ceiling before it reported: ${halt}`, SURVEY_CAUSES.NOT_FUNDED, halt);
+    if (halt) return absent(`the look stopped on the cost cap before it reported: ${halt}`, SURVEY_CAUSES.NOT_FUNDED, halt);
     const recovery = createLoop({ system: LOOK_SYSTEM, policy: undefined, onLlmResult: undefined, provider, ...priced });
     const rMsgs = Array.isArray(r?.msgs) && r.msgs.length ? (r.msgs[0]?.role === 'system' ? r.msgs.slice(1) : r.msgs) : [];
     const only = { ...reportTool, execute: async (/** @type {any} */ args) => { box.calls.push(args); recovery.stop(); return 'received'; } };

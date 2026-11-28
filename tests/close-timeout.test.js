@@ -597,7 +597,7 @@ test('F137: doorTimingRedLines mirrors the in-run close-timing-red wording/optio
   const lines = doorTimingRedLines({ names: 'typecheck-clean, no-suppressions' });
   assert.match(lines[0], /CLOSE-TIMING-RED \(door\)/);
   assert.match(lines[0], /typecheck-clean, no-suppressions/);
-  assert.match(lines[0], /nothing was run, nothing was recorded, and nothing was spent/);
+  assert.match(lines[0], /Nothing was run, nothing was recorded, and nothing was spent/);
   // the exact three options `scripts/run-u.mjs`'s in-run close-timing-red
   // escalation already uses — same catalogue, never a second invented list.
   // PANEL-BUILD.md P0 — that escalation lives in src/userrun.js now.

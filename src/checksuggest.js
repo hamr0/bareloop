@@ -23,6 +23,6 @@ export async function runCheckSuggest({ jobLines, scoped, generate, ceilingUsd =
   const calls = book.report().calls.slice(before);
   const raws = book.raws().slice(beforeRaws);
   if (r.artifact) return { state: 'ok', reason: null, rows: rowsFromAnswer(scoped, r.artifact), calls, raws };
-  const reason = r.budget ? 'the spend ceiling was reached' : (r.providerError ?? r.red?.detail ?? 'the answer could not be read');
+  const reason = r.budget ? 'the spend cap was reached' : (r.providerError ?? r.red?.detail ?? 'the answer could not be read');
   return { state: 'absent', reason, rows: rowsFromAnswer(scoped, { checks: [] }), calls, raws };
 }

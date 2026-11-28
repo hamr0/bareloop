@@ -137,7 +137,7 @@ function matchesIn(dir) {
  * @returns {LangRefusal}
  */
 function unsupportedRefusal(language, manifest) {
-  const detail = `We can't run this kind of job yet: the nearest manifest is ${manifest}, which names "${language}" `
+  const detail = `We can't run this kind of job yet: the nearest project file is ${manifest}, which names "${language}" `
     + `as this repository's language. The catalogue only has ${GENRE} genre data for ${GENRE_LANGUAGES.join(' and ')} `
     + `today — a language it has no data for must refuse rather than author a close without the guards it cannot `
     + 'supply.';
