@@ -732,7 +732,7 @@ export function normalizeParser(parser, at = 'parser') {
       red(`${at}.terms`, 'a non-empty array of terms');
       return { ok: false, reds, terms: null };
     }
-    if (parser.terms.length > MAX_TERMS) red(`${at}.terms`, `${parser.terms.length} terms exceeds the ceiling of ${MAX_TERMS}`);
+    if (parser.terms.length > MAX_TERMS) red(`${at}.terms`, `${parser.terms.length} terms exceeds the limit of ${MAX_TERMS}`);
     raw = parser.terms;
   } else {
     red(at, 'a parser object: {terms:[...]} or the short form {lineMatch, capture?}', 'missing-field');

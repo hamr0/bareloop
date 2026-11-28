@@ -216,6 +216,11 @@ export function destinationMissingInRepo(root, destination) {
   return null;
 }
 
+/** a size already over the limit, in MB rounded UP to one decimal, so it can never print as equal to the limit @param {number} bytes @returns {string} */
+export function overLimitMb(bytes) {
+  return (Math.ceil(bytes / 104857.6) / 10).toFixed(1);
+}
+
 /** @param {Buffer} buf @returns {boolean} */
 function hasNulByte(buf) {
   // "first 8 KB" (PRD/M2 text) — a NUL anywhere further in a huge log-shaped
@@ -311,7 +316,7 @@ async function walkFolder(root) {
         if (sub) return sub;
       } else if (e.isFile()) {
         const st = await stat(join(dir, e.name));
-        if (st.size > MAX_BUFFER) { oversize.push(`${relPath} (${(st.size / 1048576).toFixed(1)} MB)`); continue; }
+        if (st.size > MAX_BUFFER) { oversize.push(`${relPath} (${overLimitMb(st.size)} MB)`); continue; }
         if (await sniffNul(join(dir, e.name))) { notText.push(relPath); continue; }
         files.push(relPath);
       }
@@ -633,7 +638,7 @@ export async function prepareSource({ source, into, destination, worktree, fetch
         return refuse('source-env-file', `${source} is an environment file (it can hold secrets). bareloop never reads those, whatever is in them. Use a different file.`);
       }
       if (st.size > MAX_BUFFER) {
-        return refuse('source-file-oversize', `${source} is ${(st.size / 1048576).toFixed(1)} MB, more than the ${MAX_BUFFER / 1048576} MB a run can read in full. Use a smaller file.`);
+        return refuse('source-file-oversize', `${source} is ${overLimitMb(st.size)} MB, more than the ${MAX_BUFFER / 1048576} MB a run can read in full. Use a smaller file.`);
       }
       const buf = await readFile(sourceAbs);
       if (hasNulByte(buf.subarray(0, 8192))) return refuse('source-not-text', `${source} is not a plain text file. bareloop reads text files only for now (not PDF or Word). Convert it to text, then try again.`);

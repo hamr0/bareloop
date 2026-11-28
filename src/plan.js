@@ -362,7 +362,7 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
       else if (!(Array.isArray(s.tools) && s.tools.length > 0
                  && s.tools.every((/** @type {unknown} */ t) => typeof t === 'string')
                  && new Set(s.tools).size === s.tools.length)) {
-        red('invalid-value', `${at}.tools`, `non-empty unique subset of the spec ceiling [${ceiling.join(', ')}]`);
+        red('invalid-value', `${at}.tools`, `non-empty list of different tools, all taken from the tools this job was signed with: [${ceiling.join(', ')}]`);
       } else {
         // three disjoint classes: a LOCKED verb (run — never in any ceiling) is
         // an escape the ledger must never bury as a typo; a menu verb outside
@@ -374,7 +374,7 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
           reds.push({ code: 'verb-escape', path: `${at}.tools`, verb: t, detail: `"${t}" is locked at every layer — a worker that can run commands can run its own close` });
         }
         for (const t of s.tools.filter((/** @type {string} */ t) => TOOL_MENU.includes(t) && !ceiling.includes(t))) {
-          reds.push({ code: 'verb-escape', path: `${at}.tools`, verb: t, detail: `"${t}" is outside the signed ceiling [${ceiling.join(', ')}] — the plan may narrow the grant, never widen it` });
+          reds.push({ code: 'verb-escape', path: `${at}.tools`, verb: t, detail: `"${t}" is not in the tools this job was signed with: [${ceiling.join(', ')}]. A plan may use fewer of them, never more` });
         }
         writeStep = s.tools.some((/** @type {string} */ t) => WRITE_VERBS.includes(t));
         toolsParsed = true;
@@ -394,7 +394,7 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
         if (shimArm.g1 && s.tools.includes('read') && !RETRIEVAL_PAIR.every((/** @type {string} */ v) => s.tools.includes(v))) {
           const short = RETRIEVAL_PAIR.filter((v) => !ceiling.includes(v));
           red('read-blind', `${at}.tools`, `a step granting "read" must also grant ${RETRIEVAL_PAIR.join(' and ')} — reads are capped at ${READ_SHIM_CAP} bytes and the rest of a big file is reachable only through the retrieval verbs; a capped worker without them is blind to it`
-            + (short.length ? ` (the signed ceiling [${ceiling.join(', ')}] offers no ${short.join('/')}: this plan cannot satisfy the rule — the spec needs re-signing with them, or the run needs the shim off)` : ''));
+            + (short.length ? ` (the tools this job was signed with [${ceiling.join(', ')}] do not include ${short.join('/')}, so this plan cannot follow the rule: sign the job with them, or turn the read limit off)` : ''));
         }
       }
 

@@ -458,7 +458,7 @@ export async function main(argv, deps = {}) {
       : langResult.kind === 'ambiguous' ? langResult.candidates[0]
         : 'none-detected';
     if (langResult.kind === 'ambiguous') {
-      out(`Source has more than one supported language's manifest at the same (nearest) level: `
+      out(`Source has more than one supported language's project file at the same (nearest) level: `
         + `${langResult.candidates.join(', ')} (in ${langResult.dir}).`);
       out('This will be asked, interactively, in the confirm turn below — before any paid call.');
     }

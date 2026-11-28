@@ -434,7 +434,7 @@ export async function main(argv, deps = {}) {
       // the real pick; `run-author.mjs`'s own confirm turn resolves it for
       // real, interactively, before the scout (D7), and that pick — not this
       // one — is what lands in `closeDecl.lang`.
-      say(`Source has more than one supported language's manifest at the same (nearest) level: `
+      say(`Source has more than one supported language's project file at the same (nearest) level: `
         + `${langResult.candidates.join(', ')} (in ${langResult.dir}).`);
       say('Which one this job is about will be asked in the confirm turn, before any paid call, when you run run-author.mjs.');
       LANG = langResult.candidates[0];

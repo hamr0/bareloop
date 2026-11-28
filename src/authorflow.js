@@ -2319,12 +2319,12 @@ export async function authorClose({
         code: scout.budgetStop,
         path: 'budgetUsd',
         detail: alsoDied
-          ? 'the authoring ceiling bound here AND the survey call itself failed — both are true, and raising the '
-            + `ceiling will not repair the second: ${redactSecrets(String(scout.reason ?? ''))}`
+          ? 'the authoring cap was reached here AND the survey call itself failed — both are true, and raising the '
+            + `cap will not repair the second: ${redactSecrets(String(scout.reason ?? ''))}`
           : alsoIncomplete
-            ? 'the authoring ceiling bound here AND the survey came back incomplete — both are true: the ceiling '
+            ? 'the authoring cap was reached here AND the survey came back incomplete — both are true: the cap '
               + `refused the round that could have repaired it: ${redactSecrets(String(scout.reason ?? ''))}`
-            : `the survey stopped on the authoring ceiling, not on anything it read: ${redactSecrets(String(scout.reason ?? ''))}`,
+            : `the survey stopped on the authoring cap, not on anything it read: ${redactSecrets(String(scout.reason ?? ''))}`,
       }], scout.budgetStop);
     }
     return refuse([{
@@ -2531,17 +2531,16 @@ export async function authorClose({
       ? {
         code,
         path: 'budgetUsd',
-        detail: `the authoring ceiling cannot be enforced: ${c.nullCostCalls} unpriced call(s) and ${c.unpricedRounds} `
-          + `unpriced round(s) make the total unknown, against a $${ceilingUsd} ceiling (${spent} is the KNOWN half). `
-          + 'Unpriced is never free (F6) — a cap that cannot see the spend cannot govern it, so the run stops rather '
-          + 'than spending against a floor that reads as exact.',
+        detail: `the authoring cap cannot be enforced: ${c.nullCostCalls} unpriced call(s) and ${c.unpricedRounds} `
+          + `unpriced round(s) make the total spend unknown, against a $${ceilingUsd} cap (${spent} is the part that is known). `
+          + 'A cap that cannot see the spend cannot hold it, so the run stops rather than spend on a guess.',
       }
       : {
         code,
         path: 'budgetUsd',
-        detail: `the authoring ceiling is spent: ${spent} against a $${ceilingUsd} ceiling. The next call was never `
-          + 'made — the cap binds BETWEEN calls, so nothing was cut off mid-flight and everything paid for is on '
-          + 'disk. The stop IS the checkpoint: raise the ceiling and re-run, or read what is here and stop.',
+        detail: `the authoring cap is spent: ${spent} against a $${ceilingUsd} cap. The next call was never `
+          + 'made, so nothing was cut off mid-flight and everything paid for is saved. '
+          + 'Raise the cap and run again, or read what is saved and stop.',
       };
   };
 

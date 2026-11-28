@@ -1357,7 +1357,7 @@ export function validateDeclaration(declaration, opts = {}) {
     return { ok: false, reds, declaration: null, grounded: haveListing, scoped: { scoped: false, via: null }, ceiling: null };
   }
   if (stages.length > MAX_STAGES) {
-    red('invalid-value', 'stages', `${stages.length} stages exceeds the ceiling of ${MAX_STAGES}`);
+    red('invalid-value', 'stages', `${stages.length} stages exceeds the limit of ${MAX_STAGES}`);
   }
 
   const scoped = scopeOfJob(declaration, idx, guards);

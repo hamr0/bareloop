@@ -1163,7 +1163,7 @@ test('G1 names the SIGNED CEILING when it is the ceiling that lacks the retrieva
   const r = validatePlan(plan, { job, readShim: true });
   assert.equal(r.ok, false);
   assert.equal(r.reds.filter((x) => x.code === 'read-blind').length, 1, `got ${JSON.stringify(r.reds)}`);
-  assert.match(r.reds.find((x) => x.code === 'read-blind')?.detail ?? '', /signed ceiling/);
+  assert.match(r.reds.find((x) => x.code === 'read-blind')?.detail ?? '', /signed with/);
 });
 
 test('F254: planPrompt says exit is REQUIRED on EVERY step and shows a legal example', () => {

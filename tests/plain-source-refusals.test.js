@@ -53,23 +53,67 @@ test('no refusal detail in src/source.js carries internal jargon', () => {
   assert.deepEqual(bad, []);
 });
 
-// The same promise for refusal/stop/reason text outside src/source.js. These files mix such text with code
-// and comments, so each phrase below is one that used to reach the person; comment lines are skipped.
+// The same promise for the text outside src/source.js. These files mix person-facing text with code, so the scan
+// reads every quoted string on every non-comment line (the `${...}` parts removed) and checks the same banned words.
+// A string that is NOT shown to a person (a model prompt, a developer-only error) is listed in NOT_SHOWN by file and
+// a piece of its own words, so a new person-facing string with jargon fails here and has to be reworded.
 // BARELOOP_OLD_SRC_DIR points the scan at a folder of older copies (used to show the test goes red).
-const OTHER_FILES = ['kinds', 'sheetrun', 'rubricstep', 'reuse', 'trend', 'userrun', 'planrun', 'u-readout', 'shell', 'detectlang', 'authorflow',
-  'checksuggest', 'fencepointcall', 'checklist', 'destpoint', 'noteask', 'reviewpick', 'sheetlook', 'shapelook', 'pagemap', 'authorscout'];
-const OLD_PHRASES = ['source door', 'frozen at the', 'frozen seed', 'the seed commit "', 'carries no seed commit', 'spend ceiling', '} ceiling was already spent',
-  'the ceiling could not be enforced', "preflight's own ceiling", "preflight\\'s own ceiling", 'cost ceiling', 'B ceiling', "language's manifest", "language\\'s manifest",
-  'nearest manifest', 'folds into the ceiling', 'frozen close output', "RUN's (PRD", 'replan ceiling', 'enforced ceiling', "bundle's ceiling", 'under the signed ceiling'];
+// The developer-only command lines (authorrun, interviewrun) speak to an operator, not to the panel's person, so they are not scanned.
+const SCANNED = ['kinds', 'sheetrun', 'rubricstep', 'reuse', 'trend', 'userrun', 'planrun', 'u-readout', 'shell', 'detectlang', 'authorflow', 'plan',
+  'checksuggest', 'fencepointcall', 'checklist', 'destpoint', 'noteask', 'reviewpick', 'sheetlook', 'shapelook', 'pagemap', 'authorscout', 'authoring', 'repocite'];
+// ('class-ceiling' is a red's code, not shown text.)
+const NOT_SHOWN = {
+  authorflow: ['frozen beside CONFIRM_MENU', 'the frozen instruction', 'needs a non-empty writeScope', 'writeScope'],
+  authoring: ['class-ceiling'],
+  authorscout: ['at the seed commit'],
+  detectlang: ['its own manifest list'],
+  fencepointcall: ['WRITE SCOPE'],
+  planrun: ['readShim: this arm'],
+  userrun: ['--draft-spent-usd', 'SOURCE-MANIFEST-RED', 'WATCHDOG FAILED', 'SPINE LEAK', 'source manifest for the workdir'],
+};
 
-test('refusal text outside src/source.js carries none of the old jargon phrases', () => {
+/** @param {string} s @returns {string} the text with every `${...}` (nested braces too) taken out */
+function withoutInterpolations(s) {
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    if (s.startsWith('${', i)) {
+      let depth = 1;
+      i += 2;
+      while (depth > 0 && i < s.length) { if (s[i] === '{') depth++; else if (s[i] === '}') depth--; i++; }
+      i--;
+    } else out += s[i];
+  }
+  return out;
+}
+
+/** @param {string} line @returns {string[]} the words inside each quoted string on one line */
+function stringsOf(line) {
+  const out = [];
+  let i = 0;
+  while (i < line.length) {
+    if ("'\"`".includes(line[i])) {
+      const end = endOfString(line, i);
+      out.push(withoutInterpolations(line.slice(i + 1, end - 1)));
+      i = end;
+    } else i++;
+  }
+  return out;
+}
+
+test('person-facing text outside src/source.js carries no internal jargon', () => {
   const dir = process.env.BARELOOP_OLD_SRC_DIR ?? fileURLToPath(new URL('../src/', import.meta.url));
   const bad = [];
-  for (const name of OTHER_FILES) {
-    const lines = readFileSync(`${dir}/${name}.js`, 'utf8').split('\n');
-    lines.forEach((line, i) => {
-      if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
-      for (const p of OLD_PHRASES) if (line.includes(p)) bad.push(`${name}.js:${i + 1} "${p}"`);
+  for (const name of SCANNED) {
+    let inBlock = false;
+    readFileSync(`${dir}/${name}.js`, 'utf8').split('\n').forEach((line, i) => {
+      const t = line.trim();
+      if (inBlock) { if (t.includes('*/')) inBlock = false; return; }
+      if (t.startsWith('/*')) { if (!t.includes('*/')) inBlock = true; return; }
+      if (t.startsWith('//') || t.startsWith('*')) return;
+      for (const s of stringsOf(line.replace(/\s\/\/ .*$/, ''))) {
+        if ((NOT_SHOWN[/** @type {keyof typeof NOT_SHOWN} */ (name)] ?? []).some((own) => s.includes(own))) continue;
+        for (const w of BANNED) if (s.toLowerCase().includes(w.toLowerCase())) bad.push(`${name}.js:${i + 1} "${w}" in ${s.slice(0, 80)}`);
+      }
     });
   }
   assert.deepEqual(bad, []);

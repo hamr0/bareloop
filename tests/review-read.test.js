@@ -71,7 +71,7 @@ test('repocite: a link or an over-cap text is a plain-words red, never a throw a
   writeFileSync(path.join(dir, 'src', 'big.js'), 'x'.repeat(CITE_CAP_BYTES + 10));
   git(dir, ['add', '-A']); git(dir, ['commit', '-q', '-m', 'big']);
   const b = namedFilesText(dir, [{ file: 'src/big.js' }]);
-  assert.match(b.reds[0], /^the files the items name are 5\.0 MB together, over the 5 MB the quote check can read; name fewer or smaller files$/);
+  assert.match(b.reds[0], /^the files the items name are 5\.1 MB together, over the 5 MB the quote check can read; name fewer or smaller files$/);
   assert.equal(b.text, '');
 });
 

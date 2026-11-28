@@ -448,7 +448,7 @@ test('an ambiguous language (two manifests at the same level) no longer dies —
   const r = interview({ out, lines: session(CLASS, { source: ambiguousRepo }) });
   assert.equal(r.code, 0, r.out);
   assert.doesNotMatch(r.out, /Picking one interactively is a later build/, 'the old die() message must be gone');
-  assert.match(r.out, /more than one supported language's manifest/);
+  assert.match(r.out, /more than one supported language's project file/);
   assert.match(r.out, /asked in the confirm turn/, 'the interview says WHERE this gets resolved, and defers rather than guessing');
   // the interview reaches Destination, the class questions and the write, exactly
   // as a resolved-language session would — nothing here stops early

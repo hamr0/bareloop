@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { quoteIn } from 'bareguard';
+import { overLimitMb } from './source.js';
 
 /** bareguard's own source cap (its rubric reads one input of at most this many bytes), so the cite text is built within it or the item reds in plain words */
 export const CITE_CAP_BYTES = 5 * 1024 * 1024;
@@ -78,7 +79,7 @@ export function namedFilesText(dir, results) {
     readable.push({ f, abs });
   }
   if (total > CITE_CAP_BYTES) {
-    reds.push(`the files the items name are ${(total / 1048576).toFixed(1)} MB together, over the ${CITE_CAP_BYTES / 1048576} MB the quote check can read; name fewer or smaller files`);
+    reds.push(`the files the items name are ${overLimitMb(total)} MB together, over the ${CITE_CAP_BYTES / 1048576} MB the quote check can read; name fewer or smaller files`);
     return { text: '', reds, files: named };
   }
   return { text: readable.map((x) => readFileSync(x.abs, 'utf8')).join('\n'), reds, files: named };
