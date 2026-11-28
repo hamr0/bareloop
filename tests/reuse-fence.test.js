@@ -63,7 +63,7 @@ test('a reused repo job takes its Destination as the write fence: a real repo so
   assert.equal(s.state.phase, 'prepared', String(s.state.error));
 });
 
-test('a source the door cannot take as a repo (a linked worktree, a missing path) is refused for ITS reason — never as "src/** is not absolute"', async () => {
+test('a source the door cannot take as a repo (a linked worktree, a missing path) is refused for ITS reason — never as "src/** is not a full path"', async () => {
   const { home, id } = setup();
   const pre = getStartFromImport(id, { home });
   const main = makeRepo();
@@ -73,7 +73,7 @@ test('a source the door cannot take as a repo (a linked worktree, a missing path
     const s = start(source, home, pre);
     assert.ok(await until(() => settled(s)));
     assert.equal(s.state.phase, 'refused');
-    assert.doesNotMatch(s.state.error, /not absolute/, s.state.error);
+    assert.doesNotMatch(s.state.error, /not a full path/, s.state.error);
     assert.match(s.state.error, why, s.state.error);
   }
 });
@@ -84,7 +84,7 @@ test('a FOLDER source keeps the absolute-directory proof: a relative Destination
   const folder = tmp('fence-folder-'); writeFileSync(join(folder, 'a.txt'), 'x\n');
   const { prepareSource } = await import('../src/source.js');
   const r = await prepareSource({ source: folder, into: join(tmp('fence-into-'), 'x'), destination: 'src/**' });
-  assert.match(r.stop, /not absolute/);
+  assert.match(r.stop, /not a full path/);
   void pre;
 });
 

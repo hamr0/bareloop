@@ -81,6 +81,6 @@ test('copyOut over a tree with NO worker output (nothing under output/) throws n
   const co = await copyOut({ tree: w.tree, into: w.into, destination: w.dest });
   assert.equal(co.files?.length ?? 0, 0);
   assert.equal(typeof co.stop, 'string');
-  assert.match(String(co.stop), /no non-empty file exists under/);
+  assert.match(String(co.stop), /there is no non-empty file under/);
   assert.deepEqual(existsSync(w.dest) ? readdirSync(w.dest, { recursive: true }) : [], [], 'no junk file at Destination');
 });

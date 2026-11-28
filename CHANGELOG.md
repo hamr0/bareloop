@@ -5,6 +5,12 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
+## [Unreleased]
+
+### Fixed
+
+- **Refusals from the source and destination checks now say in plain words what is wrong and what to do (hamr ruling 2026-11-28).** Every refusal text in `src/source.js` (69 of them) used builder words such as "source door", "hole H7", "hard line #3" and "the export worktree rule", and the panel showed them to the person. They now name the file, folder or address and say what to try; a raw git or network error is kept at the end as `(details: ...)`. The refusal codes are unchanged. A guard test (`tests/plain-source-refusals.test.js`) fails if jargon comes back.
+
 ## [0.64.1] - 2026-11-28
 
 ### Fixed
