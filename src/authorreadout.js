@@ -35,7 +35,7 @@ import { jobTypeLine } from './sourcedefaults.js';
 import { planFromSpec, kindOfCheck } from './panel/jobplan.js';
 import { decidedWords } from './draftspend.js';
 import { ticketFilterWords } from './ticketfilter.js';
-import { withoutNotSpent } from './refusalwords.js';
+import { withoutNotSpent, refusalWords } from './refusalwords.js';
 
 /**
  * @param {{goal?: string|null, closeDecl?: any}} spec the RESOLVED spec — the bytes
@@ -188,7 +188,7 @@ export function phaseLine(phase, data = {}) {
     case 'scout': return `· scout running (up to ${data.attempts ?? '?'} attempt(s)) — a real survey over the repository…`;
     case 'scout-done': return `· scout ${data.state ?? 'unknown'} — ${data.facts ?? 0} fact(s)`;
     case 'look': return '· looking at your input — a read-only search for the facts the job asks for…';
-    case 'shape-skipped': return `· the shape look did not complete: ${data.reason ?? 'unknown'}; going on without a shape`;
+    case 'shape-skipped': return `· ${refusalWords('draft-note', 'shape-skipped', { reason: data.reason ?? 'unknown' })}`;
     case 'look-done': return `· look ${data.state ?? 'unknown'} — ${data.facts ?? 0} fact(s) can be checked`;
     case 'fence-point': return '· pointing at the files your rules keep as they are…';
     case 'fence-point-done': return data.reason ? `· pointing failed (${data.reason}); those rules are asked about` : `· ${data.kept ?? 0} of ${data.sent ?? 0} pointer(s) proved by code`;
@@ -320,7 +320,7 @@ function rubricShapeSentence(r) {
     if (idx) where.push(`${idx[1] === 'parts' ? 'part' : 'fact'} ${Number(idx[2]) + 1}`);
     else if (seg !== 'parts' && seg !== 'facts') where.push(`field "${safeText(seg)}"`);
   }
-  return `The model's check for a job line is not shaped right (${where.join(', ')}): ${fullText(r.detail).replace(/\.$/, '')}.`;
+  return refusalWords('proposal-reason', 'rubric-shape', { where: where.join(', '), detail: fullText(r.detail).replace(/\.$/, '') });
 }
 
 /**
@@ -356,7 +356,7 @@ export function plainReasons(reds) {
     if (hit) return { kind: hit.kind, sentence: hit.say(r), red: r };
     return {
       kind: 'unmapped',
-      sentence: `The model's proposal failed a check that has no plain wording yet ("${safeText(r.code)}" at ${safeText(r.path)}).`,
+      sentence: refusalWords('proposal-reason', 'unmapped', { code: safeText(r.code), path: safeText(r.path) }),
       red: r,
     };
   });
@@ -384,8 +384,8 @@ function spendText(spend) {
 export function tryRefusedText({ reds = null, reason = null }) {
   const said = [...new Set((Array.isArray(reds) ? reds : []).map((r) => fullText(r?.detail)).filter(Boolean))];
   if (said.length === 0 && reason) said.push(fullText(reason));
-  if (said.length === 0) return 'no reason was recorded';
-  const text = said.slice(0, 3).join('; ') + (said.length > 3 ? `; …and ${said.length - 3} more` : '');
+  if (said.length === 0) return refusalWords('try-refused', 'none', {});
+  const text = said.slice(0, 3).join('; ') + (said.length > 3 ? refusalWords('try-refused', 'more', { more: said.length - 3 }) : '');
   return text.length > 600 ? `${text.slice(0, 600)}…` : text;
 }
 
@@ -430,41 +430,46 @@ const SCOUT_REASON_RE = /^the survey is [^(]*\((.*)\) — an absent facts/s;
  * @type {Record<string, string>}
  */
 export const STOP_HEADS = {
-  'provider-red': 'The AI provider failed before a usable plan came back — a connection or service fault, not a problem with your job.',
-  'artifact-red': 'The AI answered, but its answer could not be used as a plan.',
-  'cap-halt': 'Drafting stopped on your cost cap.',
-  'pricing-red': 'Drafting stopped: the cost of a call could not be priced, so the cap cannot be enforced.',
-  'max-revisions': 'The AI used all its tries without a plan that passed the checks.',
-  precheck: 'Drafting stopped before any call: something it needs was missing.',
-  unchanged: 'Drafting stopped: the AI sent the same plan twice.',
-  'scout-absent': 'Drafting stopped: the first look at your repo or input did not complete.',
-  refused: 'Drafting stopped: something in the job or its inputs is not allowed.',
-  'interview-incomplete': 'Drafting stopped: the job form was not complete, so there was nothing to draft from.',
-  'broken-close': 'Drafting stopped: the final check the model wrote could not run.',
-  'plan-red': 'Drafting stopped: the plan code built from your checks did not pass its own gate. That is a fault in the build, not in your job.',
-  'listing-absent': 'Drafting stopped: the list of your files was not available, so the checks could not name any.',
-  'listing-conflict': 'Drafting stopped: the list of your files was given twice and the two did not agree.',
-  'listing-unreadable': 'Drafting stopped: your repo\'s file list could not be read.',
-  'non-code-source': 'Drafting stopped: this source is not a code repo, and this kind of job only works on code.',
-  'authoring-failed': 'Drafting stopped for a reason that was not recorded.',
-  'confirm-abandoned': 'Drafting stopped: the confirm step ended before you answered, so nothing was signed.',
-  'confirm-restart': 'Drafting stopped: you chose to start over, so nothing was signed.',
+  'provider-red': refusalWords('draft-stop', 'provider-red', {}),
+  'artifact-red': refusalWords('draft-stop', 'artifact-red', {}),
+  'cap-halt': refusalWords('draft-stop', 'cap-halt', {}),
+  'pricing-red': refusalWords('draft-stop', 'pricing-red', {}),
+  'max-revisions': refusalWords('draft-stop', 'max-revisions', {}),
+  precheck: refusalWords('draft-stop', 'precheck', {}),
+  unchanged: refusalWords('draft-stop', 'unchanged', {}),
+  'scout-absent': refusalWords('draft-stop', 'scout-absent', {}),
+  refused: refusalWords('draft-stop', 'refused', {}),
+  'interview-incomplete': refusalWords('draft-stop', 'interview-incomplete', {}),
+  'broken-close': refusalWords('draft-stop', 'broken-close', {}),
+  'plan-red': refusalWords('draft-stop', 'plan-red', {}),
+  'listing-absent': refusalWords('draft-stop', 'listing-absent', {}),
+  'listing-conflict': refusalWords('draft-stop', 'listing-conflict', {}),
+  'listing-unreadable': refusalWords('draft-stop', 'listing-unreadable', {}),
+  'non-code-source': refusalWords('draft-stop', 'non-code-source', {}),
+  'authoring-failed': refusalWords('draft-stop', 'authoring-failed', {}),
+  'confirm-abandoned': refusalWords('draft-stop', 'confirm-abandoned', {}),
+  'confirm-restart': refusalWords('draft-stop', 'confirm-restart', {}),
 };
 
 /** the "What to do" for the stops where "draft again" is not the right advice */
 const STOP_TODO = /** @type {Record<string, string>} */ ({
-  refused: 'change what the message above names, then draft again.',
-  'interview-incomplete': 'fill in every line of the job form, then draft again.',
-  'non-code-source': 'point the job at a code repo, or use a folder or file job instead.',
-  'listing-unreadable': 'check the repo is a readable git repo with at least one commit, then draft again.',
-  'confirm-abandoned': 'start a new draft when you are ready; nothing more was spent.',
-  'confirm-restart': 'change the answers you want and start the draft again.',
-  'plan-red': 'draft again; if it stops the same way twice, report it (nothing was spent on a close).',
-  'check-timed-out': 'make the tests finish sooner (or point the job at a faster test command), then draft again.',
+  refused: refusalWords('todo', 'refused', {}),
+  'interview-incomplete': refusalWords('todo', 'interview-incomplete', {}),
+  'non-code-source': refusalWords('todo', 'non-code-source', {}),
+  'listing-unreadable': refusalWords('todo', 'source-not-git', {}),
+  'confirm-abandoned': refusalWords('todo', 'confirm-abandoned', {}),
+  'confirm-restart': refusalWords('todo', 'confirm-restart', {}),
+  'plan-red': refusalWords('todo', 'plan-red', {}),
+  'check-timed-out': refusalWords('todo', 'check-timed-out', {}),
 });
 
+/** @param {string|null} spent @returns {string} the "Spent so far" sentence: the figure, or unknown (never a zero) */
+const spentWords = (spent) => refusalWords('spent-so-far', '', { spent: spent ?? 'unknown' });
+/** what a refusal asks when nothing sharper is known (the signing stop also reads it back to add the cost note) */
+const DRAFT_AGAIN = refusalWords('todo', 'draft-again', {});
+
 /** a stop code this table does not know: still plain words, never the code */
-const STOP_UNKNOWN = 'Drafting stopped for a reason this screen has no wording for.';
+const STOP_UNKNOWN = refusalWords('draft-stop', 'unknown', {});
 
 /**
  * @param {{stop: string, reds?: PlainRed[]|null, refusal?: {detail?: string}|null,
@@ -477,12 +482,12 @@ export function draftStopText({ stop, reds = null, refusal = null, spend = null,
   // PRD v1.107 Part 5b: too many early asks - the code-owned list (every ask and its reading) is the whole message, quoted in full
   if (stop === 'look-asks-too-many') {
     const detail = (Array.isArray(reds) ? reds : []).find((r) => r?.code === 'look-asks-too-many')?.detail;
-    if (detail) return `${redactSecrets(String(detail))}\nSpent so far: ${spent ?? 'unknown'}.`;
+    if (detail) return `${redactSecrets(String(detail))}\n${spentWords(spent)}`;
   }
   // the Destination check's own stop (two wrong answers): the code's own sentence is the whole message
   if (stop === 'destination-stop') {
     const detail = (Array.isArray(reds) ? reds : []).find((r) => r?.code === 'destination-stop')?.detail;
-    if (detail) return `${redactSecrets(String(detail))}\nSpent so far: ${spent ?? 'unknown'}.`;
+    if (detail) return `${redactSecrets(String(detail))}\n${spentWords(spent)}`;
   }
   const heads = STOP_HEADS;
   const redList = Array.isArray(reds) ? reds : [];
@@ -499,19 +504,19 @@ export function draftStopText({ stop, reds = null, refusal = null, spend = null,
       ?.replace(/\s+/g, ' ').trim().slice(0, 240) ?? safeText(scoutRed.detail)].map((x) => redactSecrets(x)).filter(Boolean)
     : [...new Set(redList.map((r) => said1(r)).filter(Boolean))];
   if (said.length === 0 && refusal?.detail) said.push(safeText(refusal.detail));
-  const lines = [`${head} Spent so far: ${spent ?? 'unknown'}.`];
+  const lines = [`${head} ${spentWords(spent)}`];
   // a kill that left processes running: who, and the one command that stops them (said only then)
   const left = [...new Set(redList.flatMap((r) => (Array.isArray(r?.survivors) ? r.survivors.filter((/** @type {unknown} */ n) => Number.isInteger(n)) : [])))];
   if (left.length) lines.push(survivorsText(left));
   if (said.length) {
     lines.push('What it said:');
     for (const x of said.slice(0, PLAIN_MAX_BULLETS)) lines.push(` • ${x}`);
-    if (said.length > PLAIN_MAX_BULLETS) lines.push(` • …and ${said.length - PLAIN_MAX_BULLETS} more.`);
+    if (said.length > PLAIN_MAX_BULLETS) lines.push(` • ${refusalWords('bullets-more', '', { more: said.length - PLAIN_MAX_BULLETS })}`);
   }
-  lines.push(stop === 'cap-halt' || stop === 'pricing-red'
-    ? 'What to do: raise the cap or fix the price in Settings, then draft again.'
-    : Object.hasOwn(STOP_TODO, stop) ? `What to do: ${STOP_TODO[stop]}`
-    : (wholeJob ? 'What to do: review the whole job - every line and its ~ rules, and the inputs - and submit it again.' : 'What to do: draft again.'));
+  lines.push(`What to do: ${stop === 'cap-halt' || stop === 'pricing-red'
+    ? refusalWords('todo', 'cap-or-price', {})
+    : Object.hasOwn(STOP_TODO, stop) ? STOP_TODO[stop]
+    : (wholeJob ? refusalWords('todo', 'whole-job', {}) : DRAFT_AGAIN)}.`);
   return lines.join('\n');
 }
 
@@ -548,32 +553,25 @@ export const DECLARATION_CODES = Object.freeze([
 const SIGNING_TABLE = [
   // M2: a rubric job's check has no install/build/test commands to blame — its own wording, never the code-job one
   { kind: 'broken-close-rubric', when: (r) => r.code === 'broken-close' && r.rubricJob === true,
-    say: (r) => [`A check of the close (${safeText(r.path.split('.').pop() ?? '')}) could not run, so nothing it reported could be trusted.`],
-    todo: 'draft again; if it fails the same way, report the check named above' },
+    say: (r) => [refusalWords('signing-reason', 'broken-close-rubric', { check: safeText(r.path.split('.').pop() ?? '') })],
+    todo: refusalWords('todo', 'draft-or-report-check', {}) },
   // a check that hit the limit at the gates: the same plain words as the drafting stop (the limit that bound it rides the red)
   { kind: 'check-timed-out', when: (r) => r.code === 'broken-close' && typeof r.limitMs === 'number',
     say: (r) => [checkTimedOutText(r.limitMs)],
-    todo: 'make the tests finish sooner (or point the job at a faster test command), then try again' },
+    todo: refusalWords('todo', 'check-timed-out', {}) },
   { kind: 'broken-close', when: (r) => r.code === 'broken-close',
-    say: (r) => [`A check of the close (${safeText(r.path.split('.').pop() ?? '')}) cannot run on this repository, so nothing it reported could be trusted.`],
-    todo: 'check that the project\'s tools (its install, build and test commands) run, then try again' },
+    say: (r) => [refusalWords('signing-reason', 'broken-close', { check: safeText(r.path.split('.').pop() ?? '') })],
+    todo: refusalWords('todo', 'broken-close', {}) },
   { kind: 'seed-unreadable', when: (r) => r.code === 'seed-unreadable',
-    say: () => ['bareloop could not read the repository\'s starting commit.'], todo: 'check that the source is a git repository with at least one commit' },
+    say: () => [refusalWords('signing-reason', 'seed-unreadable', {})], todo: refusalWords('todo', 'source-not-git', {}) },
   { kind: 'listing-unreadable', when: (r) => r.code === 'listing-unreadable',
-    say: () => ['bareloop could not list the files of the repository\'s starting commit.'], todo: 'check that the source is a git repository with at least one commit' },
+    say: () => [refusalWords('signing-reason', 'listing-unreadable', {})], todo: refusalWords('todo', 'source-not-git', {}) },
   // Part 1a: the rubric-step sorting reds are already whole sentences in the person's words (src/rubricstep.js `checkRubricParts`)
-  { kind: 'rubric-part', when: (r) => r.code.startsWith('rubric-'), say: (r) => [fullText(r.detail)], todo: 'draft again, or reword that line' },
-  { kind: 'rubric-shape', when: isRubricShape, say: (r) => [rubricShapeSentence(r)], todo: 'draft again, or reword that line' },
+  { kind: 'rubric-part', when: (r) => r.code.startsWith('rubric-'), say: (r) => [fullText(r.detail)], todo: refusalWords('todo', 'draft-or-reword', {}) },
+  { kind: 'rubric-shape', when: isRubricShape, say: (r) => [rubricShapeSentence(r)], todo: refusalWords('todo', 'draft-or-reword', {}) },
   { kind: 'declaration', when: (r) => DECLARATION_CODES.includes(r.code),
-    say: (r) => [`The close the model wrote was refused before anything ran ("${safeText(r.code)}" at ${safeText(r.path)}).`], todo: 'draft again' },
+    say: (r) => [refusalWords('signing-reason', 'declaration', { code: safeText(r.code), path: safeText(r.path) })], todo: DRAFT_AGAIN },
 ];
-
-/** the sentence when the gates refuse with no red at all (the close already passes on the untouched repository) */
-const SEED_GREEN_SENTENCE = 'Nothing in the close fails on the repository as it is, so there is nothing for a run to do.';
-
-/** the sentence and the to-do when a rubric / page job's close has no check that can fail (hamr ruling 2026-11-10) */
-const NO_CHECK_SENTENCE = 'This job has no check that can fail: no `~` rule, and no check the AI built was kept. A run needs at least one check, a quoted fact or a count. Without one, its pass would prove nothing. For an answer nobody checks, a plain chat AI is the right tool.';
-const NO_CHECK_TODO = 'add a `~` rule (for example the version, the date, or "under 80 words"), or answer the question with what the output must contain';
 
 /**
  * Plain sentences for the reds of a refused signing, one or more per red. An unknown code is a generic sentence that quotes the code.
@@ -594,11 +592,11 @@ export function signingReasons(reds) {
       continue;
     }
     const [pr] = plainReasons([r]);
-    if (pr && pr.kind !== 'unmapped') { out.push({ kind: pr.kind, sentence: pr.sentence, todo: 'draft again', red: r }); continue; }
+    if (pr && pr.kind !== 'unmapped') { out.push({ kind: pr.kind, sentence: pr.sentence, todo: DRAFT_AGAIN, red: r }); continue; }
     out.push({
       kind: 'unmapped',
-      sentence: `A check before signing failed and has no plain wording yet ("${safeText(r.code)}" at ${safeText(r.path)}).`,
-      todo: 'draft again; if it fails the same way, report the code above',
+      sentence: refusalWords('signing-reason', 'unmapped', { code: safeText(r.code), path: safeText(r.path) }),
+      todo: refusalWords('todo', 'draft-or-report-code', {}),
       red: r,
     });
   }
@@ -620,17 +618,17 @@ export function signingKinds() {
 export function signingStopText({ reds, refusal = null, spend = null, noCheck = false }) {
   const reasons = signingReasons(reds);
   if (reasons.length === 0) {
-    reasons.push({ kind: 'seed-green', sentence: noCheck ? NO_CHECK_SENTENCE : SEED_GREEN_SENTENCE,
-      todo: noCheck ? NO_CHECK_TODO : 'check that the close measures the right thing, or describe a sharper problem',
+    reasons.push({ kind: 'seed-green', sentence: noCheck ? refusalWords('signing-reason', 'no-check', {}) : refusalWords('signing-reason', 'seed-green', {}),
+      todo: noCheck ? refusalWords('todo', 'no-check', {}) : refusalWords('todo', 'seed-green', {}),
       red: { code: '', path: '', detail: String(refusal?.detail ?? '') } });
   }
   const unique = [...new Set(reasons.map((x) => x.sentence))];
   const shown = unique.slice(0, PLAIN_MAX_BULLETS);
   const spent = spendText(spend);
-  const lines = [`The checks before signing did not all pass, so nothing was signed. Spent so far: ${spent ?? 'unknown'}.`, 'What was wrong:'];
+  const lines = [`${refusalWords('signing-stop', 'head', {})} ${spentWords(spent)}`, 'What was wrong:'];
   for (const s of shown) lines.push(` • ${s}`);
-  if (unique.length > shown.length) lines.push(` • …and ${unique.length - shown.length} more.`);
-  lines.push(`What to do: ${reasons[0].todo}${reasons[0].todo === 'draft again' && spent ? ` (about ${spent} to reach here)` : ''}.`);
+  if (unique.length > shown.length) lines.push(` • ${refusalWords('bullets-more', '', { more: unique.length - shown.length })}`);
+  lines.push(`What to do: ${reasons[0].todo}${reasons[0].todo === DRAFT_AGAIN && spent ? refusalWords('signing-stop', 'cost-note', { spent }) : ''}.`);
   return lines.join('\n');
 }
 
