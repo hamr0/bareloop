@@ -11,6 +11,10 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 - **Refusals from the source and destination checks, and the stop texts that reached the person with builder words, now say in plain words what is wrong and what to do (hamr ruling 2026-11-28).** Every refusal text in `src/source.js` (69 of them) used builder words such as "source door", "hole H7", "hard line #3" and "the export worktree rule", and the panel showed them to the person. They now name the file, folder or address and say what to try; a raw git or network error is kept at the end as `(details: ...)`. The refusal codes are unchanged. The same words are fixed in the changed-input stops (`src/kinds.js`, `src/sheetrun.js`, `src/rubricstep.js`), the resume and close-timing stops, and the spend-cap reasons ("ceiling" now reads "cap"). The plan-check refusals (`src/plan.js`) now say a tool is "not in the tools this job was signed with", and the authoring-cap stops (`src/authorflow.js`) say "cap" instead of "ceiling" (the stage-count red in `src/authoring.js` says "limit"). A file over the size limit prints its size rounded up, so 16.03 MB no longer reads as "16.0 MB" (also in the quote-check size red). The authoring command-line tools (`run-author`, `interview`) keep their developer wording, except that they now say "project file" like the panel. A guard test (`tests/plain-source-refusals.test.js`) scans the person-facing text of the changed files and fails if builder jargon comes back.
 
+### Development
+
+- **Source and destination refusals take their words from one owner table (step 0 of the one-owner-for-refusal-words redesign, hamr 2026-11-29).** The sentences `src/source.js` shows a person were written inline at 70 sites; they now live in `src/refusalwords.js`, and a site passes only a code, a why and facts (`refuse(code, why, facts)` has no text parameter). The text is unchanged, byte for byte. `tests/refusal-words.test.js` replaces the text scan of `src/source.js` with a list test (every code/why a site uses has a row, every row is used).
+
 ## [0.64.1] - 2026-11-28
 
 ### Fixed

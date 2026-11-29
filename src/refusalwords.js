@@ -1,0 +1,100 @@
+// ONE owner of the plain words a person reads when bareloop refuses or stops (hamr's ruling
+// 2026-11-29, ITEM33-BUILD.md addendum "one owner for refusal words"). A refusal site passes a
+// CODE, a WHY (only when one code has several cases) and FACTS (a path, a size, the raw error);
+// the sentence is written here and nowhere else. A site cannot pass a sentence: the only text
+// parameter of the callers is the code and the why, both short keys the list test checks.
+//
+// A leaf module on purpose: it imports nothing, so any file can use it without a cycle.
+// Step 0 holds the words of src/source.js; the other files move in later steps, one module each.
+
+/** @typedef {Record<string, unknown>} Facts what a site knows: a path, a count, the raw error (`details`) */
+
+/**
+ * code, or code/why, to the sentence. A row reads ONLY the facts its site passes; the raw error
+ * of a failed call goes in `facts.details` and is added after the sentence by {@link refusalWords}.
+ * @type {Record<string, (f: Facts) => string>}
+ */
+export const REFUSAL_WORDS = {
+  'source-git-failed/setup': (f) => `bareloop could not set up git in ${f.dir}. Check that git works there and try again.`,
+  'source-git-failed/setup-silent': (f) => `bareloop could not set up git in ${f.dir}. Check that git works there and try again. (details: git gave no answer)`,
+  'source-symlink/in-folder': (f) => `${f.path} is a link to another file or folder. bareloop won't follow links. Replace the link with the real file, or remove it, then try again.`,
+  'source-nested-repo/repo': (f) => `${f.path} is a git repo inside your source. bareloop can't copy a repo inside a repo. Move it out of the source, or remove it, then try again.`,
+  'source-env-file/copy': (f) => `${f.path} is an environment file (it can hold secrets). bareloop never copies those, whatever is in them. Remove it from the source, then try again.`,
+  'source-file-oversize/files': (f) => `${f.count} file(s) are bigger than ${f.maxMb} MB, more than a run can read in full: ${f.list}. Remove them from the source, or use smaller files.`,
+  'source-not-text/files': (f) => `${f.count} file(s) are not plain text: ${f.list}. bareloop reads text files only for now (not PDF or Word). Convert them to text, or remove them, then try again.`,
+  'source-git-failed/list': (f) => `bareloop could not list the files in ${f.dir}. Check that git works there and try again.`,
+  'source-nested-repo/submodule': (f) => `${f.path} is a git repo inside your source (a submodule). bareloop can't copy a repo inside a repo. Remove it from the source, then try again.`,
+  'source-unreadable/link': (f) => `${f.path} is a link and bareloop could not read it. Replace the link with the real file, or remove it, then try again.`,
+  'source-symlink/outside-root': (f) => `${f.path} is a link to a file outside ${f.dir}. bareloop won't follow it. Replace the link with the real file, or remove it, then try again.`,
+  'source-fetch-timeout': (f) => `${f.url} did not answer within ${f.timeoutMs} ms. bareloop did not use a partial or saved copy. Check the address and try again later.`,
+  'source-fetch-failed/error': (f) => `${f.url} could not be fetched. Check the address and your connection, then try again.`,
+  'source-fetch-failed/status': (f) => `${f.url} answered with an error: ${f.status} ${f.statusText}. Check that the address opens in a browser, then try again.`,
+  'source-not-text/page': (f) => `${f.url} is not a text page (it says it is "${f.contentType}"). bareloop reads text, JSON or XML pages only. Use a link to one of those.`,
+  'source-fetch-failed/empty': (f) => `${f.url} answered with an empty page. Check that the address shows something, then try again.`,
+  'source-fetch-oversize': (f) => `${f.url} is bigger than ${f.maxMb} MB, so bareloop got only part of it and won't guess the rest. Use a smaller page.`,
+  'into-exists': (f) => `${f.path} already exists. bareloop needs a fresh, empty place to work. Remove it or pick another name, then try again.`,
+  'destination-invalid/empty-path': (f) => `The destination is empty. Type the path of the file or folder the job may write to.`,
+  'source-unreadable/bad-address': (f) => `${f.source} is not a valid web address. Check it and try again.`,
+  'source-unreadable/login-in-link': (f) => `The link has a user name and password in it. bareloop never fetches with those. Remove them from the link, then try again.`,
+  'source-unreadable/secret-in-link': (f) => `The link contains something that looks like a secret key. bareloop never copies secrets. Remove it from the link, then try again.`,
+  'source-unreadable/secret-in-redirect': (f) => `The page sent bareloop on to a link that contains something that looks like a secret key. bareloop never copies secrets, so it stopped. Use a link without it.`,
+  'source-env-file/page': (f) => `${f.url} is an environment file (it can hold secrets). bareloop never reads those. Use a different page.`,
+  'source-unreadable/missing': (f) => `${f.source} does not exist or cannot be read. Check the path and try again.`,
+  'source-symlink/source': (f) => `${f.source} is a link to another file or folder. bareloop won't follow links. Use the real path instead.`,
+  'source-is-linked-worktree': (f) => `${f.dir}/.git is a file, not a folder, so this is a linked git worktree or a submodule. bareloop can't work from it safely. Point Source at the main copy of the repo instead.`,
+  'source-untracked-in-repo': (f) => `${f.source} is inside the git repo at ${f.repo}, but git does not track anything in it, so a repo job would not see its files — commit the files, or point Source at a folder outside the repo`,
+  'source-env-file/file': (f) => `${f.source} is an environment file (it can hold secrets). bareloop never reads those, whatever is in them. Use a different file.`,
+  'source-file-oversize/file': (f) => `${f.source} is ${f.sizeMb} MB, more than the ${f.maxMb} MB a run can read in full. Use a smaller file.`,
+  'source-not-text/file': (f) => `${f.source} is not a plain text file. bareloop reads text files only for now (not PDF or Word). Convert it to text, then try again.`,
+  'source-unreadable/unknown-kind': (f) => `${f.source} is not a file, a folder or a web address (http or https). Check what you typed.`,
+  'source-carries-secret': (f) => `${f.count} file(s) contain something that looks like a secret key, so bareloop copied nothing: ${f.list}. Remove the secret from those files, then try again.`,
+  'source-worktree-failed': (f) => `bareloop could not make a separate working copy of the repo in ${f.repo}. The repo needs at least one commit. Check that and try again.`,
+  'source-git-failed/read-commit': (f) => `bareloop could not read the current commit in ${f.dir}. Check that git works there and try again.`,
+  'source-changed-after-scan': (f) => `${f.path} changed while bareloop was checking it for secrets. bareloop stopped rather than copy a file it did not check. Try again once nothing is changing it.`,
+  'source-git-failed/start': (f) => `bareloop could not start its private copy in ${f.dir}. Check that git works there and try again.`,
+  'source-git-failed/add': (f) => `bareloop could not add the files to its private copy in ${f.dir}. Check that git works there and try again.`,
+  'source-git-failed/save': (f) => `bareloop could not save its private copy in ${f.dir}. Check that git works there and try again.`,
+  'source-git-failed/read-new-commit': (f) => `bareloop could not read the commit it just made in ${f.dir}. Check that git works there and try again.`,
+  'source-git-failed/list-copy': (f) => `bareloop could not list the files in its private copy in ${f.dir}. Check that git works there and try again.`,
+  'source-seed-incomplete': (f) => `${f.count} file(s) did not make it into bareloop's private copy of the source: ${f.list}. Nothing was run. Try again; if it repeats, check that git works.`,
+  'destination-exists/every-name': (f) => `${f.destination} already has a file for every name bareloop tries today (up to -${f.maxSameDay}). bareloop never overwrites your files. Move or rename some of them, then try again.`,
+  'destination-invalid/empty-folder': (f) => `The destination is empty. Type the full path of a folder, starting with /.`,
+  'destination-not-absolute': (f) => `${f.destination} is not a full path. Type the full path of a folder, starting with /.`,
+  'destination-contained': (f) => `${f.destination} is inside ${f.into}, where bareloop keeps this run's own working files. Pick a folder outside it.`,
+  'destination-not-directory/file': (f) => `${f.destination} is a file, not a folder. Type the path of a folder; bareloop puts the result file inside it.`,
+  'destination-not-writable': (f) => `${f.destination} exists but bareloop cannot write to it. Fix its permissions or pick another folder.`,
+  'destination-parent-missing/missing': (f) => `${f.path} does not exist. Create it first, or pick a destination whose parent folder exists.`,
+  'destination-parent-missing/not-folder': (f) => `${f.path} is not a folder. Pick a destination inside a real folder.`,
+  'destination-parent-unwritable': (f) => `${f.path} exists but bareloop cannot write to it. Fix its permissions or pick another folder.`,
+  'destination-exists/taken': (f) => `${f.path} already exists. bareloop never overwrites your files. Move or rename it, then try again.`,
+  'destination-write-failed/copy': (f) => `bareloop could not copy the result to ${f.path}. Check that the folder can be written to and has room, then try again.`,
+  'destination-write-failed/report': (f) => `bareloop could not save the report at ${f.path}. Check that the folder can be written to and has room, then try again.`,
+  'destination-output-missing/none': (f) => `The run made no output: there is no non-empty file under ${f.path}. Check what the job was meant to write.`,
+  'destination-output-missing/unreadable': (f) => `bareloop could not read the report it prepared at ${f.path}. Try again.`,
+  'destination-invalid/review-empty': (f) => `The review has no Destination. Type the folder inside the repo where the report should go, like docs/.`,
+  'destination-not-in-repo/absolute': (f) => `${f.path} is not a path inside the repo. A review's report goes in a folder inside the repo, like docs/.`,
+  'destination-not-in-repo/outside': (f) => `${f.path} goes outside the repo. A review's report goes in a folder inside the repo, like docs/.`,
+  'destination-not-in-repo/reserved': (f) => `${f.path} is a place bareloop keeps for its own use (${f.first}/). Pick a folder of your own, like docs/.`,
+  'destination-not-in-repo/link': (f) => `${f.path} reaches outside the repo through a link. A review's report must stay inside the repo. Pick a folder with no link in it.`,
+  'destination-not-directory/review-file': (f) => `${f.path} is a file. For a review, Destination is the folder the report goes into, like docs/.`,
+  'source-manifest-unreadable': (f) => `bareloop could not read its saved source record ${f.path}. Check that the file can be read, then try again.`,
+  'source-manifest-invalid/not-json': (f) => `bareloop's saved source record ${f.path} is damaged (it is not valid JSON). Start the job again.`,
+  'source-manifest-invalid/not-object': (f) => `bareloop's saved source record ${f.path} is damaged (it is not a JSON object). Start the job again.`,
+};
+
+/** @param {string} code @param {string} [why] @returns {string} the table key */
+export const refusalKey = (code, why) => (why ? `${code}/${why}` : code);
+
+/**
+ * The plain sentence for a stop. An unknown (code, why) says so honestly rather than inventing words.
+ * @param {string} code
+ * @param {string} why '' when the code has one case
+ * @param {Facts} facts
+ * @returns {string}
+ */
+export function refusalWords(code, why, facts) {
+  const key = refusalKey(code, why);
+  const row = Object.hasOwn(REFUSAL_WORDS, key) ? REFUSAL_WORDS[key] : null;
+  const sentence = row ? row(facts) : `bareloop stopped here (${key}) and has no plain wording for this yet.`;
+  return facts.details === undefined ? sentence : `${sentence} (details: ${facts.details})`;
+}
