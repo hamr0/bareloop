@@ -1573,6 +1573,19 @@ export const REFUSAL_WORDS = {
   'not-a-field': (f) => `"${f.field}" is not a field of a ${f.what}${f.fields ? ` — fields: ${f.fields}` : ''}`,
 
 
+
+  // what one exit check of a step says when it is not met (src/exits.js evalOne)
+  'exit-eval/not-written': (f) => `${f.path} was not written (does not exist)`,
+  'exit-eval/empty': (f) => `${f.path} is empty — a zero-byte artifact is not progress`,
+  'exit-eval/pattern-mismatch': (f) => `${f.path} exists but does not match the declared pattern ${f.pattern}`,
+  'exit-eval/no-snapshot': (f) => `no pre-step snapshot for ${f.scope} — the tree-changed instrument is unwired (instrument fault, not worker inaction)`,
+  'exit-eval/unchanged': (f) => `0 files changed under ${f.scope} — the tree is byte-identical to the step start (an identical re-write is not a change)`,
+  'exit-eval/files-changed': (f) => `${f.changed} file(s) changed under ${f.scope}`,
+  'exit-eval/not-json': (f) => `${f.path} is not valid JSON: ${f.message}`,
+  'exit-eval/check-unwired': (f) => `check "${f.name}" cannot run — runCheck is not wired (instrument fault: an unrunnable check is a stop, never a silent pass)`,
+  'exit-eval/check-red': (f) => `check "${f.name}" red: ${f.gap}`,
+  'exit-eval/check-crashed': (f) => `check "${f.name}" crashed the seam: ${f.message}`,
+  'exit-eval/unknown-type': (f) => `unknown exit type "${f.type}" — the evaluator cannot judge it (fail closed)`,
 };
 
 /**

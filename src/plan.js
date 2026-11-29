@@ -473,7 +473,7 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
       //     sequential — that composition is the natural shape). No step-scope red
       //     belongs on those arms: it would claim a constraint the evaluator does
       //     not impose. A path nothing ever produces still fails at runtime, with
-      //     the mechanical "<path> was not written (does not exist)" gap.
+      //     the mechanical "not written" gap of the exit check (the table row `exit-eval/not-written`).
       //
       // Fence FIRST, narrowed scope SECOND (see the target/scope arms): the menu is
       // fence-filtered by `legalScopes`, so containment in the scope normally

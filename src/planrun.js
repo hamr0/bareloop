@@ -463,7 +463,7 @@ const REPLAN_GAP_KEEP = '\\S';
  * fix: `res.gap` is `lastGap`, the join of EVERY failing exit's detail in exit order.
  * With `MAX_EXITS_PER_STEP` at 2 and the mandatory `tree-changed` pairing on a write
  * step, a step that wrote nothing leads the block with the EVALUATOR's own prose
- * (`0 files changed under src/** …`) — captured verbatim from a real replan prompt,
+ * (the `exit-eval/unchanged` row: `0 files changed` under the step's scope) — captured verbatim from a real replan prompt,
  * under a label reading "the verification's own output". The close stage's output is
  * one of the details here, never reliably all of them. The payload is left alone: "the
  * step wrote nothing" is exactly what a replanner should be told, and stripping it to
