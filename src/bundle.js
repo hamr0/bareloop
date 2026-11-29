@@ -31,6 +31,7 @@ import { absolutePathLiteralsOf, hashCloseScriptBytes } from './close-integrity.
 // The root export list a close script may legally import (src/exportnames.js, held equal to `src/index.js`'s
 // own export names by tests/exportnames.test.js).
 import { EXPORT_NAMES } from './exportnames.js';
+import { refusalWords } from './refusalwords.js';
 
 /** @typedef {{code: string, path: string, detail?: string}} Red */
 
@@ -345,11 +346,11 @@ export function exportBundle({ spec, closeScripts, registryDir, outDir, bareloop
   // at run time, so there are no close scripts to relocate. `close` and `closeDecl` are alternatives (both is a red).
   const declared = isObj(spec.closeDecl) && spec.close === undefined;
   if (spec.close !== undefined && spec.closeDecl !== undefined) {
-    red('invalid-value', 'spec.closeDecl', 'close and closeDecl are alternatives — a spec declares one');
+    red('invalid-value', 'spec.closeDecl', refusalWords('bundle-red', 'close-alternatives', {}));
     return fail();
   }
   if (!declared && (!Array.isArray(spec.close) || spec.close.length === 0)) {
-    red('invalid-value', 'spec.close', 'a non-empty ordered close stage list (or a closeDecl) is required to export');
+    red('invalid-value', 'spec.close', refusalWords('bundle-red', 'close-required', {}));
     return fail();
   }
   const closeStages = declared ? [] : spec.close;
@@ -359,14 +360,14 @@ export function exportBundle({ spec, closeScripts, registryDir, outDir, bareloop
   // this is the cheapest way to fail and the one most likely to be a mistake
   // (re-exporting into a directory that already holds a prior bundle/blessing).
   if (existsSync(outDir)) {
-    if (!isDir(outDir)) { red('invalid-value', 'outDir', 'exists and is not a directory'); return fail(); }
-    if (readdirSync(outDir).length > 0) { red('outdir-not-empty', outDir, 'exportBundle never merges into an existing directory'); return fail(); }
+    if (!isDir(outDir)) { red('invalid-value', 'outDir', refusalWords('bundle-red', 'outdir-not-dir', {})); return fail(); }
+    if (readdirSync(outDir).length > 0) { red('outdir-not-empty', outDir, refusalWords('bundle-red', 'outdir-not-empty', {})); return fail(); }
   }
 
   // registry: the job must have a bridge minted at THIS exact spec's hash.
   const reg = loadRegistry(registryDir);
   if (!reg.ok && reg.bridges.length === 0) {
-    red('registry-unreadable', registryDir, reg.reds.map((r) => `${r.code}:${r.path}`).join(', ') || 'the registry could not be read');
+    red('registry-unreadable', registryDir, reg.reds.map((r) => `${r.code}:${r.path}`).join(', ') || refusalWords('bundle-red', 'registry-unreadable', {}));
     return fail();
   }
   const currentHash = jobSpecHash(spec);
@@ -385,7 +386,7 @@ export function exportBundle({ spec, closeScripts, registryDir, outDir, bareloop
     || (Array.isArray(b.versions) && b.versions.some((/** @type {any} */ v) => v.specHash === currentHash))
   ));
   if (!hashMatches) {
-    red('no-bridge-at-hash', 'spec', `neither "${spec.job}" nor its shape fork "${forkName}" in ${registryDir} carries a green at this spec's current hash (${currentHash.slice(0, 12)}…) — export ships a run that actually happened, never an unproven draft`);
+    red('no-bridge-at-hash', 'spec', refusalWords('bundle-red', 'no-bridge-at-hash', { job: spec.job, fork: forkName, registryDir, hash: currentHash.slice(0, 12) }));
   }
 
   // close[].cmd shape + import legality, over EVERY stage before writing any of them.
@@ -397,22 +398,22 @@ export function exportBundle({ spec, closeScripts, registryDir, outDir, bareloop
   closeStages.forEach((/** @type {any} */ stage, /** @type {number} */ i) => {
     const at = `close.${i}.cmd`;
     const parsed = parseNodeCmd(isObj(stage) ? stage.cmd : undefined);
-    if (!parsed.ok) { red('close-cmd-unrelocatable', at, `must be "node <absolute path>.mjs …" — got ${JSON.stringify(isObj(stage) ? stage.cmd : stage)}`); return; }
+    if (!parsed.ok) { red('close-cmd-unrelocatable', at, refusalWords('bundle-red', 'close-cmd', { got: JSON.stringify(isObj(stage) ? stage.cmd : stage) })); return; }
     const { scriptPath } = parsed;
     if (byPath.has(scriptPath)) return; // already checked this path from an earlier stage
     const name = basename(scriptPath);
     const collidesWith = byName.get(name);
     if (collidesWith && collidesWith !== scriptPath) {
-      red('close-script-collision', at, `"${name}" is already claimed by ${collidesWith} — two different close scripts cannot share one basename in a flat close/ directory`);
+      red('close-script-collision', at, refusalWords('bundle-red', 'close-collision', { name, other: collidesWith }));
       return;
     }
     byName.set(name, scriptPath);
     byPath.set(scriptPath, name);
     const source = scripts[scriptPath];
-    if (!isNonEmptyString(source)) { red('close-script-missing', at, `closeScripts has no source for ${scriptPath}`); return; }
+    if (!isNonEmptyString(source)) { red('close-script-missing', at, refusalWords('bundle-red', 'close-no-source', { script: scriptPath })); return; }
     for (const imp of relevantImportsOf(source)) {
       if (!isPlainNamedClause(imp.clause, imp.dynamic) || (isRelative(imp.spec) && !isBareloopSrcImport(imp.spec))) {
-        red('close-import-unparsed', at, `${basename(scriptPath)}: "${imp.raw}" is not a plain named import this bundle can verify — a default/namespace/side-effect/dynamic import, or a relative import outside src/ (close/ ships only the named script, so a sibling file would be missing from the bundle)`);
+        red('close-import-unparsed', at, refusalWords('bundle-red', 'close-import-plain', { script: basename(scriptPath), raw: imp.raw }));
         continue;
       }
       // isPlainNamedClause guarantees clause is a non-null `{ ... }` string here
@@ -421,12 +422,12 @@ export function exportBundle({ spec, closeScripts, registryDir, outDir, bareloop
         .filter(Boolean);
       for (const name of names) {
         if (!exportNames.has(name)) {
-          red('close-import-unexported', at, `${basename(scriptPath)} imports "${name}" from bareloop's src, which src/index.js does not export`);
+          red('close-import-unexported', at, refusalWords('bundle-red', 'close-import-unexported', { script: basename(scriptPath), name }));
         }
       }
     }
     for (const lit of absolutePathLiteralsOf(source)) {
-      red('close-absolute-path', at, `${basename(scriptPath)}: bakes in the absolute path "${lit}" — a close judges the cwd the runner gives it, never a path baked into the script (F8/F129)`);
+      red('close-absolute-path', at, refusalWords('bundle-red', 'close-absolute-path', { script: basename(scriptPath), literal: lit }));
     }
     // PRD item 27/M2 — the spec's OWN sha256 (if it carries one) must agree
     // with the bytes actually being packed into the bundle: the two
@@ -439,7 +440,7 @@ export function exportBundle({ spec, closeScripts, registryDir, outDir, bareloop
     if (isNonEmptyString(stage.sha256)) {
       const actual = hashCloseScriptBytes(source);
       if (actual !== stage.sha256) {
-        red('close-sha-mismatch', at, `${basename(scriptPath)}: signed sha256 ${stage.sha256.slice(0, 12)}… does not match the script bytes being packed (${actual.slice(0, 12)}…) — re-sign before exporting`);
+        red('close-sha-mismatch', at, refusalWords('bundle-red', 'close-sha-mismatch', { script: basename(scriptPath), signed: stage.sha256.slice(0, 12), actual: actual.slice(0, 12) }));
       }
     }
   });
@@ -606,7 +607,7 @@ export function readBundle(dir) {
   const red = (/** @type {string} */ code, /** @type {string} */ path, /** @type {string} */ detail) => reds.push({ code, path, detail });
 
   if (!isDir(dir)) {
-    red('bundle-missing', dir, 'not a directory');
+    red('bundle-missing', dir, refusalWords('bundle-red', 'not-a-directory', {}));
     return { ok: false, reds, spec: null, manifest: null, bridges: [], blessing: null, history: [] };
   }
 
@@ -619,7 +620,7 @@ export function readBundle(dir) {
     let recomputed = null;
     try { recomputed = bundleHash(dir); } catch { recomputed = null; }
     if (recomputed === null || recomputed !== manifestR.value.bundleHash) {
-      red('bundle-tampered', 'manifest.bundleHash', `stored ${manifestR.value.bundleHash ?? '<none>'} vs recomputed ${recomputed ?? '<unreadable>'}`);
+      red('bundle-tampered', 'manifest.bundleHash', refusalWords('bundle-red', 'hash-differs', { stored: manifestR.value.bundleHash ?? '<none>', recomputed: recomputed ?? '<unreadable>' }));
     }
   }
 
@@ -702,7 +703,7 @@ export function checkEnvelope(spec, envelope = {}) {
       continue;
     }
     if (typeof s[field] === 'number' && e[field] > s[field]) {
-      reds.push({ code: 'envelope-widen', path: field, detail: `${e[field]} exceeds the bundle's signed ${field} (${s[field]}) — a raise needs your yes: type yes when asked, or pass --yes` });
+      reds.push({ code: 'envelope-widen', path: field, detail: refusalWords('bundle-red', 'cap-raise', { value: e[field], field, signed: s[field] }) });
     }
   }
   return { ok: reds.length === 0, reds };
@@ -763,7 +764,7 @@ export function verifyBlessing(bundle) {
   if (!isObj(b.blessing)) return { ok: false, unblessed: true, reds: [] };
   const manifestHash = isObj(b.manifest) ? b.manifest.bundleHash : undefined;
   if (b.blessing.bundleHash !== manifestHash) {
-    return { ok: false, unblessed: false, reds: [{ code: 'blessing-stale', path: 'blessing.bundleHash', detail: `blessed ${b.blessing.bundleHash ?? '<none>'} vs manifest ${manifestHash ?? '<none>'} — re-export and re-approve` }] };
+    return { ok: false, unblessed: false, reds: [{ code: 'blessing-stale', path: 'blessing.bundleHash', detail: refusalWords('bundle-red', 'blessing-stale', { blessed: b.blessing.bundleHash ?? '<none>', manifest: manifestHash ?? '<none>' }) }] };
   }
   return { ok: true, unblessed: false, reds: [] };
 }
@@ -804,7 +805,7 @@ export function checkBundleDeps(bundleDir) {
     reds.push({
       code: 'bundle-deps-missing',
       path: bundleDir,
-      detail: `close scripts cannot resolve their own "bareloop" dependency — run: cd ${bundleDir} && npm install`,
+      detail: refusalWords('bundle-red', 'deps-missing', { dir: bundleDir }),
     });
     return { ok: false, reds };
   }

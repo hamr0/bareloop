@@ -1719,6 +1719,26 @@ export const REFUSAL_WORDS = {
   'review-door/close-tampered': (f) => `the close script's bytes no longer match its signed sha256 (close-tampered) — the accept is refused rather than re-run against a script nobody vouched for. ${f.detail}`,
   'review-door/no-seed': () => 'this run left no seed on its spine (`close-decl.seedRef`), and a declared close measures against a seed — re-proving against a guessed baseline would grade a tree nobody chose',
   'review-door/stage-red': (f) => `the close's mechanical stage "${f.stage}" no longer passes on this tree (${f.verdict}) — the tree moved under you, so the accept is refused rather than applied to work you did not read. ${f.gap}`,
+
+  // why a bundle cannot be exported, read, run with these caps or trusted (src/bundle.js exportBundle, readBundle, checkEnvelope, verifyBlessing, checkBundleDeps)
+  'bundle-red/close-alternatives': () => 'close and closeDecl are alternatives — a spec declares one',
+  'bundle-red/close-required': () => 'a non-empty ordered close stage list (or a closeDecl) is required to export',
+  'bundle-red/outdir-not-dir': () => 'exists and is not a directory',
+  'bundle-red/outdir-not-empty': () => 'exportBundle never merges into an existing directory',
+  'bundle-red/registry-unreadable': () => 'the registry could not be read',
+  'bundle-red/no-bridge-at-hash': (f) => `neither "${f.job}" nor its shape fork "${f.fork}" in ${f.registryDir} carries a green at this spec's current hash (${f.hash}…) — export ships a run that actually happened, never an unproven draft`,
+  'bundle-red/close-cmd': (f) => `must be "node <absolute path>.mjs …" — got ${f.got}`,
+  'bundle-red/close-collision': (f) => `"${f.name}" is already claimed by ${f.other} — two different close scripts cannot share one basename in a flat close/ directory`,
+  'bundle-red/close-no-source': (f) => `closeScripts has no source for ${f.script}`,
+  'bundle-red/close-import-plain': (f) => `${f.script}: "${f.raw}" is not a plain named import this bundle can verify — a default/namespace/side-effect/dynamic import, or a relative import outside src/ (close/ ships only the named script, so a sibling file would be missing from the bundle)`,
+  'bundle-red/close-import-unexported': (f) => `${f.script} imports "${f.name}" from bareloop's src, which src/index.js does not export`,
+  'bundle-red/close-absolute-path': (f) => `${f.script}: bakes in the absolute path "${f.literal}" — a close judges the cwd the runner gives it, never a path baked into the script (F8/F129)`,
+  'bundle-red/close-sha-mismatch': (f) => `${f.script}: signed sha256 ${f.signed}… does not match the script bytes being packed (${f.actual}…) — re-sign before exporting`,
+  'bundle-red/not-a-directory': () => 'not a directory',
+  'bundle-red/hash-differs': (f) => `stored ${f.stored} vs recomputed ${f.recomputed}`,
+  'bundle-red/cap-raise': (f) => `${f.value} exceeds the bundle's signed ${f.field} (${f.signed}) — a raise needs your yes: type yes when asked, or pass --yes`,
+  'bundle-red/blessing-stale': (f) => `blessed ${f.blessed} vs bundle ${f.manifest} — re-export and re-approve`,
+  'bundle-red/deps-missing': (f) => `close scripts cannot resolve their own "bareloop" dependency — run: cd ${f.dir} && npm install`,
 };
 
 /**
