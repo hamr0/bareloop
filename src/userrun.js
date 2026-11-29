@@ -84,6 +84,7 @@ import { claimRun, monthlyRefusalText, legSpend, chainSpend } from './monthly.js
 import { ConfigError } from './config.js';
 import { learnAtRunEnd, handedHints, releaseRun } from './learnstore.js';
 import { commandFor } from './invoke.js';
+import { endNotStarted } from './refusalwords.js';
 import { keyNameFor, keyValueOf, priceReadout, ratesFor, ratesOfLine, resolveWorker, rowsForHome, REFUSE_NAME_MODEL } from './providerrows.js';
 // the banner's wall arithmetic, extracted so it is reachable by a test (F83): the
 // end-of-run readout sits past the approval gate, so nothing could ever drive it here
@@ -1531,7 +1532,7 @@ async function execute(ctx) {
       ticket = { number: picked.number, mcp: ctx.pickNewest.mcp, ...(ctx.pickNewest.repo ? { repo: /** @type {const} */ (true) } : {}) };
       out(`${SELECTOR}: no --ticket given, so this run takes the newest ticket it has not run: #${picked.number}.`);
     } else if (picked.nothingNew === true) pickSkip = `${picked.say} Nothing spent.`;   // a race with a scheduled run: a quiet SKIP (the R5 shape), not a failure
-    else pickRefusal = /did not start|Nothing spent\.$/.test(picked.say) ? picked.say : `${picked.say} The run did not start. Nothing spent.`;
+    else pickRefusal = endNotStarted(picked.say);
   }
   // every row carries its runner's pid and the leg cap, limit set or not: a limit set LATER still holds it
   /** @type {import('./runlist.js').RunRow} */
@@ -1686,7 +1687,7 @@ async function execute(ctx) {
       }
     }
     if (!fresh.ok) {
-      const words = /did not start|Nothing spent\.$/.test(fresh.error) ? fresh.error : `${fresh.error}. The run did not start. Nothing spent.`;
+      const words = endNotStarted(fresh.error, '. ');
       err(`${SELECTOR}: ${fresh.error}`);
       settleRefused(words);   // settled, not released: a released leg-1 row is unlisted, and the person must see why
       throw new ExitSignal(2);

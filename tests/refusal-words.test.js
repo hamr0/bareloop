@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const srcDir = process.env.BARELOOP_REFUSAL_SRC_DIR ?? fileURLToPath(new URL('../src', import.meta.url));
-const { REFUSAL_WORDS, refusalKey, refusalWords } = await import(pathToFileURL(`${srcDir}/refusalwords.js`).href);
+const { REFUSAL_WORDS, refusalKey, refusalWords, isNotStarted, endNotStarted, withoutNotSpent } = await import(pathToFileURL(`${srcDir}/refusalwords.js`).href);
 /** the files that use the owner (src/source.js is read by the `refuse` shape, the rest by `refusalWords`); a file only PARTLY moved (rubricstep, kinds, shell) also stays in tests/plain-source-refusals.test.js until the rest of its sentences move */
 const MOVED = ['checksuggest', 'fencepointcall', 'checklist', 'destpoint', 'noteask', 'reviewpick', 'sheetrun', 'sheetlook', 'shapelook', 'rubricstep', 'kinds', 'pagemap', 'repocite', 'detectlang', 'shell'];
 const read = (/** @type {string} */ name) => readFileSync(`${srcDir}/${name}.js`, 'utf8');
@@ -75,4 +75,16 @@ test('a moved file carries no sentence the table already owns', () => {
     for (const frag of fragments) if (text.includes(frag)) bad.push(`${name}.js carries "${frag.slice(0, 60)}"`);
   }
   assert.deepEqual(bad, []);
+});
+
+test('the "did not start / Nothing spent." words are written and read back by the table (isNotStarted, endNotStarted, withoutNotSpent)', () => {
+  assert.equal(isNotStarted('x. The run did not start. Nothing spent.'), true);
+  assert.equal(isNotStarted('x. Nothing spent.'), true);
+  assert.equal(isNotStarted('the ticket is gone'), false);
+  assert.equal(endNotStarted('the ticket is gone'), 'the ticket is gone The run did not start. Nothing spent.');
+  assert.equal(endNotStarted('the ticket is gone', '. '), 'the ticket is gone. The run did not start. Nothing spent.');
+  assert.equal(endNotStarted('already. Nothing spent.', '. '), 'already. Nothing spent.');
+  assert.equal(withoutNotSpent('Destination is wrong. Nothing spent.'), 'Destination is wrong.');
+  assert.equal(withoutNotSpent('no tail here'), 'no tail here');
+  assert.equal(endNotStarted(withoutNotSpent('a. Nothing spent.')), 'a. The run did not start. Nothing spent.');
 });

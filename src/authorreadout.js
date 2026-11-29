@@ -35,6 +35,7 @@ import { jobTypeLine } from './sourcedefaults.js';
 import { planFromSpec, kindOfCheck } from './panel/jobplan.js';
 import { decidedWords } from './draftspend.js';
 import { ticketFilterWords } from './ticketfilter.js';
+import { withoutNotSpent } from './refusalwords.js';
 
 /**
  * @param {{goal?: string|null, closeDecl?: any}} spec the RESOLVED spec — the bytes
@@ -287,14 +288,14 @@ const RECORD_STR_MAX = 600;
  * @param {unknown} s @returns {string} */
 function fullText(s) {
   // every caller renders a drafting refusal AFTER a model call was paid; a red text written for the $0 front doors ends "Nothing spent." — false here
-  const one = redactSecrets(String(s ?? '')).replace(/\s+/g, ' ').trim().replace(/\s*Nothing spent\.$/, '');
+  const one = withoutNotSpent(redactSecrets(String(s ?? '')).replace(/\s+/g, ' ').trim());
   return one.length > 400 ? `${one.slice(0, 400)}…` : one;
 }
 
 /** model-derived text in a person-facing line: scrubbed, one line, bounded
  * @param {unknown} s @returns {string} */
 function safeText(s) {
-  const one = redactSecrets(String(s ?? '')).replace(/\s+/g, ' ').trim();
+  const one = withoutNotSpent(redactSecrets(String(s ?? '')).replace(/\s+/g, ' ').trim());
   return one.length > PLAIN_QUOTE_MAX ? `${one.slice(0, PLAIN_QUOTE_MAX)}…` : one;
 }
 

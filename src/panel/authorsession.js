@@ -21,6 +21,7 @@
 // means or what an answer does — only where the answer comes from.
 
 import { judgePick, keyValueOf, modelChoiceFor, ratesOfLine, rowsForHome } from '../providerrows.js';
+import { withoutNotSpent } from '../refusalwords.js';
 import {
   mkdirSync, existsSync, writeFileSync, readdirSync,
 } from 'node:fs';
@@ -978,7 +979,7 @@ export function createSession(card, deps = {}) {
       const readNewestTicket = async (url) => {
         const rows = (() => { try { return readRunList({ home: configHome }).rows; } catch { return []; } })();
         const picked = await (deps.newestUnrunTicket ?? newestUnrunTicket)({ job: card.jobName, rows, inputs: INPUTS, mcp: /** @type {{server: string, tools: string[]}} */ (ticketFlow) });
-        if (!picked.ok) return { ok: false, error: picked.say.replace(/\s*Nothing spent\.$/, '') };
+        if (!picked.ok) return { ok: false, error: withoutNotSpent(picked.say) };
         const t = await (deps.readTicketFn ?? readTicket)({ mcp: /** @type {{server: string, tools: string[]}} */ (ticketFlow), listUrl: url, number: picked.number });
         return t.ok ? { ok: true, text: t.ticket.text, url } : { ok: false, error: t.error };
       };

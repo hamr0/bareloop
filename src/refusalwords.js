@@ -13,6 +13,14 @@
 const SPEND_CAP = 'the spend cap was reached';
 /** the last sentence of every refusal at a run's start */
 const NOT_STARTED = 'The run did not start. Nothing spent.';
+/** @param {unknown} s a refusal sentence @returns {boolean} whether it already says the run did not start / nothing was spent (the reader of {@link NOT_STARTED}'s words) */
+export const isNotStarted = (s) => /did not start|Nothing spent\.$/.test(String(s));
+/** a refusal made at a run's start says, once, that the run did not start and nothing was spent: the sentence as it is when it says so already, else with {@link NOT_STARTED} after `sep`
+ * @param {string} s @param {string} [sep] @returns {string} */
+export const endNotStarted = (s, sep = ' ') => (isNotStarted(s) ? s : `${s}${sep}${NOT_STARTED}`);
+/** a $0 refusal's sentence without its closing "Nothing spent." (a caller whose own words say what was or was not changed)
+ * @param {string} s @returns {string} */
+export const withoutNotSpent = (s) => s.replace(/\s*Nothing spent\.$/, '');
 
 /** the sentences said by more than one place (a source file, a repo input line, a rubric input line): one wording each, the rows only add where the sentence is said */
 const WORDS = {

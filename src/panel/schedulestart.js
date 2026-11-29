@@ -17,6 +17,7 @@ import { parseInputs } from '../jobblock.js';
 import { judgePick, keyValueOf } from '../providerrows.js';
 import { recheck } from '../triggerfiles.js';
 import { scheduledWords } from '../schedulewords.js';
+import { withoutNotSpent } from '../refusalwords.js';
 import { signRun } from './authorroutes.js';
 import { startDestinationProblem } from './authorsession.js';
 import { removePrRef } from '../worktree.js';
@@ -160,7 +161,7 @@ export function createStarter(deps) {
       const destProblem = startDestinationProblem({
         inputs: inputsText, destination: destinationOf(schedule, fire.spec, pre.card.destination), checkType: fire.spec.verdictType === 'soft-green' ? 'rubric' : 'deterministic',
       });
-      if (destProblem !== null) return { ok: false, why: `${destProblem.replace(/ Nothing spent\.$/, '')} Nothing started.` };
+      if (destProblem !== null) return { ok: false, why: `${withoutNotSpent(destProblem)} Nothing started.` };
       // the inputs are there: the arriving file, looked at again at use time; a clock fire's first input, when it is a local path
       if (cause.kind === 'file') {
         const r = recheck({ path: cause.path, sha: cause.sha });
@@ -223,7 +224,7 @@ export function createStarter(deps) {
         const ip = parseInputs(card.inputs);
         if (!ip.ok) return { ok: false, why: `${ip.error}. Nothing started.`, consumed };
         const made = await deps.startSession(card, { spec, workflowKey: schedule.workflowKey }, ip.inputs, { headless: true });
-        if (!made.ok) return { ok: false, why: `${made.error.replace(/ Nothing spent\.$/, '')} Nothing started.`.replace(/\.\. /g, '. '), consumed };
+        if (!made.ok) return { ok: false, why: `${withoutNotSpent(made.error)} Nothing started.`.replace(/\.\. /g, '. '), consumed };
         const { session } = made;
         const t0 = Date.now();
         const settled = new Set(['prepared', 'refused', 'error', 'abandoned', 'signing-failed', 'install-needed']);

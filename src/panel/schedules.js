@@ -31,6 +31,7 @@ import {
   SCHEDULE_WORDS, dateTimeWords, gaveUpDateWords, lateRefusalWords, nextInWords, nextSlotShort, nextTimeWords, retryNextWords, sameMonthAs, scheduledNextFor, scheduledWords, lookProblemWords, skippedWords,
 } from '../schedulewords.js';
 import { buildReuseSpec, startDestinationProblem, validateReuseCard } from './authorsession.js';
+import { withoutNotSpent } from '../refusalwords.js';
 
 /** a spawn error after the consuming row releases it at most this many times; then it stays consumed (bounded rows) */
 export const MAX_RELEASES = 3;
@@ -282,7 +283,7 @@ export function createScheduleDoor(deps) {
     // the SAME Destination check the session start runs (never a copy), at both clicks: a fire that would be refused for its
     // Destination is never signed
     const destProblem = startDestinationProblem({ ...card, checkType: pre.spec.verdictType === 'soft-green' ? 'rubric' : 'deterministic' });
-    if (destProblem !== null) return reply(400, { refused: 'bad-card', say: `${destProblem.replace(/ Nothing spent\.$/, '')} Nothing was changed.` });
+    if (destProblem !== null) return reply(400, { refused: 'bad-card', say: `${withoutNotSpent(destProblem)} Nothing was changed.` });
     const ip = parseInputs(card.inputs);
     if (isFileTrigger(trigger)) {
       // a repo job's later inputs must be tracked files inside the repo, so an outside file cannot be one (I.3)
