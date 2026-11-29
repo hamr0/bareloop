@@ -113,7 +113,7 @@ export function checkRunningNote({ elapsedMs }) {
  * @param {number} limitMs @returns {string}
  */
 export function checkTimedOutText(limitMs) {
-  return refusalWords('check-limit', 'timed-out', { span: checkLimitSpan(limitMs) });
+  return refusalWords('check-limit', 'not-finished', { span: checkLimitSpan(limitMs) });
 }
 /** a check limit as a span of words ("30 minutes", "45 seconds") @param {number} limitMs @returns {string} */
 export function checkLimitSpan(limitMs) {

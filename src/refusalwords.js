@@ -312,7 +312,7 @@ export const REFUSAL_WORDS = {
   'processes-left': (f) => `Some test processes did not stop: pid ${joined(f.pids, ', ')}. To stop them: kill ${joined(f.pids, ' ')}`,
   // the stops of the close's own instrument (src/shell.js sh(), src/kinds.js): what a person reads in the replay report and in the goal-not-met line. The marker is part of the words, written here only.
   'instrument/stopped': (f) => `${INSTRUMENT}"${f.cmd}" was stopped before it finished`,
-  'instrument/timed-out': (f) => `${INSTRUMENT}"${f.cmd}" did not finish inside ${f.timeoutMs}ms`,
+  'instrument/not-finished': (f) => `${INSTRUMENT}"${f.cmd}" did not finish inside ${f.timeoutMs}ms`,
   'instrument/too-much-output': (f) => `${INSTRUMENT}"${f.cmd}" output was bigger than ${Number(f.maxBuffer) >= 1048576 ? `${Number(f.maxBuffer) / 1048576} MB` : `${f.maxBuffer} bytes`}, so it was cut off and any number read from it is unknown, not zero`,
   'instrument/not-run': (f) => `${INSTRUMENT}"${f.argv}" could not be run (${f.cause})`,
   'instrument/null-exit': (f) => `${INSTRUMENT}"${f.cmd}" returned a null exit code (killed by ${f.signal ?? 'an unknown signal'})`,
@@ -832,7 +832,7 @@ export const REFUSAL_WORDS = {
   'pause-record-missing/run-end': () => 'HUMAN REVIEW \u2014 the run paused for a person but wrote no `hitl-pause` record; read the spine and the patient\n'
     + 'yourself before answering. Nothing here can stand in for the evidence it did not write.',
   'check-limit/running': (f) => `Tests are still running (${f.minutes} min so far).`,
-  'check-limit/timed-out': (f) => `Your tests did not finish inside ${f.span}, so bareloop could not see where they start. Nothing ran and no run money was spent.`,
+  'check-limit/not-finished': (f) => `Your tests did not finish inside ${f.span}, so bareloop could not see where they start. Nothing ran and no run money was spent.`,
   'check-limit/run-tab': (f) => `Your tests did not finish inside ${f.span}, so nothing was judged. Resume runs them again.`,
   'gap/trimmed': (f) => `[${f.marker} ${f.withheld} of ${f.total} lines withheld — the cap is ${f.cap}]`,
   'close-scan/stat': (f) => `${f.rel}: could not stat (${f.code}) — NOT scanned`,
@@ -1310,7 +1310,7 @@ export const REFUSAL_WORDS = {
   'settings-check/shadowed': () => endNothingStarted('An earlier path has an MCP with this name, so this one is not used.'),
   'settings-check/already-checking': () => 'That MCP is being checked right now.',
   'settings-check/log-failed': () => 'The check ran but its result could not be saved.',
-  'settings-check/timed-out': () => 'The server did not answer in time.',
+  'settings-check/no-answer': () => 'The server did not answer in time.',
   'settings-check/not-started': () => 'The server did not start.',
   'settings-check/gone': () => 'The server is not in the list any more.',
   'settings-check/failed': () => 'The check failed.',

@@ -261,7 +261,7 @@ export async function sh(cmd, args, { cwd, env: declared = {}, timeoutMs = DEFAU
     // AFTER A KILL, the box is checked: a process still in it is named in the stop (said only then)
     const left = boxPid !== null && (code === 'ETIMEDOUT' || code === 'ENOBUFS' || code === 'ABORTED') ? await boxSurvivors(boxPid, listBox) : [];
         if (code === 'ABORTED') return { stop: refusalWords('instrument', 'stopped', { cmd }), fault: STOP_FAULTS.KILLED, ...(left.length ? { survivors: left } : {}) };
-    if (code === 'ETIMEDOUT') return { stop: refusalWords('instrument', 'timed-out', { cmd, timeoutMs }), fault: STOP_FAULTS.TIMED_OUT, ...(left.length ? { survivors: left } : {}) };
+    if (code === 'ETIMEDOUT') return { stop: refusalWords('instrument', 'not-finished', { cmd, timeoutMs }), fault: STOP_FAULTS.TIMED_OUT, ...(left.length ? { survivors: left } : {}) };
     if (code === 'ENOBUFS') return { stop: refusalWords('instrument', 'too-much-output', { cmd, maxBuffer }), fault: STOP_FAULTS.CRASHED, ...(left.length ? { survivors: left } : {}) };
     return { stop: refusalWords('instrument', 'not-run', { argv, cause: code ?? String(r.error.message) }), fault: STOP_FAULTS.FAILED };
   }

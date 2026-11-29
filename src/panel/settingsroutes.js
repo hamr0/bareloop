@@ -259,7 +259,7 @@ export function createSettingsRoutes(opts) {
 
   /** the plain sentence for a failed `check tools`; the library's own message can hold the start command, so it is never passed on @param {any} e */
   function checkFailure(e) {
-    if (e?.context?.timeout === true) return refusalWords('settings-check', 'timed-out', {});
+    if (e?.context?.timeout === true) return refusalWords('settings-check', 'no-answer', {});
     if (e?.context?.spawnError === true) return refusalWords('settings-check', 'not-started', {});
     if (e?.context?.notFound === true) return refusalWords('settings-check', 'gone', {});
     return refusalWords('settings-check', 'failed', {});
