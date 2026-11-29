@@ -32,14 +32,13 @@ function endOfString(s, start) {
 // a piece of its own words, so a new person-facing string with jargon fails here and has to be reworded.
 // BARELOOP_OLD_SRC_DIR points the scan at a folder of older copies (used to show the test goes red).
 // The developer-only command lines (authorrun, interviewrun) speak to an operator, not to the panel's person, so they are not scanned.
-const SCANNED = ['kinds', 'rubricstep', 'reuse', 'trend', 'userrun', 'planrun', 'u-readout', 'shell', 'detectlang', 'authorflow', 'plan',
+const SCANNED = ['kinds', 'rubricstep', 'reuse', 'trend', 'userrun', 'planrun', 'u-readout', 'shell', 'authorflow', 'plan',
   'pagemap', 'authorscout', 'authoring'];
 // ('class-ceiling' is a red's code, not shown text.)
 const NOT_SHOWN = {
   authorflow: ['frozen beside CONFIRM_MENU', 'the frozen instruction', 'needs a non-empty writeScope', 'writeScope'],
   authoring: ['class-ceiling'],
   authorscout: ['at the seed commit'],
-  detectlang: ['its own manifest list'],
   planrun: ['readShim: this arm'],
   userrun: ['--draft-spent-usd', 'SOURCE-MANIFEST-RED', 'WATCHDOG FAILED', 'SPINE LEAK', 'source manifest for the workdir'],
 };

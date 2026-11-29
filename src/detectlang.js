@@ -43,6 +43,7 @@ import { dirname, resolve } from 'node:path';
 import { GENRE_LANGUAGES } from './authoring.js';
 import { GENRE, REFUSAL_CATEGORY, REFUSAL_LIB } from './authorjob.js';
 import { nearestGitAncestor } from './source.js';
+import { refusalWords } from './refusalwords.js';
 
 /** @typedef {{code: string, path: string, detail: string, [k: string]: any}} Red */
 /** @typedef {{kind: 'request-red', verb: string|null, path: string, detail: string,
@@ -137,18 +138,16 @@ function matchesIn(dir) {
  * @returns {LangRefusal}
  */
 function unsupportedRefusal(language, manifest) {
-  const detail = `We can't run this kind of job yet: the nearest project file is ${manifest}, which names "${language}" `
-    + `as this repository's language. The catalogue only has ${GENRE} genre data for ${GENRE_LANGUAGES.join(' and ')} `
-    + `today — a language it has no data for must refuse rather than author a close without the guards it cannot `
-    + 'supply.';
+  const facts = { manifest, language, genre: GENRE, languages: GENRE_LANGUAGES };
+  const detail = refusalWords('language-unsupported', 'detail', { ...facts });
   return {
     kind: 'request-red',
     verb: 'language-unsupported',
     path: 'lang',
     detail,
     options: [
-      `wait for a later build to add ${language} (PRD item 33 M3b)`,
-      `restate the job for ${GENRE_LANGUAGES.join(' or ')}, the languages this catalogue currently measures`,
+      refusalWords('language-unsupported', 'wait', { ...facts }),
+      refusalWords('language-unsupported', 'restate', { ...facts }),
     ],
     red: {
       code: 'request-red', path: 'lang', detail, verb: 'language-unsupported', lib: REFUSAL_LIB, category: REFUSAL_CATEGORY,

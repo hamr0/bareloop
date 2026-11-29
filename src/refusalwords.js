@@ -26,6 +26,8 @@ const WORDS = {
 };
 /** what a rule the page cannot show is called, where `where` is ' on the page' or '' */
 const CANT_CHECK = (/** @type {unknown} */ where) => `I can't check this${where}`;
+/** a list fact said as words: the items joined by `sep` (a single value says itself) */
+const joined = (/** @type {unknown} */ list, /** @type {string} */ sep) => (Array.isArray(list) ? list.join(sep) : String(list));
 /** the end of the red for an item whose `file` is not a tracked file */
 const NAME_A_FILE = 'write the path of one tracked file as the repo lists it, for example src/example.js';
 /** the start of a repo-job Inputs refusal, and the frame of a rubric-job Inputs refusal */
@@ -218,6 +220,10 @@ export const REFUSAL_WORDS = {
   'repo-cite/not-regular': (f) => `"${f.path}" is not a regular file (a link or a folder), so its quotes cannot be checked`,
   'repo-cite/not-there': (f) => `"${f.path}" is listed by the repo but is not there to read, so its quotes cannot be checked`,
   'repo-cite/too-big': (f) => `the files the items name are ${f.sizeMb} MB together, over the ${f.maxMb} MB the quote check can read; name fewer or smaller files`,
+  // a code job whose repository is in a language the catalogue has no data for (src/detectlang.js): the refusal and its two options
+  'language-unsupported/detail': (f) => `We can't run this kind of job yet: the nearest project file is ${f.manifest}, which names "${f.language}" as this repository's language. The catalogue only has ${f.genre} genre data for ${joined(f.languages, ' and ')} today \u2014 a language it has no data for must refuse rather than author a close without the guards it cannot supply.`,
+  'language-unsupported/wait': (f) => `wait for a later build to add ${f.language} (PRD item 33 M3b)`,
+  'language-unsupported/restate': (f) => `restate the job for ${joined(f.languages, ' or ')}, the languages this catalogue currently measures`,
   // the recorded inputs a rubric step reads at drafting and at run start (src/rubricstep.js readFrozenInputs)
   'recorded-inputs/repo-listing': (f) => `the repo's files could not be listed: ${f.message}`,
   'recorded-inputs/no-input': (f) => `the source record has no input labelled "${f.label}"`,
