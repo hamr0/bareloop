@@ -1375,6 +1375,20 @@ export const REFUSAL_WORDS = {
   'sign-refused/plan-unreadable': () => 'could not read the signed spec to compare it with the plan you were shown \u2014 refusing to sign',
   'sign-refused/no-schedule-door': () => 'this panel cannot keep a schedule, so the job was not signed',
   'sign-refused/schedule-unreadable': () => 'could not read the signed spec to sign its schedule \u2014 refusing to sign',
+
+  // the Import page's folder picker and its import route (src/panel/importroutes.js)
+  'import-path/not-text': () => 'the path must be text',
+  'import-path/too-long': () => 'that path is too long',
+  'import-path/bad-character': () => 'that path has a character no folder name can have',
+  'import-path/other-home': () => "only ~ and ~/\u2026 are understood, not another user's home",
+  'import-path/not-absolute': () => 'use an absolute path (starting with / or ~)',
+  'import-path/no-folder': (f) => `no such folder: ${f.path}`,
+  'import-path/cannot-open': (f) => `could not open ${f.path} (${f.code})`,
+  'import-path/not-a-folder': (f) => `not a folder: ${f.path}`,
+  'import-route/cannot-read': (f) => `could not read ${f.path} (${f.code})`,
+  'import-route/no-such-job': () => 'no such imported job',
+  'import-route/not-clean': (f) => `${f.path} is not a clean exported job folder \u2014 ${Array.isArray(f.reds) ? (f.reds.length > 0 ? f.reds.map((/** @type {{code: string, path: string}} */ x) => `${x.code} (${x.path})`).join('; ') : 'it has no list of its files') : f.reds}`,
+  'import-route/record-failed': (f) => `could not record the import: ${f.message}`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */

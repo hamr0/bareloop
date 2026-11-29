@@ -26,6 +26,7 @@ import {
 } from 'node:fs';
 import { dirname, join, isAbsolute, resolve } from 'node:path';
 import { checkHumanGuard } from './authorroutes.js';
+import { refusalWords } from '../refusalwords.js';
 import { readBundle, verifyBlessing } from '../bundle.js';
 import { runlistHome } from '../runlist.js';
 import { statusFor, GOAL_MET_LINE } from './status.js';
@@ -42,24 +43,24 @@ export const MAX_PATH_LEN = 4096;
  */
 export function resolveFsPath(input, userHome) {
   const raw = input === undefined || input === null ? '' : input;
-  if (typeof raw !== 'string') return { ok: false, error: 'the path must be text' };
-  if (raw.length > MAX_PATH_LEN) return { ok: false, error: 'that path is too long' };
-  if (raw.includes('\0')) return { ok: false, error: 'that path has a character no folder name can have' };
+  if (typeof raw !== 'string') return { ok: false, error: refusalWords('import-path', 'not-text', {}) };
+  if (raw.length > MAX_PATH_LEN) return { ok: false, error: refusalWords('import-path', 'too-long', {}) };
+  if (raw.includes('\0')) return { ok: false, error: refusalWords('import-path', 'bad-character', {}) };
   let want = raw.trim();
   if (want === '') want = userHome;
   else if (want === '~') want = userHome;
   else if (want.startsWith('~/')) want = join(userHome, want.slice(2));
-  else if (want.startsWith('~')) return { ok: false, error: 'only ~ and ~/… are understood, not another user\'s home' };
-  if (!isAbsolute(want)) return { ok: false, error: 'use an absolute path (starting with / or ~)' };
+  else if (want.startsWith('~')) return { ok: false, error: refusalWords('import-path', 'other-home', {}) };
+  if (!isAbsolute(want)) return { ok: false, error: refusalWords('import-path', 'not-absolute', {}) };
   const requested = resolve(want);
   /** @type {string} */
   let real;
   try { real = realpathSync(requested); } catch (/** @type {any} */ e) {
-    return { ok: false, error: e?.code === 'ENOENT' ? `no such folder: ${requested}` : `could not open ${requested} (${e?.code ?? 'error'})` };
+    return { ok: false, error: e?.code === 'ENOENT' ? refusalWords('import-path', 'no-folder', { path: requested }) : refusalWords('import-path', 'cannot-open', { path: requested, code: e?.code ?? 'error' }) };
   }
   let isDir = false;
   try { isDir = statSync(real).isDirectory(); } catch { isDir = false; }
-  if (!isDir) return { ok: false, error: `not a folder: ${real}` };
+  if (!isDir) return { ok: false, error: refusalWords('import-path', 'not-a-folder', { path: real }) };
   return { ok: true, requested, path: real };
 }
 
@@ -306,7 +307,7 @@ export function createImportRoutes(opts) {
           entries: l.entries, truncated: l.truncated, stopped: l.stopped, visited: l.visited, depth: SEARCH_DEPTH,
         });
       } catch (/** @type {any} */ e) {
-        send(400, { ok: false, error: `could not read ${r.path} (${e?.code ?? 'error'})` });
+        send(400, { ok: false, error: refusalWords('import-route', 'cannot-read', { path: r.path, code: e?.code ?? 'error' }) });
       }
       return true;
     }
@@ -314,7 +315,7 @@ export function createImportRoutes(opts) {
     if (viewM) {
       if (req.method !== 'GET') { send(405, { ok: false, error: 'GET only' }); return true; }
       const row = readImports(opts.home).find((x) => x.id === viewM[1]);
-      if (!row) { send(404, { ok: false, error: 'no such imported job' }); return true; }
+      if (!row) { send(404, { ok: false, error: refusalWords('import-route', 'no-such-job', {}) }); return true; }
       send(200, { ok: true, ...viewOf(row) });
       return true;
     }
@@ -340,15 +341,14 @@ export function createImportRoutes(opts) {
     if (!r.ok) { send(400, r); return true; }
     const bundle = readBundle(r.path);
     if (!bundle.ok || !bundle.manifest || typeof bundle.manifest.job !== 'string' || typeof bundle.manifest.bundleHash !== 'string') {
-      const why = bundle.reds.length > 0 ? bundle.reds.map((x) => `${x.code} (${x.path})`).join('; ') : 'no manifest';
-      send(400, { ok: false, error: `${r.path} is not a clean exported job folder — ${why}` });
+      send(400, { ok: false, error: refusalWords('import-route', 'not-clean', { path: r.path, reds: bundle.reds }) });
       return true;
     }
     const row = { at: new Date().toISOString(), dir: r.path, job: bundle.manifest.job, bundleHash: bundle.manifest.bundleHash };
     try {
       recordImport(opts.home, row);
     } catch (/** @type {any} */ e) {
-      send(500, { ok: false, error: `could not record the import: ${e?.message ?? e}` });
+      send(500, { ok: false, error: refusalWords('import-route', 'record-failed', { message: e?.message ?? e }) });
       return true;
     }
     send(200, { ok: true, id: importId(r.path), job: row.job, dir: r.path, requested: r.requested });
