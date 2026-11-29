@@ -1701,6 +1701,13 @@ export const REFUSAL_WORDS = {
   // the reds of a sheet part's checks (src/sheetclaims.js sheetShapeReds)
   'sheet-check/id-twice': (f) => `"${f.id}" names two checks; give each check its own id`,
   'sheet-check/claim-is-box': (f) => `the claim name "${f.claim}" is the name of an answer box or of a step-file key, so the worker would confuse the box with its name; use another name (for example "ageDays", not "days")`,
+
+  // the reds of a shape part's fields (src/shaperows.js shapeShapeReds)
+  'shape-field/name-twice': (f) => `the field name "${f.name}" is used twice`,
+  'shape-field/fact-key': (f) => `"${f.name}" is a key of the fact results on this line, so it cannot name a shape field`,
+  'shape-field/cite-needs': (f) => `items that are cited carry "${f.need}" as required text (the cite reads it)`,
+  'shape-field/max-below-min': () => 'maxItems is below minItems',
+  'shape-field/bareguard-refuses': (f) => `bareguard refuses this shape: ${f.message}`,
 };
 
 /**
