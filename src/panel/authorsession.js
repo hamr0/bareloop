@@ -1585,7 +1585,7 @@ export function createSession(card, deps = {}) {
   // polls `state` instead. A crash anywhere in `run()` is caught here so it
   // can never take the panel server process down with it.
   run().catch((e) => {
-    refuse(`internal error: ${/** @type {Error} */ (e)?.message ?? String(e)}`, 'error');
+    refuse(refusalWords('drafting-stop', 'internal-error', { message: /** @type {Error} */ (e)?.message ?? String(e) }), 'error');
   });
 
   /**
@@ -1600,7 +1600,7 @@ export function createSession(card, deps = {}) {
       : signing === null
         ? tryRefusedText({ reds: jv.reds.map((/** @type {any} */ r) => ({ ...r, detail: String(r.detail ?? '') })) })
         : signingStopText({ reds: signing.reds ?? [], refusal: signing.refusal, noCheck: false, spend: { knownUsd: state.draftSpentUsd, spendComplete: state.draftSpendComplete } });
-    return { ok: /** @type {const} */ (false), refused: /** @type {const} */ ('gates'), error: uncovered ? why : `${verb} is refused: ${why}` };
+    return { ok: /** @type {const} */ (false), refused: /** @type {const} */ ('gates'), error: uncovered ? why : refusalWords('drafting-stop', 'verb-refused', { verb, why }) };
   };
 
   /**

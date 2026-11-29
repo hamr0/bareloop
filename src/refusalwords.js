@@ -2098,6 +2098,9 @@ export const REFUSAL_WORDS = {
   'readout/fell-back': (f) => `FELL BACK  ${f.from} broke ${f.count} check(s) (${f.stages}) — kept ${f.to} instead`,
   'readout/open-questions': (f) => `open questions  ${f.count} — the confirm turn hit its 2-round cap with a "fix" still pending; read these before you sign`,
   'readout/pointing-failed': (f) => `· pointing failed (${f.reason}); those rules are asked about`,
+  // a drafting step that broke, or a verb the gate refused (src/panel/authorsession.js)
+  'drafting-stop/internal-error': (f) => `internal error: ${f.message}`,
+  'drafting-stop/verb-refused': (f) => `${f.verb} is refused: ${f.why}`,
 };
 
 /**
