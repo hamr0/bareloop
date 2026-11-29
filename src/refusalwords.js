@@ -1248,6 +1248,7 @@ export const REFUSAL_WORDS = {
   'job-red/hierarchy-close': (f) => `verdictType ${f.type} demands a ${f.demanded}-class close; ${f.close} admits ${f.admits} only (a rubric can never be hard — PRD §7)`,
   'job-red/checks-retired': () => 'hand-authored checks are retired — declare the close as an ordered list of named stages and the check menu derives from it (the agent references them with check-passes(name)); a stage that cannot stand alone sets offer:false, one that needs an earlier stage names it in needs',
   'job-red/tool-locked': (f) => `"${f.tool}" is locked-but-listed — this red IS the admission evidence, never a grant; granted menu: ${f.menu}`,
+  'job-red/tools-no-read': () => 'the tools this job was signed with must include at least one that can read \u2014 the first look at the job only reads, and write and store tools alone leave it blind',
   'job-red/tool-unknown': (f) => `unknown tool(s) ${f.unknown} — menu: ${f.menu}`,
   'job-red/model-mismatch': (f) => `spec names model "${f.spec}" but --model resolved to "${f.flag}" — the signed spec wins; a mismatched --model flag is refused, never silently overridden. Drop --model or point it at the same model.`,
   'job-red/model-none': () => 'no model is named — a job carries its own model, or the run is given --model <id> (one ticked in Settings > Providers with both prices)',

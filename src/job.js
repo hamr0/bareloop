@@ -976,7 +976,7 @@ function validatePlanShape(spec, red, reds) {
       // menu), so a write-only ceiling hands the scout an EMPTY menu and it
       // surveys blind — a degradation the validator catches at sign time.
       else if (!spec.tools.some((/** @type {string} */ t) => TOOL_MENU.includes(t) && !WRITE_VERBS.includes(t) && !STORE_VERBS.includes(t))) {
-        red('invalid-value', 'tools', 'a plan-shape ceiling must grant ≥1 read-capable verb — the scout surveys read-only; write-class and store-class verbs leave it blind');
+        red('invalid-value', 'tools', refusalWords('job-red', 'tools-no-read', {}));
       }
     }
   }
