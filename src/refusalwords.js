@@ -233,7 +233,8 @@ export const REFUSAL_WORDS = {
   'repo-cite/not-there': (f) => `"${f.path}" is listed by the repo but is not there to read, so its quotes cannot be checked`,
   'repo-cite/too-big': (f) => `the files the items name are ${f.sizeMb} MB together, over the ${f.maxMb} MB the quote check can read; name fewer or smaller files`,
   // a code job whose repository is in a language the catalogue has no data for (src/detectlang.js): the refusal and its two options
-  'language-unsupported/detail': (f) => `We can't run this kind of job yet: the nearest project file is ${f.manifest}, which names "${f.language}" as this repository's language. The catalogue only has ${f.genre} genre data for ${joined(f.languages, ' and ')} today \u2014 a language it has no data for must refuse rather than author a close without the guards it cannot supply.`,
+  'language-unsupported/detail': (f) => `We can't run this kind of job yet. ${f.manifest === undefined ? '' : `The nearest project file is ${f.manifest}, which names "${f.language}" as this repository's language. `}The catalogue can measure one genre (${f.genre}: a type checker stops complaining without breaking the tests) in ${joined(f.languages, ' and ')}, and "${f.language}" has no guard battery \u2014 a genre with no battery must refuse rather than author a close without the guards it cannot supply.`,
+  'language-unsupported/no-data': (f) => `no ${f.genre} genre data for language "${f.language}" \u2014 one of ${joined(f.languages, ', ')}`,
   'language-unsupported/wait': (f) => `wait for a later build to add ${f.language} (PRD item 33 M3b)`,
   'language-unsupported/restate': (f) => `restate the job for ${joined(f.languages, ' or ')}, the languages this catalogue currently measures`,
   // a kill left processes running (src/shell.js survivorsText): who, and the one command that stops them
@@ -476,6 +477,30 @@ export const REFUSAL_WORDS = {
   'draft-note/shape-skipped': (f) => `the shape look did not complete: ${f.reason}; going on without a shape`,
   'draft-note/look-again': (f) => `the last try was not refused, so drafting looks again (${f.n} of ${f.of}): the AI is shown what its checks read at the starting point and may keep or change its plan`,
   'worktree-note/uncommitted': (f) => `${f.count} uncommitted change(s) in your repo are not in this job \u2014 it starts from commit ${f.head}.`,
+  // the interview and the close's gates before signing (src/authorjob.js): the refusal of a verdict class, of a job with no repository, of a locked kind; the look that did not run; a close that cannot run or has nothing to do
+  'verdict-lever/describe': () => 'describe a job bareloop can close today: one whose done is machine-checkable, on a git repository',
+  'verdict-lever/wait': () => 'wait for the verdict-classes rung \u2014 this refusal is the evidence it waits on',
+  'verdict-lever/restate': () => 'restate the job for a class bareloop still offers: green (a command decides done) or soft-green (a rubric does)',
+  'verdict-lever/fwdloop': () => "take a job that needs a person's sign-off to fwdloop \u2014 that product is built for the human-in-the-loop shape",
+  'verdict-class/pick': (f) => `the verdict class, picked by the person whose job this is: ${f.classes} \u2014 is your definition of done machine-checkable, does it need judgment, or does it need a person? A closed set, never inferred from the answers`,
+  'verdict-class/unlisted': (f) => `You picked "${f.picked}", and this product no longer offers that class: the menu is ${f.menu} \u2014 a job whose done a command can decide, or one whose done needs judgement against a rubric. A person's sign-off moved to fwdloop, which is built for it. The class itself is not deleted \u2014 an existing spec still validates and still runs \u2014 so picking one is recorded as demand rather than dropped.`,
+  'verdict-class/locked': (f) => `You picked "${f.picked}", and v1 cannot close that yet: it admits ${f.menu} only \u2014 a job whose done a command can decide. A class with no guard battery is named in the menu and locked, so picking one is recorded as demand rather than dropped, and this refusal is the evidence the verdict-classes rung waits on.`,
+  'interview-answers/missing': () => 'the interview answers, keyed by question number',
+  'job-refused/no-repo': () => 'This job has no code repository, so there is no seed to measure against and no changed set to read. This authoring flow drafts CODE-GENRE closes against a git seed only, and that is true of both classes it offers: a green close runs commands over the tree, and a soft-green close judges the artifacts the run changed in it. A job with no repository needs a doc-genre close, which is not built here yet.',
+  'locked-kind/named': (f) => `"${f.kind}" is a named but LOCKED stage kind \u2014 declaring it is recorded demand, never an admission; it does not run in v1, and the verdict class it belongs to is locked with it.`,
+  'locked-kind/unknown': (f) => `"${f.kind}" is not a stage kind bareloop owns \u2014 the catalogue is ${f.genres}-genre kinds only, and a kind we have not built is a hole in the product, recorded as one.`,
+  'look-absent/could-not-start': (f) => `the look at your input could not start: ${f.why}`,
+  'look-absent/nothing-to-read': () => "your input holds nothing to read (it is empty, or only the site's own header and menus) - nothing was asked and nothing was spent",
+  'close-gates/command-close': () => "prepareSigning runs the authored close's gates \u2014 a spec carrying an operator-written command close has no declaration to ground, and its stages are signed as written",
+  'close-gates/no-judgment': (f) => `stage "${f.stage}" rendered no judgment`,
+  'close-gates/broken': (f) => `${f.count} stage(s) of this close cannot run against the repository \u2014 a broken instrument is a casualty, never a verdict, so nothing it reported would be trustworthy.`,
+  'close-gates/broken-reauthor': () => 're-author the close against this repository',
+  'close-gates/broken-fix-repo': () => "fix the repository so the close's tools resolve (a missing toolchain reads as a broken instrument)",
+  'close-gates/broken-abandon': () => 'abandon the job',
+  'close-gates/nothing-red': () => 'No work stage of this close is RED at the seed, so the close already passes on the untouched repository: there is nothing for a run to do, and an instrument that measures nothing reads clean the same way one that measures correctly does.',
+  'close-gates/nothing-red-check': () => 'check the close is measuring the right thing (a tool that scans nothing exits clean)',
+  'close-gates/nothing-red-sharper': () => 're-author the close from a sharper description of what is wrong today',
+  'close-gates/nothing-red-abandon': () => 'the job may already be done \u2014 abandon it',
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
