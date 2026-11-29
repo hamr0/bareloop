@@ -16,6 +16,7 @@ import { SHEET_RULES, sheetCheckColumns, sheetCheckReds, bareguardChecks } from 
 import { isColumnChoiceRule } from './sheetoffer.js';
 import { wordsSaidOn } from './rubricstep.js';
 import { lineRules } from './jobline.js';
+import { refusalWords } from './refusalwords.js';
 
 const V = /** @type {any} */ (rubricVocabulary);
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -24,10 +25,10 @@ const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' 
 export const SUGGESTION_DROPPED = Object.freeze(['id', 'claim', 'text', 'covers']);
 
 /** why a `~` rule no check holds is Not checked, when no suggestion named it (hamr 2026-11-17: judged at Accept, not at an Ask) */
-export const NO_VALUE_WHY = 'No check was picked for it, so you judge it at Accept.';
+export const NO_VALUE_WHY = refusalWords('sheet-build', 'no-check', {});
 
 /** why a `~` rule that only a `table` check named is Not checked: a check was picked, but a table check judges the sheet itself and never a rule (hamr 2026-11-17: judged at Accept, not "no sheet check covers it") */
-export const NO_CHECK_FITS_WHY = 'A check was picked, but it cannot check this rule, so you judge it at Accept.';
+export const NO_CHECK_FITS_WHY = refusalWords('sheet-build', 'no-check-fits', {});
 
 /**
  * @param {any} ai a suggestion as the AI sent it @returns {{covers: number[], fields: Record<string, any>}}
@@ -143,9 +144,9 @@ export async function buildSheetChecks({ lines, tables, suggestions }) {
   /** @type {Map<number, any[]>} */
   const byLine = new Map(lines.map((l) => [l.n, []]));
   for (const s of suggestions) {
-    if (!isRec(s)) { refused.push({ line: null, helper: 'schema', why: 'a suggestion is not an object' }); continue; }
+    if (!isRec(s)) { refused.push({ line: null, helper: 'schema', why: refusalWords('suggestion-red', 'not-object', {}) }); continue; }
     const mine = byLine.get(/** @type {number} */ (s.line));
-    if (mine === undefined) { refused.push({ line: Number.isInteger(s.line) ? s.line : null, helper: 'line', why: `line ${String(s.line)} is not a sheet line` }); continue; }
+    if (mine === undefined) { refused.push({ line: Number.isInteger(s.line) ? s.line : null, helper: 'line', why: refusalWords('sheet-build', 'line-not-sheet', { line: String(s.line) }) }); continue; }
     mine.push(s);
   }
   for (const line of lines) {

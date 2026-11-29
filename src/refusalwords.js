@@ -1862,6 +1862,11 @@ export const REFUSAL_WORDS = {
   'shape-build/no-shape': () => 'no shape was suggested for the line',
   'shape-build/line-not-shape': (f) => `line ${f.line} is not a line a shape can be offered for`,
   'shape-build/more-than-one': () => 'more than one shape was suggested for the line; the first is used',
+
+  // why a ~ rule of a sheet line stays Not checked and why a sheet suggestion is refused (src/sheetbuild.js)
+  'sheet-build/no-check': () => 'No check was picked for it, so you judge it at Accept.',
+  'sheet-build/no-check-fits': () => 'A check was picked, but it cannot check this rule, so you judge it at Accept.',
+  'sheet-build/line-not-sheet': (f) => `line ${f.line} is not a sheet line`,
 };
 
 /**
