@@ -1708,6 +1708,17 @@ export const REFUSAL_WORDS = {
   'shape-field/cite-needs': (f) => `items that are cited carry "${f.need}" as required text (the cite reads it)`,
   'shape-field/max-below-min': () => 'maxItems is below minItems',
   'shape-field/bareguard-refuses': (f) => `bareguard refuses this shape: ${f.message}`,
+
+  // why a review door's decision is refused or has nothing to do (src/reviewdoor.js)
+  'review-door/no-timestamp': () => 'the door carries no readable timestamp, and an unknown age is not a young one — the decision cannot be honoured on a record nobody can date',
+  'review-door/expired': (f) => `the door was opened ${f.days} days ago and a door keeps for ${f.ttlDays} days — it has expired on its own, which is exactly what nobody having to decide looks like`,
+  'review-door/none': () => 'this run opened no review door — its verdict stands on its own, and there is nothing here to dispose of (a green-class run opens one only when the runner asks: --review-door)',
+  'review-door/tree-moved': () => 'the tree moved under the signer',
+  'review-door/already-green': () => 'already-green: the run minted no row of its own, so the door records nothing and releases nothing — accept confirms a verdict, it never mints one',
+  'review-door/no-mechanical-stage': () => 'this close has no mechanical stage — there is nothing a machine can re-prove, so the accept rests on the person',
+  'review-door/close-tampered': (f) => `the close script's bytes no longer match its signed sha256 (close-tampered) — the accept is refused rather than re-run against a script nobody vouched for. ${f.detail}`,
+  'review-door/no-seed': () => 'this run left no seed on its spine (`close-decl.seedRef`), and a declared close measures against a seed — re-proving against a guessed baseline would grade a tree nobody chose',
+  'review-door/stage-red': (f) => `the close's mechanical stage "${f.stage}" no longer passes on this tree (${f.verdict}) — the tree moved under you, so the accept is refused rather than applied to work you did not read. ${f.gap}`,
 };
 
 /**

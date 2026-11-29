@@ -39,6 +39,7 @@ import { runStages } from './ralph.js';
 import { redactSecrets } from './validate.js';
 import { applyDoorDecision, PAUSE_TTL_MS } from './reuse.js';
 import { checkStageByteSignature } from './close-integrity.js';
+import { refusalWords } from './refusalwords.js';
 
 /** the door's own record, off the run's spine — the LAST one, because a run that
  * ends at a door writes exactly one and a reader that guesses which is which is a
@@ -103,11 +104,11 @@ export function doorAgeGate(door, { now = Date.now, ttlMs = PAUSE_TTL_MS } = {})
   const days = (/** @type {number} */ ms) => (ms / 86_400_000).toFixed(1);
   const at = typeof door?.ts === 'string' ? Date.parse(door.ts) : NaN;
   if (!Number.isFinite(at)) {
-    return { ok: false, ageMs: null, ttlMs, detail: 'the door carries no readable timestamp, and an unknown age is not a young one — the decision cannot be honoured on a record nobody can date' };
+    return { ok: false, ageMs: null, ttlMs, detail: refusalWords('review-door', 'no-timestamp', {}) };
   }
   const ageMs = now() - at;
   if (ageMs > ttlMs) {
-    return { ok: false, ageMs, ttlMs, detail: `the door was opened ${days(ageMs)} days ago and a door keeps for ${days(ttlMs)} days — it has expired on its own, which is exactly what nobody having to decide looks like` };
+    return { ok: false, ageMs, ttlMs, detail: refusalWords('review-door', 'expired', { days: days(ageMs), ttlDays: days(ttlMs) }) };
   }
   return { ok: true, ageMs, ttlMs, detail: `${days(ageMs)} days old, of ${days(ttlMs)}` };
 }
@@ -132,7 +133,7 @@ const red = (code, detail, path = 'decision') => [{ code, path, detail }];
  * @param {number} [opts.closeTimeoutMs] the per-stage bound for the accept's re-run
  * @param {string|null} [opts.closeDir] the close's own books directory (PRD item 27/M3 Part B), forwarded to the accept's re-run
  * @param {string|null} [opts.registryDir] the workflow registry, when the runner keeps one
- * @param {string|null} [opts.name] the workflow this run wrote its row against
+ * @param {string|null} [opts.name] the workflow name the run wrote its row under
  * @param {string|null} [opts.runid] the RUN's id, exactly as the bridge row records it
  * @param {string|null} [opts.at] when the person answered
  * @param {() => number} [opts.now] the clock, injected for the TTL
@@ -171,7 +172,7 @@ export async function answerReviewDoor({
   // ever shown the evidence for.
   const door = doorRecordOf(events);
   if (door === null) {
-    out.reds = red('no-door', 'this run opened no review door — its verdict stands on its own, and there is nothing here to dispose of (a green-class run opens one only when the runner asks: --review-door)', 'events');
+    out.reds = red('no-door', refusalWords('review-door', 'none', {}), 'events');
     return out;
   }
   out.door = door;
@@ -195,7 +196,7 @@ export async function answerReviewDoor({
       // NOTHING IS RECORDED on a refusal. A disposition the machine would not
       // honour is not a disposition the record should carry: the person's answer
       // was about a tree that no longer exists.
-      if (emit) emit('door-decision', { decision: 'accept', honoured: false, stage: proof.reading.stage ?? null, reason: 'the tree moved under the signer' });
+      if (emit) emit('door-decision', { decision: 'accept', honoured: false, stage: proof.reading.stage ?? null, reason: refusalWords('review-door', 'tree-moved', {}) });
       return out;
     }
   }
@@ -210,7 +211,7 @@ export async function answerReviewDoor({
     // nothing to release. Stated rather than surfaced as a `no-row-for-run` red —
     // the rule is the design, not a failure.
     if (door.outcome === 'already-green') {
-      out.note = 'already-green: the run minted no row of its own, so the door records nothing and releases nothing — accept confirms a verdict, it never mints one';
+      out.note = refusalWords('review-door', 'already-green', {});
     } else {
       const r = applyDoorDecision({ registryDir, name, runid, decision: out.decision, at });
       if (!r.ok) {
@@ -262,7 +263,7 @@ async function proveMechanically({ job, workdir, events, closeTimeoutMs, closeDi
     // Honest, and named: a close with no mechanical stage has nothing a machine
     // can re-prove, so the accept rests on the person alone. Never a silent pass
     // dressed as a re-run.
-    return { ok: true, detail: '', reading: { ran: 0, verdict: null, stage: null, stages: [], note: 'this close has no mechanical stage — there is nothing a machine can re-prove, so the accept rests on the person' } };
+    return { ok: true, detail: '', reading: { ran: 0, verdict: null, stage: null, stages: [], note: refusalWords('review-door', 'no-mechanical-stage', {}) } };
   }
   const sig = checkStageByteSignature(stages, workdir);
   if (!sig.ok) {
@@ -271,7 +272,7 @@ async function proveMechanically({ job, workdir, events, closeTimeoutMs, closeDi
     return {
       ok: false,
       reading: { ran: 0, verdict: 'close-tampered', stage: r?.stage ?? null, stages: [] },
-      detail: `the close script's bytes no longer match its signed sha256 (close-tampered) — the accept is refused rather than re-run against a script nobody vouched for. ${detail}`,
+      detail: refusalWords('review-door', 'close-tampered', { detail }),
     };
   }
   /** @type {any} */
@@ -279,7 +280,7 @@ async function proveMechanically({ job, workdir, events, closeTimeoutMs, closeDi
   if (isDeclaredClose(job)) {
     const seedRef = events.findLast?.((e) => e?.type === 'close-decl' && typeof e.seedRef === 'string')?.seedRef ?? null;
     if (!seedRef) {
-      return { ok: false, detail: 'this run left no seed on its spine (`close-decl.seedRef`), and a declared close measures against a seed — re-proving against a guessed baseline would grade a tree nobody chose', reading: { ran: 0, verdict: null, stage: null, stages: [] } };
+      return { ok: false, detail: refusalWords('review-door', 'no-seed', {}), reading: { ran: 0, verdict: null, stage: null, stages: [] } };
     }
     v = await runDeclaredStages(stages, redactSecrets, { timeoutMs: closeTimeoutMs, cwd: workdir, seedRef, list: Array.isArray(job.closeDecl?.list) ? job.closeDecl.list : null, source: job.closeDecl?.source ?? null, lang: job.closeDecl?.lang ?? null });
   } else {
@@ -296,8 +297,6 @@ async function proveMechanically({ job, workdir, events, closeTimeoutMs, closeDi
   return {
     ok: false,
     reading,
-    detail: `the close's mechanical stage "${v.stage ?? 'unknown'}" no longer passes on this tree (${v.verdict}) — `
-      + 'the tree moved under you, so the accept is refused rather than applied to work you did not read. '
-      + `${redactSecrets(String(v.gap ?? v.detail ?? '')).split('\n').slice(0, 3).join(' ')}`.trim(),
+    detail: refusalWords('review-door', 'stage-red', { stage: v.stage ?? 'unknown', verdict: v.verdict, gap: redactSecrets(String(v.gap ?? v.detail ?? '')).split('\n').slice(0, 3).join(' ') }).trim(),
   };
 }
