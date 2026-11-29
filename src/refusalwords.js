@@ -487,7 +487,6 @@ export const REFUSAL_WORDS = {
   'schedule-card/stale': () => `What you were shown is not what is on the card now. ${NOTHING_SIGNED} Look again, then sign.`,
   // a place rule (the version or date a ~ rule reads from a file's heading, src/placerule.js): why a rule is not a legal one, why a read found nothing, the $0 stop and the Audit lines
   'place-rule-red/shape': () => 'a place rule is {kind, prefix, end, shape, skip}',
-  'place-rule-red/field': (f) => `"${f.field}" is not a field of a place rule (fields: ${f.fields})`,
   'place-rule-red/kind': (f) => `kind is one of ${f.kinds}`,
   'place-rule-red/prefix': () => 'prefix starts with # marks and a space',
   'place-rule-red/end': () => 'end is the mark the value is read up to (or $EOL)',
@@ -1572,6 +1571,7 @@ export const REFUSAL_WORDS = {
 
   // a name that is not a field of the thing it is written in (src/rubricstep.js, src/facts.js, src/placerule.js, src/sheetclaims.js): `what` names the thing, `fields` lists the allowed ones when the red does
   'not-a-field': (f) => `"${f.field}" is not a field of a ${f.what}${f.fields ? ` — fields: ${f.fields}` : ''}`,
+
 
 };
 

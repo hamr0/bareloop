@@ -39,7 +39,7 @@ const SEMVER_HEADING = /^(#{1,6}) \[?v?(\d+\.\d+\.\d+)(?!\d|\.\d)/;
 export function placeRuleProblem(rule) {
   if (rule === null || typeof rule !== 'object' || Array.isArray(rule)) return refusalWords('place-rule-red', 'shape', {});
   const r = /** @type {Record<string, any>} */ (rule);
-  for (const k of Object.keys(r)) if (!PLACE_FIELDS.includes(k)) return refusalWords('place-rule-red', 'field', { field: k, fields: PLACE_FIELDS.join(', ') });
+  for (const k of Object.keys(r)) if (!PLACE_FIELDS.includes(k)) return refusalWords('not-a-field', '', { field: k, what: 'place rule', fields: PLACE_FIELDS.join(', ') });
   if (!PLACE_KINDS.includes(r.kind)) return refusalWords('place-rule-red', 'kind', { kinds: PLACE_KINDS.join(' | ') });
   if (typeof r.prefix !== 'string' || !/^#+ /.test(r.prefix)) return refusalWords('place-rule-red', 'prefix', {});
   if (typeof r.end !== 'string' || r.end === '') return refusalWords('place-rule-red', 'end', {});
