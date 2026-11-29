@@ -228,16 +228,21 @@ export function createRunRoutes(opts) {
     let done = false;
     const finish = (/** @type {number} */ code, /** @type {any} */ obj) => { if (!done) { done = true; send(code, obj); } };
     const answered = { accept: { accepted: true }, rerun: { rerunning: true }, pause: { paused: true } }[decide];
+    // the words the page shows for a pause that was recorded and for an accept or pause still going: said here, once, never written by the page
+    const wordsOf = (/** @type {boolean} */ pending) => {
+      if (decide === 'pause') return { words: pending ? refusalWords('door-answer', 'pause-pending', {}) : refusalWords('door-answer', 'pause-recorded', {}) };
+      return decide === 'accept' && pending ? { words: refusalWords('door-answer', 'accept-pending', {}) } : {};
+    };
     // an accept that outlasts the wait is still going: say so (202), never claim it passed. A rerun is a run: it is "started" once it outlives the settle window.
     const timer = setTimeout(
-      () => (decide === 'rerun' ? finish(200, { ok: true, ...answered, runid, log: logFile }) : finish(202, { ok: true, pending: true, runid, log: logFile })),
+      () => (decide === 'rerun' ? finish(200, { ok: true, ...answered, runid, log: logFile }) : finish(202, { ok: true, pending: true, ...wordsOf(true), runid, log: logFile })),
       decide === 'rerun' ? settleMs : (opts.acceptWaitMs ?? DEFAULT_ACCEPT_WAIT_MS),
     );
     if (typeof timer.unref === 'function') timer.unref();
     if (typeof child?.once === 'function') {
       child.once('exit', (/** @type {number|null} */ code) => {
         clearTimeout(timer);
-        if (code === 0) finish(200, { ok: true, ...answered, runid, log: logFile });
+        if (code === 0) finish(200, { ok: true, ...answered, ...wordsOf(false), runid, log: logFile });
         else finish(409, { ok: false, error: engineRefusalWords(readLogTail(logFile, logFrom), decide, logFile, questionOf), log: logFile });
       });
       child.once('error', (/** @type {Error} */ e) => {

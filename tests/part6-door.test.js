@@ -67,6 +67,7 @@ test('POST /pause spawns the engine\'s pause door and nothing else; it carries n
   const r = await w.p.post('/api/runs/a1/pause', { text: 'ignored' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.paused, true);
+  assert.equal(r.body.words, 'Paused. Nothing spent. This stays open for you to answer later.', 'the server says it, the page shows it');
   const { args } = w.spawnFn.spawns[0];
   assert.deepEqual(args.slice(args.indexOf('run-u') + 1), ['--spec', `${w.run.out}/resolved-spec.json`, '--door', 'a1', '--decide', 'pause', '--approve', jobSpecHash(w.spec)]);
 });

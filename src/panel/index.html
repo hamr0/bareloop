@@ -2844,7 +2844,7 @@
     authorPost("/api/runs/" + encodeURIComponent(detail.runid) + "/accept", {}).then(function(res){
       if(res.status === 200 && res.body && res.body.ok){ refreshRunsList(true); selectRun(detail.runid); return; }
       if(res.status === 202 && res.body && res.body.pending){
-        host.insertAdjacentHTML("beforeend", '<span class="stopping" data-testid="accept-pending">still re-checking the tree; look again in a moment</span>');
+        host.insertAdjacentHTML("beforeend", '<span class="stopping" data-testid="accept-pending">' + escapeXml(res.body.words || "") + '</span>');
         return;
       }
       accBtn.disabled = false;
@@ -4641,8 +4641,8 @@
       pause.disabled = true;
       authorPost("/api/runs/" + encodeURIComponent(detail.runid) + "/pause", {}).then(function(res){
         pause.disabled = false;
-        if(res.status === 200 && res.body && res.body.ok){ say("stopping", "Paused. Nothing was spent; this stays open for you to answer later.", "result-door-paused"); return; }
-        if(res.status === 202 && res.body && res.body.pending){ say("stopping", "still recording the pause; look again in a moment", "result-door-paused"); return; }
+        if(res.status === 200 && res.body && res.body.ok){ say("stopping", res.body.words || "", "result-door-paused"); return; }
+        if(res.status === 202 && res.body && res.body.pending){ say("stopping", res.body.words || "", "result-door-paused"); return; }
         say("resume-err", (res.body && res.body.error) || ("refused (" + res.status + ")"), "result-door-err");
       }).catch(function(x){ pause.disabled = false; say("resume-err", "could not reach the panel: " + x.message, "result-door-err"); });
     });
