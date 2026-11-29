@@ -6435,3 +6435,18 @@ Ruled 2026-11-27 by hamr ('A'): item 3 not built. `range:` stays the documented 
 Item 1 built c55e794f (POC a, b PASS); both test-proven, not seen live.
 Item 2 built f8479077; test-proven, not seen live.
 Item 2 reverted 2026-11-27 (hamr 'A'): unreachable, the source front door (src/source.js source-symlink) refuses first; pinned by tests/source.test.js (a tracked symlink escaping the repo root refuses source-symlink).
+
+#### Addendum 2026-11-29: one owner for refusal words (step 0: src/source.js)
+
+Why: the refusal and stop sentences a person reads are written inline in about 25 files, so nothing owns them and jargon keeps coming back. The words were found in three waves (hamr's 2026-11-27 symlink walk, then two sweeps), and the text-scanning guard `tests/plain-source-refusals.test.js` was patched three times and still has holes: a scanner can only guess what a sentence is.
+hamr, 2026-11-29: "go" (redesign, one owner, the way earlier cleanups were done).
+Design: ONE words table, the existing owner pattern (`plainReasons` / `SIGNING_TABLE` / `signingReasons` in `src/authorreadout.js`): code in, plain sentence out, with an honest "has no plain wording yet" sentence for an unknown code. A refusal site passes a code, a `why` sub-key (only when one code has several cases) and facts (paths, sizes, the raw error); the table renders the sentence. The `stop` field stays, filled by the owner, so no consumer changes. A raw error keeps its `(details: ...)` tail, rendered by the owner. A site can no longer pass a sentence (the JSDoc has no text parameter). If putting the table in `authorreadout.js` would make an import cycle or pull a heavy graph into the module, stop and report the options.
+Guard: a list test. Every (code, why) used in the code has a table row and every row is used. The text-scanning guard is deleted for each file once that file moves.
+Order: step 0 = `src/source.js` only (30 codes, 70 sites). Then the other files one module at a time, each its own commit, each shown to hamr.
+Step 0 bars (frozen before code):
+- (a) all 70 refuse sites in `src/source.js` pass no sentence, only code / why / facts.
+- (b) the list test passes and can fail: shown red by removing one table row, and by adding an unknown why at a site, on scratch copies.
+- (c) every rendered sentence is byte-identical to today's sentence for the same facts: a script renders each row with placeholder facts and compares it to today's inline template with the same placeholders, 70/70.
+- (d) codes unchanged.
+- (e) targeted tests green.
+- (f) no new import cycle.
