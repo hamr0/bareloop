@@ -385,6 +385,14 @@ export const REFUSAL_WORDS = {
   'range-review/list-failed': (f) => `Git could not list the changed files (${f.reason}). ${NOTHING_SPENT}`,
   'range-review/diff-failed': (f) => `Git could not diff ${f.file} (${f.reason}). ${NOTHING_SPENT}`,
   'range-review/checkout-failed': (f) => `The code could not be checked out (${f.reason}). ${NOTHING_SPENT}`,
+  // a pull request's code fetched into the run's worktree at the run's start (src/prcheckout.js): every one ends "Nothing spent."
+  'pr-checkout/not-an-address': () => 'This is not a GitHub pull request address.',
+  'pr-checkout/no-head': (f) => `Pull request #${f.number} has no code to fetch (GitHub did not offer its head). ${NOTHING_SPENT}`,
+  'pr-checkout/fetch-failed': (f) => `Git could not fetch pull request #${f.number} (${f.reason}). Check your git login for this repo. ${NOTHING_SPENT}`,
+  'pr-checkout/no-remote': (f) => `No remote in this repo points at ${f.owner}/${f.name}, so the pull request's code cannot be fetched. ${NOTHING_SPENT}`,
+  'pr-checkout/remote-login': (f) => `The remote ${f.remote} (${f.url}) has a login in its address, which bareloop will not use; use an ssh address or a git credential helper. ${NOTHING_SPENT}`,
+  'pr-checkout/timeout': (f) => `Fetching pull request #${f.number} took longer than ${f.seconds} seconds. ${NOTHING_SPENT}`,
+  'pr-checkout/moved': () => `The pull request changed while the run was starting. Run it again. ${NOTHING_SPENT}`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
