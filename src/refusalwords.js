@@ -2084,6 +2084,16 @@ export const REFUSAL_WORDS = {
   'thinking/not-verified': (f) => `thinking ${f.mode} (not verified for this model)`,
   // a key check that could not run (src/panel/authorroutes.js)
   'provider-probe/no-usable-key': () => 'no usable key to check reachability with',
+  // why a close could not judge (src/ralph.js)
+  'close-detail/timed-out': (f) => `close exceeded ${f.timeoutMs}ms and was killed — it never finished judging`,
+  'close-detail/killed': (f) => `close died by signal ${f.signal} — no judgment was rendered`,
+  'close-detail/crashed': (f) => `close judged ${f.judgedCount} of a declared floor of ${f.min} — it exited ${f.status} without rendering judgment (a crash, not a verdict)`,
+  'close-detail/no-output': (f) => `(close exited ${f.status}, expected ${f.expect}, with no output)`,
+  'close-detail/stage-failed': (f) => `close stage "${f.name}" failed:\n${f.gap}`,
+  // why a run stopped before any work (src/run.js)
+  'run-stop/drained': () => 'process drained with no job-end — a provider call never settled (F140)',
+  'run-stop/smoke-red': (f) => `The ${f.primitive} primitive failed its known-answer check — no run verdict is trustworthy on a degraded primitive.`,
+  'run-stop/pricing-red': () => 'A provider result carried no priced cost — the hard cap cannot govern spend it cannot see (unpriced is never free, F6).',
 };
 
 /**

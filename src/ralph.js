@@ -252,13 +252,13 @@ export async function runClose(close, redact = (s) => s, { timeoutMs = 120_000, 
     // The runner reports BOTH "cannot run" and "ran too long" through `error`;
     // they are different human decisions, so they get different names.
     const code = /** @type {NodeJS.ErrnoException} */ (r.error).code;
-    if (code === 'ETIMEDOUT') return { verdict: 'timed-out', detail: `close exceeded ${timeoutMs}ms and was killed — it never finished judging`, limitMs: timeoutMs };
+    if (code === 'ETIMEDOUT') return { verdict: 'timed-out', detail: refusalWords('close-detail', 'timed-out', { timeoutMs }), limitMs: timeoutMs };
     return { verdict: 'failed', detail: String(r.error) };
   }
-  // No spawn error and no exit status: the close died by signal (OOM, an
+  // No spawn error and no exit status: the close was ended by a signal (OOM, an
   // external kill). It did not fail — it never rendered an opinion.
   if (r.status === null) {
-    return { verdict: 'killed', signal: r.signal ?? undefined, detail: `close died by signal ${r.signal ?? 'unknown'} — no judgment was rendered` };
+    return { verdict: 'killed', signal: r.signal ?? undefined, detail: refusalWords('close-detail', 'killed', { signal: r.signal ?? 'unknown' }) };
   }
 
   // Redact at the SOURCE, before anything is read back: the count is extracted
@@ -277,7 +277,7 @@ export async function runClose(close, redact = (s) => s, { timeoutMs = 120_000, 
     if (judgedCount === null || judgedCount < judged.min) {
       return {
         verdict: 'crashed', judgedCount, exitCode: r.status,
-        detail: `close judged ${judgedCount ?? 'nothing'} of a declared floor of ${judged.min} — it exited ${r.status} without rendering judgment (a crash, not a verdict)`,
+        detail: refusalWords('close-detail', 'crashed', { judgedCount: judgedCount ?? 'nothing', min: judged.min, status: r.status }),
       };
     }
   }
@@ -295,7 +295,7 @@ export async function runClose(close, redact = (s) => s, { timeoutMs = 120_000, 
   const combined = [out, err].filter(Boolean).join('\n');
   return {
     verdict: 'needs_revision',
-    gap: boundGap(combined, gapKeep) || `(close exited ${r.status}, expected ${expect}, with no output)`,
+    gap: boundGap(combined, gapKeep) || refusalWords('close-detail', 'no-output', { status: r.status, expect }),
     exitCode: r.status,
     ...(judged ? { judgedCount } : { unaudited: true }),
   };
@@ -314,7 +314,7 @@ export async function runClose(close, redact = (s) => s, { timeoutMs = 120_000, 
  * same template, named.
  * @param {string} name @param {string} gap
  */
-export const stageGap = (name, gap) => `close stage "${name}" failed:\n${gap}`;
+export const stageGap = (name, gap) => refusalWords('close-detail', 'stage-failed', { name, gap });
 
 /**
  * Run a STAGED close (PRD v1.28) — an ordered list of named command stages, run

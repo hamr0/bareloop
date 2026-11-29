@@ -19,6 +19,7 @@ import { SMOKE_STORE, resolveHumanRuling } from './kinds.js';
 import { readShimArm } from './readshim.js';
 import { codeVersion } from './codeversion.js';
 import { bindPlaceValues } from './placerule.js';
+import { refusalWords } from './refusalwords.js';
 
 /** @typedef {{code: string, path: string, detail?: string}} Red */
 
@@ -481,7 +482,7 @@ export async function runJob(rawSpec, { approvals, workdir, provider, nativeProv
     end('runner-drained', {
       ...spend(),
       spendComplete: false,
-      detail: 'process drained with no job-end — a provider call never settled (F140)',
+      detail: refusalWords('run-stop', 'drained', {}),
     });
     // Never process.exit() (can discard queued stdout) — set the code and
     // let node exit on its own; preserve a more specific code if one is
@@ -495,7 +496,7 @@ export async function runJob(rawSpec, { approvals, workdir, provider, nativeProv
   const smoke = await primitiveSmoke(workdir);
   emit('primitive-smoke', smoke);
   if (!smoke.ok) {
-    emit('escalation', { category: 'smoke-red', decisionReady: true, decision: `The ${smoke.primitive} primitive failed its known-answer check — no run verdict is trustworthy on a degraded primitive.`, options: ['fix the primitive/store', 'abandon the run'], detail: smoke.detail });
+    emit('escalation', { category: 'smoke-red', decisionReady: true, decision: refusalWords('run-stop', 'smoke-red', { primitive: smoke.primitive }), options: [refusalWords('reuse-stop', 'option-fix-primitive', {}), 'abandon the run'], detail: smoke.detail });
     end('smoke-red', spend());
     return 'smoke-red';
   }
@@ -536,7 +537,7 @@ export async function runJob(rawSpec, { approvals, workdir, provider, nativeProv
     return emit(type, data);
   };
   const pricingRed = () => {
-    emit('escalation', { category: 'pricing-red', decisionReady: true, decision: 'A provider result carried no priced cost — the hard cap cannot govern spend it cannot see (unpriced is never free, F6).', options: ['bind a priced provider/model', 'abandon the run'], spentUsd });
+    emit('escalation', { category: 'pricing-red', decisionReady: true, decision: refusalWords('run-stop', 'pricing-red', {}), options: ['bind a priced provider/model', 'abandon the run'], spentUsd });
     end('pricing-red', spend());
     return 'pricing-red';
   };
