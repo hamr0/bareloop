@@ -1888,6 +1888,12 @@ export const REFUSAL_WORDS = {
   'door-answer/pause-recorded': () => `Paused. ${NOTHING_SPENT} This stays open for you to answer later.`,
   'door-answer/pause-pending': () => 'still recording the pause; look again in a moment',
   'door-answer/accept-pending': () => 'still re-checking the tree; look again in a moment',
+
+  // why a field name is refused (src/shapemenu.js nameWhy)
+  'field-name/needed': () => 'a field name is needed',
+  'field-name/too-long': (f) => `a field name is at most ${f.max} characters`,
+  'field-name/forbidden': (f) => `a field name cannot hold "${f.char}"`,
+  'field-name/reserved': (f) => `"${f.name}" is a word the checker uses for its own gaps, so it cannot name a field`,
 };
 
 /**
