@@ -6,6 +6,7 @@ import { createMCPBridge, discoverServers } from 'bare-agent/mcp';
 import { TOOL_BY_VERB, toolAction } from './tools.js';
 import { redactSecrets } from './validate.js';
 import { configForServer, remoteRefusal, startRefusal, firstLine, mcpStartOpts, mcpToolName, MCP_TIMEOUT_MS } from './ticketmcp.js';
+import { refusalWords } from './refusalwords.js';
 
 /**
  * The gate `tools.allowlist` for a step that grants MCP tools. bareguard's allowlist is EXCLUSIVE for every action (fwd F116 measured it denying fs too), and its
@@ -56,20 +57,20 @@ function maskedTool(tool) {
 export async function startStepMcp({ mcp, mcpTools, configPath: explicit, home, timeoutMs = MCP_TIMEOUT_MS }) {
   const { server } = mcp;
   const { file, remote } = configForServer(server, explicit, home);
-  if (!discoverServers([file]).has(server)) throw refusal(`${server} is not in ~/.mcp.json`);
+  if (!discoverServers([file]).has(server)) throw refusal(refusalWords('ticket-line', 'not-in-config', { server }));
   if (remote) throw refusal(remoteRefusal(server));
   /** @type {any} */ let bridge;
   try {
     // confirmServer must return exactly `true` (bare-agent), and only for the server the job signed
     bridge = await createMCPBridge({ configPaths: [file], ...mcpStartOpts(), timeout: timeoutMs, callTimeout: timeoutMs, confirmServer: (/** @type {string} */ n) => n === server, allow: { [server]: mcpTools } });
     const failed = bridge.errors.find((/** @type {any} */ e) => e.server === server);
-    if (failed) throw refusal(`${server} did not start: ${firstLine(failed.error)}`);
+    if (failed) throw refusal(refusalWords('ticket-mcp', 'not-started', { server, why: firstLine(failed.error) }));
     const lacking = bridge.missing?.[0];
-    if (lacking) throw refusal(`${server} does not offer ${lacking.tool}`);
+    if (lacking) throw refusal(refusalWords('ticket-mcp', 'not-offered', { server, tool: lacking.tool, pullNote: false }));
     const names = mcpTools.map((t) => mcpToolName(server, t));
     const tools = bridge.tools.filter((/** @type {{name: string}} */ t) => names.includes(t.name)).map(maskedTool);
     const absent = names.find((n) => !tools.some((/** @type {{name: string}} */ t) => t.name === n));
-    if (absent) throw refusal(`${server} does not offer ${absent.slice(server.length + 1)}`);
+    if (absent) throw refusal(refusalWords('ticket-mcp', 'not-offered', { server, tool: absent.slice(server.length + 1), pullNote: false }));
     const b = bridge;
     return { server, mcpTools, tools, names, close: async () => { try { await b.close(); } catch { /* already closed */ } } };
   } catch (e) {
