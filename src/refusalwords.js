@@ -1877,6 +1877,9 @@ export const REFUSAL_WORDS = {
   'trigger-file/folder-gone': () => 'its folder is gone',
   'trigger-file/deleted': () => 'it was deleted',
   'trigger-file/not-regular': () => 'it is no longer a regular file (a symlink is refused)',
+
+  // why the learnings ledger cannot be read (src/learnstore.js); a file that is not readable JSON says the `config-problem/not-json` words
+  'learn-ledger/not-version-one': (f) => `${f.file} is not a version-1 learnings ledger — fix or remove it`,
 };
 
 /**

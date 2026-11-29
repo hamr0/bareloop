@@ -12,6 +12,7 @@ import { readConfig } from './config.js';
 import { redactSecrets } from './validate.js';
 import { emptyLedger, redactDeep, countLedger, releasePending, recordHealth, buildCards, placeOf, renderHints } from './learn.js';
 import { stageQuestionsByName } from './stagewords.js';
+import { refusalWords } from './refusalwords.js';
 
 /**
  * `<home>/learn/ledger.json`.
@@ -34,11 +35,11 @@ export function readLedger(home) {
   try {
     const d = JSON.parse(readFileSync(file, 'utf8'));
     if (!d || typeof d !== 'object' || d.version !== 1 || !Array.isArray(d.rows) || !Array.isArray(d.pending)) {
-      return { ledger: emptyLedger(), exists: true, problem: `${file} is not a version-1 learnings ledger — fix or remove it` };
+      return { ledger: emptyLedger(), exists: true, problem: refusalWords('learn-ledger', 'not-version-one', { file }) };
     }
     return { ledger: { ...emptyLedger(), ...d }, exists: true, problem: null };
   } catch (/** @type {any} */ e) {
-    return { ledger: emptyLedger(), exists: true, problem: `${file} is not readable JSON (${e?.code ?? 'parse error'}) — fix or remove it` };
+    return { ledger: emptyLedger(), exists: true, problem: refusalWords('config-problem', 'not-json', { file, code: e?.code ?? 'parse error' }) };
   }
 }
 
