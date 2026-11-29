@@ -19,7 +19,7 @@ import { applyPageRules, validReading } from './pagerules.js';
 import { dryReadMoney, dryReadTimes, dryReadPhrases } from './pagedry.js';
 import { ruleWords, FACT_LANGS } from './facts.js';
 import { lookFactOf } from './inputlook.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, readingQuestion } from './refusalwords.js';
 
 const require = createRequire(import.meta.url);
 const { Loop } = require('bare-agent');
@@ -208,19 +208,6 @@ const AGREE_WORDS = ['agree', 'yes'];
 export const isAgree = (text) => AGREE_WORDS.includes(String(text ?? '').trim().replace(/[.!]$/, '').toLowerCase());
 /** @typedef {{line: number, rule: number, source: 'look', question: string, ask: 'reading'|'cant-check'|'check'|'no-check', ruleText: string, reading?: string}} LookAsk
  *   `reading` = the plain words an `agree` writes as a `~` rule (a reading ask only) */
-
-/** the words of a reading ask: the ONE spelling, and {@link readingOfQuestion} reads it back (the Result tab's "(you confirmed)") */
-const READING_HEAD = ' I read it as: ';
-const READING_ASKED = '. Agree?';
-/** @param {number} n @param {string} rule @param {string} reading @returns {string} a reading ask: the question only (hamr 2026-11-15: buttons only, so no answer words; a rule is changed by Revise) */
-export const readingQuestion = (n, rule, reading) => `Your line ${n} says "${rule}".${READING_HEAD}${reading}${READING_ASKED}`;
-/** @param {unknown} q a recorded question @returns {string|null} the reading a reading ask proposed, or null when it was another kind of question */
-export function readingOfQuestion(q) {
-  const s = String(q ?? '');
-  const a = s.indexOf(READING_HEAD);
-  const b = s.indexOf(READING_ASKED, a + 1);
-  return a >= 0 && b > a ? s.slice(a + READING_HEAD.length, b) : null;
-}
 
 /** @param {number} n @param {string} rule @returns {string} the can't-check ask of a rule the page cannot check */
 export const cantCheckQuestion = (n, rule, where = ' on the page') => refusalWords('look-ask', 'cant-check', { line: n, rule, where });

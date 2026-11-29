@@ -44,7 +44,8 @@ import { isWebUrl } from '../pagefetch.js';
 import { jobTypeLine, sourceOf } from '../sourcedefaults.js';
 import { rangeTokens } from '../rangereview.js';
 import { draftingPartFor, sessionDirForRow, readDraftSteps, readDraftLedger, mmss, stepped } from '../draftspend.js';
-import { readingOfQuestion, isAgree } from '../pagemap.js';
+import { isAgree } from '../pagemap.js';
+import { readingOfQuestion } from '../refusalwords.js';
 import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
 } from '../replayio.js';

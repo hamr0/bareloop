@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const srcDir = process.env.BARELOOP_REFUSAL_SRC_DIR ?? fileURLToPath(new URL('../src', import.meta.url));
 const { REFUSAL_WORDS, refusalKey, refusalWords } = await import(pathToFileURL(`${srcDir}/refusalwords.js`).href);
-/** the files that use the owner (src/source.js is read by the `refuse` shape, the rest by `refusalWords`); a file only PARTLY moved (rubricstep, kinds, pagemap, shell) also stays in tests/plain-source-refusals.test.js until the rest of its sentences move */
+/** the files that use the owner (src/source.js is read by the `refuse` shape, the rest by `refusalWords`); a file only PARTLY moved (rubricstep, kinds, shell) also stays in tests/plain-source-refusals.test.js until the rest of its sentences move */
 const MOVED = ['checksuggest', 'fencepointcall', 'checklist', 'destpoint', 'noteask', 'reviewpick', 'sheetrun', 'sheetlook', 'shapelook', 'rubricstep', 'kinds', 'pagemap', 'repocite', 'detectlang', 'shell'];
 const read = (/** @type {string} */ name) => readFileSync(`${srcDir}/${name}.js`, 'utf8');
 const BANNED = ['source door', 'frozen', 'seed commit', 'manifest', 'hard line', 'H7', 'writeScope', 'milestone', 'worktree rule', 'ceiling'];

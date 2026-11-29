@@ -1,7 +1,7 @@
 // The questions of the check block, as the answer gate reads them (`answerQuestions`, src/questionbox.js): ONE spelling of the question words, written by code from a row that
 // code could not settle (reading | check), BUTTONS ONLY (hamr 2026-11-15: Agree, and Drop it on a proposed check). A rule no check can prove has no question: it is Not checked at once (src/checkblock.js).
 // The block's `open` list is the source; the person's CHOICE (agree | drop) goes back through `block.applyAnswer`.
-import { readingQuestion } from './pagemap.js';
+import { readingQuestion } from './refusalwords.js';
 import { plainWords } from './checkpick.js';
 
 /** @typedef {{key: string, rowKey: string, line: number, rule: number, source: 'look', ask: 'reading'|'check', ruleText: string, question: string, counted: boolean, reading?: string, columns?: string[], check?: Record<string, any>}} BlockAsk */
