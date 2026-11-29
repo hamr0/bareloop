@@ -1620,6 +1620,19 @@ export const REFUSAL_WORDS = {
   'ticket-mcp/bad-number': (f) => `ticket number ${JSON.stringify(f.number)} is not ${f.words}`,
   'ticket-mcp/tool-not-listed': (f) => `the job does not list ${f.tool}, the tool that reads ${f.what}`,
   'ticket-mcp/returned-nothing': (f) => `${f.server}: ${f.tool} returned nothing for ${f.url}`,
+
+  // the look at a ticket list for new tickets (src/triggertickets.js lookTickets, recordLook, reasonFor, recordAnyway)
+  'ticket-look/pull-list': (f) => `${f.url} is a pull request list; the new-ticket look reads an issues list`,
+  'ticket-look/no-list': () => 'no ticket list in the answer',
+  'ticket-look/no-list-empty': () => 'no ticket list in the answer (it was empty)',
+  'ticket-look/no-list-text': (f) => `no ticket list in the answer: ${f.text}`,
+  'ticket-look/list-empty': (f) => `the list at ${f.url} came back empty; an empty list is unreadable, not "no new tickets"`,
+  'ticket-look/too-many-pages': (f) => `more than ${f.max} pages of new tickets in one look`,
+  'ticket-look/unreadable': () => 'it could not read the list',
+  'ticket-look/ignored': (f) => `ignored ${f.count} ticket number${f.count === 1 ? '' : 's'} over ${f.max}: ${f.numbers}`,
+  'ticket-look/label-added': (f) => `label added: ${f.label}`,
+  'ticket-look/label-removed': (f) => `label removed: ${f.label}`,
+  'ticket-look/already-queued': (f) => `Ticket #${f.number} is already queued.`,
 };
 
 /**

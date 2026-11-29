@@ -38,7 +38,7 @@ test('nothing new: the start is refused in the card\'s own words, nothing is mad
 });
 
 test('a look that cannot read (a locked pass) is refused at Start with the SAME cause words as the run-start refusal, and "Nothing spent."', async (t) => {
-  const say = 'The newest ticket could not be looked up. The reason: GitHub token unavailable — is pass locked? Fix that, then start the job again.';
+  const say = 'The newest ticket could not be looked up. The reason: GitHub token unavailable — the server asked for a login (is pass locked?) Fix that, then start the job again.';
   const r = await rig(t, () => ({ ok: false, say }));
   const out = await r.routes.startSession(r.tk(), null, r.inputs);
   assert.equal(out.error, `${say} Nothing spent.`);
