@@ -604,7 +604,7 @@ export const TRUNCATED_REASON = 'output cut at the token limit (max_tokens)';
 /** the red fed to the redraft when the first replan answer was cut off (plain words, from code) */
 const REPLAN_CUT_RED = 'Your previous answer was cut off at its length limit before the plan was complete. Answer again with a shorter plan that fits.';
 /** the plain sentence for a replan answer cut off at its length limit (hamr 2026-10-16, run mv9gm796) */
-export const REPLAN_CUT_WORDS = 'The replan answer was cut off at its length limit, so no new plan came back.';
+export const REPLAN_CUT_WORDS = refusalWords('run-ended', 'replan-cut', {});
 
 /**
  * @typedef {{ kind: string, tool: string|null, param?: string, expected?: string, got?: string, argBytes?: number, parsed?: boolean, hasAppend: boolean, round: number|null }} BadCallFact
