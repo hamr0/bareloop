@@ -189,12 +189,11 @@ export const REFUSAL_WORDS = {
   'sheet-run/no-record': () => 'This job reads a sheet, but the run has no record of its inputs.',
   'sheet-run/no-input': (f) => `The job reads the sheet "${f.role}", but it has no input with that label.`,
   'sheet-run/unreadable': (f) => `Input "${f.role}" (${f.rel}) could not be read: ${f.message}.`,
-  'sheet-run/changed': (f) => `Input "${f.role}" (${f.rel}) has changed since the run started. Start a new run to use the changed sheet.`,
   'sheet-run/not-a-table': (f) => `Input "${f.role}": the sheet cannot be read as a table (a row with more or fewer cells than the header, or a repeated column name); fix the sheet.`,
   'sheet-run/step-no-input': (f) => `the step reads the sheet "${f.role}", but the source record has no input with that label`,
   'sheet-run/no-fingerprint': (f) => `input "${f.role}": this run recorded no table fingerprint for it at its start`,
-  'sheet-run/step-changed': (f) => `input "${f.role}" (${f.rel}) has changed since the run started, so the saved sheet is not the one this run began with. Start a new run to use the changed sheet`,
   // shared by the sheet and rubric closes (src/sheetrun.js, src/rubricstep.js, src/kinds.js)
+  'input-changed': (f) => `input "${f.label}" (${f.rel}) has changed since the run started. Start a new run to use the changed input.`,
   'source-record/unreadable': (f) => `the source record could not be read: ${f.message}`,
   'input/unreadable-in-run': (f) => `input "${f.role}" (${f.rel}) could not be read: ${f.message}`,
   // the AI's look at a sheet (src/sheetlook.js) and at the shape of an answer (src/shapelook.js): same three stops
@@ -204,11 +203,9 @@ export const REFUSAL_WORDS = {
   'recorded-inputs/repo-listing': (f) => `the repo's files could not be listed: ${f.message}`,
   'recorded-inputs/no-input': (f) => `the source record has no input labelled "${f.label}"`,
   'recorded-inputs/unreadable': (f) => `input "${f.label}" could not be read: ${f.message}`,
-  'recorded-inputs/changed': (f) => `input "${f.label}" has changed since the run started. Start a new run to use the changed input`,
   // the rubric-step stage's own stops (src/kinds.js runRubricStep)
   'rubric-run/record-unreadable': (f) => `the source record (source.json beside the job's tree) could not be read: ${f.message}`,
   'rubric-run/no-input': (f) => `the step cites "${f.label}", but the source record has no input with that label`,
-  'rubric-run/changed': (f) => `input "${f.label}" (${f.rel}) has changed since the run started, so it is no longer the input the run was signed with. Start a new run to use the changed input`,
   'rubric-run/over-limit': (f) => `${f.path} is over the ${f.limit} byte limit the rubric reads`,
   'rubric-run/step-unreadable': (f) => `${f.path} could not be read: ${f.message}`,
   'rubric-run/repo-listing': (f) => `the repo's files could not be listed to check the quotes: ${f.message}`,

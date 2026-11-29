@@ -77,7 +77,7 @@ async function sheetsOfInputs({ into, roles, atRunStart }) {
     if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return refuse(refusalWords('sheet-run', 'no-input', { role }));
     let buf;
     try { buf = await readFile(join(tree, row.rel)); } catch (e) { return refuse(refusalWords('sheet-run', 'unreadable', { role, rel: row.rel, message: /** @type {Error} */ (e).message })); }
-    if (sha256Of(buf) !== row.sha256) return refuse(refusalWords('sheet-run', 'changed', { role, rel: row.rel }));
+    if (sha256Of(buf) !== row.sha256) return refuse(refusalWords('input-changed', '', { label: role, rel: row.rel }));
     const text = buf.toString('utf8');
     const parsed = parseCsv(text);
     const table = sheetTable(parsed);
@@ -110,7 +110,7 @@ export async function readStageSheets({ workdir, recorded, params }) {
     if (typeof row.tableSha !== 'string' || !SHA_RE.test(row.tableSha)) return { ok: false, why: refusalWords('sheet-run', 'no-fingerprint', { role }) };
     let buf;
     try { buf = await readFile(join(workdir, row.rel)); } catch (e) { return { ok: false, why: refusalWords('input', 'unreadable-in-run', { role, rel: row.rel, message: /** @type {Error} */ (e).message }) }; }
-    if (sha256Of(buf) !== row.sha256) return { ok: false, why: refusalWords('sheet-run', 'step-changed', { role, rel: row.rel }) };
+    if (sha256Of(buf) !== row.sha256) return { ok: false, why: refusalWords('input-changed', '', { label: role, rel: row.rel }) };
     tables[role] = sheetTable(parseCsv(buf.toString('utf8')));
     shas[role] = row.tableSha;
   }

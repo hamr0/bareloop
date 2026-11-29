@@ -1468,7 +1468,7 @@ async function runRubricStep(stage, ctx) {
     if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return stop(refusalWords('rubric-run', 'no-input', { label }));
     let buf;
     try { buf = await readFile(join(ctx.workdir, row.rel)); } catch (e) { return stop(refusalWords('input', 'unreadable-in-run', { role: label, rel: row.rel, message: /** @type {Error} */ (e).message })); }
-    if (sha256Of(buf) !== row.sha256) return stop(refusalWords('rubric-run', 'changed', { label, rel: row.rel }));
+    if (sha256Of(buf) !== row.sha256) return stop(refusalWords('input-changed', '', { label, rel: row.rel }));
     inputShas[label] = row.sha256;
     inputs[label] = buf.toString('utf8');
   }

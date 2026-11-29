@@ -1372,7 +1372,7 @@ export async function readFrozenInputs(workdir, labels, source = 'files') {
     if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return { ok: false, why: refusalWords('recorded-inputs', 'no-input', { label }) };
     let buf;
     try { buf = await readFile(join(workdir, row.rel)); } catch (e) { return { ok: false, why: refusalWords('recorded-inputs', 'unreadable', { label, message: /** @type {Error} */ (e).message }) }; }
-    if (sha256Of(buf) !== row.sha256) return { ok: false, why: refusalWords('recorded-inputs', 'changed', { label }) };
+    if (sha256Of(buf) !== row.sha256) return { ok: false, why: refusalWords('input-changed', '', { label, rel: row.rel }) };
     texts[label] = buf.toString('utf8');
   }
   return { ok: true, texts };
