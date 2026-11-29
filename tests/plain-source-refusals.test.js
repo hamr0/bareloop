@@ -54,7 +54,6 @@ const EXEMPT_FILES = {
   'src/ledger.js': 'spine record',
   'src/legs.js': 'descriptor',
   'src/noteask.js': 'prompt',
-  'src/pagedropwords.js': 'words owner',
   'src/pagemap.js': 'prompt',
   'src/panel/authorroutes.js': 'label',
   'src/panel/authorsession.js': 'label',

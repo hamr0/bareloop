@@ -7,10 +7,9 @@
 // counts built into rubric-step parts; a repo job (`repo` option) holds `~` rule rows the write fence keeps (or that the person answers about), `!` rows for the drafter's catalogue work stages, and the same `$` rows.
 // The same rows store, the same asks, the same Drop/carry, the same signedRows and closeView serve both.
 import { globToPrefix } from './validate.js';
-import { refusalWords, withoutBuildPrefix, withoutNothingSigned } from './refusalwords.js';
+import { refusalWords, withoutBuildPrefix, withoutNothingSigned, dropRows, dropSentence } from './refusalwords.js';
 import { countExact, countPhrase, checkFactWords, keptSetOf } from './factwords.js';
 import { isCountable, keepOrDrop, countCheck, obviousCheck, partOfPick, plainWords, sameRuleWords } from './checkpick.js';
-import { dropRows, dropSentence } from './pagedropwords.js';
 import { phraseInNoResult, asSeenOf } from './pagedry.js';
 import { boundInWords, rubricStepShapeReds, floorWords, stageKeyOf, guardKeyOf, FENCE_KEY, PROSE_WORDS, defaultCitedText, defaultNoteText, readLimit, holdsManyBounds, NEGATING_RE, WHY_OTHER_CURRENCY } from './rubricstep.js';
 import { validReading, canReadLimit } from './pagerules.js';

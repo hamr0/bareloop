@@ -74,7 +74,7 @@
 
 import { renderInputs } from './jobblock.js';
 import { thinkingCallOptions } from './thinking.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, dropRows, dropLine } from './refusalwords.js';
 import { createRequire } from 'node:module';
 import { realpathSync } from 'node:fs';
 import { join, relative, isAbsolute, dirname } from 'node:path';
@@ -102,7 +102,6 @@ import { recordSheetShas } from './sheetrun.js';
 import { sheetRolesOf } from './sheetclaims.js';
 import { stepFileContract, inputLabelsOf, stepFileRel, readFrozenInputs, lineCarriesText, guardNameOfKey } from './rubricstep.js';
 import { lineRules } from './jobline.js';
-import { dropRows, dropLine } from './pagedropwords.js';
 import { renderLookReport } from './inputlook.js';
 import { checkDeclarationWords, labelListsFor } from './factwords.js';
 import { ticketFilterReds, ticketFilterBlock, ticketPerRunFacts, TICKET_FILTER_SCHEMA_WORDS } from './ticketfilter.js';
@@ -2058,7 +2057,7 @@ export async function runConfirmTurn({
     // shown at confirm-done and recorded on acceptance. `notChecked` is the
     // model's own honest gap list, carried through unchanged.
     // NO SILENT DROP (idea A core, spec 4.5): what the page rules removed is said HERE too, in the same words as the signed plan, before
-    // drafting is paid for. The words come from the one table (src/pagedropwords.js).
+    // drafting is paid for. The words come from the one table (src/refusalwords.js).
     // a rubric job's turn keeps nothing but the goal of the model's plan: its checks, gaps and questions are the list's to make, so code discards any it sent
     if (goalOnly) r.plan = { ...r.plan, checks: [], notChecked: [], questions: [] };
     const notChecked = [...(r.plan.notChecked ?? [])];

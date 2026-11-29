@@ -17,9 +17,9 @@ import { lineRules } from './jobline.js';
 import { isCountable } from './checkpick.js';
 import { applyPageRules, validReading } from './pagerules.js';
 import { dryReadMoney, dryReadTimes, dryReadPhrases } from './pagedry.js';
-import { ruleWords, FACT_LANGS } from './facts.js';
+import { ruleWords } from './facts.js';
 import { lookFactOf } from './inputlook.js';
-import { refusalWords, readingQuestion } from './refusalwords.js';
+import { refusalWords, readingQuestion, FACT_LANGS } from './refusalwords.js';
 
 const require = createRequire(import.meta.url);
 const { Loop } = require('bare-agent');

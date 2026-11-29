@@ -8,8 +8,7 @@
 
 import { labelOnList, normLabel, scanLabels, renderLabelList, renderKeptLabelList } from './labelscan.js';
 import { asList } from './facts.js';
-import { dropSentence } from './pagedropwords.js';
-import { endNothingSigned, endNothingSpent, refusalWords } from './refusalwords.js';
+import { endNothingSigned, endNothingSpent, refusalWords, dropSentence } from './refusalwords.js';
 
 const WS = /[\s   ]+/g;
 const escapeRe = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

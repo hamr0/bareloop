@@ -128,11 +128,10 @@ import { ROW_EDIT_SYSTEM } from './rowedit.js';
 import { moveFile } from './movefile.js';
 import { GATE_AUDIT_FILE } from './kinds.js';
 import { resolveProvider, buildRunnerProviders, apiKeyProblem } from './providers.js';
-import { endNothingSpent } from './refusalwords.js';
+import { endNothingSpent, splitReadNotes } from './refusalwords.js';
 import { commandFor } from './invoke.js';
 import { readSourceManifest, missingDependencies, nonRepoSourceMessage, isRubricFilesManifest } from './source.js';
 import { tallyCalls } from './text.js';
-import { splitReadNotes } from './pagedropwords.js';
 import { answerEffectWords } from './questionbox.js';
 import {
   declarationLines, parseCeiling, ceilingLine, crashRecord, phaseLine,

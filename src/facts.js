@@ -11,7 +11,7 @@
 
 import { rubricVocabulary } from 'bareguard';
 import { placeRuleProblem } from './placerule.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, FACT_LANGS } from './refusalwords.js';
 
 /** the shapes a fact may have (bareguard's value kinds, plus `phrase` = a presence decide) */
 export const FACT_SHAPES = Object.freeze(['money', 'number', 'date', 'time', 'phrase', 'text']);
@@ -22,8 +22,6 @@ export const MAX_FACTS = 10;
 /** every field a fact may carry */
 // `anyOf` is the page phrase fact with SEVERAL words (a quote passes on any one of them, on word edges); a fact with one word keeps `phrase`, exactly as before (fwdloop v0.37.0, M19 am5)
 const FACT_FIELDS = Object.freeze(['name', 'shape', 'unit', 'currency', 'phrase', 'anyOf', 'anchor', 'until', 'rule', 'aiProposal', 'lang', 'decimal', 'place']);
-/** the languages whose month names bareguard 0.27 reads on a `date` fact (its `lang`), each with the name a person reads; absent `lang` = ISO YYYY-MM-DD only */
-export const FACT_LANGS = Object.freeze({ en: 'English', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian', pt: 'Portuguese', nl: 'Dutch' });
 /** the decimal marks a number or money fact may sign (bareguard 0.27 `decimal`); absent = "." */
 export const FACT_DECIMALS = Object.freeze(['.', ',']);
 /** every field a part of class `fact` may carry (the shared ones are checked by rubricStepShapeReds) */

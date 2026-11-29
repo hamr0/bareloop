@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
-import { refusalWords, claimCountText, OFFERED, plainWords, stageQuestionsByName, guardQuestionText, fenceQuestionText, fencePlace } from './refusalwords.js';
+import { refusalWords, claimCountText, OFFERED, plainWords, stageQuestionsByName, guardQuestionText, fenceQuestionText, fencePlace, dropRows, dropLine } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 import { repoListingText } from './repocite.js';
 import { readFile, lstat } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { createRubric, checkStep, renderGaps, numbersInQuote, tableSha } from 'bareguard';
-import { dropRows, dropLine } from './pagedropwords.js';
 import { signedReasonWords } from './checklist.js';
 import { GUARD_DESCRIPTIONS } from './guarddescriptions.js';
 import { factPartOf, factShapeReds, factDecides, factClaims, factRows, plainFactItem, factBrief, writtenSpans } from './facts.js';

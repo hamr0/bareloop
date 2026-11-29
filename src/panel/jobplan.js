@@ -14,10 +14,9 @@
 import { NOT_REACHED } from './status.js';
 import { ticketFilterWords } from '../ticketfilter.js';
 import { KIND_CATALOGUE } from '../authoring.js';
-import { stageQuestionsByName } from '../refusalwords.js';
+import { stageQuestionsByName, splitReadNotes } from '../refusalwords.js';
 import { SHAPE_HEAD, SHAPE_TRUTH_WORDS } from '../shaperows.js';
 import { WEEK_ONLY_WORDS } from '../checklist.js';
-import { splitReadNotes } from '../pagedropwords.js';
 import { checksOfClose, carriesOneList, FENCE_KEY, guardKeyOf, stageKeyOf, guardRowText, signedFactNames, proseNotChecked, confirmedGoalOf, refusedOf, listRowName, ruleNotCheckedItems } from '../rubricstep.js';
 import { lineRules } from '../jobline.js';
 import { jobTypeLine } from '../sourcedefaults.js';

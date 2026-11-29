@@ -1,5 +1,5 @@
 // IDEA A CORE item 8 (docs/product/ITEM33-BUILD.md "Addendum 2026-10-18 — Idea A core: build spec", sections 4.3-4.6, 7, 8 tests 3, 4, 6, 8): NO SILENT DROP.
-// Every word, fact or `~` rule a page rule removes is shown as Not checked with a plain reason from ONE table (src/pagedropwords.js), and a
+// Every word, fact or `~` rule a page rule removes is shown as Not checked with a plain reason from ONE table (src/refusalwords.js), and a
 // dropped word cannot come back through the drafter. The real data: the BOS-ORD page and the five labels run mvdg1xo3 really signed (F237/F238,
 // its resolved spec is a pinned fixture). The model is a scripted provider at the `provider.generate` seam; nothing is paid, nothing is stubbed
 // below it: the REAL runPageMap, applyPageRules, checkDeclarationWords, checkRubricParts (real bareguard), planFromSpec and runConfirmTurn.
@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runPageMap } from '../src/pagemap.js';
 import { applyPageRules } from '../src/pagerules.js';
-import { dropRows, dropLine, dropSentence } from '../src/pagedropwords.js';
+import { dropRows, dropLine, dropSentence } from '../src/refusalwords.js';
 import { ruleNotChecked, checkRubricRules, checkRubricParts, readFrozenInputs } from '../src/rubricstep.js';
 import { lineRules } from '../src/jobline.js';
 import { CheckBlock } from '../src/checkblock.js';
@@ -156,20 +156,20 @@ test('plan card words: planFromSpec shows the refused rule and the notes; planFr
   assert.ok(shown.includes(dropLines[0]), 'the confirm card shows exactly the same words');
 });
 
-test('ONE table: no source file but src/pagedropwords.js writes a drop sentence', () => {
+test('ONE table: no source file but src/refusalwords.js writes a drop sentence', () => {
   const fragments = [
     'is not written on the page', 'The page never shows a number right after or right before', 'is written more than once inside one line of the page',
     'does not show the same values as', 'does not show the same amounts as', 'One result is one record; ask for N results instead',
     'would read the same value as', 'The page gives no second label for it', 'No word on this page reads', 'Only the first 3 currencies are used',
     'Only the first 10 units are used', 'is longer than 100 characters', 'could not read a price in the page', 'that a check cannot read',
   ];
-  const own = readFileSync(join(HERE, '..', 'src', 'pagedropwords.js'), 'utf8');
+  const own = readFileSync(join(HERE, '..', 'src', 'refusalwords.js'), 'utf8');
   for (const f of fragments) assert.ok(own.includes(f), `the table lacks: ${f}`);
   /** @type {string[]} */
   const files = [];
   const walk = (/** @type {string} */ d) => { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) walk(p); else if (/\.(js|mjs|html)$/.test(n)) files.push(p); } };
   walk(join(HERE, '..', 'src'));
-  for (const p of files.filter((f) => !f.endsWith('pagedropwords.js'))) {
+  for (const p of files.filter((f) => !f.endsWith('refusalwords.js'))) {
     const body = readFileSync(p, 'utf8');
     for (const f of fragments) assert.ok(!body.includes(f), `${p} writes a drop sentence of its own: ${f}`);
   }

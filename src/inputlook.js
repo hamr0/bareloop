@@ -10,7 +10,7 @@
 
 import { scanLabels, labelOnList, renderLabelList, normLabel, LABEL_SHAPES, TAG } from './labelscan.js';
 import { FACT_SHAPES, FACT_OPS } from './facts.js';
-import { dropRows, dropLine } from './pagedropwords.js';
+import { dropRows, dropLine } from './refusalwords.js';
 
 /** the name of the answer tool - the one place the AI's report enters */
 export const LOOK_REPORT_TOOL = 'report_look';

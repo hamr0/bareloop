@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isReadNote, splitReadNotes, dropLine, dropRows } from '../src/pagedropwords.js';
+import { isReadNote, splitReadNotes, dropLine, dropRows } from '../src/refusalwords.js';
 import { planFromSpec, planFromConfirm } from '../src/panel/jobplan.js';
 import { lineRules } from '../src/jobline.js';
 
