@@ -1697,6 +1697,10 @@ export const REFUSAL_WORDS = {
   'page-fetch/header-only': (f) => `${f.href} came back with only the site's own header and menus - the page did not load its content, so there is nothing to read`,
   'page-fetch/unreadable': (f) => `${f.href} could not be read: ${f.message}`,
   'page-fetch/tried-times': (f) => `${f.error} (tried ${f.times} times)`,
+
+  // the reds of a sheet part's checks (src/sheetclaims.js sheetShapeReds)
+  'sheet-check/id-twice': (f) => `"${f.id}" names two checks; give each check its own id`,
+  'sheet-check/claim-is-box': (f) => `the claim name "${f.claim}" is the name of an answer box or of a step-file key, so the worker would confuse the box with its name; use another name (for example "ageDays", not "days")`,
 };
 
 /**
