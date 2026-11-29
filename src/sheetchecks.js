@@ -66,7 +66,7 @@ const bandName = (b) => (isRec(b) ? String(b.name) : '?');
  * @param {any} check a bareguard cells / table check object @returns {string}
  */
 export function sheetCheckSentence(check) {
-  if (!isRec(check)) return 'a check that is not readable';
+  if (!isRec(check)) return refusalWords('sheet-check', 'unreadable', {});
   const col = typeof check.column === 'string' ? check.column : '';
   const asOf = typeof check.asOf === 'string' ? ` as of ${check.asOf}` : '';
   switch (check.op) {
@@ -119,8 +119,8 @@ export function sheetCheckReds(checks, line, tables) {
   const columnRed = (name, table) => refusalWords('sheet-column', 'not-real', { at, name, table, columns: tables[table].header.map((h) => `'${h}'`).join(', ') });
   for (const p of problems) {
     const key = `${p.kind}\u0000${p.table}`;
-    if (p.kind === 'no-table' && !seen.has(key)) reds.push(`${at} the sheet check reads "${p.table}", which has no saved copy to test against`);
-    else if (p.kind === 'unreadable-table' && !seen.has(key)) reds.push(`${at} bareguard cannot read "${p.table}" as a table (a row with more or fewer cells than the header, or a repeated column name); fix the sheet`);
+    if (p.kind === 'no-table' && !seen.has(key)) reds.push(refusalWords('sheet-check', 'no-table', { at, table: p.table }));
+    else if (p.kind === 'unreadable-table' && !seen.has(key)) reds.push(refusalWords('sheet-check', 'unreadable-table', { at, table: p.table }));
     else if (p.kind === 'not-a-column') reds.push(columnRed(String(p.column), String(p.table)));
     else if (p.kind === 'refused' && typeof p.index === 'number' && isRec(checks[p.index]) && tables[checks[p.index].table]) {
       // bareguard names no column of a check it refuses; the person is told the wrong column first, as before
@@ -132,7 +132,7 @@ export function sheetCheckReds(checks, line, tables) {
   const refused = problems.find((p) => p.kind === 'refused' || p.kind === 'sha-mismatch');
   if (refused) {
     const msg = String(refused.message ?? refused.kind).replace(/^invalid rubric: /, '');
-    reds.push(`${at} bareguard refuses the sheet check${typeof refused.id === 'string' ? ` '${refused.id}'` : ''}: ${msg}`);
+    reds.push(refusalWords('sheet-check', 'refused', { at, id: typeof refused.id === 'string' ? refused.id : undefined, message: msg }));
   }
   return reds;
 }
@@ -143,5 +143,5 @@ export function sheetCheckReds(checks, line, tables) {
  */
 export function sheetNoClaimReds(checks, line) {
   if (checks.length === 0 || !checks.every((c) => isRec(c) && c.rule === 'table')) return [];
-  return [`line ${line}: every sheet check on this step is a table check, which judges the sheet itself and leaves the step nothing to answer. Pair it with at least one cells check that has a claim (for example rows, countIf, sumIf or band).`];
+  return [refusalWords('sheet-check', 'no-claim', { line })];
 }

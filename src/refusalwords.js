@@ -1945,6 +1945,15 @@ export const REFUSAL_WORDS = {
   // a column of a sheet check that is not real (src/sheetchecks.js)
   'sheet-column/not-real': (f) => `${f.at} '${f.name}' is not a real column of "${f.table}" (its columns: ${f.columns}). Copy a column name exactly.`,
 
+  // what a sheet check says when it is read or refused (src/sheetchecks.js)
+  'sheet-check/unreadable': () => 'a check that is not readable',
+  'sheet-check/no-table': (f) => `${f.at} the sheet check reads "${f.table}", which has no saved copy to test against`,
+  'sheet-check/unreadable-table': (f) => `${f.at} bareguard cannot read "${f.table}" as a table (a row with more or fewer cells than the header, or a repeated column name); fix the sheet`,
+  'sheet-check/refused': (f) => `${f.at} bareguard refuses the sheet check${f.id === undefined ? '' : ` '${f.id}'`}: ${f.message}`,
+  'sheet-check/no-claim': (f) => `line ${f.line}: every sheet check on this step is a table check, which judges the sheet itself and leaves the step nothing to answer. Pair it with at least one cells check that has a claim (for example rows, countIf, sumIf or band).`,
+  // a secret-shaped value in a spec (src/validate.js sweepSecretLiterals)
+  'secret-literal/in-spec': () => 'secrets load from the environment; an append-only record that captures a key captures it forever',
+
   // the panel page's own sentences (src/panel/index.html reads them through `pageWords`): the panel gave no reply, or a refusal had no words, or a read failed
   'page/no-reply': () => 'Could not reach the panel. Check it is still running.',
   'page/refused-no-reason': () => 'The panel refused that and gave no reason.',

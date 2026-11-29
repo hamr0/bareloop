@@ -11,6 +11,7 @@
 // housed here, they were never part of the dead schema.
 
 import { redact } from 'bareguard';
+import { refusalWords } from './refusalwords.js';
 import { TICKET_INPUT_DIR } from './worktree.js';
 
 /**
@@ -261,7 +262,7 @@ export function sweepSecretLiterals(root, red) {
   (/** @type {(node: any, at: string) => void} */
   function sweep(node, at) {
     if (typeof node === 'string') {
-      if (SECRET_RE.test(node)) red('secret-literal', at, 'secrets load from the environment; an append-only record that captures a key captures it forever');
+      if (SECRET_RE.test(node)) red('secret-literal', at, refusalWords('secret-literal', 'in-spec', {}));
       return;
     }
     if (Array.isArray(node)) node.forEach((v, i) => sweep(v, `${at}.${i}`));
@@ -270,7 +271,7 @@ export function sweepSecretLiterals(root, red) {
         const path = at ? `${at}.${k}` : k;
         // keys too: inside free-form values (a gold expected, a conditions map)
         // a key is unconstrained, so a token can ride a KEY onto the spine
-        if (SECRET_RE.test(k)) red('secret-literal', path, 'secrets load from the environment; an append-only record that captures a key captures it forever');
+        if (SECRET_RE.test(k)) red('secret-literal', path, refusalWords('secret-literal', 'in-spec', {}));
         sweep(v, path);
       }
     }
