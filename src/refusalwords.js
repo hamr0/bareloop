@@ -1424,6 +1424,18 @@ export const REFUSAL_WORDS = {
   'shape-gap/count-over': (f) => `${f.at}: ${f.field} lists ${f.measured} item(s), at most ${f.limit} are allowed`,
   'shape-gap/more-problems': (f) => `${f.at}: and ${f.more} more problem(s) in the items`,
   'shape-gap/cannot-check': (f) => `${f.at}: the items cannot be checked (${f.kind})`,
+
+  // the reds of an authored close declaration (src/declaredclose.js validateCloseDecl) and the stop of a declared close with nothing to measure against
+  'close-decl/class-absent': (f) => `the verdict class the user picked \u2014 one of ${joined(f.classes, ' | ')}. It selects this close's mandatory guard battery, which has no default and is never inferred`,
+  'close-decl/class-locked': (f) => `"${f.picked}" is declared-but-locked: v1 builds a guard battery for ${joined(f.live, ', ')} only, and a close cannot be validated against a battery that does not exist \u2014 validating it against another class's guards would sign a close nobody checked`,
+  'close-decl/unknown-field': (f) => `not a closeDecl field (script bodies, seed refs and fixed thresholds all land here); fields: ${joined(f.fields, ', ')}`,
+  'close-decl/genre-follows-lang': (f) => `menu: ${joined(f.genres, '|')} \u2014 a close's genre follows its language (${f.expected} for "${f.lang}"), and a genre with no guard battery must refuse rather than author a close without the guards it cannot supply`,
+  'close-decl/lang-menu': (f) => `menu: ${joined(f.langs, '|')} \u2014 the language selects the genre's guard battery and its environment, both of which are ours and neither of which has a default`,
+  'close-decl/genre-env-object': () => 'the genre environment this close was authored under, as an object of non-empty string values \u2014 it records what the ARBITER injected, and nothing else belongs in it',
+  'close-decl/genre-env-not-owned': (f) => `the ${f.lang} genre does not own ${f.name} \u2014 this field records the genre's own injection only (${Array.isArray(f.owned) ? (f.owned.length ? f.owned.join(', ') : 'this genre owns none') : f.owned}), never an environment of its own`,
+  'close-decl/genre-env-empty': (f) => `${f.name} is recorded with no value \u2014 an empty variable is not the same instruction as an unset one, and the genre never builds one`,
+  'close-decl/genre-env-ungrounded': (f) => `${f.name} is recorded as the genre's own injection but "${f.element}" matches nothing in the seed tree \u2014 the arbiter builds this value by joining source prefixes it already filtered against the listing, so a path the tree does not contain is not one it can have written`,
+  'close-decl/needs-seed': () => 'a declared close needs both the repository it judges (cwd) and the seed it measures against (seedRef) \u2014 neither has a default, because a defaulted baseline grades a tree nobody chose',
 };
 
 /**
