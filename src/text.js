@@ -9,6 +9,7 @@
 // a leak on the very trail the scrub exists to protect.
 
 import { createRequire } from 'node:module';
+import { refusalWords } from './refusalwords.js';
 import { redactSecrets } from './validate.js';
 
 const require = createRequire(import.meta.url);
@@ -204,7 +205,7 @@ export function callCasualty(err) {
   // Other raw codes (ECONNREFUSED, ENOTFOUND, EPIPE...) reach the same raw path but name a wrong URL / no network, not a
   // connection that DROPPED; they are deliberately not admitted (they re-raise loudly, as before).
   if (e?.code === 'ECONNRESET' || e?.context?.bound === 'transport') {
-    return `the connection to the provider dropped (${String(e?.message ?? e)})`;
+    return refusalWords('call-casualty', 'dropped', { message: String(e?.message ?? e) });
   }
   return null;
 }

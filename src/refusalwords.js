@@ -2002,6 +2002,9 @@ export const REFUSAL_WORDS = {
   'shape-result/wrong-value': (f) => `${f.at} is ${f.shown}, but the job asks for ${f.wanted}`,
   'shape-result/not-what-asked': () => 'not what the job asks for',
 
+  // a provider call that dropped its connection (src/text.js callCasualty)
+  'call-casualty/dropped': (f) => `the connection to the provider dropped (${f.message})`,
+
   // what a sheet check says when it is read or refused (src/sheetchecks.js)
   'sheet-check/unreadable': () => 'a check that is not readable',
   'sheet-check/no-table': (f) => `${f.at} the sheet check reads "${f.table}", which has no saved copy to test against`,
