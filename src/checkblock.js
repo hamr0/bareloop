@@ -7,6 +7,7 @@
 // counts built into rubric-step parts; a repo job (`repo` option) holds `~` rule rows the write fence keeps (or that the person answers about), `!` rows for the drafter's catalogue work stages, and the same `$` rows.
 // The same rows store, the same asks, the same Drop/carry, the same signedRows and closeView serve both.
 import { globToPrefix } from './validate.js';
+import { refusalWords, withoutBuildPrefix } from './refusalwords.js';
 import { countExact, countPhrase, checkFactWords, keptSetOf } from './factwords.js';
 import { isCountable, keepOrDrop, countCheck, obviousCheck, partOfPick, plainWords, sameRuleWords } from './checkpick.js';
 import { dropRows, dropSentence } from './pagedropwords.js';
@@ -61,28 +62,33 @@ function itemCountOf(text) {
   return null;
 }
 
+/** what a row says until the matcher has seen it (every row is matched before anything reads it) */
+const NOT_YET_MATCHED = refusalWords('block-reason', 'not-yet-matched', {});
+/** what a Not checked row says when nothing sharper was recorded */
+const NOT_CHECKED = refusalWords('block-reason', 'not-checked', {});
+
 /** the plain reasons code gives, in one place (the card, the Job tab and the Audit read them from the row) */
 export const REASON = Object.freeze({
-  left: 'You chose to leave it Not checked, so you judge it at Accept.',
-  nothingOnPage: 'Your own words are on the line; the machine has no check for them, so you judge it at Accept.',
-  noRule: 'No rule can check this, so you judge it at Accept.',
+  left: refusalWords('block-reason', 'left', {}),
+  nothingOnPage: refusalWords('block-reason', 'nothing-on-page', {}),
+  noRule: refusalWords('block-reason', 'no-rule', {}),
   waitingPick: WAITING_PICK_WORDS,
   waitingReading: WAITING_READING_WORDS,
-  onePerLine: 'this line finds facts, so it has no text to quote',
-  manyInputs: 'the job has more than one input and code cannot pick which one the claims quote',
-  oneSidedTime: 'a time limit the AI proposes must be a range, so you judge it at Accept.',
-  countNeedsFact: 'a result count needs a fact to count; this line has none',
-  countNeedsSuggested: 'a result count needs a fact to count; add the suggested fact on this line to count its results',
-  lookNoWords: "the page does not hold the words of the look's fact for this rule",
-  afterLast: 'no more tries: Start over (rows are never changed by the AI after the last try)',
-  noPick: 'No check was picked for it, so you judge it at Accept.',
-  itemCountByRule: 'your rule on this line sets the item count',
-  negated: 'it says what is not needed, so there is nothing to check',
-  dropped: 'You dropped it.',
-  suggested: 'Suggested: not in your job, so it is not checked unless you add it.',
-  sheetLine: 'this line reads a sheet and its rules are checked by the sheet checks, so a row edit about it is not used',
-  sheetFacts: 'this line reads a sheet, so it is checked by its sheet checks and not by page facts',
-  columnRule: "this rule only names a column; the agent's checks on this line use it",
+  onePerLine: refusalWords('block-reason', 'one-per-line', {}),
+  manyInputs: refusalWords('block-reason', 'many-inputs', {}),
+  oneSidedTime: refusalWords('block-reason', 'one-sided-time', {}),
+  countNeedsFact: refusalWords('block-reason', 'count-needs-fact', {}),
+  countNeedsSuggested: refusalWords('block-reason', 'count-needs-suggested', {}),
+  lookNoWords: refusalWords('block-reason', 'look-no-words', {}),
+  afterLast: refusalWords('block-reason', 'after-last', {}),
+  noPick: refusalWords('block-reason', 'no-pick', {}),
+  itemCountByRule: refusalWords('block-reason', 'item-count-by-rule', {}),
+  negated: refusalWords('block-reason', 'negated', {}),
+  dropped: refusalWords('block-reason', 'dropped', {}),
+  suggested: refusalWords('block-reason', 'suggested', {}),
+  sheetLine: refusalWords('block-reason', 'sheet-line', {}),
+  sheetFacts: refusalWords('block-reason', 'sheet-facts', {}),
+  columnRule: refusalWords('block-reason', 'column-rule', {}),
 });
 
 /** the card lines: rows in, lines out. ONE pure function of the rows; nothing else may feed it. @param {Row[]} rows */
@@ -276,14 +282,14 @@ export class CheckBlock {
       // the source's `[default]` item fields: code's own (never dropped, never held); one a rule was mapped onto is carried by that rule's row unless the person dropped the rule
       for (const f of b.fields.filter((x) => x.by === 'default' && (!Number.isInteger(x.rule) || this.shapeDrops.rules.has(`${n}:${x.rule}`)))) {
         if (have.some((r) => r.key === shapeRowKey(n, f.name))) continue;
-        this.addRow({ key: shapeRowKey(n, f.name), line: n, kind: 'shape', by: 'default', from: 'default', field: f, state: 'not-checked', reason: 'not yet matched' });
+        this.addRow({ key: shapeRowKey(n, f.name), line: n, kind: 'shape', by: 'default', from: 'default', field: f, state: 'not-checked', reason: NOT_YET_MATCHED });
       }
       for (const f of b.fields.filter((x) => x.by === 'agent')) {
         if (have.some((r) => r.key === shapeRowKey(n, f.name))) continue;
-        const row = this.addRow({ key: shapeRowKey(n, f.name), line: n, kind: 'shape', by: 'agent', from: 'agent', field: f, state: 'not-checked', reason: 'not yet matched' });
+        const row = this.addRow({ key: shapeRowKey(n, f.name), line: n, kind: 'shape', by: 'agent', from: 'agent', field: f, state: 'not-checked', reason: NOT_YET_MATCHED });
         if (this.shapeDrops.agent.has(`${n}:${f.name}`)) row.choice = 'drop';
       }
-      if (b.itemCount && !have.some((r) => r.key === shapeDefaultKey(n))) this.addRow({ key: shapeDefaultKey(n), line: n, kind: 'shape', by: 'default', from: 'default', state: 'not-checked', reason: 'not yet matched' });
+      if (b.itemCount && !have.some((r) => r.key === shapeDefaultKey(n))) this.addRow({ key: shapeDefaultKey(n), line: n, kind: 'shape', by: 'default', from: 'default', state: 'not-checked', reason: NOT_YET_MATCHED });
     }
     // a line the shape look built nothing for keeps no shape rows
     this.rows = this.rows.filter((r) => !(r.kind === 'shape' && built[r.line] === undefined));
@@ -351,7 +357,7 @@ export class CheckBlock {
   /** @param {Row} r @returns {Row} the row as stored (a repeated key gets `#2`) */
   addRow(r) {
     const key = this.rows.some((x) => x.key === r.key) ? `${r.key}#${this.rows.filter((x) => x.key.startsWith(r.key)).length + 1}` : r.key;
-    const row = { state: 'not-checked', reason: 'not yet matched', words: [], ...r, key };
+    const row = { state: 'not-checked', reason: NOT_YET_MATCHED, words: [], ...r, key };
     this.rows.push(row);
     return row;
   }
@@ -489,7 +495,7 @@ export class CheckBlock {
   matchCount(/** @type {Row} */ r) {
     const nums = [r.min, r.max].filter((x) => Number.isInteger(x)).map(String);
     const said = this.ruleRows(r.line).find((x) => nums.some((n) => new RegExp(`(?<![\\d.])${n}(?![\\d.])`).test(x.text)));
-    r.can = said ? { ok: false, why: `a ~ rule already says it: line ${r.line} rule ${said.rule} names the number` } : { ok: true, how: 'count' };
+    r.can = said ? { ok: false, why: refusalWords('block-reason', 'rule-says-it', { line: r.line, rule: said.rule }) } : { ok: true, how: 'count' };
   }
 
   /** RULES FIRST (hamr 2026-11-19): today's truth check for the rule; only a rule that ends with none and no open ask takes the shape field proposed for it (the strongest check wins, no ask) @param {Row} r */
@@ -528,7 +534,7 @@ export class CheckBlock {
         if (rd) { reading = rd; ownWords = true; }
         else if (reading === undefined) {
           const own = readLimit(l.shape, r.text, l);
-          ownWhy = 'why' in own ? own.why : 'a bound in the rule is not written in your own words';
+          ownWhy = 'why' in own ? own.why : refusalWords('block-reason', 'bound-not-own-words', {});
         }
       }
       reading ??= r.aiReading?.reading;
@@ -553,12 +559,12 @@ export class CheckBlock {
       r.can = { ok: true, how: 'fact', link: l, reading: undefined };
       return;
     }
-    if (otherCurrency) { r.can = { ok: false, why: `the amount in your rule is in another currency than the page's prices, so it is not checked.` }; return; }
+    if (otherCurrency) { r.can = { ok: false, why: refusalWords('block-reason', 'other-currency', {}) }; return; }
     if (r.links?.length && !links.length) { r.can = { ok: false, why: REASON.lookNoWords }; return; }
     // a READING the person corrected in words (applyAnswer `rule`): code tried the new words above; what it cannot prove is Not checked with REASON.noRule, never a second question
     if (r.corrected) { r.can = { ok: false, why: REASON.noRule }; return; }
     if (r.origin === 'typed' || r.cantAsked) { r.can = { ok: false, why: r.aiReason ?? r.lookWhy ?? REASON.nothingOnPage }; return; }
-    if (r.links?.length) { r.can = { ok: false, why: r.aiReason ?? `the look tied a fact to this rule but gave no limit, and ${ownWhy ? `in your words ${ownWhy}` : 'your own words give none code can read'}, so you judge it at Accept.` }; return; }
+    if (r.links?.length) { r.can = { ok: false, why: r.aiReason ?? refusalWords('block-reason', 'look-gave-no-limit', { ownWhy }) }; return; }
     // hamr 2026-11-15 (option A): a rule no check can prove has only one answer (Drop it), so it is NOT asked: it is Not checked with code's reason at once
     r.can = { ok: false, why: r.lookWhy ?? REASON.noRule };
   }
@@ -599,10 +605,10 @@ export class CheckBlock {
     const text = this.textOf(r.source);
     const w = (r.words ?? []).filter((/** @type {unknown} */ x) => typeof x === 'string' && x.trim());
     const provedWords = w.filter((/** @type {string} */ x) => proved(text, x));
-    if (provedWords.length === 0) { r.can = { ok: false, why: `the words ${w.map((/** @type {string} */ x) => `"${x}"`).join(', ') || '(none)'} are not in the input` }; return; }
+    if (provedWords.length === 0) { r.can = { ok: false, why: refusalWords('block-reason', 'words-not-in-input', { words: w.map((/** @type {string} */ x) => `"${x}"`).join(', ') || '(none)' }) }; return; }
     // F-a: a `!` row whose words are in a rule that says what is NOT needed is refused alone, naming the rule
     const no = this.ruleRows(r.line).find((x) => NEGATING_RE.test(x.text) && provedWords.some((/** @type {string} */ p) => inText(x.text, p)));
-    if (no) { r.can = { ok: false, why: `your rule ${no.rule} says it is not needed` }; return; }
+    if (no) { r.can = { ok: false, why: refusalWords('block-reason', 'rule-says-not-needed', { rule: no.rule }) }; return; }
     if (provedWords.some(weekOnly)) {
       if (r.shape !== 'phrase' && r.kind !== 'phrase') { r.can = { ok: false, why: WEEK_ONLY_WORDS }; return; }
       // every week-only word must fit a place rule (else Not checked, as before); the fact is built from the first one, like a `!` row's first proved word
@@ -677,7 +683,7 @@ export class CheckBlock {
     for (const a of snap) { a.x.state = a.state; a.x.reason = a.reason; a.x.part = a.part; a.x.factNames = a.factNames; }
     r.held = true;
     if (ok && text) r.offer = { text };
-    else { r.offer = null; r.held = false; r.state = 'not-checked'; r.reason = String(reason ?? 'not checked'); }
+    else { r.offer = null; r.held = false; r.state = 'not-checked'; r.reason = String(reason ?? NOT_CHECKED); }
   }
 
   /** one line's parts: a pick part per count rule, ONE fact part carrying every fact row of the line (and its result count), then the `$` defaults */
@@ -696,7 +702,7 @@ export class CheckBlock {
       if (r.kind === 'floor' || r.kind === 'prose') continue;
       r.part = null;
       r.oneOf = undefined;
-      if (!r.can?.ok) { r.state = 'not-checked'; r.reason = r.can?.why ?? 'not checked'; continue; }
+      if (!r.can?.ok) { r.state = 'not-checked'; r.reason = r.can?.why ?? NOT_CHECKED; continue; }
       if (r.held) { r.state = 'suggested'; r.reason = r.choice === 'drop' ? REASON.dropped : REASON.suggested; continue; }
       if (r.can.how === 'sheet') { sheetRows.push(r); continue; }
       if (r.can.how === 'shape') { shapeRows.push(r); continue; }
@@ -705,13 +711,13 @@ export class CheckBlock {
       if (r.can.how === 'pick') {
         const p = partOfPick(r.pick, r.text, [r.rule]);
         const reds = rubricStepShapeReds({ step: l.n, parts: [p] }, 'trial');
-        if (reds.length) { r.state = 'not-checked'; r.reason = `the pick is not a legal check: ${reds[0].detail}`; continue; }
+        if (reds.length) { r.state = 'not-checked'; r.reason = refusalWords('block-reason', 'pick-not-legal', { detail: reds[0].detail }); continue; }
         pickParts.push({ p, key: r.key }); r.state = 'built'; r.reason = null;
         continue;
       }
       if (r.can.how === 'count') { countRow = r; continue; }
       const built = this.factsOf(r, facts);
-      if ('why' in built) { r.state = 'not-checked'; r.reason = `code could not build a legal check from it: ${built.why}`; if (r.kind === 'rule') r.truthRefused = true; continue; }
+      if ('why' in built) { r.state = 'not-checked'; r.reason = refusalWords('block-reason', 'legal-check-not-built', { why: built.why }); if (r.kind === 'rule') r.truthRefused = true; continue; }
       facts.push(...built.fresh);
       r.factNames = built.names;
       factRows.push({ r, src: built.src });
@@ -729,7 +735,7 @@ export class CheckBlock {
         ...(countRow ? { count: { ...(Number.isInteger(countRow.min) ? { min: countRow.min } : {}), ...(Number.isInteger(countRow.max) ? { max: countRow.max } : {}) } } : {}),
       };
       const reds = rubricStepShapeReds({ step: l.n, parts: [part] }, 'trial');
-      if (reds.length) for (const x of [...factRows.map((f) => f.r), ...(countRow ? [countRow] : [])]) { x.state = 'not-checked'; x.reason = `code could not build the line's fact part: ${reds[0]?.detail}`; x.part = null; }
+      if (reds.length) for (const x of [...factRows.map((f) => f.r), ...(countRow ? [countRow] : [])]) { x.state = 'not-checked'; x.reason = refusalWords('block-reason', 'part-not-built', { part: 'fact', detail: reds[0]?.detail }); x.part = null; }
       else {
         // the row of a several-word phrase fact shows the words the part signs
         for (const { r } of factRows) { const alts = facts.filter((f) => (r.factNames ?? []).includes(f.name) && Array.isArray(f.anyOf)).flatMap((f) => f.anyOf); r.oneOf = alts.length ? alts : undefined; }
@@ -755,7 +761,7 @@ export class CheckBlock {
     const rules = [...new Set(sheetRows.filter((r) => r.kind === 'rule').map((r) => Number(r.rule)))].sort((x, y) => x - y);
     const part = buildSheetPart({ text: `the checks of line ${l.n} on the sheet`, checks, ...(rules.length ? { rules } : {}) });
     const reds = rubricStepShapeReds({ step: l.n, parts: [part] }, 'trial');
-    if (reds.length) { for (const r of sheetRows) { r.state = 'not-checked'; r.reason = `code could not build the line's sheet part: ${reds[0]?.detail}`; } return; }
+    if (reds.length) { for (const r of sheetRows) { r.state = 'not-checked'; r.reason = refusalWords('block-reason', 'part-not-built', { part: 'sheet', detail: reds[0]?.detail }); } return; }
     lineParts.push(part);
     lineRows.push(sheetRows.map((r) => r.key));
     for (const r of sheetRows) { r.state = 'built'; r.reason = null; }
@@ -784,7 +790,7 @@ export class CheckBlock {
     }
     const part = buildShapePart({ text: `the items of line ${l.n}`, fields: fields.map((f) => ({ name: f.name, spec: fieldSpec(f), rule: f.rule, by: f.by })), itemCount: ruleCount ?? b.itemCount, countRules: countRows.map((r) => Number(r.rule)), ...(this.defaults.cite ? { cite: this.defaults.cite } : {}) });
     const reds = rubricStepShapeReds({ step: l.n, parts: [...lineParts.filter((p) => p.class === 'fact'), part] }, 'trial');
-    if (reds.length) { for (const r of shapeRows) { r.state = 'not-checked'; r.reason = `code could not build the line's shape part: ${reds[0]?.detail}`; } return; }
+    if (reds.length) { for (const r of shapeRows) { r.state = 'not-checked'; r.reason = refusalWords('block-reason', 'part-not-built', { part: 'shape', detail: reds[0]?.detail }); } return; }
     lineParts.push(part);
     lineRows.push(shapeRows.map((r) => r.key));
     for (const r of shapeRows) { r.state = 'built'; r.reason = null; }
@@ -823,7 +829,7 @@ export class CheckBlock {
       if (wordReds.length) return { why: String(wordReds[0].detail) };
       const same = [...onLine, ...fresh].find((x) => x.name.toLowerCase() === f.name.toLowerCase());
       if (same && JSON.stringify(same) === JSON.stringify(f)) continue; // the very same fact already carries another rule: one fact, both rules
-      if (same) return { why: `the name "${f.name}" is used twice on this line` };
+      if (same) return { why: refusalWords('block-reason', 'name-used-twice', { name: f.name }) };
       fresh.push(f);
     }
     return { fresh, src, names };
@@ -839,7 +845,7 @@ export class CheckBlock {
     // a source whose items are cited (the table's `cite`): the `[default]` cite is the shape part's own (its quotes are found in the source the items name), so the row rides the shape part and no separate quote part is made
     if (this.defaults.cite) {
       const i = lineParts.findIndex((p) => p.class === 'shape' && typeof p.cite === 'string');
-      cited.state = i >= 0 ? 'built' : 'not-checked'; cited.reason = i >= 0 ? null : 'there is no list of items to find quotes in';
+      cited.state = i >= 0 ? 'built' : 'not-checked'; cited.reason = i >= 0 ? null : refusalWords('block-reason', 'no-items-to-quote', {});
       if (i >= 0) lineRows[i].push(cited.key);
       return;
     }
@@ -862,7 +868,7 @@ export class CheckBlock {
     const ans = this.notes.get(l.n);
     if (ans !== 'yes' && ans !== 'failed') return;
     const row = this.rowsOn(l.n, 'note')[0] ?? this.addRow({ key: `L${l.n}.$note`, line: l.n, kind: 'note', by: 'default', from: 'default' });
-    if (ans === 'failed') { row.state = 'not-checked'; row.reason = `could not ask whether line ${l.n} also wants a note`; row.part = null; return; }
+    if (ans === 'failed') { row.state = 'not-checked'; row.reason = refusalWords('block-reason', 'note-not-asked', { line: l.n }); row.part = null; return; }
     lineParts.push({ text: defaultNoteText(l.n), class: 'countable', check: 'nonEmpty' });
     lineRows.push([row.key]); row.state = 'built'; row.reason = null;
   }
@@ -975,13 +981,13 @@ export class CheckBlock {
 
   /** the AI's pointer at a repo `~` rule ({op:'fence', line, rule, path}): judged ALONE; code's proof decides, the AI only points @param {any} e */
   editFence(e) {
-    if (this.repo === null) return { refusedBecause: 'a fence pointer is for a repo job' };
+    if (this.repo === null) return { refusedBecause: refusalWords('check-edit', 'fence-repo-only', {}) };
     const r = this.ruleRows(e.line).find((x) => x.rule === e.rule);
-    if (!r) return { refusedBecause: 'names no ~ rule of this line' };
+    if (!r) return { refusedBecause: refusalWords('check-edit', 'no-rule', {}) };
     const path = typeof e.path === 'string' ? e.path.trim().replace(/^\.\//, '').replace(/\/+$/, '') : '';
-    if (!path) return { refusedBecause: 'no path given' };
-    if (!(this.repo.files ?? []).some((f) => f === path || f.startsWith(`${path}/`))) return { refusedBecause: `${path} is not on the repo listing` };
-    if (!this.provesFence(r.text, path)) return { refusedBecause: `the rule's own words do not name ${path}, or it names a place the run may change` };
+    if (!path) return { refusedBecause: refusalWords('check-edit', 'no-path', {}) };
+    if (!(this.repo.files ?? []).some((f) => f === path || f.startsWith(`${path}/`))) return { refusedBecause: refusalWords('check-edit', 'path-not-listed', { path }) };
+    if (!this.provesFence(r.text, path)) return { refusedBecause: refusalWords('check-edit', 'fence-not-proved', { path }) };
     r.pointed = path;
     return { accepted: true, landedKey: r.key };
   }
@@ -999,7 +1005,7 @@ export class CheckBlock {
     for (const r of this.rows) {
       if (r.kind !== 'rule' && r.kind !== 'stage') continue;
       r.part = null;
-      if (r.can?.ok) { r.state = 'built'; r.reason = null; if (r.kind === 'rule') r.fence = r.can.path; } else { r.state = 'not-checked'; r.reason = r.can?.why ?? 'not checked'; delete r.fence; }
+      if (r.can?.ok) { r.state = 'built'; r.reason = null; if (r.kind === 'rule') r.fence = r.can.path; } else { r.state = 'not-checked'; r.reason = r.can?.why ?? NOT_CHECKED; delete r.fence; }
     }
     for (const r of this.rows) {
       if (r.kind !== 'stage' || r.state !== 'built' || r.choice !== 'drop') continue;
@@ -1038,9 +1044,9 @@ export class CheckBlock {
   applyAnswer(qKey, choice, text) {
     const q = this.open.find((x) => x.key === qKey);
     const r = q ? this.rows.find((x) => x.key === q.rowKey) : undefined;
-    if (!q || !r) return { ok: false, why: 'out of date' };
+    if (!q || !r) return { ok: false, why: refusalWords('check-choice', 'out-of-date', {}) };
     if (choice === 'agree') {
-      if (!q.offers.agree) return { ok: false, why: 'that choice is not offered for this question' };
+      if (!q.offers.agree) return { ok: false, why: refusalWords('check-choice', 'not-offered', {}) };
       let said = String(q.proposal);
       if (q.ask === 'check') {
         const res = keepOrDrop(r.text, /** @type {any} */ ({ ...q.proposal }));
@@ -1053,9 +1059,9 @@ export class CheckBlock {
     }
     // S1 tie: the person picked one of the tied columns (`text` = its name); the rule is the rule's own words with that column in place, one rule in, one rule out
     if (choice === 'column') {
-      if (!Array.isArray(q.columns)) return { ok: false, why: 'that choice is not offered for this question' };
+      if (!Array.isArray(q.columns)) return { ok: false, why: refusalWords('check-choice', 'not-offered', {}) };
       const col = String(text ?? '');
-      if (!q.columns.includes(col)) return { ok: false, why: 'that is not one of the columns offered' };
+      if (!q.columns.includes(col)) return { ok: false, why: refusalWords('check-choice', 'not-a-column', {}) };
       r.text = String(q.readings?.[col]); r.agreed = true;
       return { ok: true };
     }
@@ -1063,11 +1069,11 @@ export class CheckBlock {
     // only a READING question takes the person's words (hamr 2026-11-15 ruling): they REPLACE the asked rule (one in, one out) and code proves them as it proves any rule; no second question
     if (choice === 'rule' && q.ask === 'reading' && !Array.isArray(q.columns)) {
       const said = String(text ?? '').replace(/\s+/g, ' ').trim();
-      if (!said) return { ok: false, why: 'an answer is needed' };
+      if (!said) return { ok: false, why: refusalWords('check-choice', 'needs-answer', {}) };
       r.text = said; r.origin = 'typed'; r.cantAsked = !isCountable(said); r.corrected = true;
       return { ok: true };
     }
-    return { ok: false, why: 'not one of the choices' };
+    return { ok: false, why: refusalWords('job-card', 'not-a-choice', {}) };
   }
 
   /**
@@ -1106,7 +1112,7 @@ export class CheckBlock {
     for (const e of delta.edits ?? []) {
       const out = { ...e, accepted: false };
       try { Object.assign(out, over ? { refusedBecause: REASON.afterLast } : this.applyEdit(e, kept)); }
-      catch (x) { out.refusedBecause = `the edit could not be read: ${String(/** @type {any} */ (x)?.message ?? x).slice(0, 80)}`; }
+      catch (x) { out.refusedBecause = refusalWords('check-edit', 'unreadable', { message: String(/** @type {any} */ (x)?.message ?? x).slice(0, 80) }); }
       rec.edits.push(out);
     }
     this.deltaLog.push(rec);
@@ -1114,12 +1120,12 @@ export class CheckBlock {
   }
 
   applyEdit(/** @type {any} */ e, /** @type {{adds: number}} */ kept) {
-    if (!isRec(e) || !EDIT_OPS.includes(e.op)) return { refusedBecause: `"${e?.op}" is not a row edit (the AI never sends a check or a part)` };
-    if (!Number.isInteger(e.line) || !this.lines.some((l) => l.n === e.line)) return { refusedBecause: 'names a job line that does not exist' };
+    if (!isRec(e) || !EDIT_OPS.includes(e.op)) return { refusedBecause: refusalWords('check-edit', 'not-an-op', { op: e?.op }) };
+    if (!Number.isInteger(e.line) || !this.lines.some((l) => l.n === e.line)) return { refusedBecause: refusalWords('check-edit', 'no-such-line', {}) };
     // S4: a rule has never two rows: the rules of a sheet line belong to the sheet checks, so a row edit about the line cannot add a second check or a second reason
     if (this.isSheetLine(e.line)) return { refusedBecause: REASON.sheetLine };
     if (e.op === 'add') {
-      if (kept.adds >= MAX_BANG) return { refusedBecause: `more than ${MAX_BANG} checks proposed` };
+      if (kept.adds >= MAX_BANG) return { refusedBecause: refusalWords('check-edit', 'too-many-adds', { max: MAX_BANG }) };
       const res = this.editAdd(e);
       if (res.accepted) kept.adds += 1;
       return res;
@@ -1132,16 +1138,16 @@ export class CheckBlock {
 
   editAdd(/** @type {any} */ e) {
     if (e.kind === 'count') return this.addCount(e);
-    if (e.kind !== 'fact' && e.kind !== 'phrase') return { refusedBecause: 'an add is a fact, a phrase or a count' };
+    if (e.kind !== 'fact' && e.kind !== 'phrase') return { refusedBecause: refusalWords('check-edit', 'add-kind', {}) };
     // an input the job does not have is refused alone (it would otherwise reach the draft gate as a red on code's own plan and stop the whole draft)
-    if (e.source !== undefined && e.source !== null && !this.labels.includes(e.source)) return { refusedBecause: `"${String(e.source).slice(0, 60)}" is not one of the inputs` };
+    if (e.source !== undefined && e.source !== null && !this.labels.includes(e.source)) return { refusedBecause: refusalWords('check-edit', 'not-an-input', { source: String(e.source).slice(0, 60) }) };
     // a job with more than one input never guesses which one an add quotes (code fills a missing source only when there is exactly one)
-    if ((e.source === undefined || e.source === null) && this.labels.length > 1) return { refusedBecause: `names no input; the job has ${this.labels.length}: ${this.labels.map((/** @type {string} */ l) => `"${l}"`).join(', ')}` };
+    if ((e.source === undefined || e.source === null) && this.labels.length > 1) return { refusedBecause: refusalWords('check-edit', 'names-no-input', { count: this.labels.length, list: this.labels.map((/** @type {string} */ l) => `"${l}"`).join(', ') }) };
     const words = (Array.isArray(e.words) ? e.words : []).filter((/** @type {unknown} */ w) => typeof w === 'string' && w.trim());
-    if (!words.length) return { refusedBecause: 'no words given' };
-    if (!words.some((/** @type {string} */ w) => proved(this.textOf(e.source), w))) return { refusedBecause: `the words ${words.map((/** @type {string} */ w) => `"${w}"`).join(', ')} are not in the input` };
+    if (!words.length) return { refusedBecause: refusalWords('check-edit', 'no-words', {}) };
+    if (!words.some((/** @type {string} */ w) => proved(this.textOf(e.source), w))) return { refusedBecause: refusalWords('block-reason', 'words-not-in-input', { words: words.map((/** @type {string} */ w) => `"${w}"`).join(', ') }) };
     const name = cleanName(e.name ?? words[0]);
-    if (!name) return { refusedBecause: 'no usable name' };
+    if (!name) return { refusedBecause: refusalWords('check-edit', 'no-name', {}) };
     const dup = this.onTheList(e.line, name, words);
     if (dup) return { refusedBecause: dup };
     const row = this.addRow({ key: `L${e.line}.${e.kind === 'phrase' ? 'phrase' : 'fact'}.${norm(e.kind === 'phrase' ? words[0] : name)}`, line: e.line, kind: e.kind, by: 'agent', from: 'agent', name, shape: e.shape ?? 'phrase', words, unit: e.unit, currency: e.currency, decimal: e.decimal, lang: e.lang, source: e.source });
@@ -1153,21 +1159,21 @@ export class CheckBlock {
     for (const rr of this.ruleRows(line)) {
       for (const l of rr.links ?? []) {
         const lw = (l.words ?? []).map(norm);
-        if (norm(l.name) === norm(name) || words.some((w) => lw.includes(norm(w)))) return `already on the list: the look's fact "${l.name}" is tied to your rule ${rr.rule} on line ${line}`;
+        if (norm(l.name) === norm(name) || words.some((w) => lw.includes(norm(w)))) return refusalWords('check-edit', 'on-list-look-fact', { fact: l.name, rule: rr.rule, line });
       }
     }
     const wset = wordSet(words[0]);
     for (const rr of this.ruleRows(line)) {
       const rs = wordSet(rr.text);
-      if (wset.size && [...wset].every((w) => rs.has(w))) return `already on the list: a ~ rule says it (line ${line} rule ${rr.rule})`;
+      if (wset.size && [...wset].every((w) => rs.has(w))) return refusalWords('check-edit', 'on-list-rule-says', { line, rule: rr.rule });
     }
-    if (this.rows.some((r) => (r.kind === 'fact' || r.kind === 'phrase') && r.line === line && (norm(r.name) === norm(name) || norm(r.words?.[0]) === norm(words[0])))) return 'already on the list';
+    if (this.rows.some((r) => (r.kind === 'fact' || r.kind === 'phrase') && r.line === line && (norm(r.name) === norm(name) || norm(r.words?.[0]) === norm(words[0])))) return refusalWords('check-edit', 'on-list', {});
     return null;
   }
 
   addCount(/** @type {any} */ e) {
-    if (!isLegalCount({ min: e.min, max: e.max })) return { refusedBecause: 'no legal number given' };
-    if (this.rowsOn(e.line, 'count').length) return { refusedBecause: 'already on the list: this line has a result count' };
+    if (!isLegalCount({ min: e.min, max: e.max })) return { refusedBecause: refusalWords('check-edit', 'no-legal-number', {}) };
+    if (this.rowsOn(e.line, 'count').length) return { refusedBecause: refusalWords('check-edit', 'on-list-count', {}) };
     const row = this.addRow({ key: `L${e.line}.count.${e.min ?? ''}-${e.max ?? ''}`, line: e.line, kind: 'count', by: 'agent', from: 'agent', min: e.min, max: e.max });
     return { accepted: true, landedKey: row.key };
   }
@@ -1187,16 +1193,16 @@ export class CheckBlock {
 
   editReading(/** @type {any} */ e) {
     const targets = this.targetsOf(e);
-    if (!targets.length) return { refusedBecause: 'names no ~ rule of this line' };
+    if (!targets.length) return { refusedBecause: refusalWords('check-edit', 'no-rule', {}) };
     const fact = this.lookFacts.find((f) => f.line === e.line && norm(f.name) === norm(e.fact));
-    if (!fact) return { refusedBecause: `no look fact named "${String(e.fact ?? '').slice(0, 60)}" on line ${e.line}` };
-    if (!validReading(fact.shape, e.reading)) return { refusedBecause: 'not a legal reading for that fact shape' };
+    if (!fact) return { refusedBecause: refusalWords('check-edit', 'no-look-fact', { fact: String(e.fact ?? '').slice(0, 60), line: e.line }) };
+    if (!validReading(fact.shape, e.reading)) return { refusedBecause: refusalWords('check-edit', 'reading-not-legal', {}) };
     const many = targets.find((/** @type {Row} */ r) => holdsManyBounds(fact.shape, r.text));
-    if (many) return { refusedBecause: `your rule ${many.rule} holds more than one amount or range, so one reading would be a wrong check` };
+    if (many) return { refusedBecause: refusalWords('check-edit', 'many-bounds', { rule: many.rule }) };
     const read = targets.map((/** @type {Row} */ r) => ({ r, rd: this.wordsReading(fact, r.text) })).find((x) => x.rd && JSON.stringify(x.rd) !== JSON.stringify(e.reading));
-    if (read) return { refusedBecause: `code reads your words in rule ${read.r.rule} itself, so that reading is not used` };
+    if (read) return { refusedBecause: refusalWords('check-edit', 'code-reads-it', { rule: read.r.rule }) };
     const open = targets.filter((/** @type {Row} */ r) => !r.links?.some((/** @type {any} */ l) => l.reading) && !r.aiReading);
-    if (!open.length) return { refusedBecause: 'already on the list: the look or an earlier reading already reads that rule' };
+    if (!open.length) return { refusedBecause: refusalWords('check-edit', 'on-list-reading', {}) };
     for (const r of open) {
       r.aiReading = { fact: fact.name, reading: e.reading };
       if (!r.links?.length) (r.links ??= []).push({ name: fact.name, shape: fact.shape, words: [...(fact.words ?? [])], unit: fact.unit, currency: fact.currency, decimal: fact.decimal, lang: fact.lang, source: fact.source });
@@ -1206,8 +1212,8 @@ export class CheckBlock {
 
   editPick(/** @type {any} */ e) {
     const r = this.targetsOf(e)[0];
-    if (!r) return { refusedBecause: 'names no ~ rule of this line' };
-    if (!isCountable(r.text)) return { refusedBecause: 'not a count rule' };
+    if (!r) return { refusedBecause: refusalWords('check-edit', 'no-rule', {}) };
+    if (!isCountable(r.text)) return { refusedBecause: refusalWords('check-edit', 'not-a-count-rule', {}) };
     const res = keepOrDrop(r.text, /** @type {any} */ ({ ...e.check }));
     if (!res.kept) return { refusedBecause: String(res.why) };
     r.pickProposal = res.check;
@@ -1216,10 +1222,10 @@ export class CheckBlock {
 
   editNot(/** @type {any} */ e) {
     const r = this.ruleRows(e.line).find((x) => x.rule === e.rule);
-    if (!r) return { refusedBecause: 'names no ~ rule of this line' };
-    if (r.can?.ok) return { refusedBecause: 'code can check it: code decides what is doable' };
+    if (!r) return { refusedBecause: refusalWords('check-edit', 'no-rule', {}) };
+    if (r.can?.ok) return { refusedBecause: refusalWords('check-edit', 'code-can-check', {}) };
     const reason = String(e.reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
-    if (!reason) return { refusedBecause: 'no reason given' };
+    if (!reason) return { refusedBecause: refusalWords('check-edit', 'no-reason', {}) };
     r.aiReason = reason;
     return { accepted: true, landedKey: r.key };
   }
@@ -1270,7 +1276,7 @@ export class CheckBlock {
    */
   refusedView(jobLines, stages) {
     /** @type {{line: number, rule?: number, reason: string}[]} */
-    const refused = this.rows.filter((r) => r.kind === 'rule' && r.state !== 'built').map((r) => ({ line: r.line, rule: r.rule, reason: String(r.reason ?? 'not checked') }));
+    const refused = this.rows.filter((r) => r.kind === 'rule' && r.state !== 'built').map((r) => ({ line: r.line, rule: r.rule, reason: String(r.reason ?? NOT_CHECKED) }));
     for (const l of jobLines ?? []) if (!stages.some((st) => Array.isArray(st.fromLine) && st.fromLine.includes(l.n))) refused.push({ line: l.n, reason: REASON.noRule });
     return refused;
   }
@@ -1304,7 +1310,7 @@ export class CheckBlock {
   /** the suggestions code could not build, in one plain sentence each: the Audit's draft lines (never the card) */
   unbuiltSuggestions() {
     return this.rows.filter((r) => r.hidden === true).map((r) => ({
-      line: r.line, text: `A suggested check was not built (${r.kind} ${(r.words ?? []).length ? (r.words ?? []).map((/** @type {string} */ w) => `"${w}"`).join(', ') : `"${r.name ?? ''}"`}): ${String(r.reason ?? 'not checked').replace(/^code could not build a legal check from it: /, '').replace(/\s*Nothing was signed\.\s*$/, '')}`,
+      line: r.line, text: refusalWords('block-reason', 'suggestion-not-built', { what: `${r.kind} ${(r.words ?? []).length ? (r.words ?? []).map((/** @type {string} */ w) => `"${w}"`).join(', ') : `"${r.name ?? ''}"`}`, why: withoutBuildPrefix(String(r.reason ?? NOT_CHECKED)).replace(/\s*Nothing was signed\.\s*$/, '') }),
     }));
   }
 
@@ -1314,39 +1320,39 @@ export class CheckBlock {
    */
   rowChoice(key, choice) {
     const r = this.rows.find((x) => x.key === key);
-    if (!r) return { ok: false, why: 'there is no such check on the list' };
+    if (!r) return { ok: false, why: refusalWords('check-choice', 'no-such-check', {}) };
     // a rule's own shape field (rules first: the rule had no truth check) can be dropped: that rule goes Not checked; to get it back, Add back (below) or Revise
     if (r.kind === 'rule' && r.can?.how === 'shape') {
-      if (choice !== 'drop') return { ok: false, why: 'that check is already on the card' };
+      if (choice !== 'drop') return { ok: false, why: refusalWords('check-choice', 'already-on-card', {}) };
       this.shapeDrops.rules.add(`${r.line}:${r.rule}`);
       this.reconcile();
       return { ok: true };
     }
     if (r.kind === 'rule' && this.shapeDrops.rules.has(`${r.line}:${r.rule}`)) {
       // Add back: the inverse of the Drop above; the rule is judged again by code, so it returns to its own row (Checked) exactly as before the drop
-      if (choice !== 'add') return { ok: false, why: 'that check is already dropped' };
+      if (choice !== 'add') return { ok: false, why: refusalWords('check-choice', 'already-dropped', {}) };
       this.shapeDrops.rules.delete(`${r.line}:${r.rule}`);
       this.reconcile();
       return { ok: true };
     }
-    if (r.by === 'you') return { ok: false, why: 'that check comes from a rule you wrote; edit the job to change it' };
-    if (r.by !== 'agent' || !this.droppable(r)) return { ok: false, why: 'that check is code\'s own and stays' };
-    if (!isRowChoice(choice)) return { ok: false, why: 'not one of the choices' };
+    if (r.by === 'you') return { ok: false, why: refusalWords('check-choice', 'yours', {}) };
+    if (r.by !== 'agent' || !this.droppable(r)) return { ok: false, why: refusalWords('check-choice', 'codes-own', {}) };
+    if (!isRowChoice(choice)) return { ok: false, why: refusalWords('job-card', 'not-a-choice', {}) };
     if (r.kind === 'stage') {
       // a repo work stage: Drop takes it out of the close (never the last check on its line), Add puts it back
-      if (choice === 'drop' && r.state !== 'built') return { ok: false, why: 'only a check that is on the card can be dropped' };
-      if (choice === 'add' && r.state !== 'dropped') return { ok: false, why: 'only a dropped check can be added back' };
-      if (choice === 'drop' && !this.dropOk(r)) return { ok: false, why: `Dropping that check would leave line ${r.line} with no check, so it stays.` };
+      if (choice === 'drop' && r.state !== 'built') return { ok: false, why: refusalWords('check-choice', 'drop-needs-card', {}) };
+      if (choice === 'add' && r.state !== 'dropped') return { ok: false, why: refusalWords('check-choice', 'add-needs-dropped', {}) };
+      if (choice === 'drop' && !this.dropOk(r)) return { ok: false, why: refusalWords('check-choice', 'last-check', { line: r.line }) };
       r.choice = choice === 'drop' ? 'drop' : undefined;
       this.reconcile();
       return { ok: true };
     }
-    if (choice === 'drop' && r.state !== 'built') return { ok: false, why: 'only a check that is on the card can be dropped' };
-    if (choice === 'add' && r.state !== 'suggested') return { ok: false, why: 'only a suggested check can be added' };
+    if (choice === 'drop' && r.state !== 'built') return { ok: false, why: refusalWords('check-choice', 'drop-needs-card', {}) };
+    if (choice === 'add' && r.state !== 'suggested') return { ok: false, why: refusalWords('check-choice', 'add-needs-suggested', {}) };
     const before = r.choice;
     r.choice = choice;
     this.reconcile();
-    if (choice === 'add' && r.state !== 'built') { const why = String(r.reason ?? 'not checked'); r.choice = before; this.reconcile(); return { ok: false, why }; }
+    if (choice === 'add' && r.state !== 'built') { const why = String(r.reason ?? NOT_CHECKED); r.choice = before; this.reconcile(); return { ok: false, why }; }
     return { ok: true };
   }
 

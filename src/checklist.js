@@ -6,7 +6,7 @@
 //             the mechanical floor (file exists, text not empty) is shown as a `$` row but is never counted as a check.
 // Nothing here decides a verdict; the list says what the drafter may build, and code builds the rest.
 import { askStructured, makeCostBook } from './ask.js';
-import { askFailReason } from './refusalwords.js';
+import { askFailReason, refusalWords } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 
 /** at most this many `!` checks come from the call */
@@ -25,7 +25,8 @@ export function signedReasonWords(reason) {
   return reason === WAITING_PICK_WORDS || reason === WAITING_READING_WORDS ? NOT_ANSWERED_WORDS : reason;
 }
 
-export const WEEK_ONLY_WORDS = 'It names a version or a date from the input, true only for the input as it is today, so you judge it at Accept.';
+/** why a check that names a version or a date of the input as it is today is Not checked (the words are the table's) */
+export const WEEK_ONLY_WORDS = refusalWords('block-reason', 'week-only', {});
 /** the label of the list call, as the drafting book and the draft log see it */
 export const LEDGER_LABEL = 'ledger-suggest';
 export const LEDGER_TOOL = 'suggest_extra_checks';

@@ -28,6 +28,12 @@ export const withoutNotSpent = (s) => s.replace(/\s*Nothing spent\.$/, '');
 /** a $0 refusal's sentence as it is when it already ends "Nothing spent.", else with that closing sentence after it (a door that refuses at $0 whatever the words said)
  * @param {string} s @returns {string} */
 export const endNothingSpent = (s) => (/Nothing spent\.$/.test(s) ? s : `${s} ${NOTHING_SPENT}`);
+/** a row's reason without its "code could not build a legal check from it: " lead (the Audit's one-line sentence about a suggestion that was not built says the reason alone)
+ * @param {string} s @returns {string} */
+export const withoutBuildPrefix = (s) => (s.startsWith(BUILD_PREFIX) ? s.slice(BUILD_PREFIX.length) : s);
+
+/** what a row says before the reason code could not build a legal check from it (row `block-reason/legal-check-not-built`); {@link withoutBuildPrefix} reads it back */
+const BUILD_PREFIX = 'code could not build a legal check from it: ';
 
 /** the middle of the close's gap line for a files-changed stage that found files outside its allowed folders (row `files-changed/outside`); {@link outsideFilesOf} reads the same words back */
 const OUTSIDE_WORDS = ' changed file(s) lie outside ';
@@ -860,6 +866,83 @@ export const REFUSAL_WORDS = {
   'proposal-reason/rubric-shape': (f) => `The model's check for a job line is not shaped right (${f.where}): ${f.detail}.`,
   'signing-stop/head': () => 'The checks before signing did not all pass, so nothing was signed.',
   'signing-stop/cost-note': (f) => ` (about ${f.spent} to reach here)`,
+  // why a row of the check list is Not checked (src/checkblock.js REASON and the row builders): what the card, the Job tab and the Audit read from the row
+  'block-reason/left': () => 'You chose to leave it Not checked, so you judge it at Accept.',
+  'block-reason/nothing-on-page': () => 'Your own words are on the line; the machine has no check for them, so you judge it at Accept.',
+  'block-reason/no-rule': () => 'No rule can check this, so you judge it at Accept.',
+  'block-reason/one-per-line': () => 'this line finds facts, so it has no text to quote',
+  'block-reason/many-inputs': () => 'the job has more than one input and code cannot pick which one the claims quote',
+  'block-reason/one-sided-time': () => 'a time limit the AI proposes must be a range, so you judge it at Accept.',
+  'block-reason/count-needs-fact': () => 'a result count needs a fact to count; this line has none',
+  'block-reason/count-needs-suggested': () => 'a result count needs a fact to count; add the suggested fact on this line to count its results',
+  'block-reason/look-no-words': () => "the page does not hold the words of the look's fact for this rule",
+  'block-reason/after-last': () => 'no more tries: Start over (rows are never changed by the AI after the last try)',
+  'block-reason/no-pick': () => 'No check was picked for it, so you judge it at Accept.',
+  'block-reason/item-count-by-rule': () => 'your rule on this line sets the item count',
+  'block-reason/negated': () => 'it says what is not needed, so there is nothing to check',
+  'block-reason/dropped': () => 'You dropped it.',
+  'block-reason/suggested': () => 'Suggested: not in your job, so it is not checked unless you add it.',
+  'block-reason/sheet-line': () => 'this line reads a sheet and its rules are checked by the sheet checks, so a row edit about it is not used',
+  'block-reason/sheet-facts': () => 'this line reads a sheet, so it is checked by its sheet checks and not by page facts',
+  'block-reason/column-rule': () => "this rule only names a column; the agent's checks on this line use it",
+  'block-reason/week-only': () => 'It names a version or a date from the input, true only for the input as it is today, so you judge it at Accept.',
+  'block-reason/not-yet-matched': () => 'not yet matched',
+  'block-reason/not-checked': () => 'not checked',
+  'block-reason/rule-says-it': (f) => `a ~ rule already says it: line ${f.line} rule ${f.rule} names the number`,
+  'block-reason/bound-not-own-words': () => 'a bound in the rule is not written in your own words',
+  'block-reason/other-currency': () => "the amount in your rule is in another currency than the page's prices, so it is not checked.",
+  'block-reason/look-gave-no-limit': (f) => `the look tied a fact to this rule but gave no limit, and ${f.ownWhy ? `in your words ${f.ownWhy}` : 'your own words give none code can read'}, so you judge it at Accept.`,
+  'block-reason/words-not-in-input': (f) => `the words ${f.words} are not in the input`,
+  'block-reason/rule-says-not-needed': (f) => `your rule ${f.rule} says it is not needed`,
+  'block-reason/pick-not-legal': (f) => `the pick is not a legal check: ${f.detail}`,
+  'block-reason/legal-check-not-built': (f) => `${BUILD_PREFIX}${f.why}`,
+  'block-reason/part-not-built': (f) => `code could not build the line's ${f.part} part: ${f.detail}`,
+  'block-reason/name-used-twice': (f) => `the name "${f.name}" is used twice on this line`,
+  'block-reason/no-items-to-quote': () => 'there is no list of items to find quotes in',
+  'block-reason/note-not-asked': (f) => `could not ask whether line ${f.line} also wants a note`,
+  'block-reason/suggestion-not-built': (f) => `A suggested check was not built (${f.what}): ${f.why}`,
+  // the AI's row edits refused, each alone (src/checkblock.js applyEdit and its editors)
+  'check-edit/fence-repo-only': () => 'a fence pointer is for a repo job',
+  'check-edit/no-rule': () => 'names no ~ rule of this line',
+  'check-edit/no-path': () => 'no path given',
+  'check-edit/path-not-listed': (f) => `${f.path} is not on the repo listing`,
+  'check-edit/fence-not-proved': (f) => `the rule's own words do not name ${f.path}, or it names a place the run may change`,
+  'check-edit/unreadable': (f) => `the edit could not be read: ${f.message}`,
+  'check-edit/not-an-op': (f) => `"${f.op}" is not a row edit (the AI never sends a check or a part)`,
+  'check-edit/no-such-line': () => 'names a job line that does not exist',
+  'check-edit/too-many-adds': (f) => `more than ${f.max} checks proposed`,
+  'check-edit/add-kind': () => 'an add is a fact, a phrase or a count',
+  'check-edit/not-an-input': (f) => `"${f.source}" is not one of the inputs`,
+  'check-edit/names-no-input': (f) => `names no input; the job has ${f.count}: ${f.list}`,
+  'check-edit/no-words': () => 'no words given',
+  'check-edit/no-name': () => 'no usable name',
+  'check-edit/no-legal-number': () => 'no legal number given',
+  'check-edit/on-list-look-fact': (f) => `already on the list: the look's fact "${f.fact}" is tied to your rule ${f.rule} on line ${f.line}`,
+  'check-edit/on-list-rule-says': (f) => `already on the list: a ~ rule says it (line ${f.line} rule ${f.rule})`,
+  'check-edit/on-list': () => 'already on the list',
+  'check-edit/on-list-count': () => 'already on the list: this line has a result count',
+  'check-edit/on-list-reading': () => 'already on the list: the look or an earlier reading already reads that rule',
+  'check-edit/no-look-fact': (f) => `no look fact named "${f.fact}" on line ${f.line}`,
+  'check-edit/reading-not-legal': () => 'not a legal reading for that fact shape',
+  'check-edit/many-bounds': (f) => `your rule ${f.rule} holds more than one amount or range, so one reading would be a wrong check`,
+  'check-edit/code-reads-it': (f) => `code reads your words in rule ${f.rule} itself, so that reading is not used`,
+  'check-edit/not-a-count-rule': () => 'not a count rule',
+  'check-edit/code-can-check': () => 'code can check it: code decides what is doable',
+  'check-edit/no-reason': () => 'no reason given',
+  // the person's answer to a question of the list, and the Drop / Add of a row, refused
+  'check-choice/out-of-date': () => 'out of date',
+  'check-choice/not-offered': () => 'that choice is not offered for this question',
+  'check-choice/not-a-column': () => 'that is not one of the columns offered',
+  'check-choice/needs-answer': () => 'an answer is needed',
+  'check-choice/no-such-check': () => 'there is no such check on the list',
+  'check-choice/already-on-card': () => 'that check is already on the card',
+  'check-choice/already-dropped': () => 'that check is already dropped',
+  'check-choice/yours': () => 'that check comes from a rule you wrote; edit the job to change it',
+  'check-choice/codes-own': () => "that check is code's own and stays",
+  'check-choice/drop-needs-card': () => 'only a check that is on the card can be dropped',
+  'check-choice/add-needs-dropped': () => 'only a dropped check can be added back',
+  'check-choice/add-needs-suggested': () => 'only a suggested check can be added',
+  'check-choice/last-check': (f) => `Dropping that check would leave line ${f.line} with no check, so it stays.`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
