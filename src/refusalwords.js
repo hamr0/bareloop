@@ -270,6 +270,15 @@ export const REFUSAL_WORDS = {
   'instrument/kind-unknown': (f) => `${INSTRUMENT}stage "${f.stage}" declares kind "${f.kind}", which this executor does not implement (locked or unknown) — the live kinds are ${joined(f.kinds, ', ')}`,
   'instrument/no-params': (f) => `${INSTRUMENT}stage "${f.stage}" declares no params object`,
   'instrument/threw': (f) => `${INSTRUMENT}stage "${f.stage}" threw: ${f.stack}`,
+  // the close trend's reading and the lever it implies (src/trend.js verdict(): shown in the halt readout, the Needs-you question and the Audit)
+  'trend/unknown-reading': (f) => `no stage reported a comparable number twice — nothing the instrument can compare, ${f.advanced ? 'though the close did reach a later stage than it had before' : 'so the direction is unknown rather than assumed'}${f.motion === 'unchanged' ? "; the close's output was byte-identical the last 2 times, so the previous attempt moved nothing the close can see" : f.motion === 'changed' ? "; the close's output was still changing between grades, so something moved that the numbers cannot see" : ''}`,
+  'trend/unknown-lever': (f) => (f.motion === 'unchanged'
+    ? 'a close output that has not changed strongly suggests the goal, not the allowance: revise the goal/spec first (a spec edit, so the new hash needs re-approval)'
+    : 'read the last close output before choosing between a top-up and a different goal'),
+  'trend/progressing-reading': (f) => `still progressing — ${f.render}`,
+  'trend/progressing-lever': () => 'top up budgetUsd and resume; the work was still converging when the money ran out (a spec edit, so the new hash needs re-approval)',
+  'trend/flat-reading': (f) => `no stage improved — ${f.render}`,
+  'trend/flat-lever': () => 'more money is unlikely to help; revise the goal/spec first (same re-approval)',
   // the recorded inputs a rubric step reads at drafting and at run start (src/rubricstep.js readFrozenInputs)
   'recorded-inputs/repo-listing': (f) => `the repo's files could not be listed: ${f.message}`,
   'recorded-inputs/no-input': (f) => `the source record has no input labelled "${f.label}"`,
