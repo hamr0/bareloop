@@ -441,7 +441,7 @@ test('resume route: raw engine text (validator reds, exit status, --flags) never
   const raw = '--spec /x/resolved-spec.json fails validateJob — 1 red(s): invalid-value at closeDecl.genre — menu: TYPES\n/usr/bin/node-22 failed with exit status 2.\n--resume: that run reached its own terminal (step-red)\n';
   const r = await resumeSaying(t, 'eng2', raw);
   assert.equal(r.status, 409);
-  assert.equal(r.body.error, `Resume did not start. Nothing was spent on it. The details are in ${r.body.log}.`);
+  assert.equal(r.body.error, `Resume did not start. Nothing spent. The details are in ${r.body.log}.`);
   assert.match(r.body.log, /[\\/]run\.log$/);
   assert.doesNotMatch(r.body.error, /validateJob|red\(s\)|exit status|node-22|invalid-value/);
 });

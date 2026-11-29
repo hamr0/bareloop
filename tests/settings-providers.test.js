@@ -80,9 +80,9 @@ test('rows: nothing is built in; saved entries win; matching is by shape + endpo
   assert.equal(resolveWorker(rows, spec, { model: 'm-e' }).row?.envName, 'E_KEY');
   assert.equal(resolveWorker(rows, { provider: 'openai-api' }, { model: 'm-d' }).baseUrl, GW, 'a spec with no address takes the row\'s own');
   assert.equal(resolveWorker(rows, spec).say, 'Name the model with --model <id>: one ticked in Settings > Providers with both prices.');
-  assert.equal(resolveWorker(rows, { ...spec, model: 'm-x' }).say, 'm-x is not set up: put its key in your keys file and type its Base URL in Settings > Providers. Nothing was spent.', 'an unticked line is not a model');
+  assert.equal(resolveWorker(rows, { ...spec, model: 'm-x' }).say, 'm-x is not set up: put its key in your keys file and type its Base URL in Settings > Providers. Nothing spent.', 'an unticked line is not a model');
   const dup = keyRows({ filled: ['A_KEY', 'B_KEY'], config: { keys: { A_KEY: { shape: 'openai-api' }, B_KEY: { shape: 'openai-api' } }, models: { A_KEY: [{ model: 'same', use: true, inPerM: 1, outPerM: 1 }], B_KEY: [{ model: 'same', use: true, inPerM: 1, outPerM: 1 }] } } });
-  assert.match(resolveWorker(dup, { provider: 'openai-api', model: 'same' }).say, /same is ticked on more than one key \(A_KEY, B_KEY\): name one with --provider <KEY>\. Nothing was spent\./);
+  assert.match(resolveWorker(dup, { provider: 'openai-api', model: 'same' }).say, /same is ticked on more than one key \(A_KEY, B_KEY\): name one with --provider <KEY>\. Nothing spent\./);
   assert.equal(resolveWorker(dup, { provider: 'openai-api', model: 'same' }, { provider: 'B_KEY' }).row?.envName, 'B_KEY');
   // Chat: only ticked, priced lines; a pick resolves to shape + URL (URL absent when blank)
   assert.deepEqual(chatLines(rows).map((m) => m.label), ['A_KEY · m-a', 'D_KEY · m-d', 'E_KEY · m-e']);

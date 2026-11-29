@@ -84,7 +84,7 @@ import { claimRun, monthlyRefusalText, legSpend, chainSpend } from './monthly.js
 import { ConfigError } from './config.js';
 import { learnAtRunEnd, handedHints, releaseRun } from './learnstore.js';
 import { commandFor } from './invoke.js';
-import { endNotStarted, doorRefusedLine, checkpointExpiredLine } from './refusalwords.js';
+import { endNotStarted, endNothingSpent, doorRefusedLine, checkpointExpiredLine } from './refusalwords.js';
 import { keyNameFor, keyValueOf, priceReadout, ratesFor, ratesOfLine, resolveWorker, rowsForHome, REFUSE_NAME_MODEL } from './providerrows.js';
 // the banner's wall arithmetic, extracted so it is reachable by a test (F83): the
 // end-of-run readout sits past the approval gate, so nothing could ever drive it here
@@ -1029,7 +1029,7 @@ async function execute(ctx) {
   // WHICH SETTINGS LINE THIS RUN WORKS ON (P8): the row is the key, the Base URL and the old-max_tokens tick; the line is the model
   // and its price. A scripted provider handed in by a test IS the run (no row). A refusal here is $0, before anything else.
   const W = deps.provider ? null : resolveWorker(keyCfg, spec, { model: modelFlagArg, provider: providerFlagArg });
-  const refuseWorker = () => { if (W && !W.ok) { err(W.say.includes('Nothing was spent') ? W.say : `${W.say} Nothing was spent.`); throw new ExitSignal(2); } };
+  const refuseWorker = () => { if (W && !W.ok) { err(endNothingSpent(W.say)); throw new ExitSignal(2); } };
   // the preview cannot name its key without a line: refuse it here. A SIGNED run meets its other gates first (pause door, wall) and
   // is refused at the key check below — still before anything is spent
   if ((ctx.approve ?? null) === null) refuseWorker();

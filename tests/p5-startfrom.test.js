@@ -462,7 +462,7 @@ test('Model open, routes: the Model box is accepted on a reuse start (any other 
   assert.equal(smuggled.status, 400);
   const bad = await post('/api/author/start', { ...pre.card, model: 'not-a-row', startFrom: 'o1' });
   assert.equal(bad.status, 400);
-  assert.match((await bad.json()).error, /^Tick a model in Settings > Providers\. Nothing was spent\.$|^Pick a model\. Nothing was spent\.$/);
+  assert.match((await bad.json()).error, /^Tick a model in Settings > Providers\. Nothing spent\.$|^Pick a model\. Nothing spent\.$/);
   const ok = await (await post('/api/author/start', { ...pre.card, model: 'deepseek-flash', inputs: `repo: ${makeRepo()}`, startFrom: 'o1' })).json();
   assert.equal(ok.ok, true, JSON.stringify(ok));
   assert.equal(ok.reuse, true);

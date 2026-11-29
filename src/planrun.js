@@ -63,6 +63,7 @@ import { TRANSPORT_MAX_ATTEMPTS, isTransportFailure } from './transport.js';
 import { sourceOf, defaultsOf } from './sourcedefaults.js';
 import { isRateLimited, rateLimitWaitMs, statedWaitMs } from './ratelimit.js';
 import { setTimeout as sleepMs } from 'node:timers/promises';
+import { refusalWords } from './refusalwords.js';
 import { checkCloseAbsolutePaths, checkCloseByteSignature, checkStageByteSignature, checkCloseDirRequired } from './close-integrity.js';
 import { resolveCloseTimeoutMs, closeTimeoutBanner, TIMING_PREFLIGHT_CEILING_MS } from './closetimeout.js';
 
@@ -1167,7 +1168,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     const signedCeiling = Array.isArray(job?.tools) ? job.tools : [...TOOL_MENU];
     const short = RETRIEVAL_PAIR.filter((v) => !signedCeiling.includes(v));
     if (short.length) {
-      throw new TypeError(`readShim: this arm caps reads, so a step granting "read" must also grant ${RETRIEVAL_PAIR.join(' and ')} — but the signed ceiling [${signedCeiling.join(', ')}] offers no ${short.join('/')}, so no legal plan exists and every draft would red as "read-blind". Re-sign the spec with ${short.join(' and ')}, or run with the shim off.`);
+      throw new TypeError(`readShim: this arm caps reads, so every step that grants "read" must also grant ${RETRIEVAL_PAIR.join(' and ')} — but the signed ceiling [${signedCeiling.join(', ')}] offers no ${short.join('/')}, so no legal plan exists and every draft would red as "read-blind". Re-sign the spec with ${short.join(' and ')}, or run with the shim off.`);
     }
   }
   // MEMORY-CACHE's own `try`: everything from here on is a run that actually
@@ -1221,7 +1222,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     emit('escalation', {
       category: 'close-unsupported', decisionReady: true,
       decision: `The job's close is a ${job.close?.type ?? 'non-command'} close — the plan flow executes commands whose exit codes are truth (a staged close, a single predicate, or an authored declaration).`,
-      options: ['restate the close as a predicate', 'wait for the verdict-classes rung'],
+      options: ['restate the close as a predicate', refusalWords('reuse-stop', 'option-wait-rung', {})],
     });
     return 'close-unsupported';
   }
@@ -1355,7 +1356,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         emit('escalation', {
           category: 'close-timing-red', decisionReady: true,
           decision: `A close stage did not finish its timing test within ${TIMING_PREFLIGHT_CEILING_MS} ms, so the close cannot be given a time limit on this machine. Nothing was run and nothing was spent.`,
-          options: ['investigate why the stage hangs (infra/network/resource issue)', 'sign an explicit closeTimeoutMs override once the real duration is known', 'abandon the task'],
+          options: [refusalWords('readout', 'timing-investigate', {}), refusalWords('readout', 'timing-override', {}), 'abandon the task'],
           detail,
         });
         return 'close-timing-red';
@@ -1607,7 +1608,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       emit('bridge-gate', { outcome: QUARANTINED_CODE, name, reds });
       emit('escalation', {
         category: 'recipe-stale', decisionReady: true,
-        decision: `The selected workflow${name ? ` "${name}"` : ''} is HELD: its green was rendered by the judged floor and nobody has accepted it yet, so it has earned no reuse. Nothing was spent.`,
+        decision: refusalWords('run-halt', 'held-workflow', { name }),
         options: ['accept that run at the review door, then rerun', 'rerun COLD (draft a new plan from scratch)', 'select a different workflow from the registry'],
         detail: reds.map((r) => `${r.code}:${r.path} — ${r.detail}`).join('\n'),
       });
@@ -2165,10 +2166,10 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       // patient that is not a git checkout is the operator's own state speaking).
       emit('escalation', {
         category: 'branch-red', decisionReady: true,
-        decision: 'The run could not create its own work branch, and no job runs on the branch it was handed (PRD v1.57 §3). Nothing was spent.',
+        decision: refusalWords('run-halt', 'branch-red', {}),
         options: [
-          'make the patient a git checkout with at least one commit',
-          'free the work-branch name (delete or rename the stale branches this run collided with)',
+          refusalWords('reuse-stop', 'option-git-checkout', {}),
+          refusalWords('reuse-stop', 'option-free-branch', {}),
           'abandon the run',
         ],
         detail: scrub(wb.stop),
@@ -2246,7 +2247,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         category: CLOSE_FAULTS.failed.category, decisionReady: true,
         decision: 'The authored close does not validate against the repository it is about to judge — a path it names, '
           + 'or a population it counts, does not match the seed tree. Nothing it rendered would be trustworthy.',
-        options: ['re-author the close against this repository (a new declaration is a new spec hash, and needs re-signing)', ...CLOSE_FAULTS.failed.options],
+        options: [refusalWords('run-halt', 'reauthor-close', {}), ...CLOSE_FAULTS.failed.options],
         detail: v.reds.map((/** @type {any} */ r) => `${r.code}:${r.path}${r.detail ? ` — ${scrub(String(r.detail))}` : ''}`).join('\n'),
       });
       return 'close-red';
@@ -2370,7 +2371,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     }
     emit('check-preflight', { name: m.name, verdict: v.verdict, ...(m.run.length > 1 ? { chain: m.run.map((s2) => s2.name) } : {}) });
     if (stoppedInClose) return 'stopped';
-    const preflightEnding = closeFaultEnding(v, { decisionLead: `Close stage "${m.name}" rendered no judgment at preflight — every plan referencing it would fault mid-run. `, detail: `${m.name}: ${v.detail ?? ''}` });
+    const preflightEnding = closeFaultEnding(v, { decisionLead: refusalWords('run-halt', 'preflight-no-judgment', { name: m.name }), detail: `${m.name}: ${v.detail ?? ''}` });
     if (preflightEnding) {
       emit('escalation', preflightEnding.escalation);
       return preflightEnding.outcome ?? 'check-red';
@@ -2400,7 +2401,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
   if (guardSeed.stop !== null || guardListing === null || guardListing.stop !== null) {
     emit('escalation', {
       category: 'interpreter-red', decisionReady: true,
-      decision: 'The write guard needs the files tracked at the start of this leg, and they could not be read. Nothing was spent.',
+      decision: refusalWords('run-halt', 'write-guard-listing', {}),
       options: ['check the repository is a git checkout with at least one commit', 'retry the run', 'abandon the run'],
       detail: scrub(String(guardSeed.stop ?? guardListing?.stop ?? '')),
     });

@@ -100,7 +100,7 @@ test('a refused rerun / pause answers 409 with the engine\'s own plain sentence 
   assert.equal(pr.status, 409);
   assert.match(pr.body.error, /^Pause did not go through\. Nothing was recorded\. The details are in .+run\.log\.$/);
   const rr = await b.p.post('/api/runs/a1/rerun', { text: 'again' });
-  assert.match(rr.body.error, /^Rerun did not start\. Nothing was spent on it\. The details are in .+run\.log\.$/);
+  assert.match(rr.body.error, /^Rerun did not start\. Nothing spent\. The details are in .+run\.log\.$/);
   assert.equal(engineRefusalWords('', 'accept', 'L'), 'Accept did not go through. Nothing was recorded. The details are in L.');
 });
 

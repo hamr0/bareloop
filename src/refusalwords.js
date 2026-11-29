@@ -25,6 +25,9 @@ export const endNotStarted = (s, sep = ' ') => (isNotStarted(s) ? s : `${s}${sep
 /** a $0 refusal's sentence without its closing "Nothing spent." (a caller whose own words say what was or was not changed)
  * @param {string} s @returns {string} */
 export const withoutNotSpent = (s) => s.replace(/\s*Nothing spent\.$/, '');
+/** a $0 refusal's sentence as it is when it already ends "Nothing spent.", else with that closing sentence after it (a door that refuses at $0 whatever the words said)
+ * @param {string} s @returns {string} */
+export const endNothingSpent = (s) => (/Nothing spent\.$/.test(s) ? s : `${s} ${NOTHING_SPENT}`);
 
 /** the sentences said by more than one place (a source file, a repo input line, a rubric input line): one wording each, the rows only add where the sentence is said */
 const WORDS = {
@@ -446,9 +449,20 @@ export const REFUSAL_WORDS = {
   'job-card/destination-missing': (f) => `Destination \`${f.missing}\` is not a folder or file in this repo. ${f.hint}`,
   'job-card/repo-destination': () => 'Destination must be a path inside the repo, like src/digest.js',
   'job-card/not-a-choice': () => 'not one of the choices',
-  'pick-model': () => 'Pick a model. Nothing was spent.',
-  'model-key/not-set': (f) => `${f.name} not set. Stopped \u2014 nothing spent.`,
-  'model-key/problem': (f) => `${f.name} ${f.problem}. Stopped \u2014 nothing spent.`,
+  'pick-model': () => `Pick a model. ${NOTHING_SPENT}`,
+  'model-key/not-set': (f) => `${f.name} not set. ${NOTHING_SPENT}`,
+  'model-key/problem': (f) => `${f.name} ${f.problem}. ${NOTHING_SPENT}`,
+  // the Model menu's picks and a run's named model (src/providerrows.js judgePick / resolveWorker): every one but the model name ends "Nothing spent."
+  'model-pick/no-tick': () => `Tick a model in Settings > Providers. ${NOTHING_SPENT}`,
+  'model-pick/not-set-up': (f) => `${f.key} is not set up: put its key in your keys file and type its Base URL in Settings > Providers. ${NOTHING_SPENT}`,
+  'model-pick/name-model': () => 'Name the model with --model <id>: one ticked in Settings > Providers with both prices.',
+  'model-pick/two-keys': (f) => `${f.model} is ticked on more than one key (${joined(f.names, ', ')}): name one with --provider <KEY>. ${NOTHING_SPENT}`,
+  // what the run's own escalation says when it stops before any money goes out (src/planrun.js)
+  'run-halt/held-workflow': (f) => `The selected workflow${f.name ? ` "${f.name}"` : ''} is HELD: its green was rendered by the judged floor and nobody has accepted it yet, so it has earned no reuse. ${NOTHING_SPENT}`,
+  'run-halt/branch-red': () => `The run could not create its own work branch, and no job runs on the branch it was handed (PRD v1.57 \u00a73). ${NOTHING_SPENT}`,
+  'run-halt/reauthor-close': () => 're-author the close against this repository (a new declaration is a new spec hash, and needs re-signing)',
+  'run-halt/preflight-no-judgment': (f) => `Close stage "${f.name}" rendered no judgment at preflight \u2014 every plan referencing it would fault mid-run. `,
+  'run-halt/write-guard-listing': () => `The write guard needs the files tracked at the start of this leg, and they could not be read. ${NOTHING_SPENT}`,
   'old-job-refused': (f) => `${f.words} ${NOTHING_SPENT}`,
   'draft-refused/record-destination': (f) => `could not record the Destination (${f.message})`,
   'draft-refused/close-bytes': (f) => `a close script does not match its signed bytes (${f.stages}) \u2014 refusing to sign`,
@@ -528,7 +542,7 @@ export const REFUSAL_WORDS = {
   },
   'engine-refusal/accept-outside': (f) => `Accept did not go through: ${f.outside}. Nothing was recorded.`,
   'engine-refusal/accept-checks': (f) => `Accept did not go through: the check ${f.shown}${f.more} said no. Nothing was recorded.`,
-  'engine-refusal/not-started': (f) => `${f.action} did not start. Nothing was spent on it. The details are in ${f.logFile}.`,
+  'engine-refusal/not-started': (f) => `${f.action} did not start. ${NOTHING_SPENT} The details are in ${f.logFile}.`,
   'engine-refusal/pause-failed': (f) => `Pause did not go through. Nothing was recorded. The details are in ${f.logFile}.`,
   'engine-refusal/accept-failed': (f) => `Accept did not go through. Nothing was recorded. The details are in ${f.logFile}.`,
   // the reuse run (src/reuse.js): the envelope's reds, the workflow pick, a checkpoint that cannot be resumed, the resume's tree gate, the decisions a stopped run hands back, and the registry's refused writes
@@ -676,6 +690,6 @@ export const doorRefusedLine = (decision) => `DOOR REFUSED (${decision}) \u2014 
 /** the sentence src/userrun.js writes when a paused run's checkpoint is too old to resume
  * @param {unknown} detail @returns {string} */
 export const checkpointExpiredLine = (detail) => `CHECKPOINT EXPIRED \u2014 ${detail}`;
-/** whether a line of an engine log is one of the plain sentences bareloop writes for a person (its "Nothing spent." / "Nothing was spent." refusals, {@link doorRefusedLine}, {@link checkpointExpiredLine}): the reader of the writers above
+/** whether a line of an engine log is one of the plain sentences bareloop writes for a person (its "Nothing spent." refusals, {@link doorRefusedLine}, {@link checkpointExpiredLine}): the reader of the writers above
  * @param {string} line @returns {boolean} */
-export const isPlainRefusalLine = (line) => /(?:\bNothing (?:was )?spent\.|^DOOR REFUSED \(.*\) \u2014 nothing was recorded|^CHECKPOINT EXPIRED \u2014 )/.test(line);
+export const isPlainRefusalLine = (line) => /(?:\bNothing spent\.|^DOOR REFUSED \(.*\) \u2014 nothing was recorded|^CHECKPOINT EXPIRED \u2014 )/.test(line);

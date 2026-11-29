@@ -85,7 +85,7 @@ function readLogTail(file, offset = 0) {
 
 /**
  * RULED 2026-10-16: the person never sees raw engine output. Of the engine's log tail, only a line it
- * owns as a plain sentence passes through (a `Nothing spent.` / `Nothing was spent.` refusal, `DOOR REFUSED (...) — nothing was
+ * owns as a plain sentence passes through (a `Nothing spent.` refusal, `DOOR REFUSED (...) — nothing was
  * recorded...`, `CHECKPOINT EXPIRED — ...`); anything else (validator reds, exit statuses, stack traces, argv) becomes ONE fixed
  * sentence naming the log. The one owner for the Resume and Accept routes.
  * @param {string} tail the log tail

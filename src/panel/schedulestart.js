@@ -179,7 +179,7 @@ export function createStarter(deps) {
       const row = rows.find((r) => r.provider === fire.spec.provider && r.models.some((l) => l.model === fire.spec.model));
       if (!row) return { ok: false, why: "The key for this job's model is not set up. Put it in your keys file and tick the model in Settings > Providers. Nothing started." };
       const pick = judgePick(rows, { provider: row.envName, model: fire.spec.model });
-      if (!pick.ok) return { ok: false, why: `${pick.say.replace(/ Nothing was spent\.$/, '')}. Nothing started.`.replace(/\.\./g, '.') };
+      if (!pick.ok) return { ok: false, why: `${withoutNotSpent(pick.say)}. Nothing started.`.replace(/\.\./g, '.') };
       const key = keyValueOf(deps.envNow(), pick.choice.envName);
       if (!key) return { ok: false, why: `${pick.choice.envName} is not set up: put its key in your keys file. Nothing started.` };
       return { ok: true };

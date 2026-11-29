@@ -14,6 +14,7 @@
 import { readConfig } from './config.js';
 import { filledKeyNames } from './keysfile.js';
 import { SHAPES } from './providershapes.js';
+import { refusalWords } from './refusalwords.js';
 
 export { SHAPES };
 
@@ -232,10 +233,10 @@ export function chatLines(rows) {
 }
 
 /** The plain sentence when a stale Chat pick names a key and a model no row ticks (fwd's wording, bareloop's seam). */
-export const REFUSE_NO_TICK = 'Tick a model in Settings > Providers. Nothing was spent.';
-export const REFUSE_NO_PICK = 'Pick a model. Nothing was spent.';
+export const REFUSE_NO_TICK = refusalWords('model-pick', 'no-tick', {});
+export const REFUSE_NO_PICK = refusalWords('pick-model', '', {});
 /** @param {string} key @returns {string} */
-export const refuseNotSetUp = (key) => `${key} is not set up: put its key in your keys file and type its Base URL in Settings > Providers. Nothing was spent.`;
+export const refuseNotSetUp = (key) => refusalWords('model-pick', 'not-set-up', { key });
 
 /**
  * Judge a Model-menu pick `{provider, model}` against the rows, for the doors that start a session. `ok:true` carries the choice;
@@ -257,7 +258,7 @@ export function judgePick(rows, pick) {
 /**
  * The CLI sentence when a run names no model and the spec carries none (fwd's `pickTicked` sentence).
  */
-export const REFUSE_NAME_MODEL = 'Name the model with --model <id>: one ticked in Settings > Providers with both prices.';
+export const REFUSE_NAME_MODEL = refusalWords('model-pick', 'name-model', {});
 
 /**
  * Which Settings line a RUN works on. A spec's own `model` wins; a spec that names none (signed before models were required)
@@ -277,7 +278,7 @@ export function resolveWorker(rows, spec, flags = {}) {
     && (want === null || endpointOf(row.provider, row.baseUrl) === want) && (key === null || row.envName === key));
   if (hits.length === 0) return { ok: false, say: refuseNotSetUp(model) };
   const names = [...new Set(hits.map((h) => h.row.envName))];
-  if (names.length > 1) return { ok: false, say: `${model} is ticked on more than one key (${names.join(', ')}): name one with --provider <KEY>. Nothing was spent.` };
+  if (names.length > 1) return { ok: false, say: refusalWords('model-pick', 'two-keys', { model, names }) };
   const { row, line } = hits[0];
   return { ok: true, row, line, model, baseUrl: row.baseUrl.trim() !== '' ? row.baseUrl.trim() : undefined };
 }

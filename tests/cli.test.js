@@ -264,7 +264,7 @@ test('bareloop run: no key and no injected provider -> the engine refuses (exit 
     stdout: named, stderr: namedErr, cwd: process.cwd(), env: {}, ...homes(t),
   });
   assert.equal(rc2, 2);
-  assert.match(namedErr.text(), /some-model is not set up: put its key in your keys file and type its Base URL in Settings > Providers\. Nothing was spent\./);
+  assert.match(namedErr.text(), /some-model is not set up: put its key in your keys file and type its Base URL in Settings > Providers\. Nothing spent\./);
   assert.match(out.text(), new RegExp(bundleHash));
   assert.match(out.text(), /first run — this bundle has never been blessed/);
   assert.equal(existsSync(join(repo, '.bareloop')), false, 'no worktree may be created when nothing was spent');
