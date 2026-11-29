@@ -16,11 +16,18 @@ const INSTRUMENT = 'INSTRUMENT: ';
 /** what a $0 refusal says last: no money went out */
 const NOTHING_SPENT = 'Nothing spent.';
 /** what a refusal that stops before anything is signed says last: the one wording, written by {@link endNothingSigned} and read back by {@link withoutNothingSigned} */
-const NOTHING_SIGNED = 'Nothing was signed.';
+const NOTHING_SIGNED_WORDS = 'Nothing was signed';
+const NOTHING_SIGNED = `${NOTHING_SIGNED_WORDS}.`;
+/** what a rubric job's reds say, after the part that says what to do, when the line lists facts (said once; the sorting and judge reds both end with it) */
+const FACTS_LIMIT_HINT = ' This line lists facts: a limit you can say as a time, number, date or money fact goes INSIDE its fact part (add the fact, list the rule\'s number in that part\'s "rules"); anything else goes in "refused", never a part of its own.';
 /** @param {string} s a refusal sentence @returns {string} the sentence with {@link NOTHING_SIGNED} after it */
 export const endNothingSigned = (s) => `${s} ${NOTHING_SIGNED}`;
 /** @param {string} s a refusal sentence @returns {string} the sentence without its closing "Nothing was signed." (a caller whose own words say what was or was not signed) */
 export const withoutNothingSigned = (s) => s.replace(/\s*Nothing was signed\.\s*$/, '');
+/** the words every claim-count check names its source with ("at least 2 claim(s) are listed under "in""), said once: the gap line and the card's signed check text read the same words */
+const CLAIMS_LISTED = 'claim(s) are listed under';
+/** @param {string} bound 'at least' or 'at most' @param {unknown} n @param {unknown} source @returns {string} a claim-count check's own text (the signed part text and the card read it) */
+export const claimCountText = (bound, n, source) => `${bound} ${n} ${CLAIMS_LISTED} "${source}"`;
 /** what a stop before any work says: nothing was run and nothing was spent (the lower-case clause of a longer sentence, and its sentence form) */
 const NOTHING_RUN = 'nothing was run and nothing was spent';
 const NOTHING_RUN_SENTENCE = `${NOTHING_RUN[0].toUpperCase()}${NOTHING_RUN.slice(1)}.`;
@@ -1086,6 +1093,82 @@ export const REFUSAL_WORDS = {
   'run-halt/option-rerun-no-resume': () => `rerun WITHOUT --resume (the run drafts a cold plan against the current spec — the killed run's steps are then not inherited)`,
   'run-halt/option-restore-spec': () => 'restore the spec version the dead run was signed under and resume again',
   'run-halt/resume-divergence': (f) => `${f.completed} step(s) were completed but only ${f.skipped} line up with the reloaded plan in order — the rest are RUN, never skipped on an id that does not match`,
+  // a rubric step's gaps in plain words (src/rubricstep.js plainStepGap)
+  'step-gap/no-results': (f) => `${f.at}: ${f.file} has no results — add one result per thing you found: {"quote": ..., "values": {...}}`,
+  'step-gap/too-many-quotes': (f) => `${f.at}: the results hold too many different quotes to check (${f.measured} against a limit of ${f.limit})`,
+  'step-gap/results-cannot-be-checked': (f) => `${f.at}: the results cannot be checked (${f.kind})`,
+  'step-gap/results-min': (f) => `${f.at}: ${f.measured} result(s) are listed, at least ${f.limit} are required`,
+  'step-gap/results-max': (f) => `${f.at}: ${f.measured} results are listed, at most ${f.limit} are allowed`,
+  'step-gap/file': (f) => `${f.at}: ${f.file} ${f.why === 'missing' ? 'does not exist' : f.why === 'not-json' ? 'is not valid JSON (was it cut off?)' : f.why === 'not-object' ? 'is not a JSON object' : 'is empty'}`,
+  'step-gap/text-empty': (f) => `${f.at}: "text" is missing or empty in ${f.file}`,
+  'step-gap/text-max-words': (f) => `${f.at}: "text" has ${f.measured} words, at most ${f.limit} are allowed`,
+  'step-gap/text-min-words': (f) => `${f.at}: "text" has ${f.measured} words, at least ${f.limit} are required`,
+  'step-gap/text-max-lines': (f) => `${f.at}: "text" has ${f.measured} lines, at most ${f.limit} are allowed`,
+  'step-gap/text-max-items': (f) => `${f.at}: "text" has ${f.measured} list items, at most ${f.limit} are allowed`,
+  'step-gap/text-min-items': (f) => `${f.at}: "text" has ${f.measured} list items, at least ${f.limit} are required`,
+  'step-gap/text-exact-items': (f) => `${f.at}: "text" has ${f.measured} list items, exactly ${f.limit} are required`,
+  'step-gap/text-sections': (f) => `${f.at}: "text" is missing section(s): ${f.items}`,
+  'step-gap/text-order': (f) => `${f.at}: "text" does not hold its sections in the asked order (${f.items} out of place)`,
+  'step-gap/text-must-carry': (f) => `${f.at}: "text" does not carry: ${f.items}`,
+  'step-gap/text-blocks': (f) => `${f.at}: "text" is not in blocks of ${f.limit} lines each carrying the asked words (${f.items})`,
+  'step-gap/cites-min': (f) => `${f.at}: only ${f.measured} ${CLAIMS_LISTED} "${f.label}" in "cites", at least ${f.limit} are required`,
+  'step-gap/cites-max': (f) => `${f.at}: ${f.measured} claims are listed under "${f.label}" in "cites", at most ${f.limit} are allowed`,
+  'step-gap/item-quote-not-found': (f) => `${f.at}: item ${f.n}: its quote is not found word for word in the files the items name - copy the quote exactly from the file the item names`,
+  'step-gap/items-cannot-be-checked': (f) => `${f.at}: the items' quotes cannot be checked (${f.kind})`,
+  'step-gap/cites-nothing': (f) => `${f.at}: "cites" has nothing under "${f.label}" — list each claim with a quote copied from that input`,
+  'step-gap/cites-empty': (f) => `${f.at}: "cites.${f.label}" is empty — list each claim with a quote copied from that input`,
+  'step-gap/cites-unsupported': (f) => `${f.at}: ${f.measured} of ${f.limit} quotes under "${f.label}" are not found word for word in that input, or carry a number the quote lacks: ${f.items}`,
+  'step-gap/cites-cannot-be-checked': (f) => `${f.at}: "cites.${f.label}" cannot be checked (${f.kind})`,
+  // why a rubric step stopped before it could be graded (src/rubricstep.js gradeStep)
+  'step-stop/rubric-not-built': (f) => `the rubric for job line ${f.step} could not be built: ${f.message}`,
+  'step-stop/tie-not-there': (f) => `line ${f.n}'s answer is not there yet (${f.file}), so the numbers in line ${f.step}'s text cannot be tied to it`,
+  'step-stop/tie-numbers': (f) => `line ${f.step}: "text" has number(s) ${f.missing} that no checked quote of line ${f.from} holds — use only numbers from those quotes, written as they write them`,
+  'step-stop/claim-boxes': (f) => `line ${f.step}: answer the claim boxes - ${f.file} has no "claims" object; add one box for each name the brief for this line lists under "fields"`,
+  'step-stop/sheet-moved': (f) => `input ${f.names} - the saved sheet no longer gives the table this run recorded at its start`,
+  'step-stop/rubric-stopped': () => 'the rubric stopped',
+  // the reds of a rubric step's drafted close (src/rubricstep.js, checkRubricRules)
+  'rubric-red/line-mismatch': (f) => `line ${f.line}: stage "${f.label}" reads the file for job line ${f.line} but says it serves line(s) ${f.serves}. One rubric-step stage serves exactly its own line.`,
+  'rubric-red/stage-twice': (f) => `line ${f.line}: stages "${f.twin}" and "${f.label}" both read the file for job line ${f.line}. Give each job line one stage.`,
+  'rubric-red/numbers-unbound': (f) => `line ${f.line}: this text step comes after the fact line(s) ${f.facts}, so every number in its text must be tied to their checked quotes. ${NOTHING_SPENT}`,
+  'rubric-red/part-unsortable': (f) => `line ${f.line}: '${f.said}' can't be counted or checked against a quote. Say it as a count (words, sections, rows) or as something a quote must show.${f.factLine ? FACTS_LIMIT_HINT : ''}`,
+  'rubric-red/part-judged': (f) => `line ${f.line}: this rule needs the judge, which arrives in the next build. ${NOTHING_SPENT}${f.factLine ? FACTS_LIMIT_HINT : ''}`,
+  'rubric-red/part-guard': (f) => `line ${f.line}: '${f.said}' is about web sources, and this job has no web input. ${NOTHING_SPENT}`,
+  'rubric-red/sheet-source': (f) => `line ${f.line}: '${f.said}' reads the sheet "${f.role}", but the job's inputs are ${f.labels}.`,
+  'rubric-red/fact-source': (f) => `line ${f.line}: '${f.said}' asks for quotes from "${f.source}", but the job's inputs are ${f.labels}.`,
+  'rubric-red/cited-source': (f) => `line ${f.line}: '${f.said}' asks for a quote from "${f.source}", but the job's inputs are ${f.labels}.`,
+  'rubric-red/fact-twice': (f) => `line ${f.line}: '${f.said}' is a second fact list on the same line. One line has one list of facts; put them all in one. ${NOTHING_SPENT}`,
+  'rubric-red/numbers-source': (f) => `line ${f.line}: the numbers in the text are tied to line(s) ${f.tied}, which are not fact lines checked before this one. ${NOTHING_SPENT}`,
+  'rubric-red/fact-text': (f) => `line ${f.line}: '${f.said}' counts or quotes free text, but this line lists facts and has no text. Say it as a fact (a shape and a rule) or remove it. ${NOTHING_SPENT}`,
+  'rubric-red/fact-unit-twice': (f) => `line ${f.line}: the fact '${f.name}' lists the same unit twice ('${f.a}' and '${f.b}' are the same once marks and spaces are removed). Keep one. ${NOTHING_SPENT}`,
+  'rubric-red/fact-unsignable': (f) => `line ${f.line}: the facts cannot be signed: ${f.message}`,
+  'rubric-red/contradiction': (f) => `line ${f.line}: '${f.first}' (${f.firstSays}) and '${f.second}' (${f.secondSays}) cannot both be met — no text has between ${f.lo} and ${f.hi} words. Change one of them. ${NOTHING_SPENT}`,
+  'rubric-red/rule-dropped': (f) => `line ${f.line}: your rule "${f.rule}" is neither checked nor listed under Not checked. Make it a check (list ${f.n} in the part's "rules") or list it in "refused" as {"line": ${f.line}, "rule": ${f.n}, "reason": "..."}. ${NOTHING_SPENT}`,
+  'rubric-red/fact-unmarked': (f) => `line ${f.line}: the limit on fact "${f.name}" (${f.bounds}) is not in the words the person wrote, so it is the AI's own number. Set "aiProposal": true on that fact so the card says "AI's proposal — check it". ${NOTHING_SPENT}`,
+  'rubric-red/fact-onesided': (f) => `line ${f.line}: fact "${f.name}" is a time limit the AI made up, and a one-sided limit lets the other end through (a 10 PM flight passes "not a red-eye"). Use a range: "op": "between" with "lo" and "hi". ${NOTHING_SPENT}`,
+  // why a ~ rule's limit is left Not checked (src/rubricstep.js readLimit)
+  'limit-read/time-negated': () => 'a one-sided or negated time (before, after, not) is not a range code can read',
+  'limit-read/time-twelve-hour': () => 'a 12-hour time (am or pm) is not read, write it like 06:00',
+  'limit-read/time-many': () => 'more than one time range in the rule',
+  'limit-read/time-none': () => 'no range between two times in the rule',
+  'limit-read/time-backwards': () => 'a range whose end is not after its start is not read',
+  'limit-read/money-negated': () => 'a negated limit (not, except, without) is not read',
+  'limit-read/money-none': () => 'no amount with a currency sign or word in the rule',
+  'limit-read/money-many': () => 'more than one amount in the rule',
+  'limit-read/money-backwards': () => 'a range whose end is not above its start is not read',
+  'limit-read/money-no-direction': () => 'the rule gives an amount but no direction (under, over, at most, at least, between)',
+  'limit-read/shape': () => 'code reads a limit only for money or time',
+  'limit-read/other-currency': () => 'the amount is in another currency than the page fact',
+  // the Not-checked lines and the fence row of the check list (src/rubricstep.js)
+  'rule-not-checked/rule': (f) => `line ${f.line}: ${f.text ? `"${f.text}"` : `rule ${f.rule}`} — ${f.reason}`,
+  'not-checked/prose': () => 'what the text says — you judge it at Accept',
+  'fence-row': (f) => `${f.said ? `"${f.said}"` : `rule ${f.rule}`} \u2014 kept by the write fence: ${f.place} is outside the places the run may change`,
+  // why the checks shown are not the checks the signed close runs (src/rubricstep.js)
+  'list-mismatch/row-no-check': (f) => `a row points at a check the close does not run: ${f.keys}`,
+  'list-mismatch/check-no-row': (f) => `a check in the close has no row: line ${f.where}`,
+  'list-mismatch/list': (f) => `The list of checks does not match the signed close (${f.parts}). ${NOTHING_SIGNED_WORDS} — draft again.`,
+  'list-mismatch/shown-not-signed': (f) => `shown to you but not in the signed close: ${f.what}`,
+  'list-mismatch/signed-not-shown': (f) => `in the signed close but not shown to you: ${f.what}`,
+  'list-mismatch/shown': (f) => `The checks you were shown do not match the checks the signed close would run (${f.parts}). ${NOTHING_SIGNED_WORDS} — draft again.`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
