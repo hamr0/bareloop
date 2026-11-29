@@ -96,17 +96,17 @@ export function countRuns(rows, gaveUp = 0) {
  */
 export function installState(o) {
   const dir = keysHome(o.home);
-  if (!existsSync(dir)) return { ok: false, problem: 'no bareloop folder yet' };
+  if (!existsSync(dir)) return { ok: false, problem: refusalWords('install-state', 'no-folder', {}) };
   const cfg = readConfig({ home: o.home });
-  if (cfg.problem) return { ok: false, problem: 'config.json cannot be read' };
-  if (!cfg.exists) return { ok: false, problem: 'no settings file yet' };
+  if (cfg.problem) return { ok: false, problem: refusalWords('install-state', 'config-unreadable', {}) };
+  if (!cfg.exists) return { ok: false, problem: refusalWords('install-state', 'no-settings', {}) };
   const env = keysFilePath(o.home);
-  if (!existsSync(env)) return { ok: false, problem: 'no keys file yet' };
+  if (!existsSync(env)) return { ok: false, problem: refusalWords('install-state', 'no-keys', {}) };
   try {
-    if ((statSync(env).mode & 0o077) !== 0) return { ok: false, problem: 'the keys file is readable by other users' };
-  } catch { return { ok: false, problem: 'the keys file cannot be read' }; }
+    if ((statSync(env).mode & 0o077) !== 0) return { ok: false, problem: refusalWords('install-state', 'keys-open', {}) };
+  } catch { return { ok: false, problem: refusalWords('install-state', 'keys-unreadable', {}) }; }
   const major = Number((o.nodeVersion ?? process.versions.node).split('.')[0]);
-  if (!(major >= MIN_NODE_MAJOR)) return { ok: false, problem: `node ${MIN_NODE_MAJOR} or newer is needed` };
+  if (!(major >= MIN_NODE_MAJOR)) return { ok: false, problem: refusalWords('install-state', 'node-old', { MIN_NODE_MAJOR }) };
   return { ok: true, problem: null };
 }
 
@@ -195,7 +195,7 @@ export async function buildHeader(d) {
     second = `${P.grey('runs:')} ${c.running > 0 ? P.green(`${c.running} running`) : P.grey(`${c.running} running`)}${sep}`
       + `${c.needYou > 0 ? P.yellow(`${c.needYou} need you`) : P.grey(`${c.needYou} need you`)}${sep}${c.total} in all`;
   } catch {
-    second = `${P.grey('runs:')} the run list could not be read`;
+    second = `${P.grey('runs:')} ${refusalWords('launcher', 'runs-unreadable', {})}`;
   }
   // the thin rule frames the header only on a colour terminal (plain output keeps exactly the two lines)
   const rule = P.on ? [P.grey('─'.repeat(RULE_WIDTH))] : [];
@@ -345,7 +345,7 @@ export async function updateCmd(io, d, shown) {
     if (a === 'y' || a === 'yes') { yes = true; break; }
     if (a === 'n' || a === 'no' || a === 'q') break;
   }
-  if (!yes) { io.out(`Not updated. To update later: ${manual}`); return 0; }
+  if (!yes) { io.out(refusalWords('launcher', 'not-updated', { manual })); return 0; }
   const ok = await new Promise((resolve) => {
     let timer;
     const end = (/** @type {boolean} */ v) => { clearTimeout(timer); resolve(v); };
@@ -419,7 +419,7 @@ export async function startCmd(io, d, shown) {
   const alreadyRunning = async (found) => {
     const rc = await finish(found.url, `Panel already running at ${P.cyan(found.url)}`);
     const mine = d.version ?? packageVersion();
-    if (found.version !== mine) io.out(P.yellow(`It is version ${found.version}; this bareloop is ${mine}. Run bareloop stop, then bareloop start, to use ${mine}.`));
+    if (found.version !== mine) io.out(P.yellow(refusalWords('launcher', 'other-version', { found, mine })));
     return rc;
   };
   if (h.panels.length > 0) return alreadyRunning(h.panels[0]);
@@ -441,7 +441,7 @@ export async function startCmd(io, d, shown) {
     fail(io, d, refusalWords('launcher', 'no-free-port', { first: ports[0], last: ports[ports.length - 1] }));
     return 1;
   }
-  if (chosen !== ports[0]) io.out(`${ports[0]} is taken, using ${chosen}.`);
+  if (chosen !== ports[0]) io.out(refusalWords('launcher', 'port-taken', { ports, chosen }));
   const dir = keysHome(d.home);
   try { mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { /* the log open below reports it */ }
   const logFile = join(dir, 'panel.log');
@@ -493,7 +493,7 @@ export async function stopCmd(args, io, d, shown) {
     io.out(`${drafts === 1 ? '1 draft is' : `${drafts} drafts are`} open in the panel and will be lost.`);
     io.out('Runs keep going. Scheduled runs wait until the panel is started again.');
     const a = ask ? (await ask('Stop the panel? [y/N] ')).trim().toLowerCase() : '';
-    if (a !== 'y' && a !== 'yes') { io.out('Not stopped.'); return 0; }
+    if (a !== 'y' && a !== 'yes') { io.out(refusalWords('launcher', 'not-stopped', {})); return 0; }
   }
   const kill = d.kill ?? ((/** @type {number} */ pid, /** @type {string} */ sig) => process.kill(pid, /** @type {NodeJS.Signals} */ (sig)));
   for (const p of panels) {

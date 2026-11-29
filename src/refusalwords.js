@@ -2037,6 +2037,19 @@ export const REFUSAL_WORDS = {
   'artifact-red/unparseable': (f) => `the ${f.what} did not parse as JSON: ${f.message}`,
   'artifact-red/no-artifact': (f) => `no artifact in the reply: ${f.red}`,
 
+  // why bareloop is not installed yet, and the launcher's own stops (src/launcher.js)
+  'install-state/no-folder': () => 'no bareloop folder yet',
+  'install-state/config-unreadable': () => 'config.json cannot be read',
+  'install-state/no-settings': () => 'no settings file yet',
+  'install-state/no-keys': () => 'no keys file yet',
+  'install-state/keys-open': () => 'the keys file is readable by other users',
+  'install-state/keys-unreadable': () => 'the keys file cannot be read',
+  'install-state/node-old': (f) => `node ${f.MIN_NODE_MAJOR} or newer is needed`,
+  'launcher/runs-unreadable': () => 'the run list could not be read',
+  'launcher/not-updated': (f) => `Not updated. To update later: ${f.manual}`,
+  'launcher/other-version': (f) => `It is version ${/** @type {{version: unknown}} */ (f.found).version}; this bareloop is ${f.mine}. Run bareloop stop, then bareloop start, to use ${f.mine}.`,
+  'launcher/port-taken': (f) => `${/** @type {unknown[]} */ (f.ports)[0]} is taken, using ${f.chosen}.`,
+  'launcher/not-stopped': () => 'Not stopped.',
 };
 
 /**
