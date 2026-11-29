@@ -29,6 +29,7 @@ import { declaredStages } from './declaredclose.js';
 import { globToPrefix, scopeContained, isObj, isNonEmptyString, sweepSecretLiterals, hasNestedQuantifier } from './validate.js';
 import { READ_SHIM_CAP, readShimArm } from './readshim.js';
 import { RUBRIC_LANG } from './authoring.js';
+import { refusalWords } from './refusalwords.js';
 
 /** the closed exit menu (PRD v1.12 §3 + decision 1's `check-passes`): the
  * shell evaluates every form with its own fixed code, never a command — the
@@ -285,7 +286,7 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
   // `isNonEmptyString` question `legalScopes` already asks of the same field.
   if (!isObj(job) || !isNonEmptyString(/** @type {any} */ (job).goal) || !Array.isArray(/** @type {any} */ (job).writeScope)
     || !(/** @type {any[]} */ (/** @type {any} */ (job).writeScope)).every(isNonEmptyString)) {
-    return { ok: false, reds: [{ code: 'job-invalid', path: 'job', detail: 'a plan validates only against a validateJob-green plan shape spec (goal/verdictType/close) — validate the job first' }], plan: null };
+    return { ok: false, reds: [{ code: 'job-invalid', path: 'job', detail: refusalWords('plan', 'job-invalid', {}) }], plan: null };
   }
   const spec = /** @type {Record<string, any>} */ (job);
   /** the signed tool ceiling — validateJob permits omission, meaning the full menu */
@@ -315,22 +316,22 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
       return { ok: false, reds: [{ code: 'parse-error', path: '$', detail: String(/** @type {Error} */ (e).message) }], plan: null };
     }
   }
-  if (!isObj(p)) return { ok: false, reds: [{ code: 'parse-error', path: '$', detail: 'plan must be a JSON object' }], plan: null };
+  if (!isObj(p)) return { ok: false, reds: [{ code: 'parse-error', path: '$', detail: refusalWords('plan', 'not-object', {}) }], plan: null };
   const plan = /** @type {Record<string, any>} */ (p);
 
   // 1. shape — unknown top-level fields red (a smuggled close/checks/budget
   // lands here: the arbiter is inexpressible in the plan vocabulary)
   for (const key of Object.keys(plan)) {
-    if (!PLAN_FIELDS.includes(key)) red('unknown-field', key, 'the plan vocabulary is steps only — the arbiter (close/budget/fence/checks) is signed, never planned');
+    if (!PLAN_FIELDS.includes(key)) red('unknown-field', key, refusalWords('plan', 'unknown-top-field', {}));
   }
   if (plan.schema === undefined) red('missing-required', 'schema');
-  else if (plan.schema !== 'plan-v1') red('invalid-value', 'schema', `expected "plan-v1", got ${JSON.stringify(plan.schema)}`);
+  else if (plan.schema !== 'plan-v1') red('invalid-value', 'schema', refusalWords('plan', 'schema', { got: plan.schema }));
 
   // 2. steps — ordered array (decision 7: order IS the order), bounded count
   if (!Array.isArray(plan.steps) || plan.steps.length === 0) {
-    red('missing-required', 'steps', 'non-empty ordered array — v1 executes strictly sequentially, array order is the order');
+    red('missing-required', 'steps', refusalWords('plan', 'steps-missing', {}));
   } else if (plan.steps.length > MAX_PLAN_STEPS) {
-    red('bounds', 'steps', `max ${MAX_PLAN_STEPS} steps — per-step rounds bound the spend, the step count bounds the claim on the wallet`);
+    red('bounds', 'steps', refusalWords('plan', 'steps-too-many', { max: MAX_PLAN_STEPS }));
   } else {
     // Rule A-v2's anchor: the index of the plan's FINAL write-granted step. Read
     // off the RAW steps (a step whose grant didn't parse counts as non-write —
@@ -343,38 +344,38 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
     const seen = new Set();
     plan.steps.forEach((/** @type {any} */ s, /** @type {number} */ i) => {
       const at = `steps.${i}`;
-      if (!isObj(s)) { red('invalid-value', at, 'step must be an object'); return; }
+      if (!isObj(s)) { red('invalid-value', at, refusalWords('plan', 'step-not-object', {})); return; }
       for (const key of Object.keys(s)) {
-        if (!STEP_FIELDS.includes(key)) red('unknown-field', `${at}.${key}`, key === 'dependsOn' ? 'no dependsOn in v1 — strictly sequential, array order is the order (an inert knob is a fake contrast lever)' : 'not a step field — the arbiter is inexpressible here');
+        if (!STEP_FIELDS.includes(key)) red('unknown-field', `${at}.${key}`, key === 'dependsOn' ? refusalWords('plan', 'step-field-depends-on', {}) : refusalWords('plan', 'step-field-unknown', {}));
       }
-      if (!isNonEmptyString(s.id) || !SLUG_RE.test(s.id)) red('invalid-value', `${at}.id`, 'kebab-case slug');
+      if (!isNonEmptyString(s.id) || !SLUG_RE.test(s.id)) red('invalid-value', `${at}.id`, refusalWords('plan', 'id-slug', {}));
       else if (seen.has(s.id)) red('duplicate-id', `${at}.id`, s.id);
       else seen.add(s.id);
 
-      if (!isNonEmptyString(s.action)) red('missing-required', `${at}.action`, 'the step\'s task text — a step without one is an unaimed worker');
+      if (!isNonEmptyString(s.action)) red('missing-required', `${at}.action`, refusalWords('plan', 'action-missing', {}));
 
       // tools ⊆ the SIGNED ceiling: a verb beyond it is verb-escape with the
       // verb as structured data (the ledger counts overreach per verb) — an
       // unknown string stays a typo (invalid-value), never an escape
       let writeStep = false;
       let toolsParsed = false;
-      if (s.tools === undefined) red('missing-required', `${at}.tools`, 'every step declares its grant — the narrowed menu is the step boundary');
+      if (s.tools === undefined) red('missing-required', `${at}.tools`, refusalWords('plan', 'tools-missing', {}));
       else if (!(Array.isArray(s.tools) && s.tools.length > 0
                  && s.tools.every((/** @type {unknown} */ t) => typeof t === 'string')
                  && new Set(s.tools).size === s.tools.length)) {
-        red('invalid-value', `${at}.tools`, `non-empty list of different tools, all taken from the tools this job was signed with: [${ceiling.join(', ')}]`);
+        red('invalid-value', `${at}.tools`, refusalWords('plan', 'tools-invalid', { signed: ceiling }));
       } else {
         // three disjoint classes: a LOCKED verb (run — never in any ceiling) is
         // an escape the ledger must never bury as a typo; a menu verb outside
         // the SIGNED ceiling is an escape too (overreach, not admission demand);
         // a string in neither list is a typo (invalid-value)
         const unknown = s.tools.filter((/** @type {string} */ t) => !TOOL_MENU.includes(t) && !LOCKED_TOOLS.includes(t));
-        if (unknown.length) red('invalid-value', `${at}.tools`, `unknown tool(s) ${unknown.join(', ')} — menu: ${TOOL_MENU.join('|')}`);
+        if (unknown.length) red('invalid-value', `${at}.tools`, refusalWords('plan', 'tools-unknown', { unknown, menu: TOOL_MENU }));
         for (const t of s.tools.filter((/** @type {string} */ t) => LOCKED_TOOLS.includes(t))) {
-          reds.push({ code: 'verb-escape', path: `${at}.tools`, verb: t, detail: `"${t}" is locked at every layer — a worker that can run commands can run its own close` });
+          reds.push({ code: 'verb-escape', path: `${at}.tools`, verb: t, detail: refusalWords('plan', 'tool-locked', { tool: t }) });
         }
         for (const t of s.tools.filter((/** @type {string} */ t) => TOOL_MENU.includes(t) && !ceiling.includes(t))) {
-          reds.push({ code: 'verb-escape', path: `${at}.tools`, verb: t, detail: `"${t}" is not in the tools this job was signed with: [${ceiling.join(', ')}]. A plan may use fewer of them, never more` });
+          reds.push({ code: 'verb-escape', path: `${at}.tools`, verb: t, detail: refusalWords('plan', 'tool-not-signed', { tool: t, signed: ceiling }) });
         }
         writeStep = s.tools.some((/** @type {string} */ t) => WRITE_VERBS.includes(t));
         toolsParsed = true;
@@ -393,8 +394,7 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
         // of the lever it is meant to isolate.
         if (shimArm.g1 && s.tools.includes('read') && !RETRIEVAL_PAIR.every((/** @type {string} */ v) => s.tools.includes(v))) {
           const short = RETRIEVAL_PAIR.filter((v) => !ceiling.includes(v));
-          red('read-blind', `${at}.tools`, `a step granting "read" must also grant ${RETRIEVAL_PAIR.join(' and ')} — reads are capped at ${READ_SHIM_CAP} bytes and the rest of a big file is reachable only through the retrieval verbs; a capped worker without them is blind to it`
-            + (short.length ? ` (the tools this job was signed with [${ceiling.join(', ')}] do not include ${short.join('/')}, so this plan cannot follow the rule: sign the job with them, or turn the read limit off)` : ''));
+          red('read-blind', `${at}.tools`, refusalWords('plan', 'read-blind', { pair: RETRIEVAL_PAIR, cap: READ_SHIM_CAP, short, signed: ceiling }));
         }
       }
 
@@ -404,26 +404,26 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
       if (s.mcpTools !== undefined) {
         const signed = isObj(spec.mcp) && Array.isArray(spec.mcp.tools) ? /** @type {string[]} */ (spec.mcp.tools) : null;
         if (!(Array.isArray(s.mcpTools) && s.mcpTools.length > 0 && s.mcpTools.every((/** @type {unknown} */ t) => typeof t === 'string') && new Set(s.mcpTools).size === s.mcpTools.length)) {
-          red('invalid-value', `${at}.mcpTools`, `non-empty unique list of tool names${signed ? ` from [${signed.join(', ')}], like ${mcpToolsExample(spec.mcp)}` : ''}`);
+          red('invalid-value', `${at}.mcpTools`, refusalWords('plan', 'mcp-tools-invalid', { signed, example: signed ? mcpToolsExample(spec.mcp) : null }));
         } else if (signed === null) {
-          reds.push({ code: 'verb-escape', path: `${at}.mcpTools`, verb: s.mcpTools[0], detail: 'this job signed no MCP server, so a step has no MCP tool to call — drop "mcpTools"' });
+          reds.push({ code: 'verb-escape', path: `${at}.mcpTools`, verb: s.mcpTools[0], detail: refusalWords('plan', 'mcp-none', {}) });
         } else {
           for (const t of s.mcpTools.filter((/** @type {string} */ t) => !signed.includes(t))) {
-            reds.push({ code: 'verb-escape', path: `${at}.mcpTools`, verb: t, detail: `"${t}" is not one of the job's signed tools for server "${spec.mcp.server}" [${signed.join(', ')}] — a step may narrow to a subset, never reach beyond it, like ${mcpToolsExample(spec.mcp)}` });
+            reds.push({ code: 'verb-escape', path: `${at}.mcpTools`, verb: t, detail: refusalWords('plan', 'mcp-tool-not-signed', { tool: t, server: spec.mcp.server, signed, example: mcpToolsExample(spec.mcp) }) });
           }
         }
       }
 
       // rounds ≤ the shell cap (cap-not-estimate; the step bound IS maxTurns)
       if (!(Number.isInteger(s.rounds) && s.rounds >= 1 && s.rounds <= maxStepRounds)) {
-        red('bounds', `${at}.rounds`, `integer 1..${maxStepRounds} — the step bound is the Gate's maxTurns, it may tighten the shell cap, never exceed it`);
+        red('bounds', `${at}.rounds`, refusalWords('plan', 'rounds', { max: maxStepRounds }));
       }
 
       // P (design record 2026-07-28): the widened vocabulary — every field
       // optional, every field tighten-only, every legal set handed over as a
       // MENU (choose-don't-describe: illegal is inexpressible, never described)
       if (s.model !== undefined && !STEP_MODELS.includes(s.model)) {
-        red('invalid-value', `${at}.model`, `menu: ${STEP_MODELS.join('|')} — the tier menu is signed; the agent picks a tier, never names a model`);
+        red('invalid-value', `${at}.model`, refusalWords('plan', 'model', { models: STEP_MODELS }));
       }
       // `attempts` is TOLERATED-INERT (step ladder, 2026-08-03). It once tightened a
       // fixed per-step attempt count; that count is gone — a step's iterations are
@@ -442,10 +442,10 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
       // named: keeping `<= capRuns` would make a plan stored under one runner's
       // number invalid under another's, for a field that decides nothing.
       if (s.attempts !== undefined && !(Number.isInteger(s.attempts) && s.attempts >= 1)) {
-        red('bounds', `${at}.attempts`, 'integer >= 1 — the field is accepted for stored-plan compatibility and bounds nothing (the step ladder governs iterations)');
+        red('bounds', `${at}.attempts`, refusalWords('plan', 'attempts', {}));
       }
       if (s.scope !== undefined && !scopeMenu.includes(s.scope)) {
-        red('invalid-value', `${at}.scope`, `menu: [${scopeMenu.join(', ')}] — a per-step write scope narrows the fence from the same menu tree-changed uses`);
+        red('invalid-value', `${at}.scope`, refusalWords('plan', 'scope-menu', { menu: scopeMenu }));
       }
       // W3 — a step that NARROWS the fence is gated by its own scope, not the
       // signed one: planrun's mkWorker builds this step's Gate writeScope from
@@ -497,13 +497,13 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
       // target (v1.18): the per-step deliverable — required on write steps,
       // always inside the signed fence when present
       if (s.target === undefined || s.target === '') {
-        if (writeStep) red('missing-required', `${at}.target`, 'a write-granted step declares its deliverable path (v1.18) — an untargeted write step is unattributable');
+        if (writeStep) red('missing-required', `${at}.target`, refusalWords('plan', 'target-missing', {}));
       } else if (!isNonEmptyString(s.target) || !scopeContained(s.target)) {
-        red('invalid-value', `${at}.target`, 'a relative path inside the run dir — no absolute paths, no ".." segments');
+        red('invalid-value', `${at}.target`, refusalWords('plan', 'path-relative', {}));
       } else if (!insideFence(globToPrefix(s.target))) {
-        red('scope-escape', `${at}.target`, `"${s.target}" is outside the signed fence [${spec.writeScope.join(', ')}]`);
+        red('scope-escape', `${at}.target`, refusalWords('plan', 'outside-fence', { path: s.target, fence: spec.writeScope }));
       } else if (!insideStepScope(globToPrefix(s.target))) {
-        red('step-scope-escape', `${at}.target`, `"${s.target}" is inside the signed fence but outside this step's own scope "${stepScope}" — the step's gate is built from that narrowed prefix, so every write to this target would be denied`);
+        red('step-scope-escape', `${at}.target`, refusalWords('plan', 'target-outside-step-scope', { target: s.target, scope: stepScope }));
       }
 
       validateExit(s, at, red, { checkNames, fence: spec.writeScope, insideFence, writeStep, toolsParsed, scopeMenu, stepScope, overlapsStepScope, seedRedNames, isFinalWrite: i === lastWriteIdx, exitExample: exitExampleFor(spec) });
@@ -513,7 +513,7 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
     // grant one. A Tickets job's own tools (issue_read, list_issues) belong to the job (the frozen read and the look), so no step has to name them.
     if (isObj(spec.mcp) && flowTypeOf(spec) === 'mcp'
       && !plan.steps.some((/** @type {any} */ s) => isObj(s) && Array.isArray(s.mcpTools) && s.mcpTools.length > 0)) {
-      red('missing-required', 'steps', `this is an MCP job (server "${spec.mcp.server}") and no step calls one of its tools [${Array.isArray(spec.mcp.tools) ? spec.mcp.tools.join(', ') : ''}] — give at least one step ${mcpToolsExample(spec.mcp)}`);
+      red('missing-required', 'steps', refusalWords('plan', 'mcp-unused', { server: spec.mcp.server, tools: Array.isArray(spec.mcp.tools) ? spec.mcp.tools : [], example: mcpToolsExample(spec.mcp) }));
     }
 
     // Rule B (`check-shed`, replan gate): the caller hands over the check names
@@ -530,7 +530,7 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
         : [])));
       const dropped = priorChecks.filter(isNonEmptyString).filter((n) => !carried.has(n));
       if (dropped.length) {
-        red('check-shed', 'steps', `the predecessor plan carried check-passes(${dropped.join(', ')}) and this redraft drops ${dropped.length === 1 ? 'it' : 'them'} — a replan may move a check, never shed it (the remaining exits verify form only, so a shed green would be unearned)`);
+        red('check-shed', 'steps', refusalWords('plan', 'check-shed', { dropped }));
       }
     }
   }
@@ -559,11 +559,11 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
  */
 function validateExit(s, at, red, { checkNames, fence, insideFence, writeStep, toolsParsed, scopeMenu, stepScope, overlapsStepScope, seedRedNames, isFinalWrite, exitExample }) {
   if (!Array.isArray(s.exit) || s.exit.length === 0) {
-    red('missing-required', `${at}.exit`, `non-empty array from the closed menu ${EXIT_TYPES.join('|')} — ALL listed exits must pass (AND-only); a step without an exit has no progress gate — ${exitExample}`);
+    red('missing-required', `${at}.exit`, refusalWords('plan', 'exit-missing', { types: EXIT_TYPES, example: exitExample }));
     return;
   }
   if (s.exit.length > MAX_EXITS_PER_STEP) {
-    red('exit-illegal', `${at}.exit`, `max ${MAX_EXITS_PER_STEP} exits — AND-only conjunction, bounded (decision 8)`);
+    red('exit-illegal', `${at}.exit`, refusalWords('plan', 'exit-too-many', { max: MAX_EXITS_PER_STEP }));
     return;
   }
   let hasTreeChanged = false;
@@ -571,19 +571,19 @@ function validateExit(s, at, red, { checkNames, fence, insideFence, writeStep, t
   s.exit.forEach((/** @type {any} */ e, /** @type {number} */ i) => {
     const eAt = `${at}.exit.${i}`;
     if (!isObj(e) || !EXIT_TYPES.includes(e.type)) {
-      red('exit-illegal', eAt, `menu: ${EXIT_TYPES.join('|')} — an exit is declarative data the shell evaluates with its own fixed code, never a command`);
+      red('exit-illegal', eAt, refusalWords('plan', 'exit-type', { types: EXIT_TYPES }));
       return;
     }
     for (const key of Object.keys(e)) {
-      if (!EXIT_FIELDS[e.type].includes(key)) red('unknown-field', `${eAt}.${key}`, `not a ${e.type} field (commands and script bodies land here)`);
+      if (!EXIT_FIELDS[e.type].includes(key)) red('unknown-field', `${eAt}.${key}`, refusalWords('plan', 'exit-field', { type: e.type }));
     }
     if (e.type === 'check-passes') {
       hasCheck = true;
-      if (!isNonEmptyString(e.name)) red('invalid-value', `${eAt}.name`, 'the signed check\'s name');
+      if (!isNonEmptyString(e.name)) red('invalid-value', `${eAt}.name`, refusalWords('plan', 'check-name', {}));
       else if (!checkNames.includes(e.name)) {
         // decision 1: a check the spec doesn't sign DOES NOT EXIST — and the
         // detail names the signed menu so the replan can aim, not guess
-        red('check-unknown', eAt, `"${e.name}" is not an offered close stage — the agent references stages of the operator's close, never authors a ruler; offered: [${checkNames.join(', ') || 'none'}]`);
+        red('check-unknown', eAt, refusalWords('plan', 'check-unknown', { name: e.name, offered: checkNames }));
       } else if (seedRedNames.includes(e.name) && writeStep && !isFinalWrite) {
         // Rule A-v2 (`check-placement`): a check that was RED at preflight is
         // the GOAL itself, not a milestone — it judges the whole territory, so
@@ -593,7 +593,7 @@ function validateExit(s, at, red, { checkNames, fence, insideFence, writeStep, t
         // on a WRITE step and only when the anchor exists elsewhere: a
         // read-only step already redded as a mailbox (one defect, one red),
         // and a green-at-seed check is a guard, free to sit anywhere.
-        red('check-placement', eAt, `"${e.name}" was RED at preflight — a failing check is the goal itself and may only gate the plan's FINAL write step (make that step wide: free to edit any file it reports, iterating until it passes); an earlier step scoped to a slice can never satisfy a whole-goal check`);
+        red('check-placement', eAt, refusalWords('plan', 'check-placement', { name: e.name }));
       }
     } else if (e.type === 'tree-changed') {
       hasTreeChanged = true;
@@ -614,9 +614,9 @@ function validateExit(s, at, red, { checkNames, fence, insideFence, writeStep, t
       if (!isNonEmptyString(e.scope) || !scopeMenu.includes(e.scope)) {
         const contained = isNonEmptyString(e.scope) && scopeContained(e.scope);
         if (contained && !insideFence(globToPrefix(e.scope))) {
-          red('scope-escape', `${eAt}.scope`, `"${e.scope}" is outside the signed fence [${fence.join(', ')}]`);
+          red('scope-escape', `${eAt}.scope`, refusalWords('plan', 'outside-fence', { path: e.scope, fence }));
         } else {
-          red('invalid-value', `${eAt}.scope`, `one of the offered scopes: [${scopeMenu.join(', ')}]`);
+          red('invalid-value', `${eAt}.scope`, refusalWords('plan', 'scope-offered', { menu: scopeMenu }));
         }
       } else if (!overlapsStepScope(globToPrefix(e.scope))) {
         // W3: an offered, in-fence scope can still be DISJOINT from the step's own
@@ -627,7 +627,7 @@ function validateExit(s, at, red, { checkNames, fence, insideFence, writeStep, t
         // every attempt, which is exactly the burn W3 closes.
         // A WIDER (containing) scope is NOT redded: it contains the step's writable
         // ground and fires exactly when the narrow one does.
-        red('step-scope-escape', `${eAt}.scope`, `"${e.scope}" is disjoint from this step's own scope "${stepScope}" — the step's gate allows writes only under "${stepScope}", and this exit passes only if a file under "${e.scope}" changed, so no write this step can make would ever satisfy it (a scope that contains "${stepScope}" is fine)`);
+        red('step-scope-escape', `${eAt}.scope`, refusalWords('plan', 'exit-scope-disjoint', { scope: e.scope, stepScope }));
       }
     } else { // artifact-written | json-valid — a named file path inside the fence
       // NO step-scope check here, deliberately (W3): src/exits.js reads and parses
@@ -638,21 +638,21 @@ function validateExit(s, at, red, { checkNames, fence, insideFence, writeStep, t
       // ever produces still fails at runtime with the mechanical "was not written"
       // gap — the honest direction, versus taxing a legal draft with a redraft.
       if (!isNonEmptyString(e.path) || !scopeContained(e.path)) {
-        red('invalid-value', `${eAt}.path`, 'a relative file path inside the run dir — no absolute paths, no ".." segments');
+        red('invalid-value', `${eAt}.path`, refusalWords('plan', 'path-relative', {}));
       } else if (!insideFence(globToPrefix(e.path))) {
-        red('scope-escape', `${eAt}.path`, `"${e.path}" is outside the signed fence [${fence.join(', ')}]`);
+        red('scope-escape', `${eAt}.path`, refusalWords('plan', 'outside-fence', { path: e.path, fence }));
       }
       if (e.type === 'artifact-written' && e.pattern !== undefined) {
-        if (!isNonEmptyString(e.pattern)) red('invalid-value', `${eAt}.pattern`, 'regex source string');
+        if (!isNonEmptyString(e.pattern)) red('invalid-value', `${eAt}.pattern`, refusalWords('plan', 'pattern-source', {}));
         else {
           let compiled = false;
           try { new RegExp(e.pattern, 'm'); compiled = true; }
-          catch { red('invalid-value', `${eAt}.pattern`, 'must compile as a RegExp'); }
+          catch { red('invalid-value', `${eAt}.pattern`, refusalWords('plan', 'pattern-compile', {})); }
           // F49: a compiled-but-catastrophic pattern (nested unbounded
           // quantifier) can hang the untimed exit evaluator — reject it here as
           // a mechanical gap so the replan rewrites it, before any tokens burn.
           if (compiled && hasNestedQuantifier(e.pattern)) {
-            red('invalid-value', `${eAt}.pattern`, `nested unbounded quantifier (e.g. (a+)+ , (\\d*)* , (x+){1,}) — a catastrophic-backtracking footgun that can hang the exit evaluator (F49); rewrite without a repeated group inside a repeat`);
+            red('invalid-value', `${eAt}.pattern`, refusalWords('plan', 'pattern-nested', {}));
           }
         }
       }
@@ -663,7 +663,7 @@ function validateExit(s, at, red, { checkNames, fence, insideFence, writeStep, t
   // The POC's changed-from-seed stage existed for exactly this; here it is a
   // validation law, stated in the plan itself (never hardwired shell code).
   if (writeStep && hasCheck && !hasTreeChanged) {
-    red('exit-illegal', `${at}.exit`, 'check-passes on a write-granted step requires the tree-changed conjunct — the seed tree is green, so a lone check would pass on the untouched repo (F17/F46 already-green trap)');
+    red('exit-illegal', `${at}.exit`, refusalWords('plan', 'check-needs-tree-changed', {}));
   }
   // The inverse trap, measured (runs ms4l5p6w/ms57zr7c: 4 of 4 drafted plans):
   // a failing check's gap is re-delivered to THIS step's own worker, so a step
@@ -677,7 +677,7 @@ function validateExit(s, at, red, { checkNames, fence, insideFence, writeStep, t
   // charge the ledger with a violation the agent never committed (the real
   // defect already redded as missing-required/invalid-value). One defect, one red.
   if (toolsParsed && !writeStep && hasCheck) {
-    red('exit-illegal', `${at}.exit`, `check-passes on a step with no write-class tool (${WRITE_VERBS.join('|')}) — the check's failure gap comes back to this step's own worker, which cannot edit; attach the check to the step that fixes (the operator's close already verifies the finished run)`);
+    red('exit-illegal', `${at}.exit`, refusalWords('plan', 'check-mailbox', { verbs: WRITE_VERBS }));
   }
 }
 
