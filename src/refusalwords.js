@@ -12,6 +12,23 @@
 /** the one spend-cap idea; every stop that says it says it with these words */
 const SPEND_CAP = 'the spend cap was reached';
 
+/** the answer words a Destination question ends with (said once, here; the panel's question box cuts them off and has the buttons instead) */
+export const DEST_ANSWER = ' Type yes to set it, or no to keep it as it is.';
+/** the answer words of the closed question about a line that names no file (the panel's box shows the question without them and has the button and the box instead) */
+export const DEST_ANSWER_APPROVE = ' Approve the folders above, or type a folder.';
+
+/**
+ * The four stops of one paid pointing call (`src/destpoint.js`, `noteask.js`, `reviewpick.js`): said the same way for each,
+ * only the name of the call and "was not made" / "was not asked" differ. The spend-cap words are the shared {@link SPEND_CAP}.
+ * @param {string} key @param {string} subject @param {string} notDone @returns {Record<string, (f: Facts) => string>}
+ */
+const callStops = (key, subject, notDone) => ({
+  [`${key}/spend-cap`]: () => `${subject} ${notDone}: ${SPEND_CAP}`,
+  [`${key}/call-failed`]: (f) => `${subject} call failed: ${f.error}`,
+  [`${key}/cut-off`]: () => `${subject} answer was cut off`,
+  [`${key}/unreadable-twice`]: () => `${subject} answer was not readable twice`,
+});
+
 /**
  * code, or code/why, to the sentence. A row reads ONLY the facts its site passes; the raw error
  * of a failed call goes in `facts.details` and is added after the sentence by {@link refusalWords}.
@@ -22,6 +39,10 @@ export const REFUSAL_WORDS = {
   'ask-failed/spend-cap': () => SPEND_CAP,
   'ask-failed/unreadable': () => 'the answer could not be read',
   'ask-failed/raw': (f) => String(f.text),
+  // the Destination pointing call (src/destpoint.js): its stops, and the two questions code words from its facts
+  ...callStops('folder-check', 'the folder check', 'was not made'),
+  'dest-fence-question': (f) => `No line of the job names a file, and Destination ${f.destination} holds none of the code or tests (${f.entries}). Set Destination to ${f.entries}, or type a folder.${DEST_ANSWER_APPROVE}`,
+  'dest-point-question': (f) => `Line ${f.line} needs ${f.file} changed, but Destination is ${f.destination}, so the job could not change it. Set Destination to ${f.folder}?${DEST_ANSWER}`,
   'source-git-failed/setup': (f) => `bareloop could not set up git in ${f.dir}. Check that git works there and try again.`,
   'source-git-failed/setup-silent': (f) => `bareloop could not set up git in ${f.dir}. Check that git works there and try again. (details: git gave no answer)`,
   'source-symlink/in-folder': (f) => `${f.path} is a link to another file or folder. bareloop won't follow links. Replace the link with the real file, or remove it, then try again.`,

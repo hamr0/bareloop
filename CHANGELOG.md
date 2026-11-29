@@ -13,7 +13,7 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Development
 
-- **Source and destination refusals take their words from one owner table (step 0 of the one-owner-for-refusal-words redesign, hamr 2026-11-29).** The sentences `src/source.js` shows a person were written inline at 70 sites; they now live in `src/refusalwords.js`, and a site passes only a code, a why and facts (`refuse(code, why, facts)` has no text parameter). The text is unchanged, byte for byte. `tests/refusal-words.test.js` replaces the text scan of `src/source.js` with a list test (every code/why a site uses has a row, every row is used). Moved so far, in batches of files: `src/checksuggest.js`, `src/fencepointcall.js`, `src/checklist.js`.
+- **Source and destination refusals take their words from one owner table (step 0 of the one-owner-for-refusal-words redesign, hamr 2026-11-29).** The sentences `src/source.js` shows a person were written inline at 70 sites; they now live in `src/refusalwords.js`, and a site passes only a code, a why and facts (`refuse(code, why, facts)` has no text parameter). The text is unchanged, byte for byte. `tests/refusal-words.test.js` replaces the text scan of `src/source.js` with a list test (every code/why a site uses has a row, every row is used). Moved so far, in batches of files: `src/checksuggest.js`, `src/fencepointcall.js`, `src/checklist.js`, `src/destpoint.js`.
 
 ## [0.64.1] - 2026-11-28
 

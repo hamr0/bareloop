@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
 import { redactSecrets, globFolder } from './validate.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
+import { refusalWords, DEST_ANSWER, DEST_ANSWER_APPROVE } from './refusalwords.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
 import { AUTHOR_CALL_TIMEOUT_MS, AUTHOR_SCOUT_MAX_TOKENS } from './authorscout.js';
 
@@ -137,17 +138,14 @@ export const destinationHoldsCode = (destination, entries, files) => files.some(
 
 /** the closed question about a job where no line names a file and a Destination that holds none of the scout's code or tests, worded by code @param {{destination: string, entries: readonly string[]}} o @returns {string} */
 export const destFenceQuestion = ({ destination, entries }) => redactSecrets(
-  `No line of the job names a file, and Destination ${destination.trim().replace(/\s*\n\s*/g, ', ')} holds none of the code or tests (${entries.join(', ')}). Set Destination to ${entries.join(', ')}, or type a folder.${DEST_ANSWER_APPROVE}`,
+  refusalWords('dest-fence-question', '', { destination: destination.trim().replace(/\s*\n\s*/g, ', '), entries: entries.join(', ') }),
 );
 
 /** the one question, worded by code @param {DestPoint} p @param {string} destination @returns {string} */
 export const destQuestionText = (p, destination) => redactSecrets(
-  `Line ${p.line} needs ${p.file} changed, but Destination is ${destination.trim().replace(/\s*\n\s*/g, ', ')}, so the job could not change it. Set Destination to ${p.folder}?${DEST_ANSWER}`,
+  refusalWords('dest-point-question', '', { line: p.line, file: p.file, destination: destination.trim().replace(/\s*\n\s*/g, ', '), folder: p.folder }),
 );
-/** the answer words the question ends with (said once, here; the panel's question box shows the question without them and has the buttons instead) */
-export const DEST_ANSWER = ' Type yes to set it, or no to keep it as it is.';
-/** the answer words of the closed question about a line that names no file (the panel's box shows the question without them and has the button and the box instead) */
-export const DEST_ANSWER_APPROVE = ' Approve the folders above, or type a folder.';
+export { DEST_ANSWER, DEST_ANSWER_APPROVE };
 /** the answers (any case, a closing full stop allowed) @param {unknown} text @returns {'yes'|'no'|null} */
 export const yesNoOf = (text) => {
   const t = String(text ?? '').trim().replace(/\.$/, '').toLowerCase();
@@ -186,7 +184,7 @@ export async function runDestPoint({
   let transportRetried = false;
   let rateRetried = false;
   for (;;) {
-    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return absent('the folder check was not made: the spend cap was reached');
+    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return absent(refusalWords('folder-check', 'spend-cap', {}));
     attempts += 1;
     const loop = createLoop({ system: DEST_SYSTEM, onLlmResult: undefined, provider, ...priced });
     /** @type {any} */
@@ -202,14 +200,14 @@ export async function runDestPoint({
       if (casualty === null) throw e;
       record({ error: casualty });
       if (!transportRetried) { transportRetried = true; continue; }
-      return absent(`the folder check call failed: ${redactSecrets(casualty)}`);
+      return absent(refusalWords('folder-check', 'call-failed', { error: redactSecrets(casualty) }));
     }
     record(r);
-    if (isOutputCutOff(r)) return absent('the folder check answer was cut off');
-    if (r?.error) return absent(`the folder check call failed: ${redactSecrets(String(r.error))}`);
+    if (isOutputCutOff(r)) return absent(refusalWords('folder-check', 'cut-off', {}));
+    if (r?.error) return absent(refusalWords('folder-check', 'call-failed', { error: redactSecrets(String(r.error)) }));
     const d = decideDestPoint(r?.text, { jobLines, files, destination });
     if (d.status === 'ok') return { state: d.points.length > 0 ? 'point' : 'none', point: d.points[0] ?? null, reason: null, calls, named: namedLines(r?.text, { jobLines, files }) };
     malformed += 1;
-    if (malformed >= 2) return absent('the folder check answer was not readable twice');
+    if (malformed >= 2) return absent(refusalWords('folder-check', 'unreadable-twice', {}));
   }
 }
