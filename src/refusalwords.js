@@ -1499,6 +1499,21 @@ export const REFUSAL_WORDS = {
   'plan-red/own-gate': (f) => `The plan code built from your checks did not pass its own gate (${f.problems}). That is a fault in the build, not in your job: nothing was spent on a close.`,
   'author-try/check-could-not-run': (f) => `a check could not run at the starting point (${joined(f.names, ', ')})`,
   'author-try/no-check-failing': () => 'no check was failing at the starting point, so none of them could tell a finished job from an unfinished one',
+
+  // why the authoring scout's survey (src/authorscout.js classifySurvey) or its look at the inputs came back absent
+  'survey-absent/call-failed': (f) => `the survey call failed: ${f.error}`,
+  'survey-absent/empty': () => 'the survey came back EMPTY and nothing failed to explain it — the scout did not complete',
+  'survey-absent/short': (f) => `survey ${f.bytes} bytes < ${f.min} — the scout did not complete`,
+  'survey-absent/no-artifact': (f) => `no artifact in the survey: ${f.red}`,
+  'survey-absent/unparseable': (f) => `the survey did not parse as JSON: ${f.message}`,
+  'survey-absent/non-object': () => 'the survey parsed to a non-object',
+  'survey-absent/empty-object': () => 'the survey parsed to an EMPTY object — that is the scout not completing, never "no special facts are needed"',
+  'survey-absent/unpriced': () => 'the survey was never asked for: spend could not be priced, so the cap could not be enforced',
+  'survey-absent/after-attempts': (f) => `${f.reason} — after ${f.attempts} attempts`,
+  'scout-not-asked/spent': (f) => `the ${f.what} was never asked for: the $${f.ceilingUsd} cap was already spent`,
+  'look-absent/cost-cap': (f) => `the look stopped on the cost cap before it reported: ${f.halt}`,
+  'look-absent/call-failed': (f) => `the look call failed: ${f.error}`,
+  'look-absent/no-report': () => 'the look ended without a report',
 };
 
 /**
