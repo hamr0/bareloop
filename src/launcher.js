@@ -587,6 +587,6 @@ export async function menuCmd(io, d) {
   const job = Object.hasOwn(jobChoices, choice) ? jobChoices[choice] : undefined; // never `constructor` / `__proto__`
   if (job !== undefined && d.jobs) return d.jobs[/** @type {'export'|'run'|'resume'|'history'} */ (job)]();
   if (choice === '' || choice === 'q' || choice === 'quit') return 0;
-  fail(io, d, refusalWords('launcher', 'unknown-choice', { choice }));
+  fail(io, d, refusalWords('pick', 'menu', { choice }));
   return 1;
 }

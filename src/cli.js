@@ -17,6 +17,7 @@
 // never drift silently.
 
 import { openAsker, askRequired } from './prompts.js';
+import { refusalWords } from './refusalwords.js';
 import { listGreenRuns, exportRun } from './runexport.js';
 import {
   existsSync, readFileSync,
@@ -176,7 +177,7 @@ async function doExportRun(args, { out, err, cwd, ask, canAsk, deps }) {
     const pick = await askRequired(ask, 'Number to export: ');
     if (pick === null) { out('Nothing chosen, nothing exported.'); return 0; }
     const hit = /^\d+$/.test(pick) ? runs[Number(pick) - 1] : runs.find((r) => r.name === pick);
-    if (!hit) { err(`"${pick}" is not one of the numbers above.`); return 1; }
+    if (!hit) { err(refusalWords('pick', 'export', { choice: pick })); return 1; }
     name = hit.name;
   }
   /** @type {string|null} */
@@ -212,7 +213,7 @@ async function doResumeMenu(ctx) {
   const pick = await askRequired(ask, 'Number to resume (or a run id, or a bundle folder): ');
   if (pick === null) { out('Nothing chosen, nothing resumed.'); return 0; }
   const hit = /^\d+$/.test(pick) ? shown[Number(pick) - 1] : list.find((r) => r.runid === pick || r.bundleDir === resolve(ctx.cwd, pick));
-  if (!hit) { ctx.err(`"${pick}" is not one of the numbers above, nor the run id or folder of a stopped run.`); return 1; }
+  if (!hit) { ctx.err(refusalWords('pick', 'resume', { choice: pick })); return 1; }
   return bundleMain([hit.bundleDir, '--resume', hit.runid], { ...ctx, guided: true, parseFlags, printReds });
 }
 
@@ -227,7 +228,7 @@ async function doHistory(args, { out, err, cwd, ask, canAsk, deps }) {
   let bundleDirArg = args[0];
   if (!bundleDirArg) {
     if (!canAsk) { err('usage: bareloop history <bundle>'); return 1; }
-    const r = await askBundle({ ask, out, ...(home === undefined ? {} : { home }), none: 'No exported bundles yet. Export one with 7.', cancelled: 'No bundle chosen, nothing shown.' });
+    const r = await askBundle({ ask, out, ...(home === undefined ? {} : { home }), none: refusalWords('bundle-run', 'no-bundles', {}), cancelled: 'No bundle chosen, nothing shown.' });
     if ('end' in r) return 0;
     bundleDirArg = r.ref;
   }

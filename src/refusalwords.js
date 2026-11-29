@@ -116,6 +116,8 @@ const WORDS = {
 };
 /** what a rule the page cannot show is called, where `where` is ' on the page' or '' */
 const CANT_CHECK = (/** @type {unknown} */ where) => `I can't check this${where}`;
+/** what a pick-a-number answer that is none of the choices says first @param {unknown} choice @returns {string} */
+const notAChoice = (choice) => `${JSON.stringify(choice)} is not one of the choices.`;
 /** a list fact said as words: the items joined by `sep` (a single value says itself) */
 const joined = (/** @type {unknown} */ list, /** @type {string} */ sep) => (Array.isArray(list) ? list.join(sep) : String(list));
 /** the end of the red for an item whose `file` is not a tracked file */
@@ -1772,7 +1774,10 @@ export const REFUSAL_WORDS = {
   'launcher/stop-failed': (f) => `Could not stop the panel at ${f.url} (pid ${f.pid}): ${f.message}`,
   'launcher/did-not-stop': (f) => `The panel at ${f.url} (pid ${f.pid}) did not stop.`,
   'launcher/still-answers': (f) => `The panel at ${f.url} still answers after ${f.seconds} seconds (pid ${f.pid}).`,
-  'launcher/unknown-choice': (f) => `unknown choice ${JSON.stringify(f.choice)} — one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, q`,
+  // a pick-a-number answer that is none of the choices: said the same way by the launcher menu and by the export and resume lists; only what else is accepted differs
+  'pick/menu': (f) => `${notAChoice(f.choice)} Type one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, q.`,
+  'pick/export': (f) => `${notAChoice(f.choice)} Type one of the numbers above, or a run name.`,
+  'pick/resume': (f) => `${notAChoice(f.choice)} Type one of the numbers above, or the run id or folder of a stopped run.`,
 
   // a bundle reference nobody can resolve (src/bundleref.js)
   'bundle-ref/unknown': (f) => `"${f.ref}" is neither a bundle folder nor the name of a bundle you exported (bareloop export makes one)`,
