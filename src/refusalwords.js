@@ -1586,6 +1586,20 @@ export const REFUSAL_WORDS = {
   'exit-eval/check-red': (f) => `check "${f.name}" red: ${f.gap}`,
   'exit-eval/check-crashed': (f) => `check "${f.name}" crashed the seam: ${f.message}`,
   'exit-eval/unknown-type': (f) => `unknown exit type "${f.type}" — the evaluator cannot judge it (fail closed)`,
+
+  // the reds of a fact part against the words of its input (src/factwords.js): the sentence after "line N: ", before the closing "Nothing was signed."
+  'fact-word/dropped': (f) => `fact "${f.name}": the ${f.what} ${JSON.stringify(f.word)} cannot be used. ${f.why}`,
+  'fact-word/label-off-kept': (f) => `fact "${f.name}": the label ${JSON.stringify(f.label)} is not one of the labels the page words for "${f.src}" kept. A label is picked from those, never typed${f.some ? `: ${f.some}` : ' (there are none - leave the label out)'}.`,
+  'fact-word/label-off-list': (f) => `fact "${f.name}": the label ${JSON.stringify(f.label)} is not one of the labels the input "${f.src}" holds before a ${f.shape}. A label is picked from that list, never typed${f.some ? `: ${f.some}` : ' (the list is empty - leave the label out)'}.`,
+  'fact-word/label-missing': (f) => `fact "${f.name}": the label ${JSON.stringify(f.label)} is not in the input "${f.src}".`,
+  'fact-word/label-rare': (f) => `fact "${f.name}": the label ${JSON.stringify(f.label)} is in the input "${f.src}" only ${f.seen} time${f.seen === 1 ? '' : 's'}, but this line asks for ${f.n} results, so a label that sits in each result must be there at least ${f.n} times. Pick a label from the list that is counted ${f.n} or more times.`,
+  'fact-word/form-unsigned': (f) => `the fact ${JSON.stringify(f.name)} must sign ${f.field} ${JSON.stringify(f.value)}, as the page look found.`,
+  'fact-word/until-missing': (f) => `fact "${f.name}": ${JSON.stringify(f.until)} is not in the input "${f.src}". Copy the closing words from the input, or leave them out.`,
+  'fact-word/phrase-missing': (f) => `fact "${f.name}": ${f.shown} is not in the input "${f.src}". Copy the words the input really uses, or remove the check.`,
+  'fact-word/phrase-rare': (f) => `fact "${f.name}": the words ${f.shown} are in the input "${f.src}" only ${f.seen} time${f.seen === 1 ? '' : 's'}, but this line asks for ${f.n} results - each result's own quote must say them. Pick words every result says, or drop this check.`,
+  'fact-word/unit-missing': (f) => `fact "${f.name}": the unit ${JSON.stringify(f.unit)} is not in the input "${f.src}". Copy the words the input really uses.`,
+  'fact-word/currency-missing': (f) => `fact "${f.name}": the currency ${JSON.stringify(f.currency)} is not in the input "${f.src}". Copy the sign the input really uses.`,
+  'fact-word/unread': (f) => `the input "${f.source}" could not be read here to prove the words against it.`,
 };
 
 /**

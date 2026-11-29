@@ -9,7 +9,7 @@
 import { labelOnList, normLabel, scanLabels, renderLabelList, renderKeptLabelList } from './labelscan.js';
 import { asList } from './facts.js';
 import { dropSentence } from './pagedropwords.js';
-import { endNothingSigned, endNothingSpent } from './refusalwords.js';
+import { endNothingSigned, endNothingSpent, refusalWords } from './refusalwords.js';
 
 const WS = /[\s   ]+/g;
 const escapeRe = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -118,13 +118,12 @@ export function checkFactWords({ part, text, line, scan = scanLabels(text), kept
   const src = part.source;
   const red = (/** @type {string} */ code, /** @type {string} */ msg) => reds.push({ code, detail: endNothingSigned(`line ${line}: ${msg}`) });
   for (const f of Array.isArray(part.facts) ? part.facts : []) {
-    const who = `fact "${f.name}"`;
     // a word the page rules DROPPED (and no other fact kept) can never come back through the drafter (idea A core, spec 4.3)
     const dropRed = (/** @type {string} */ what, /** @type {unknown} */ w) => {
       const n = normLabel(String(w));
       const d = kept?.dropped.get(n);
       if (!kept || !d || kept.words.has(n)) return false;
-      red('rubric-fact-word-dropped', `${who}: the ${what} ${JSON.stringify(n)} cannot be used. ${dropSentence(d)}`);
+      red('rubric-fact-word-dropped', refusalWords('fact-word', 'dropped', { name: f.name, what, word: n, why: dropSentence(d) }));
       return true;
     };
     if (f.anchor !== undefined && f.shape !== 'phrase' && kept) {
@@ -132,27 +131,27 @@ export function checkFactWords({ part, text, line, scan = scanLabels(text), kept
       const label = normLabel(String(f.anchor));
       if (dropRed('label', f.anchor)) { /* said above */ } else if (!kept.labels.has(label)) {
         const some = [...kept.labels].slice(0, 12).map((l) => JSON.stringify(l)).join(', ');
-        red('rubric-fact-label-off-list', `${who}: the label ${JSON.stringify(label)} is not one of the labels the page words for "${src}" kept. A label is picked from those, never typed${some ? `: ${some}` : ' (there are none - leave the label out)'}.`);
+        red('rubric-fact-label-off-list', refusalWords('fact-word', 'label-off-kept', { name: f.name, label, src, some }));
       } else if (countExact(text, label) < 1) {
-        red('rubric-fact-word-missing', `${who}: the label ${JSON.stringify(label)} is not in the input "${src}".`);
+        red('rubric-fact-word-missing', refusalWords('fact-word', 'label-missing', { name: f.name, label, src }));
       } else if (Number.isInteger(part.count?.min) && countExact(text, label) < part.count.min) {
         const n = part.count.min;
         const seen = countExact(text, label);
-        red('rubric-fact-label-rare', `${who}: the label ${JSON.stringify(label)} is in the input "${src}" only ${seen} time${seen === 1 ? '' : 's'}, but this line asks for ${n} results, so a label that sits in each result must be there at least ${n} times. Pick a label that is counted ${n} or more times.`);
+        red('rubric-fact-label-rare', refusalWords('fact-word', 'label-rare', { name: f.name, label, src, seen, n }));
       }
     } else if (f.anchor !== undefined && f.shape !== 'phrase') {
       const list = listOf(f.shape);
       const row = labelOnList(scan, list, f.anchor);
       if (!row) {
         const some = scan[list].slice(0, 12).map((r) => JSON.stringify(r.label)).join(', ');
-        red('rubric-fact-label-off-list', `${who}: the label ${JSON.stringify(normLabel(String(f.anchor)))} is not one of the labels the input "${src}" holds before a ${f.shape === 'text' ? 'text value' : f.shape}. A label is picked from that list, never typed${some ? `: ${some}` : ' (the list is empty - leave the label out)'}.`);
+        red('rubric-fact-label-off-list', refusalWords('fact-word', 'label-off-list', { name: f.name, label: normLabel(String(f.anchor)), src, shape: f.shape === 'text' ? 'text value' : f.shape, some }));
       } else if (countExact(text, row.label) < 1) {
-        red('rubric-fact-word-missing', `${who}: the label ${JSON.stringify(row.label)} is not in the input "${src}".`);
+        red('rubric-fact-word-missing', refusalWords('fact-word', 'label-missing', { name: f.name, label: row.label, src }));
       } else if (Number.isInteger(part.count?.min) && row.count < part.count.min) {
         // M1: a label that starts each result must repeat as often as results were asked for; one that sits once on the page
         // (a sort tab, a switch) is in no result, so no one-result quote can hold it
         const n = part.count.min;
-        red('rubric-fact-label-rare', `${who}: the label ${JSON.stringify(row.label)} is in the input "${src}" only ${row.count} time${row.count === 1 ? '' : 's'}, but this line asks for ${n} results, so a label that sits in each result must be there at least ${n} times. Pick a label from the list that is counted ${n} or more times.`);
+        red('rubric-fact-label-rare', refusalWords('fact-word', 'label-rare', { name: f.name, label: row.label, src, seen: row.count, n }));
       }
     }
     // a look fact that carries lang / decimal: the signed fact must sign the same, or a drafter that drops it signs a fact that reds at run time
@@ -161,29 +160,29 @@ export function checkFactWords({ part, text, line, scan = scanLabels(text), kept
       if (mine.length && !mine.some((k) => (k.lang === undefined || k.lang === f.lang) && (k.decimal === undefined || k.decimal === (f.decimal ?? '.')))) {
         const k = mine[0];
         const [field, value] = k.lang !== undefined && k.lang !== f.lang ? ['lang', k.lang] : ['decimal', k.decimal];
-        reds.push({ code: 'rubric-fact-form-unsigned', detail: endNothingSpent(`line ${line}: the fact ${JSON.stringify(f.name)} must sign ${field} ${JSON.stringify(value)}, as the page look found.`) });
+        reds.push({ code: 'rubric-fact-form-unsigned', detail: endNothingSpent(`line ${line}: ${refusalWords('fact-word', 'form-unsigned', { name: f.name, field, value })}`) });
       }
     }
     if (f.until !== undefined) dropRed('closing label', f.until);
-    if (f.until !== undefined && countExact(text, f.until) < 1) red('rubric-fact-word-missing', `${who}: ${JSON.stringify(f.until)} is not in the input "${src}". Copy the closing words from the input, or leave them out.`);
+    if (f.until !== undefined && countExact(text, f.until) < 1) red('rubric-fact-word-missing', refusalWords('fact-word', 'until-missing', { name: f.name, until: f.until, src }));
     // a several-word phrase fact (anyOf) holds when the page says ANY of its words; the count of results is the words' counts together
     const phraseOf = f.shape === 'phrase' ? (Array.isArray(f.anyOf) ? f.anyOf : typeof f.phrase === 'string' ? [f.phrase] : null) : null;
     if (phraseOf) {
       const shown = Array.isArray(f.anyOf) ? phraseOf.map((/** @type {string} */ x) => JSON.stringify(x)).join(', ') : JSON.stringify(f.phrase);
       const seen = phraseOf.reduce((/** @type {number} */ n, /** @type {string} */ x) => n + countPhrase(text, x), 0);
-      if (seen < 1) red('rubric-fact-word-missing', `${who}: ${shown} is not in the input "${src}". Copy the words the input really uses, or remove the check.`);
+      if (seen < 1) red('rubric-fact-word-missing', refusalWords('fact-word', 'phrase-missing', { name: f.name, shown, src }));
       else if (Number.isInteger(part.count?.min) && seen < part.count.min) {
         // M4: the words each result's quote must say must repeat as often as results were asked for; page-header words (counted
         // once or twice) are in no result, so no one-result quote can say them
         const n = part.count.min;
-        red('rubric-fact-phrase-rare', `${who}: the words ${shown} are in the input "${src}" only ${seen} time${seen === 1 ? '' : 's'}, but this line asks for ${n} results - each result's own quote must say them. Pick words every result says, or drop this check.`);
+        red('rubric-fact-phrase-rare', refusalWords('fact-word', 'phrase-rare', { name: f.name, shown, src, seen, n }));
       }
     }
     // a unit (one string, or every one of a list) must be found as whole words; a currency sign (each of a list) must be found as written
     for (const u of asList(f.unit)) dropRed('unit', u);
     for (const c of asList(f.currency)) dropRed('currency', c);
-    for (const u of asList(f.unit)) if (countPhrase(text, u) < 1) red('rubric-fact-word-missing', `${who}: the unit ${JSON.stringify(u)} is not in the input "${src}". Copy the words the input really uses.`);
-    for (const c of asList(f.currency)) if (countExact(text, c) < 1) red('rubric-fact-word-missing', `${who}: the currency ${JSON.stringify(c)} is not in the input "${src}". Copy the sign the input really uses.`);
+    for (const u of asList(f.unit)) if (countPhrase(text, u) < 1) red('rubric-fact-word-missing', refusalWords('fact-word', 'unit-missing', { name: f.name, unit: u, src }));
+    for (const c of asList(f.currency)) if (countExact(text, c) < 1) red('rubric-fact-word-missing', refusalWords('fact-word', 'currency-missing', { name: f.name, currency: c, src }));
   }
   return reds;
 }
@@ -210,7 +209,7 @@ export function checkDeclarationWords(declaration, texts, look = null) {
       /** @param {string} code @param {string} detail */
       const red = (code, detail) => reds.push({ code, path: at, detail });
       if (typeof text !== 'string') {
-        red('rubric-fact-unread', endNothingSigned(`line ${st.params.step}: the input "${p.source}" could not be read here to prove the words against it.`));
+        red('rubric-fact-unread', endNothingSigned(`line ${st.params.step}: ${refusalWords('fact-word', 'unread', { source: p.source })}`));
         return;
       }
       if (!scans.has(p.source)) scans.set(p.source, scanLabels(text));
