@@ -7,10 +7,9 @@
 // bareloop differences from fwd (ruled 2026-11-09): rubric jobs only; the call runs over bareloop's own `askStructured` ladder (cost booked and the answer logged like every
 // drafting call); a pick lands as a `countable` part of the line's rubric-step stage (src/rubricstep.js), carrying the `~` rule numbers it settles.
 import { rubricVocabulary } from 'bareguard';
-import { plainWords, OFFERED } from './checkwords.js';
 import { KEPT_WORDS } from './pickrecord.js';
 import { lineRules } from './jobline.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, plainWords, OFFERED } from './refusalwords.js';
 
 export { plainWords, OFFERED };
 

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { countCheck, keepOrDrop } from '../src/checkpick.js';
-import { plainWords, OFFERED } from '../src/checkwords.js';
+import { plainWords, OFFERED } from '../src/refusalwords.js';
 import { rubricStepShapeReds, buildStepSpec, gradeStep, partSentence, toldPicks } from '../src/rubricstep.js';
 
 test('the wording maps to the right rule and value', () => {

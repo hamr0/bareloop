@@ -37,7 +37,6 @@ const EXEMPT_FILES = {
   'src/checkblock.js': 'label',
   'src/checklist.js': 'label',
   'src/checkpick.js': 'prompt',
-  'src/checkwords.js': 'words owner',
   'src/cli.js': 'label',
   'src/config.js': 'descriptor',
   'src/declaredclose.js': 'descriptor',
