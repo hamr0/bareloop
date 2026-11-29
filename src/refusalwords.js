@@ -1823,6 +1823,10 @@ export const REFUSAL_WORDS = {
   'model-list/error': () => 'The provider answered with an error.',
   'model-list/timeout': () => 'The provider did not answer in 4 seconds.',
   'model-list/unreachable': () => 'Could not reach the provider.',
+
+  // why an MCP server cannot be picked for a job (src/mcppick.js mcpPickFor) and why the added MCP paths are not used (src/mcpsources.js addedMcpPaths)
+  'mcp-pick/never-checked': () => 'press check tools in Settings > MCP first',
+  'mcp-pick/not-in-config': (f) => `${f.server} is not in any MCP config (Settings > MCP lists the ones found)`,
 };
 
 /**
