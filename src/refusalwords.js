@@ -1872,6 +1872,11 @@ export const REFUSAL_WORDS = {
   'npm-install/too-slow': (f) => `${f.what}timed out after ${f.seconds}s`,
   'npm-install/no-npm': () => 'npm was not found',
   'npm-install/no-folder': () => 'the install folder does not exist',
+
+  // why a queued file is not run (src/triggerfiles.js recheck)
+  'trigger-file/folder-gone': () => 'its folder is gone',
+  'trigger-file/deleted': () => 'it was deleted',
+  'trigger-file/not-regular': () => 'it is no longer a regular file (a symlink is refused)',
 };
 
 /**

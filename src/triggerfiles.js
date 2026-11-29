@@ -23,6 +23,7 @@ import { basename, dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { appendRow, readLedger, withoutReleased } from './triggerledger.js';
 import { compareNatural } from './natural.js';
+import { refusalWords } from './refusalwords.js';
 
 /** @typedef {{id:string, kind:'baseline'|'arrived'|'ran'|'dropped'|'unreadable'|'looked', sha:string, name:string, size:number, at:number, sig?:string, path?:string, why?:string, of?:string}} SeenRow */
 /** @typedef {{path:string, sha:string, size:number}} ToRun */
@@ -103,13 +104,13 @@ export function queueOf(rows) {
  */
 export function recheck(item) {
   let parent;
-  try { parent = realpathSync(dirname(item.path)); } catch { return { state: 'deleted', say: 'its folder is gone' }; }
+  try { parent = realpathSync(dirname(item.path)); } catch { return { state: 'deleted', say: refusalWords('trigger-file', 'folder-gone', {}) }; }
   const p = join(parent, basename(item.path));
   let st;
-  try { st = lstatSync(p); } catch { return { state: 'deleted', say: 'it was deleted' }; }
-  if (st.isSymbolicLink() || !st.isFile()) return { state: 'deleted', say: 'it is no longer a regular file (a symlink is refused)' };
+  try { st = lstatSync(p); } catch { return { state: 'deleted', say: refusalWords('trigger-file', 'deleted', {}) }; }
+  if (st.isSymbolicLink() || !st.isFile()) return { state: 'deleted', say: refusalWords('trigger-file', 'not-regular', {}) };
   let buf;
-  try { buf = readFileSync(p); } catch { return { state: 'deleted', say: 'it was deleted' }; }
+  try { buf = readFileSync(p); } catch { return { state: 'deleted', say: refusalWords('trigger-file', 'deleted', {}) }; }
   const sha = sha256(buf);
   return sha === item.sha ? { state: 'ok', path: p, sha, size: buf.length } : { state: 'changed', sha };
 }
