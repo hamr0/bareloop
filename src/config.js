@@ -28,6 +28,7 @@ import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { sweepSecretLiterals } from './validate.js';
 import { SHAPE_IDS } from './providershapes.js';
+import { refusalWords } from './refusalwords.js';
 
 /** A plain-words config failure (bad value, secret-shaped string, unreadable file). */
 export class ConfigError extends Error {}
@@ -58,13 +59,13 @@ export function readConfig(opts = {}) {
   try {
     parsed = JSON.parse(readFileSync(file, 'utf8'));
   } catch (/** @type {any} */ e) {
-    return { config: {}, exists: true, problem: `${file} is not readable JSON (${e?.code ?? 'parse error'}) — fix or remove it` };
+    return { config: {}, exists: true, problem: refusalWords('config-problem', 'not-json', { file, code: e?.code ?? 'parse error' }) };
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { config: {}, exists: true, problem: `${file} must hold a JSON object — fix or remove it` };
+    return { config: {}, exists: true, problem: refusalWords('config-problem', 'not-object', { file }) };
   }
   const bad = docProblem(parsed);
-  if (bad) return { config: {}, exists: true, problem: `${file}: ${bad} — fix or remove it` };
+  if (bad) return { config: {}, exists: true, problem: refusalWords('config-problem', 'in-file', { file, bad }) };
   return { config: parsed, exists: true, problem: null };
 }
 
@@ -103,22 +104,22 @@ export const cleanBaseUrl = (v) => v.replace(/(?<!\/)\/+$/, '');
  * @returns {string|null}
  */
 export function modelsProblem(list) {
-  if (!Array.isArray(list)) return 'The model list must be a list of lines.';
+  if (!Array.isArray(list)) return refusalWords('config-problem', 'models-list', {});
   const seen = new Set();
   for (const line of list) {
-    if (line === null || typeof line !== 'object' || Array.isArray(line)) return 'Each model line must be an object.';
+    if (line === null || typeof line !== 'object' || Array.isArray(line)) return refusalWords('config-problem', 'model-line-object', {});
     const l = /** @type {Record<string, any>} */ (line);
     const bad = providerFieldProblem('model', l.model);
-    if (bad) return `The model name ${bad}.`;
-    if (seen.has(l.model)) return `The model "${l.model}" is listed twice.`;
+    if (bad) return refusalWords('config-problem', 'model-name', { bad });
+    if (seen.has(l.model)) return refusalWords('config-problem', 'model-twice', { model: l.model });
     seen.add(l.model);
-    if (typeof l.use !== 'boolean') return 'Use must be on or off.';
+    if (typeof l.use !== 'boolean') return refusalWords('config-problem', 'use-on-off', {});
     const has = (/** @type {string} */ f) => l[f] !== undefined && l[f] !== null;
     const isNum = (/** @type {unknown} */ v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
-    if (has('inPerM') !== has('outPerM')) return 'Fill both price boxes or clear both.';
-    if (has('inPerM') && !(isNum(l.inPerM) && isNum(l.outPerM))) return 'A price must be a number, 0 or more.';
-    if (l.use && !has('inPerM')) return 'Fill both prices to tick this model.';
-    for (const k of Object.keys(l)) if (!['model', 'use', 'inPerM', 'outPerM'].includes(k)) return `A model line has no "${k}" field.`;
+    if (has('inPerM') !== has('outPerM')) return refusalWords('config-problem', 'price-pair', {});
+    if (has('inPerM') && !(isNum(l.inPerM) && isNum(l.outPerM))) return refusalWords('config-problem', 'price-number', {});
+    if (l.use && !has('inPerM')) return refusalWords('config-problem', 'price-to-tick', {});
+    for (const k of Object.keys(l)) if (!['model', 'use', 'inPerM', 'outPerM'].includes(k)) return refusalWords('config-problem', 'model-field', { field: k });
   }
   return null;
 }
@@ -130,12 +131,12 @@ export function modelsProblem(list) {
  * @returns {string|null}
  */
 export function mcpPathProblem(list) {
-  if (!Array.isArray(list)) return 'The MCP paths must be a list of file paths.';
+  if (!Array.isArray(list)) return refusalWords('config-problem', 'mcp-paths-list', {});
   const seen = new Set();
   for (const p of list) {
-    if (typeof p !== 'string' || p.trim() === '' || p.length > 500 || /[\0\r\n]/.test(p)) return 'Each MCP path must be one line of at most 500 characters.';
-    if (!p.startsWith('/')) return `The MCP path "${p}" must be a full path (it starts with /).`;
-    if (seen.has(p)) return `The MCP path "${p}" is listed twice.`;
+    if (typeof p !== 'string' || p.trim() === '' || p.length > 500 || /[\0\r\n]/.test(p)) return refusalWords('config-problem', 'mcp-path-line', {});
+    if (!p.startsWith('/')) return refusalWords('config-problem', 'mcp-path-full', { path: p });
+    if (seen.has(p)) return refusalWords('config-problem', 'mcp-path-twice', { path: p });
     seen.add(p);
   }
   return null;
@@ -148,16 +149,16 @@ export function mcpPathProblem(list) {
  */
 function docProblem(doc) {
   // monthlyLimitUsd is NOT judged here: `monthlyLimitOf` (src/monthly.js) owns its read-time sentence
-  if (doc.learningHints !== undefined && typeof doc.learningHints !== 'boolean') return 'learningHints must be true or false';
+  if (doc.learningHints !== undefined && typeof doc.learningHints !== 'boolean') return refusalWords('config-problem', 'learning-hints', {});
   if (doc.mcpPaths !== undefined) {
     const bad = mcpPathProblem(doc.mcpPaths);
     if (bad) return `mcpPaths: ${bad}`;
   }
   if (doc.keys !== undefined) {
-    if (doc.keys === null || typeof doc.keys !== 'object' || Array.isArray(doc.keys)) return 'keys must be an object of key variable names';
+    if (doc.keys === null || typeof doc.keys !== 'object' || Array.isArray(doc.keys)) return refusalWords('config-problem', 'keys-object', {});
     for (const [env, row] of Object.entries(doc.keys)) {
-      if (!ENV_NAME_RE.test(env)) return `"${env}" is not a key variable name`;
-      if (row === null || typeof row !== 'object' || Array.isArray(row)) return `keys.${env} must be an object`;
+      if (!ENV_NAME_RE.test(env)) return refusalWords('config-problem', 'bad-key-name', { env });
+      if (row === null || typeof row !== 'object' || Array.isArray(row)) return refusalWords('config-problem', 'key-row-object', { env });
       for (const f of KEY_FIELDS) {
         if (!Object.hasOwn(row, f)) continue;
         const bad = providerFieldProblem(f, /** @type {Record<string, any>} */ (row)[f]);
@@ -166,9 +167,9 @@ function docProblem(doc) {
     }
   }
   if (doc.models !== undefined) {
-    if (doc.models === null || typeof doc.models !== 'object' || Array.isArray(doc.models)) return 'models must be an object of key variable names';
+    if (doc.models === null || typeof doc.models !== 'object' || Array.isArray(doc.models)) return refusalWords('config-problem', 'models-object', {});
     for (const [env, list] of Object.entries(doc.models)) {
-      if (!ENV_NAME_RE.test(env)) return `models: "${env}" is not a key variable name`;
+      if (!ENV_NAME_RE.test(env)) return `models: ${refusalWords('config-problem', 'bad-key-name', { env })}`;
       const bad = modelsProblem(list);
       if (bad) return `models.${env}: ${bad}`;
     }
@@ -199,23 +200,23 @@ export function updateConfig(patch, opts = {}) {
     if (k === 'keys' || k === 'models') continue;
     if (v === null) { delete next[k]; continue; }
     if (k === 'monthlyLimitUsd' && !(typeof v === 'number' && Number.isFinite(v) && v > 0)) {
-      throw new ConfigError('monthlyLimitUsd must be a number above 0 (remove the limit to have none)');
+      throw new ConfigError(refusalWords('config-problem', 'monthly-limit', {}));
     }
-    if (k === 'learningHints' && typeof v !== 'boolean') throw new ConfigError('learningHints must be true or false');
+    if (k === 'learningHints' && typeof v !== 'boolean') throw new ConfigError(refusalWords('config-problem', 'learning-hints', {}));
     next[k] = v;
   }
   delete next.anthropicBalanceNote;
   delete next.carryNote;
   if (patch.keys !== undefined) {
     if (patch.keys === null || typeof patch.keys !== 'object' || Array.isArray(patch.keys)) {
-      throw new ConfigError('keys must be an object of key variable names');
+      throw new ConfigError(refusalWords('config-problem', 'keys-object', {}));
     }
     /** @type {Record<string, any>} */
     const keys = { ...(next.keys && typeof next.keys === 'object' ? next.keys : {}) };
     for (const [envName, fields] of Object.entries(patch.keys)) {
-      if (!ENV_NAME_RE.test(envName)) throw new ConfigError(`"${envName}" is not a key variable name`);
+      if (!ENV_NAME_RE.test(envName)) throw new ConfigError(refusalWords('config-problem', 'bad-key-name', { env: envName }));
       if (fields === null) { delete keys[envName]; continue; }
-      if (typeof fields !== 'object' || Array.isArray(fields)) throw new ConfigError(`keys.${envName} must be an object`);
+      if (typeof fields !== 'object' || Array.isArray(fields)) throw new ConfigError(refusalWords('config-problem', 'key-row-object', { env: envName }));
       const merged = { ...(keys[envName] && typeof keys[envName] === 'object' ? keys[envName] : {}) };
       for (const [fk, fv] of Object.entries(/** @type {Record<string, any>} */ (fields))) {
         if (fv === null) { delete merged[fk]; continue; }
@@ -227,12 +228,12 @@ export function updateConfig(patch, opts = {}) {
   }
   if (patch.models !== undefined) {
     if (patch.models === null || typeof patch.models !== 'object' || Array.isArray(patch.models)) {
-      throw new ConfigError('models must be an object of key variable names');
+      throw new ConfigError(refusalWords('config-problem', 'models-object', {}));
     }
     /** @type {Record<string, any>} */
     const models = { ...(next.models && typeof next.models === 'object' ? next.models : {}) };
     for (const [envName, list] of Object.entries(patch.models)) {
-      if (!ENV_NAME_RE.test(envName)) throw new ConfigError(`"${envName}" is not a key variable name`);
+      if (!ENV_NAME_RE.test(envName)) throw new ConfigError(refusalWords('config-problem', 'bad-key-name', { env: envName }));
       if (list === null) { delete models[envName]; continue; }
       models[envName] = list;
       const row = next.keys?.[envName];
@@ -250,7 +251,7 @@ export function updateConfig(patch, opts = {}) {
   const secretPaths = [];
   sweepSecretLiterals(next, (_code, path) => { secretPaths.push(path); });
   if (secretPaths.length) {
-    throw new ConfigError(`config.json never holds a key value — a secret-shaped string at ${secretPaths.join(', ')} was refused (keys live in ~/.config/bareloop/.env)`);
+    throw new ConfigError(refusalWords('config-problem', 'secret-value', { paths: secretPaths.join(', ') }));
   }
   const file = configPath(opts.home);
   mkdirSync(dirname(file), { recursive: true });

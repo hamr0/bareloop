@@ -1660,6 +1660,32 @@ export const REFUSAL_WORDS = {
 
   // a draft that has used all its revises (src/revises.js reviseRefusal)
   'revise-limit': (f) => `This draft has used its ${f.max} revises. Start over: it keeps the boxes and gives ${f.max} new revises. Nothing was sent.`,
+
+  // why the settings file (config.json) cannot be read or a change to it is refused (src/config.js)
+  'config-problem/not-json': (f) => `${f.file} is not readable JSON (${f.code}) — fix or remove it`,
+  'config-problem/not-object': (f) => `${f.file} must hold a JSON object — fix or remove it`,
+  'config-problem/in-file': (f) => `${f.file}: ${f.bad} — fix or remove it`,
+  'config-problem/learning-hints': () => 'learningHints must be true or false',
+  'config-problem/keys-object': () => 'keys must be an object of key variable names',
+  'config-problem/models-object': () => 'models must be an object of key variable names',
+  'config-problem/bad-key-name': (f) => `"${f.env}" is not a key variable name`,
+  'config-problem/key-row-object': (f) => `keys.${f.env} must be an object`,
+  'config-problem/monthly-limit': () => 'monthlyLimitUsd must be a number above 0 (remove the limit to have none)',
+  'config-problem/secret-value': (f) => `config.json never holds a key value — a secret-shaped string at ${f.paths} was refused (keys live in ~/.config/bareloop/.env)`,
+  // the model lines and MCP paths of a settings row (src/config.js modelsProblem, mcpPathProblem)
+  'config-problem/models-list': () => 'The model list must be a list of lines.',
+  'config-problem/model-line-object': () => 'Each model line must be an object.',
+  'config-problem/model-name': (f) => `The model name ${f.bad}.`,
+  'config-problem/model-twice': (f) => `The model "${f.model}" is listed twice.`,
+  'config-problem/use-on-off': () => 'Use must be on or off.',
+  'config-problem/price-pair': () => 'Fill both price boxes or clear both.',
+  'config-problem/price-number': () => 'A price must be a number, 0 or more.',
+  'config-problem/price-to-tick': () => 'Fill both prices to tick this model.',
+  'config-problem/model-field': (f) => `A model line has no "${f.field}" field.`,
+  'config-problem/mcp-paths-list': () => 'The MCP paths must be a list of file paths.',
+  'config-problem/mcp-path-line': () => 'Each MCP path must be one line of at most 500 characters.',
+  'config-problem/mcp-path-full': (f) => `The MCP path "${f.path}" must be a full path (it starts with /).`,
+  'config-problem/mcp-path-twice': (f) => `The MCP path "${f.path}" is listed twice.`,
 };
 
 /**
