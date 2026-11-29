@@ -1739,6 +1739,22 @@ export const REFUSAL_WORDS = {
   'bundle-red/cap-raise': (f) => `${f.value} exceeds the bundle's signed ${f.field} (${f.signed}) — a raise needs your yes: type yes when asked, or pass --yes`,
   'bundle-red/blessing-stale': (f) => `blessed ${f.blessed} vs bundle ${f.manifest} — re-export and re-approve`,
   'bundle-red/deps-missing': (f) => `close scripts cannot resolve their own "bareloop" dependency — run: cd ${f.dir} && npm install`,
+
+  // why a saved workflow (a bridge) is refused, held or not reusable (src/bridges.js validators, the reuse gate and the door)
+  'bridge-red/history-mismatch': (f) => `${f.greens} green row(s) but ${f.versions} version(s) — a green mints exactly one version and a red mints none (R1)`,
+  'bridge-red/quarantine-mismatch': (f) => `the versions hold [${f.versions}] and the green rows hold [${f.greens}] — one hold, two halves: they are minted together and released together, so a difference is not a state this record can be in`,
+  'bridge-red/unknown-cost-complete': () => 'an unknown cost cannot be a complete spend (F6)',
+  'bridge-red/verdict-class': (f) => `the class this run was signed under, one of ${joined(f.classes, ' | ')} — it decides whether this green is held; an unrecognised one is a typo, and a typo must not mint an unheld judged green`,
+  'bridge-red/held': (f) => `held: ${f.held === 1 ? 'its green was' : `all ${f.held} of its greens were`} rendered by the judged floor and no signer has accepted one yet — a judged green earns no reuse until a person takes the door and accepts it`,
+  'bridge-red/no-version': () => 'no version to reuse',
+  'bridge-red/no-row-for-run': (f) => `this workflow holds no GREEN row for run "${f.runid}", so there is no disposition to record and nothing to release. A door answers a run that earned a row — an already-green run, a red and a casualty all earned none, and accept mints nothing`,
+  'bridge-red/not-a-bridge': () => 'not a bridge entry',
+  'bridge-red/not-a-job': () => 'not a job spec',
+  'bridge-red/verdict-not-green': (f) => `this job declares ${JSON.stringify(f.verdictType)}; a v1 bridge is minted by a green verdict only`,
+  'bridge-red/close-names': (f) => `bridge close [${f.stored}] vs this job's close [${f.stages}] — same names in the same order is v1's definition of the same kinds`,
+  'bridge-red/no-verbs': () => 'the bridge does not record the verbs it used, so they cannot be judged against the signed menu',
+  'bridge-red/verbs-outside': (f) => `${f.outside} outside this job's signed menu [${f.menu}] — the agent never widens its own grant`,
+  'bridge-red/registry-missing': () => 'the registry path is operator-supplied and is never conjured — create it, or point at the right one',
 };
 
 /**
