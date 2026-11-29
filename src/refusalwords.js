@@ -50,6 +50,21 @@ const COPY_CHANGED = 'The saved copy of this job no longer matches what was sign
 const CARD_TRIGGERS = 'The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run.';
 /** a monthly limit that cannot be read is never guessed @param {unknown} message the config error's own words @returns {string} */
 const monthlyConfigWords = (message) => `${message} \u2014 refusing rather than guess the monthly limit`;
+/** what one field's red says after the field, said for the reasons that name nothing more than the reason (shapewords' `plainShapeItem` writes them; {@link shapeItemOfPlain} reads them back) */
+const SHAPE_REASON_WORDS = Object.freeze({
+  missing: 'is missing', 'wrong-type': 'is not the kind of value the job asks for', 'not-one-of': 'is not one of the allowed values', 'wrong-value': 'does not have the value the job asks for',
+  under: 'is below the lowest value allowed', over: 'is above the highest value allowed', 'not-a-list': 'is not a list', unreadable: 'could not be read', duplicate: 'repeats an earlier entry',
+  'bad-number': 'is not a number as written', 'bad-money': 'is not a money amount as written', 'bad-date': 'is not a date as written', 'bad-time': 'is not a time as written', 'bad-url': 'is not a web address as written',
+});
+/** the kind of value a not-a-list gap's measured value is, in a person's words (bareguard's `type:<kind>`); any other measured value is printed as it came */
+export const MEASURED_WORDS = Object.freeze({ 'type:string': 'plain text', 'type:number': 'a number', 'type:boolean': 'true or false', 'type:object': 'an object', 'type:null': 'empty' });
+/** the measured value of a `not-a-list` gap in a person's words, or `something else` when none came @param {unknown} measured @returns {string} */
+export function measuredWords(measured) {
+  if (measured === undefined || measured === null) return 'something else';
+  return Object.hasOwn(MEASURED_WORDS, String(measured)) ? MEASURED_WORDS[/** @type {keyof typeof MEASURED_WORDS} */ (String(measured))] : String(measured);
+}
+/** the unit a too-long / too-short red names (`chars` or `words`), in a person's words */
+const SHAPE_UNIT_WORDS = Object.freeze({ chars: 'characters', words: 'words' });
 /** the words every claim-count check names its source with ("at least 2 claim(s) are listed under "in""), said once: the gap line and the card's signed check text read the same words */
 const CLAIMS_LISTED = 'claim(s) are listed under';
 /** @param {string} bound 'at least' or 'at most' @param {unknown} n @param {unknown} source @returns {string} a claim-count check's own text (the signed part text and the card read it) */
@@ -1389,7 +1404,52 @@ export const REFUSAL_WORDS = {
   'import-route/no-such-job': () => 'no such imported job',
   'import-route/not-clean': (f) => `${f.path} is not a clean exported job folder \u2014 ${Array.isArray(f.reds) ? (f.reds.length > 0 ? f.reds.map((/** @type {{code: string, path: string}} */ x) => `${x.code} (${x.path})`).join('; ') : 'it has no list of its files') : f.reds}`,
   'import-route/record-failed': (f) => `could not record the import: ${f.message}`,
+
+  // a shape job's answer: one item red as a sentence (src/shapewords.js plainShapeItem); `at` is "item N", `field` the field's name in quotes
+  'shape-item/not-object': (f) => `${f.at} is not an object with named fields`,
+  'shape-item/item-unreadable': (f) => `${f.at} could not be read`,
+  'shape-item/unknown-field': (f) => `${f.at}${f.field === undefined ? '' : `: ${f.field}`} has a field "${f.key}" that the job does not ask for`,
+  'shape-item/too-long': (f) => `${f.at}: ${f.field} is too long (${f.n} ${SHAPE_UNIT_WORDS[/** @type {'chars'|'words'} */ (f.unit)] ?? f.unit}, at most ${f.bound})`,
+  'shape-item/too-short': (f) => `${f.at}: ${f.field} is too short (${f.n} ${SHAPE_UNIT_WORDS[/** @type {'chars'|'words'} */ (f.unit)] ?? f.unit}, at least ${f.bound})`,
+  'shape-item/entries-over': (f) => `${f.at}: ${f.field} has ${f.n} entries, at most ${f.bound} are allowed`,
+  'shape-item/entries-under': (f) => `${f.at}: ${f.field} has ${f.n} entries, at least ${f.bound} are required`,
+  'shape-item/too-many': (f) => `${f.at}: ${f.field} has too many entries to check (${f.n} against a limit of ${f.limit})`,
+  ...Object.fromEntries(Object.entries(SHAPE_REASON_WORDS).map(([reason, words]) => [`shape-item/${reason}`, (/** @type {Facts} */ f) => `${f.at}: ${f.field} ${words}`])),
+  // a shape job's answer: a whole-field gap as a sentence (src/shapewords.js plainShapeGap); `field` is the answer field's name in quotes
+  'shape-gap/missing': (f) => `${f.at}: ${f.file} has no ${f.field} list — give a list of items, one object per item`,
+  'shape-gap/unreadable': (f) => `${f.at}: ${f.field} in ${f.file} could not be read`,
+  'shape-gap/not-a-list': (f) => `${f.at}: ${f.field} in ${f.file} is not a list (it is ${measuredWords(f.measured)}) — give a list of items`,
+  'shape-gap/too-many': (f) => `${f.at}: ${f.field} lists too many items to check (${f.measured} against a limit of ${f.limit})`,
+  'shape-gap/count-under': (f) => `${f.at}: ${f.field} lists ${f.measured} item(s), at least ${f.limit} are required`,
+  'shape-gap/count-over': (f) => `${f.at}: ${f.field} lists ${f.measured} item(s), at most ${f.limit} are allowed`,
+  'shape-gap/more-problems': (f) => `${f.at}: and ${f.more} more problem(s) in the items`,
+  'shape-gap/cannot-check': (f) => `${f.at}: the items cannot be checked (${f.kind})`,
 };
+
+/**
+ * The inverse of the `shape-item/*` rows: the item red (`#<i>:<path>:<reason>`) a plain sentence of ours says, or null when the text is none of ours. A red run records only the close's plain gap lines (the per-row record
+ * is the final close's), so the Result tab's grid reads them back through this; a test walks every reason through both directions.
+ * @param {string} text `item 3: "status" is not one of the allowed values` @returns {string|null}
+ */
+export function shapeItemOfPlain(text) {
+  const t = String(text).trim();
+  let m = /^item (\d+) (?:is not an object with named fields|could not be read|has a field "(.*)" that the job does not ask for)$/s.exec(t);
+  if (m) { const i = Number(m[1]) - 1; return t.endsWith('named fields') ? `#${i}:item-not-object` : t.endsWith('be read') ? `#${i}:unreadable` : `#${i}:unknown-field:${m[2]}`; }
+  m = /^item (\d+): "(.*?)" (.*)$/s.exec(t);
+  if (!m) return null;
+  const i = Number(m[1]) - 1;
+  const path = m[2].replace(/, entry (\d+)/g, (_x, j) => `[${Number(j) - 1}]`);
+  const r = m[3];
+  const at = (/** @type {string} */ reason) => `#${i}:${path}:${reason}`;
+  let w = /^is too (long|short) \((\d+) (characters|words), (?:at most|at least) (\d+)\)$/.exec(r);
+  if (w) return at(`too-${w[1]}:${w[3] === 'characters' ? 'chars' : 'words'}:${w[2]}${w[1] === 'long' ? '>' : '<'}${w[4]}`);
+  w = /^has (\d+) entries, (at most|at least) (\d+) (?:are allowed|are required)$/.exec(r);
+  if (w) return at(`count-${w[2] === 'at most' ? 'over' : 'under'}:${w[1]}${w[2] === 'at most' ? '>' : '<'}${w[3]}`);
+  w = /^has too many entries to check \((\d+) against a limit of (\d+)\)$/.exec(r);
+  if (w) return at(`too-many:${w[1]}>${w[2]}`);
+  const code = Object.entries(SHAPE_REASON_WORDS).find(([, words]) => words === r);
+  return code ? at(code[0]) : null;
+}
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
 export const refusalKey = (code, why) => (why ? `${code}/${why}` : code);
