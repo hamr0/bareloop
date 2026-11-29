@@ -42,6 +42,10 @@ export const endNothingStarted = (s) => `${s} ${NOTHING_STARTED}`;
 export const withoutNothingStarted = (s) => String(s ?? '').replace(/(?<!\s)\s*Nothing (started|spent)\.\s*$/, '');
 /** the words a settings page says when config.json cannot be read (said on its own, and with the save refusal's closing words) */
 const BROKEN_CONFIG = 'Your settings file (config.json) cannot be read. Fix or remove it, then look again.';
+/** a job that has a schedule is not given a second one: its schedule is changed from one of its runs (said by the card and by the sign-time check) @param {unknown} job @returns {string} */
+const hasScheduleWords = (job) => `The job "${job}" already has a schedule. Change it with Cancel / modify schedule on one of its runs.`;
+/** the saved copy of a signed job no longer hashes to what was signed (said by the sign-time check and by a start) */
+const COPY_CHANGED = 'The saved copy of this job no longer matches what was signed.';
 /** what the New job card's Schedule row can sign (a clock or a ticket; a file trigger is set after the first good run) */
 const CARD_TRIGGERS = 'The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run.';
 /** a monthly limit that cannot be read is never guessed @param {unknown} message the config error's own words @returns {string} */
@@ -454,7 +458,7 @@ export const REFUSAL_WORDS = {
   'ticket-freeze/write-failed': (f) => `the ticket could not be written (${f.why})`,
   // the Schedule row of the New job card, checked at $0 before any session (src/cardschedule.js): every one ends "Nothing spent."
   'card-schedule/not-signable': () => `The Schedule is not something this card can sign. ${NOTHING_SPENT}`,
-  'card-schedule/has-schedule': (f) => `The job "${f.job}" already has a schedule. Change it with Cancel / modify schedule on one of its runs. ${NOTHING_SPENT}`,
+  'card-schedule/has-schedule': (f) => `${hasScheduleWords(f.job)} ${NOTHING_SPENT}`,
   'card-schedule/cannot-start-on-ticket': () => 'This job cannot start on a new ticket.',
   'card-schedule/not-a-ticket-job': (f) => `${f.reason} ${NOTHING_SPENT}`,
   'card-schedule/one-ticket-list': () => `When a new ticket arrives needs exactly one ticket list in Inputs. ${NOTHING_SPENT}`,
@@ -1306,6 +1310,27 @@ export const REFUSAL_WORDS = {
   'schedule-set/trigger-unusable': (f) => endNothingChanged(`${f.message}.`),
   'schedule-set/spec-not-valid': (f) => endNothingChanged(`The job this would sign is not valid (${joined(Array.isArray(f.reds) ? f.reds.map((/** @type {{code: string, path: string}} */ r) => `${r.code} at ${r.path}`) : f.reds, '; ')}).`),
   'schedule-set/spec-not-the-good-run': () => endNothingChanged('The job this would sign is not the one that had the good run.'),
+  // the schedule's fire and the ticket "Run it anyway" doors (src/panel/schedules.js): why a start refused, with nothing started
+  'schedule-fire/no-schedule': () => endNothingStarted('This job has no schedule any more.'),
+  'schedule-fire/gave-up': () => endNothingStarted('This schedule gave up and is waiting for you.'),
+  'schedule-fire/already-started': () => 'This one was already started or given up on.',
+  'schedule-fire/busy': () => 'A run of this job is still going. This one starts when it is done.',
+  'schedule-fire/monthly-exhausted': () => 'Not enough money left this month for this run.',
+  'ticket-run/job-unreadable': (f) => endNothingStarted(`This skipped ticket's signed job cannot be read (${String(f.error ?? 'its run is gone from the list').replace(/\.$/, '')}), so it cannot be run from here.`),
+  'ticket-run/bad-number': () => endNothingStarted('The ticket number must be a whole number from 1 up.'),
+  'ticket-run/busy': () => endNothingStarted('A run of this job is still going.'),
+  'ticket-run/no-room': () => endNothingStarted("This month's limit has no room for this job's cap."),
+  'ticket-run/not-started-now': () => endNothingStarted('The job could not start this ticket now.'),
+  'ticket-run/no-ticket-schedule': (f) => endNothingStarted(`Job "${f.job}" has no ticket schedule, so Run it anyway has nothing to start it from.`),
+  // signing a schedule with its job (src/panel/schedules.js): what a refused sign says, and what a sign that could not arm says
+  'schedule-sign/no-name': () => endNothingSigned('This job has no name a schedule can be kept under.'),
+  'schedule-sign/bad-trigger': (f) => endNothingSigned(`${f.say}.`),
+  'schedule-sign/already-has-schedule': (f) => endNothingSigned(hasScheduleWords(f.job)),
+  'schedule-sign/copy-changed': () => endNothingSigned(COPY_CHANGED),
+  'schedule-sign/not-armed': (f) => `The schedule is signed but not armed yet: ${f.message}.`,
+  'schedule-set/folder-missing': (f) => `the folder of ${f.path} does not exist`,
+  'schedule-set/monthly-note': (f) => `${f.refusal}. Each run is checked against the monthly limit when it starts.`,
+  'schedule-queue/dropped': (f) => `${f.name} was waiting to run and did not: ${f.why === 'schedule-changed' ? 'the schedule was changed to watch something else' : 'the schedule was cancelled'}.`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */

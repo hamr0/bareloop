@@ -31,7 +31,7 @@ import {
   SCHEDULE_WORDS, dateTimeWords, gaveUpDateWords, lateRefusalWords, nextInWords, nextSlotShort, nextTimeWords, retryNextWords, sameMonthAs, scheduledNextFor, scheduledWords, lookProblemWords, skippedWords,
 } from '../schedulewords.js';
 import { buildReuseSpec, startDestinationProblem, validateReuseCard } from './authorsession.js';
-import { endNothingSigned, refusalWords } from '../refusalwords.js';
+import { refusalWords } from '../refusalwords.js';
 
 /** a spawn error after the consuming row releases it at most this many times; then it stays consumed (bounded rows) */
 export const MAX_RELEASES = 3;
@@ -236,7 +236,7 @@ export function createScheduleDoor(deps) {
       recordDropped(ledger, item, why, now(), sig);
       appendRow(ledger, {
         kind: 'changed', sig, at: now(), sha: item.sha, file: item.name, why,
-        say: `${item.name} was waiting to run and did not: ${why === 'schedule-changed' ? 'the schedule was changed to watch something else' : 'the schedule was cancelled'}.`,
+        say: refusalWords('schedule-queue', 'dropped', { name: item.name, why }),
       });
     }
   }
@@ -294,7 +294,7 @@ export function createScheduleDoor(deps) {
       try {
         checkTarget(trigger.kind === 'new-file' ? 'new' : 'updated', trigger.kind === 'new-file' ? trigger.folder : trigger.path);
         if (trigger.kind === 'file-updated') {
-          if (!existsSync(dirname(trigger.path))) throw new Error(`the folder of ${trigger.path} does not exist`);
+          if (!existsSync(dirname(trigger.path))) throw new Error(refusalWords('schedule-set', 'folder-missing', { path: trigger.path }));
         }
       } catch (e) {
         return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'trigger-unusable', { message: /** @type {Error} */ (e).message }) });
@@ -315,7 +315,7 @@ export function createScheduleDoor(deps) {
     try {
       const room = checkMonthlyRoom({ capUsd: spec.budgetUsd, home: deps.home, sessionsRoot: deps.sessionsRoot, now });
       const refusal = monthlyRefusalText(room);
-      if (refusal) monthlyNote = `${refusal}. Each run is checked against the monthly limit when it starts.`;
+      if (refusal) monthlyNote = refusalWords('schedule-set', 'monthly-note', { refusal });
     } catch (e) {
       if (!(e instanceof ConfigError)) throw e;
       monthlyNote = /** @type {Error} */ (e).message;
@@ -460,7 +460,7 @@ export function createScheduleDoor(deps) {
      */
     async fire(job, cause, hooks = {}) {
       const schedule = readSchedule(job);
-      if (!schedule || !starter) return { outcome: 'refused', why: 'This job has no schedule any more. Nothing started.', told: false };
+      if (!schedule || !starter) return { outcome: 'refused', why: refusalWords('schedule-fire', 'no-schedule', {}), told: false };
       const sig = schedule.specHash;
       const ledger = ledgerOf(job);
       const key = cause.kind === 'clock' ? String(cause.slot) : cause.sha;
@@ -474,12 +474,12 @@ export function createScheduleDoor(deps) {
         if (!seen) appendRow(ledger, { kind: outcome, sig, at: now(), told: tag, key, ...base, why, ...extra });
         return { outcome, why, told: !seen };
       };
-      if (paused(job)) return { outcome: 'refused', why: 'This schedule gave up and is waiting for you. Nothing started.', told: false };
-      if (hooks.busy ?? busy(job)) return told('busy', 'A run of this job is still going. This one starts when it is done.');
+      if (paused(job)) return { outcome: 'refused', why: refusalWords('schedule-fire', 'gave-up', {}), told: false };
+      if (hooks.busy ?? busy(job)) return told('busy', refusalWords('schedule-fire', 'busy', {}));
       try {
         const room = checkMonthlyRoom({ capUsd: schedule.spec.budgetUsd, home: deps.home, sessionsRoot: deps.sessionsRoot, now });
         if (!room.ok) {
-          return told('monthly-exhausted', 'Not enough money left this month for this run.', { leftUsd: room.leftUsd, needUsd: schedule.spec.budgetUsd, atLeast: room.atLeast === true });
+          return told('monthly-exhausted', refusalWords('schedule-fire', 'monthly-exhausted', {}), { leftUsd: room.leftUsd, needUsd: schedule.spec.budgetUsd, atLeast: room.atLeast === true });
         }
       } catch (e) {
         if (!(e instanceof ConfigError)) throw e;
@@ -487,7 +487,7 @@ export function createScheduleDoor(deps) {
       }
       // already consumed (a live `fire`/`ran` row, e.g. given up on after releases): never start it a second time
       if (readLedger(ledger).rows.length > 0 && withoutReleased(readLedger(ledger).rows).some((r) => r.id === consumeId && (cause.kind !== 'ticket' || r.sig === sig))) {
-        return { outcome: 'refused', why: 'This one was already started or given up on.', told: false };
+        return { outcome: 'refused', why: refusalWords('schedule-fire', 'already-started', {}), told: false };
       }
       // RULED 2026-10-15: inside an install-needed wait nothing is written, no session made, no copy or install run
       const wait = installWait.get(job);
@@ -552,14 +552,14 @@ export function createScheduleDoor(deps) {
         // am3 with NO ticket schedule: the signed job is the skipped run's own (its session's saved copy, read through the one `startFrom`)
         if (!starter) return null;
         const pre = deps.startFrom(fromRun);
-        if (!pre || !pre.ok) return { ok: false, say: `This skipped ticket's signed job cannot be read (${String(pre?.error ?? 'its run is gone from the list').replace(/\.$/, '')}), so it cannot be run from here. Nothing started.` };
+        if (!pre || !pre.ok) return { ok: false, say: refusalWords('ticket-run', 'job-unreadable', { error: pre?.error }) };
         spec = pre.spec;
       }
-      if (!Number.isSafeInteger(number) || number < 1) return { ok: false, say: 'The ticket number must be a whole number from 1 up. Nothing started.' };
-      if (busy(job)) return { ok: false, say: 'A run of this job is still going. Nothing started.' };
+      if (!Number.isSafeInteger(number) || number < 1) return { ok: false, say: refusalWords('ticket-run', 'bad-number', {}) };
+      if (busy(job)) return { ok: false, say: refusalWords('ticket-run', 'busy', {}) };
       try {
         const room = checkMonthlyRoom({ capUsd: spec.budgetUsd, home: deps.home, sessionsRoot: deps.sessionsRoot, now });
-        if (!room.ok) return { ok: false, say: "This month's limit has no room for this job's cap. Nothing started." };
+        if (!room.ok) return { ok: false, say: refusalWords('ticket-run', 'no-room', {}) };
       } catch (e) {
         if (!(e instanceof ConfigError)) throw e;
         return { ok: false, say: refusalWords('schedule-fire', 'monthly-config', { message: e.message }) };
@@ -585,13 +585,13 @@ export function createScheduleDoor(deps) {
       const schedule = SLUG_RE.test(job) ? readSchedule(job) : null;
       if ((!schedule || !isTicketTrigger(schedule.trigger)) && SLUG_RE.test(job) && typeof runid === 'string' && runid !== '') {
         const r = await this.startAnyway({ job, number, fromRun: runid });
-        if (r === null) return { ok: false, say: 'The job could not start this ticket now. Nothing started.' };
+        if (r === null) return { ok: false, say: refusalWords('ticket-run', 'not-started-now', {}) };
         return { ok: r.ok, say: r.say, ...(r.ok ? { started: true } : {}) };
       }
-      if (!schedule || !isTicketTrigger(schedule.trigger)) return { ok: false, say: `Job "${job}" has no ticket schedule, so Run it anyway has nothing to start it from. Nothing started.` };
+      if (!schedule || !isTicketTrigger(schedule.trigger)) return { ok: false, say: refusalWords('ticket-run', 'no-ticket-schedule', { job }) };
       if (stateOf(job).waiting) {
         const r = await this.startAnyway({ job, number });
-        if (r === null) return { ok: false, say: 'The job could not start this ticket now. Nothing started.' };
+        if (r === null) return { ok: false, say: refusalWords('ticket-run', 'not-started-now', {}) };
         return { ok: r.ok, say: r.say, ...(r.ok ? { started: true } : {}) };
       }
       const r = recordAnyway(ledgerOf(job), schedule.specHash, { number, reason }, now());
@@ -646,7 +646,7 @@ export function createScheduleDoor(deps) {
       if (paused(s.job)) appendRow(ledgerOf(s.job), { kind: 'resumed', sig: s.hash, at: now() });
       installWait.delete(s.job);
       let armed = true; let say = null;
-      try { armFor(s.job, schedule, { baseline: !keep }); } catch (e) { armed = false; say = `The schedule is signed but not armed yet: ${/** @type {Error} */ (e).message}.`; }
+      try { armFor(s.job, schedule, { baseline: !keep }); } catch (e) { armed = false; say = refusalWords('schedule-sign', 'not-armed', { message: /** @type {Error} */ (e).message }); }
       return { status: 200, body: { ok: true, job: s.job, words: s.words, hash: s.hash, armed, ...(say ? { say } : {}) } };
     },
 
@@ -659,17 +659,17 @@ export function createScheduleDoor(deps) {
      */
     signWithJob(o) {
       const job = o.spec?.job;
-      if (typeof job !== 'string' || !SLUG_RE.test(job)) return { ok: false, say: endNothingSigned('This job has no name a schedule can be kept under.') };
+      if (typeof job !== 'string' || !SLUG_RE.test(job)) return { ok: false, say: refusalWords('schedule-sign', 'no-name', {}) };
       const tv = validateTrigger(o.trigger);
-      if (!tv.ok) return { ok: false, say: endNothingSigned(`${tv.say}.`) };
+      if (!tv.ok) return { ok: false, say: refusalWords('schedule-sign', 'bad-trigger', { say: tv.say }) };
       if (!isClockTrigger(tv.trigger) && !isTicketTrigger(tv.trigger)) return { ok: false, say: refusalWords('schedule-sign', 'file-trigger', {}) };
-      if (readSchedule(job)) return { ok: false, say: endNothingSigned('This job already has a schedule. Change it with Cancel / modify schedule on one of its runs.') };
+      if (readSchedule(job)) return { ok: false, say: refusalWords('schedule-sign', 'already-has-schedule', { job }) };
       if (isTicketTrigger(tv.trigger)) {
         const look = ticketLookOf(o.spec, tv.trigger);
         if (!look.ok) return { ok: false, say: look.say };
       }
       const hash = jobSpecHash(o.spec);
-      if (hash !== o.specHash) return { ok: false, say: endNothingSigned('The saved copy of this job no longer matches what was signed.') };
+      if (hash !== o.specHash) return { ok: false, say: refusalWords('schedule-sign', 'copy-changed', {}) };
       const before = (deps.runRows ? deps.runRows() : readRunList({ home: deps.home }).rows).filter((r) => r && r.job === job).map((r) => String(r.runid));
       /** @type {Schedule} */
       const schedule = {
