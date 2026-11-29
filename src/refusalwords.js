@@ -142,6 +142,11 @@ export const REFUSAL_WORDS = {
   // the AI's look at a sheet (src/sheetlook.js) and at the shape of an answer (src/shapelook.js): same three stops
   ...lookStops('sheet-look', 'the sheet'),
   ...lookStops('shape-look', 'the shape of the answer'),
+  // the recorded inputs a rubric step reads at drafting and at run start (src/rubricstep.js readFrozenInputs)
+  'recorded-inputs/repo-listing': (f) => `the repo's files could not be listed: ${f.message}`,
+  'recorded-inputs/no-input': (f) => `the source record has no input labelled "${f.label}"`,
+  'recorded-inputs/unreadable': (f) => `input "${f.label}" could not be read: ${f.message}`,
+  'recorded-inputs/changed': (f) => `input "${f.label}" has changed since the run started. Start a new run to use the changed input`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */

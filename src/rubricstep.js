@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { refusalWords } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 import { repoListingText } from './repocite.js';
 import { readFile, lstat } from 'node:fs/promises';
@@ -1344,7 +1345,7 @@ export function planMatchesClose(shown, closeDecl, jobLines = null) {
 function repoTexts(workdir, labels) {
   /** @type {string} */
   let listing;
-  try { listing = repoListingText(workdir); } catch (e) { return { ok: false, why: `the repo's files could not be listed: ${/** @type {Error} */ (e).message.split('\n')[0]}` }; }
+  try { listing = repoListingText(workdir); } catch (e) { return { ok: false, why: refusalWords('recorded-inputs', 'repo-listing', { message: /** @type {Error} */ (e).message.split('\n')[0] }) }; }
   return { ok: true, texts: Object.fromEntries(labels.map((l) => [l, listing])) };
 }
 
@@ -1361,17 +1362,17 @@ export async function readFrozenInputs(workdir, labels, source = 'files') {
   /** @type {any} */
   let manifest;
   try { manifest = JSON.parse(await readFile(join(dirname(workdir), 'source.json'), 'utf8')); } catch (e) {
-    return { ok: false, why: `the source record could not be read: ${/** @type {Error} */ (e).message}` };
+    return { ok: false, why: refusalWords('source-record', 'unreadable', { message: /** @type {Error} */ (e).message }) };
   }
   const recorded = Array.isArray(manifest?.inputs) ? manifest.inputs : [];
   /** @type {Record<string, string>} */
   const texts = {};
   for (const label of labels) {
     const row = recorded.find((/** @type {any} */ r) => r && r.label === label);
-    if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return { ok: false, why: `the source record has no input labelled "${label}"` };
+    if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return { ok: false, why: refusalWords('recorded-inputs', 'no-input', { label }) };
     let buf;
-    try { buf = await readFile(join(workdir, row.rel)); } catch (e) { return { ok: false, why: `input "${label}" could not be read: ${/** @type {Error} */ (e).message}` }; }
-    if (sha256Of(buf) !== row.sha256) return { ok: false, why: `input "${label}" has changed since the run started. Start a new run to use the changed input` };
+    try { buf = await readFile(join(workdir, row.rel)); } catch (e) { return { ok: false, why: refusalWords('recorded-inputs', 'unreadable', { label, message: /** @type {Error} */ (e).message }) }; }
+    if (sha256Of(buf) !== row.sha256) return { ok: false, why: refusalWords('recorded-inputs', 'changed', { label }) };
     texts[label] = buf.toString('utf8');
   }
   return { ok: true, texts };
