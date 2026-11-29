@@ -83,7 +83,7 @@ export const boundOk = (/** @type {string} */ shape, /** @type {unknown} */ v) =
 export function factShapeReds(part, w, red) {
   for (const k of Object.keys(part)) {
     if (!['text', 'class', 'covers', 'rules', 'source', 'facts', 'count', 'asSeen'].includes(k)) {
-      red('invalid-value', `${w}.${k}`, `"${k}" is not a field of a fact part — fields: text, class, covers, rules, ${FACT_PART_FIELDS.join(', ')}`);
+      red('invalid-value', `${w}.${k}`, refusalWords('not-a-field', '', { field: k, what: 'fact part', fields: `text, class, covers, rules, ${FACT_PART_FIELDS.join(', ')}` }));
     }
   }
   if (!(nonEmpty(part.source) && part.source.length <= 128)) red('invalid-value', `${w}.source`, 'the label of the input the quotes come from');
@@ -108,7 +108,7 @@ export function factShapeReds(part, w, red) {
         // L4 (smv710w8c3wdh, 3 of 3 tries): "covers" / "rules" are fields of the PART, written once, never of a fact inside it
         red('invalid-value', `${fw}.${k}`, k === 'covers' || k === 'rules'
           ? `"${k}" is a field of the PART, not of a fact - write the numbers once on the fact part ("${k}": [..]) and take it off every fact. Fact fields: ${FACT_FIELDS.join(', ')}`
-          : `"${k}" is not a field of a fact — fields: ${FACT_FIELDS.join(', ')}`);
+          : refusalWords('not-a-field', '', { field: k, what: 'fact', fields: FACT_FIELDS.join(', ') }));
       }
       if (!(typeof f.name === 'string' && NAME_RE.test(f.name))) red('invalid-value', `${fw}.name`, 'the fact\'s name: letters, spaces, "_" or "-" only (no digits), at most 64 characters');
       else if (seen.has(f.name)) red('invalid-value', `${fw}.name`, refusalWords('block-reason', 'name-used-twice', { name: f.name }));

@@ -1572,6 +1572,7 @@ export const REFUSAL_WORDS = {
 
   // a name that is not a field of the thing it is written in (src/rubricstep.js, src/facts.js, src/placerule.js, src/sheetclaims.js): `what` names the thing, `fields` lists the allowed ones when the red does
   'not-a-field': (f) => `"${f.field}" is not a field of a ${f.what}${f.fields ? ` — fields: ${f.fields}` : ''}`,
+
 };
 
 /**
