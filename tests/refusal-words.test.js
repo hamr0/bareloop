@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const srcDir = process.env.BARELOOP_REFUSAL_SRC_DIR ?? fileURLToPath(new URL('../src', import.meta.url));
 const { REFUSAL_WORDS, refusalKey, refusalWords } = await import(pathToFileURL(`${srcDir}/refusalwords.js`).href);
 /** the files already moved onto the owner (src/source.js is read by the `refuse` shape, the rest by `refusalWords`) */
-const MOVED = ['checksuggest', 'fencepointcall', 'checklist', 'destpoint'];
+const MOVED = ['checksuggest', 'fencepointcall', 'checklist', 'destpoint', 'noteask'];
 const read = (/** @type {string} */ name) => readFileSync(`${srcDir}/${name}.js`, 'utf8');
 const BANNED = ['source door', 'frozen', 'seed commit', 'manifest', 'hard line', 'H7', 'writeScope', 'milestone', 'worktree rule', 'ceiling'];
 

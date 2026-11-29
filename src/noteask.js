@@ -6,6 +6,7 @@
 import { createRequire } from 'node:module';
 import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
 import { redactSecrets } from './validate.js';
+import { refusalWords } from './refusalwords.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
 import { AUTHOR_CALL_TIMEOUT_MS, AUTHOR_SCOUT_MAX_TOKENS } from './authorscout.js';
@@ -76,7 +77,7 @@ export async function runNoteAsk({
   let transportRetried = false;
   let rateRetried = false;
   for (;;) {
-    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return failed('the note question was not asked: the spend cap was reached');
+    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return failed(refusalWords('note-question', 'spend-cap', {}));
     attempts += 1;
     const loop = createLoop({ system: NOTE_SYSTEM, onLlmResult: undefined, provider, ...priced });
     /** @type {any} */
@@ -92,15 +93,15 @@ export async function runNoteAsk({
       if (casualty === null) throw e;
       record({ error: casualty });
       if (!transportRetried) { transportRetried = true; continue; }
-      return failed(`the note question call failed: ${redactSecrets(casualty)}`);
+      return failed(refusalWords('note-question', 'call-failed', { error: redactSecrets(casualty) }));
     }
     record(r);
-    if (isOutputCutOff(r)) return failed('the note question answer was cut off');
-    if (r?.error) return failed(`the note question call failed: ${redactSecrets(String(r.error))}`);
+    if (isOutputCutOff(r)) return failed(refusalWords('note-question', 'cut-off', {}));
+    if (r?.error) return failed(refusalWords('note-question', 'call-failed', { error: redactSecrets(String(r.error)) }));
     const d = decideNote(r?.text, lines);
     if (d) return { state: 'answered', answers: d, reason: null, calls };
     malformed += 1;
-    if (malformed >= 2) return failed('the note question answer was not readable twice');
+    if (malformed >= 2) return failed(refusalWords('note-question', 'unreadable-twice', {}));
   }
 }
 
