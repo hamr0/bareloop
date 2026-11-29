@@ -1569,6 +1569,9 @@ export const REFUSAL_WORDS = {
   // the deny floor of a declared command (src/authoring.js deniedCommandReason)
   'command-floor/outside-repo': (f) => `"${f.cmd}" names a program outside the repository — a declared close runs the patient's own tools, reached relatively or through the project's runner, never an absolute path (which grades a different machine than the one that signed it)`,
   'command-floor/denied': (f) => `"${f.cmd}" resolves to "${f.base}", which is on the deny floor — shells, destructive and system commands, fetch-and-run vectors and program indirection are blocked outright (PRD v1.57 §3). A close names the patient's own instrument; it never names a program that can undo the patient`,
+
+  // a name that is not a field of the thing it is written in (src/rubricstep.js, src/facts.js, src/placerule.js, src/sheetclaims.js): `what` names the thing, `fields` lists the allowed ones when the red does
+  'not-a-field': (f) => `"${f.field}" is not a field of a ${f.what}${f.fields ? ` — fields: ${f.fields}` : ''}`,
 };
 
 /**

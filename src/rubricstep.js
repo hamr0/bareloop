@@ -307,7 +307,7 @@ export function rubricStepShapeReds(p, at) {
     const w = `${at}.parts[${i}]`;
     if (!isRec(part)) { red('invalid-value', w, '{text, class, ...}'); return; }
     for (const k of Object.keys(part)) {
-      if (!PART_FIELDS.includes(k)) red('invalid-value', `${w}.${k}`, `"${k}" is not a field of a part — fields: ${PART_FIELDS.join(', ')}`);
+      if (!PART_FIELDS.includes(k)) red('invalid-value', `${w}.${k}`, refusalWords('not-a-field', '', { field: k, what: 'part', fields: PART_FIELDS.join(', ') }));
     }
     if (!nonEmpty(part.text)) red('missing-field', `${w}.text`, 'the part, in the person\'s own words (a non-empty string)');
     if (!PART_CLASSES.includes(part.class)) { red('invalid-value', `${w}.class`, `one of ${PART_CLASSES.join(' | ')}`); return; }
