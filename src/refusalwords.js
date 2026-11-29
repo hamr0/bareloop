@@ -1816,6 +1816,13 @@ export const REFUSAL_WORDS = {
   'skip-words/closed': () => 'the ticket is closed',
   'skip-words/no-label': (f) => `no ${f.label} label on the ticket`,
   'skip-words/label-missing': (f) => `label ${f.label} not on the ticket`,
+
+  // why a provider's model list could not be fetched (src/modellist.js fetchModelList)
+  'model-list/redirect': () => 'The provider answered with a redirect; the key was not sent on. Check the Base URL.',
+  'model-list/refused-key': () => 'The provider refused the key.',
+  'model-list/error': () => 'The provider answered with an error.',
+  'model-list/timeout': () => 'The provider did not answer in 4 seconds.',
+  'model-list/unreachable': () => 'Could not reach the provider.',
 };
 
 /**
