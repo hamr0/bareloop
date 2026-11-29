@@ -17,6 +17,7 @@ import { wordsSaidOn } from './rubricstep.js';
 import { lineRules } from './jobline.js';
 import { underNumbers, atMostNumbers } from './checkpick.js';
 import { SHAPE_KINDS, ENTRY_KINDS, GROUNDED_BOUNDS, UPPER_BOUNDS, COUNT_BOUNDS, nameWhy, shapeNameRules } from './shapemenu.js';
+import { refusalWords } from './refusalwords.js';
 
 /** @param {unknown} v @returns {v is Record<string, any>} */
 const isRec = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -25,10 +26,10 @@ const isRec = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** "at least N" in a rule's own words: the digits are the floor of the item count (read only for the rule the AI pointed at) */
 const AT_LEAST_RE = /\bat least (\d+)\b/i;
 
-export const NO_FIELD_WHY = 'No field was picked for it, so you judge it at Accept.';
+export const NO_FIELD_WHY = refusalWords('shape-build', 'no-field', {});
 
 /** why a rule whose field carries no limit from its own words stays Not checked: a field with no bound checks nothing the person asked for (hamr 2026-11-19) */
-export const NO_BOUND_WHY = 'The field picked for it has no limit from your words, so it checks nothing; you judge it at Accept.';
+export const NO_BOUND_WHY = refusalWords('shape-build', 'no-bound', {});
 
 /**
  * Does a field carry at least ONE real bound the person's rule grounds (a number, a count of characters, words or entries, the one-of values, a yes/no value; `required` + `minChars: 1` is "each item has a title")?
@@ -136,7 +137,7 @@ function buildBounds({ kind, bounds, required, ruleText, refuse, top = true }) {
     const typed = boundTypeWhy(kind, k, v);
     if (typed !== null) { refuse(k, typed); continue; }
     if (k === 'equals') { // R5
-      if (ruleText === null || typeof v !== 'boolean') refuse(k, ruleText === null ? 'equals needs a rule of your own on this field' : 'equals must be true or false');
+      if (ruleText === null || typeof v !== 'boolean') refuse(k, ruleText === null ? refusalWords('shape-build', 'equals-needs-rule', {}) : 'equals must be true or false');
       else out[k] = v;
       continue;
     }
@@ -211,7 +212,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
       const derived = own || words(nm).some((w) => jobWords.has(w));
       const bounds = buildBounds({ kind: f.kind, bounds: f.bounds, required, ruleText, refuse: (what, why) => refuse(`${nm}.${what}`, why) });
       // a field picked for the person's own rule must carry a real bound from that rule, else it checks nothing and the rule stays Not checked
-      if (own && !hasRealBound(bounds)) { refused.push({ helper: 'bound', why: `${nm}: no limit from your rule` }); refusedFor.set(/** @type {number} */ (rule), NO_BOUND_WHY); continue; }
+      if (own && !hasRealBound(bounds)) { refused.push({ helper: 'bound', why: refusalWords('shape-build', 'no-limit', { name: nm }) }); refusedFor.set(/** @type {number} */ (rule), NO_BOUND_WHY); continue; }
       // bareguard is the judge of the field: a combination it refuses (a currency word it has no sign for) is this field's refusal, told in plain words, and never the whole shape's
       try { createRubric({ schema: 1, goal: 'field', inputs: [], checkpoints: { field: { gating: false, checks: [{ id: 'f', rule: 'itemShape', field: 'results', fields: { [nm]: { kind: f.kind, ...(required ? { required: true } : {}), ...bounds } } }] } } }); } catch (e) { refuse('bareguard', plainRefusal(nm, /** @type {any} */ (e)?.message ?? e)); continue; }
       seen.add(nm);
@@ -226,11 +227,11 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
   const pick = s.itemCountFrom;
   if (Array.isArray(pick) && pick.length > 0) {
     const set = [...new Set(pick.map(String))];
-    if (!set.every((x) => labels.includes(x))) refused.push({ helper: 'itemCount', why: `${set.filter((x) => !labels.includes(x)).map((x) => `"${x}"`).join(', ')} is not an input of this job` });
+    if (!set.every((x) => labels.includes(x))) refused.push({ helper: 'itemCount', why: refusalWords('shape-build', 'input-not-of-job', { list: set.filter((x) => !labels.includes(x)).map((x) => `"${x}"`).join(', ') }) });
     else {
       const says = (/** @type {string} */ label) => new RegExp(`\\b(?:per|each)\\s+${label.replace(/-\d+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`, 'i').test(said);
       if (set.every(says)) itemCount = { labels: set, n: set.length };
-      else refused.push({ helper: 'itemCount', why: 'the count is not in your words (say "per" or "each" and the input, e.g. "one summary per resume")' });
+      else refused.push({ helper: 'itemCount', why: refusalWords('shape-build', 'count-not-said', {}) });
     }
   }
   // "at least N": the AI POINTS at the rule that sets the list's floor (`countFromRule`); code only checks that the rule is the line's own, that no field holds it, and that its own words give the number as digits after "at least"
@@ -238,7 +239,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
   if (itemCount === null && Number.isInteger(s.countFromRule) && s.countFromRule >= 1 && s.countFromRule <= rules.length && !ordered.some((x) => x.rule === s.countFromRule)) {
     const m = AT_LEAST_RE.exec(rules[s.countFromRule - 1]);
     if (m && Number(m[1]) >= 1) itemCount = { labels: [], n: Number(m[1]), atLeast: true, rule: s.countFromRule };
-    else refused.push({ helper: 'itemCount', why: `rule ${s.countFromRule} gives no "at least <number>" in its own words` });
+    else refused.push({ helper: 'itemCount', why: refusalWords('shape-build', 'no-at-least', { rule: s.countFromRule }) });
   }
   /** @type {ShapeRule[]} */
   const rows = rules.map((text, i) => {
@@ -249,7 +250,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
     return f ? { rule: n, text, state: /** @type {const} */ ('built'), reason: null, name: f.name } : { rule: n, text, state: /** @type {const} */ ('not-checked'), reason: refusedFor.get(n) ?? NO_FIELD_WHY, name: null };
   });
   const ok = ordered.some((x) => x.by === 'you' || x.by === 'default');
-  if (!ok && fields.length === 0 && refused.length === 0 && !isRec(suggestion)) refused.push({ helper: 'schema', why: 'no shape was suggested for the line' });
+  if (!ok && fields.length === 0 && refused.length === 0 && !isRec(suggestion)) refused.push({ helper: 'schema', why: refusalWords('shape-build', 'no-shape', {}) });
   return { line: line.n, ok, fields: ordered, itemCount, rows, refused, reservedChecked: nameRules.reserved !== null };
 }
 
@@ -270,9 +271,9 @@ export function buildShapes({ lines, labels, suggestions, nameRules = shapeNameR
   /** @type {Map<number, unknown[]>} */
   const byLine = new Map(lines.map((l) => [l.n, []]));
   for (const s of suggestions) {
-    if (!isRec(s)) { refused.push({ line: null, helper: 'schema', why: 'a suggestion is not an object' }); continue; }
+    if (!isRec(s)) { refused.push({ line: null, helper: 'schema', why: refusalWords('suggestion-red', 'not-object', {}) }); continue; }
     const mine = byLine.get(/** @type {number} */ (s.line));
-    if (mine === undefined) { refused.push({ line: Number.isInteger(s.line) ? /** @type {number} */ (s.line) : null, helper: 'line', why: `line ${String(s.line)} is not a line a shape can be offered for` }); continue; }
+    if (mine === undefined) { refused.push({ line: Number.isInteger(s.line) ? /** @type {number} */ (s.line) : null, helper: 'line', why: refusalWords('shape-build', 'line-not-shape', { line: String(s.line) }) }); continue; }
     mine.push(s);
   }
   for (const line of lines) {
@@ -280,7 +281,7 @@ export function buildShapes({ lines, labels, suggestions, nameRules = shapeNameR
     if (mine.length === 0 && defaultFields.length > 0) mine.push({ line: line.n });
     if (mine.length === 0) continue;
     // one shape per line: the first suggestion stands, a second is refused
-    if (mine.length > 1) refused.push({ line: line.n, helper: 'line', why: 'more than one shape was suggested for the line; the first is used' });
+    if (mine.length > 1) refused.push({ line: line.n, helper: 'line', why: refusalWords('shape-build', 'more-than-one', {}) });
     const r = buildShapeLine({ line, labels, suggestion: mine[0], nameRules, defaultFields });
     for (const x of r.refused) refused.push({ line: line.n, ...x });
     if (!r.ok) continue;

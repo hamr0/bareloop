@@ -1849,6 +1849,19 @@ export const REFUSAL_WORDS = {
   'check-drop/words-not-in': (f) => `${f.field} "${f.word}" is not in the guardrail's words`,
   'check-drop/word-not-of': (f) => `${f.field} word "${f.word}" is not a word of the guardrail`,
   'check-drop/section-count': (f) => `the guardrail says ${f.want} sections; the check has ${f.have}`,
+
+  // why a suggested shape (src/shapebuild.js) or sheet check (src/sheetbuild.js) is refused, and why a ~ rule stays Not checked
+  'suggestion-red/not-object': () => 'a suggestion is not an object',
+  'shape-build/no-field': () => 'No field was picked for it, so you judge it at Accept.',
+  'shape-build/no-bound': () => 'The field picked for it has no limit from your words, so it checks nothing; you judge it at Accept.',
+  'shape-build/equals-needs-rule': () => 'equals needs a rule of your own on this field',
+  'shape-build/no-limit': (f) => `${f.name}: no limit from your rule`,
+  'shape-build/count-not-said': () => 'the count is not in your words (say "per" or "each" and the input, e.g. "one summary per resume")',
+  'shape-build/input-not-of-job': (f) => `${f.list} is not an input of this job`,
+  'shape-build/no-at-least': (f) => `rule ${f.rule} gives no "at least <number>" in its own words`,
+  'shape-build/no-shape': () => 'no shape was suggested for the line',
+  'shape-build/line-not-shape': (f) => `line ${f.line} is not a line a shape can be offered for`,
+  'shape-build/more-than-one': () => 'more than one shape was suggested for the line; the first is used',
 };
 
 /**
