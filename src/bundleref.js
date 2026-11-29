@@ -10,6 +10,7 @@ import { readRunList, readExported, runNumbers, runNameOf, runIsAlive } from './
 import { parseJsonl } from './replayio.js';
 import { legsOf } from './legs.js';
 import { readResume, checkpointAgeGate, CHECKPOINT_OUTCOMES } from './reuse.js';
+import { refusalWords } from './refusalwords.js';
 
 /** @param {string} p @returns {boolean} */
 const isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } };
@@ -74,7 +75,7 @@ export function resolveBundleRef(ref, { home, cwd }) {
   if (isDir(asPath)) return { ok: true, dir: asPath };
   const hit = knownBundles(home === undefined ? {} : { home }).find((b) => b.name === ref);
   if (hit) return { ok: true, dir: hit.dir };
-  return { ok: false, why: `"${ref}" is neither a bundle folder nor the name of a bundle you exported (bareloop export makes one)` };
+  return { ok: false, why: refusalWords('bundle-ref', 'unknown', { ref }) };
 }
 
 /**

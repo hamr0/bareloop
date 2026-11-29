@@ -1771,6 +1771,9 @@ export const REFUSAL_WORDS = {
   'launcher/did-not-stop': (f) => `The panel at ${f.url} (pid ${f.pid}) did not stop.`,
   'launcher/still-answers': (f) => `The panel at ${f.url} still answers after ${f.seconds} seconds (pid ${f.pid}).`,
   'launcher/unknown-choice': (f) => `unknown choice ${JSON.stringify(f.choice)} — one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, q`,
+
+  // a bundle reference nobody can resolve (src/bundleref.js)
+  'bundle-ref/unknown': (f) => `"${f.ref}" is neither a bundle folder nor the name of a bundle you exported (bareloop export makes one)`,
 };
 
 /**
