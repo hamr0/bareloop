@@ -51,6 +51,7 @@ import { renderListing, selectionPrompt } from './selection.js';
 import { closeStagesOf } from './plan.js';
 import { MIN_WALL_MS, jobSpecHash } from './job.js';
 import { isObj, isNonEmptyString } from './validate.js';
+import { refusalWords } from './refusalwords.js';
 import { readGrade } from './trend.js';
 import { legsOf } from './legs.js';
 import { checksOf } from './runread.js';
@@ -217,42 +218,42 @@ export function validateEnvelope(input, { job } = {}) {
   /** @type {(code: string, path: string, detail?: string) => void} */
   const red = (code, path, detail) => { reds.push(detail ? { code, path, detail } : { code, path }); };
   if (!isObj(input)) {
-    return { ok: false, reds: [{ code: 'invalid-value', path: '$', detail: 'the reuse envelope is an object { perTryBudgetUsd, perTryWallMs, bridgeTries }' }], envelope: null };
+    return { ok: false, reds: [{ code: 'invalid-value', path: '$', detail: refusalWords('reuse-envelope', 'not-object', {}) }], envelope: null };
   }
   const e = /** @type {Record<string, any>} */ (input);
   for (const key of Object.keys(e)) {
-    if (!['perTryBudgetUsd', 'perTryWallMs', 'bridgeTries'].includes(key)) red('unknown-field', key, 'fields: perTryBudgetUsd, perTryWallMs, bridgeTries');
+    if (!['perTryBudgetUsd', 'perTryWallMs', 'bridgeTries'].includes(key)) red('unknown-field', key, refusalWords('reuse-envelope', 'unknown-field', {}));
   }
 
   // Each number is checked for PRESENCE first and separately: an absent cap and an
   // out-of-bounds one are different operator mistakes, and collapsing them would let a
   // missing number be reported as if a number had been read.
-  if (e.perTryBudgetUsd === undefined) red('missing-required', 'perTryBudgetUsd', 'the per-try money cap, in USD — explicit, never defaulted');
+  if (e.perTryBudgetUsd === undefined) red('missing-required', 'perTryBudgetUsd', refusalWords('reuse-envelope', 'budget-missing', {}));
   else if (!(typeof e.perTryBudgetUsd === 'number' && Number.isFinite(e.perTryBudgetUsd) && e.perTryBudgetUsd > 0)) {
-    red('bounds', 'perTryBudgetUsd', 'a number greater than 0 (cap-not-estimate)');
+    red('bounds', 'perTryBudgetUsd', refusalWords('reuse-envelope', 'budget-bounds', {}));
   }
 
-  if (e.perTryWallMs === undefined) red('missing-required', 'perTryWallMs', 'the per-try wall-clock cap, in ms — explicit, never defaulted');
+  if (e.perTryWallMs === undefined) red('missing-required', 'perTryWallMs', refusalWords('reuse-envelope', 'wall-missing', {}));
   else if (!(typeof e.perTryWallMs === 'number' && Number.isInteger(e.perTryWallMs) && e.perTryWallMs >= MIN_WALL_MS)) {
-    red('bounds', 'perTryWallMs', `integer milliseconds >= ${MIN_WALL_MS} (one close timeout — a try that cannot fund its own close produces an unreadable row, and an unreadable row is a casualty, not evidence: F45)`);
+    red('bounds', 'perTryWallMs', refusalWords('reuse-envelope', 'wall-bounds', { minWallMs: MIN_WALL_MS }));
   }
 
-  if (e.bridgeTries === undefined) red('missing-required', 'bridgeTries', 'how many stored workflows to try before drafting cold — 0 means force-cold');
+  if (e.bridgeTries === undefined) red('missing-required', 'bridgeTries', refusalWords('reuse-envelope', 'tries-missing', {}));
   else if (!(typeof e.bridgeTries === 'number' && Number.isInteger(e.bridgeTries) && e.bridgeTries >= 0)) {
-    red('bounds', 'bridgeTries', 'a non-negative integer (0 = force-cold)');
+    red('bounds', 'bridgeTries', refusalWords('reuse-envelope', 'tries-bounds', {}));
   }
 
   // the composition with the SIGNED spec — tighten only, in both dimensions
   if (isObj(job)) {
     const j = /** @type {Record<string, any>} */ (job);
     if (typeof e.perTryBudgetUsd === 'number' && typeof j.budgetUsd === 'number' && e.perTryBudgetUsd > j.budgetUsd) {
-      red('envelope-widens', 'perTryBudgetUsd', `${e.perTryBudgetUsd} exceeds the signed budget ${j.budgetUsd} — the envelope may only TIGHTEN a signed cap; raising one is a spec edit the operator signs, never a runner's silent raise`);
+      red('envelope-widens', 'perTryBudgetUsd', refusalWords('reuse-envelope', 'budget-widens', { asked: e.perTryBudgetUsd, signed: j.budgetUsd }));
     }
     // an ABSENT maxWallMs is time-unbounded by explicit operator choice, so every wall
     // tightens it — the only widening direction that exists is a bigger number over a
     // stated one
     if (typeof e.perTryWallMs === 'number' && typeof j.maxWallMs === 'number' && e.perTryWallMs > j.maxWallMs) {
-      red('envelope-widens', 'perTryWallMs', `${e.perTryWallMs} exceeds the signed wall ${j.maxWallMs} — the envelope may only TIGHTEN a signed cap`);
+      red('envelope-widens', 'perTryWallMs', refusalWords('reuse-envelope', 'wall-widens', { asked: e.perTryWallMs, signed: j.maxWallMs }));
     }
   }
 
@@ -400,7 +401,7 @@ export async function selectBridge({ registry, job, ask, provider, pinned = null
   const base = { choice: null, reason: '', called: false, refused: false, forcedCold: false, red: null, costUsd: 0, spendComplete: true, candidates: candidates.map((/** @type {any} */ b) => b.name), quarantineSkips, listing: null, pinned };
 
   if (forceCold) {
-    return { ...base, forcedCold: true, reason: 'the operator forced a cold draft — no workflow was offered and no selection call was made' };
+    return { ...base, forcedCold: true, reason: refusalWords('reuse-selection', 'forced-cold', {}) };
   }
   if (candidates.length === 0) {
     return {
@@ -408,8 +409,8 @@ export async function selectBridge({ registry, job, ask, provider, pinned = null
       // "nothing to reuse" and "everything is waiting on YOU" are different facts,
       // and the empty-shelf sentence must not be said about the second
       reason: quarantineSkips.length
-        ? `every workflow this run could have started from is HELD: ${quarantineSkips.map((s) => `${s.name} (${s.reason})`).join('; ')}`
-        : (exclude.length || shortSet ? 'no workflow remains to offer (every candidate was excluded or outside the shortlist)' : 'the registry holds no reusable workflow'),
+        ? refusalWords('reuse-selection', 'held', { list: quarantineSkips.map((s) => `${s.name} (${s.reason})`).join('; ') })
+        : (exclude.length || shortSet ? refusalWords('reuse-selection', 'none-left', {}) : refusalWords('reuse-selection', 'empty-registry', {})),
     };
   }
 
@@ -451,18 +452,18 @@ export async function selectBridge({ registry, job, ask, provider, pinned = null
   const { code } = extractArtifact(result?.text);
   let parsed;
   try { parsed = JSON.parse(code ?? ''); } catch (e) {
-    return { ...base, ...met, red: { code: 'selection-unparseable', path: 'selection', detail: `the answer was not the one JSON object the prompt asks for: ${String(/** @type {Error} */ (e)?.message ?? e)}` } };
+    return { ...base, ...met, red: { code: 'selection-unparseable', path: 'selection', detail: refusalWords('reuse-selection', 'unparseable', { message: String(/** @type {Error} */ (e)?.message ?? e) }) } };
   }
   if (!isObj(parsed)) {
-    return { ...base, ...met, red: { code: 'selection-unparseable', path: 'selection', detail: 'the answer parsed to something other than a JSON object' } };
+    return { ...base, ...met, red: { code: 'selection-unparseable', path: 'selection', detail: refusalWords('reuse-selection', 'not-object', {}) } };
   }
   const p = /** @type {Record<string, any>} */ (parsed);
-  const reason = isNonEmptyString(p.reason) ? p.reason : '(no reason given)';
+  const reason = isNonEmptyString(p.reason) ? p.reason : refusalWords('reuse-selection', 'no-reason', {});
   if (p.choice !== null && !isNonEmptyString(p.choice)) {
-    return { ...base, ...met, reason, red: { code: 'selection-invalid', path: 'choice', detail: 'choice must be an exact name from the listing, or null' } };
+    return { ...base, ...met, reason, red: { code: 'selection-invalid', path: 'choice', detail: refusalWords('reuse-selection', 'choice-name', {}) } };
   }
   if (p.choice !== null && !base.candidates.includes(p.choice)) {
-    return { ...base, ...met, reason, red: { code: 'selection-invalid', path: 'choice', detail: `"${p.choice}" is not on the listing it was given — a pick outside the offered set is never used` } };
+    return { ...base, ...met, reason, red: { code: 'selection-invalid', path: 'choice', detail: refusalWords('reuse-selection', 'off-listing', { choice: p.choice }) } };
   }
 
   // D3's pin rule, both directions. The pin is honoured when confirmed; when it is not,
@@ -1267,9 +1268,7 @@ export function checkpointAgeGate(events, { now = Date.now, ttlMs = PAUSE_TTL_MS
       ...base,
       ok: false,
       applies: true,
-      detail: 'this checkpoint does not record when it paused, so its age is unknown — and an unknown age is not a '
-        + `young one (F6). The TTL is ${Math.round(ttlMs / 86_400_000)} days; start a fresh run rather than resuming a `
-        + 'checkpoint nothing can date.',
+      detail: refusalWords('reuse-checkpoint', 'age-unknown', { ttlDays: Math.round(ttlMs / 86_400_000) }),
     };
   }
   const ageMs = Math.max(0, now() - atMs);
@@ -1281,9 +1280,7 @@ export function checkpointAgeGate(events, { now = Date.now, ttlMs = PAUSE_TTL_MS
       applies: true,
       ageMs,
       pausedAt,
-      detail: `this run paused ${days(ageMs)} days ago and the pause TTL is ${days(ttlMs)} days — the tree, the `
-        + 'toolchain and the job itself have had two months to move, so the evidence the signer would be answering '
-        + 'about is no longer the evidence the run produced. Start a fresh run.',
+      detail: refusalWords('reuse-checkpoint', 'too-old', { ageDays: days(ageMs), ttlDays: days(ttlMs) }),
     };
   }
   return { ...base, ok: true, applies: true, ageMs, pausedAt };
@@ -1312,12 +1309,12 @@ export function resumeTreeGate({ head, seed, dirty }) {
   if (head !== seed) {
     return {
       ok: false,
-      detail: `HEAD is ${String(head).slice(0, 12)}, not the commit the run started from (${String(seed).slice(0, 12)}). Something was committed or rebased after the run stopped. A run never does that itself, so bareloop stops rather than continue on a tree it cannot vouch for. Restore the branch to that commit, or start a new run.`,
+      detail: refusalWords('reuse-resume-tree', 'head-moved', { head: String(head).slice(0, 12), seed: String(seed).slice(0, 12) }),
     };
   }
   // `dirty` is not even read for a verdict: it is the expected state. Named in the return
   // so a caller can report what it is continuing on top of.
-  return { ok: true, detail: dirty ? `continuing a WORKING tree (${dirty.trimEnd().split('\n').length} changed paths) — the dead tries' progress is kept, never reset` : null };
+  return { ok: true, detail: dirty ? refusalWords('reuse-resume-tree', 'working-tree', { paths: dirty.trimEnd().split('\n').length }) : null };
 }
 
 /**
@@ -1472,8 +1469,8 @@ export async function runReuse(opts) {
     emit('envelope-red', { reds: env.reds });
     return done('envelope-red', {
       reds: env.reds,
-      decision: 'The reuse envelope does not compose with the signed job spec, so no run was started.',
-      options: ['correct the envelope (it may only TIGHTEN the signed caps)', 'raise the spec\'s own caps — a spec edit, whose new hash needs re-approval'],
+      decision: refusalWords('reuse-envelope', 'not-composed', {}),
+      options: [refusalWords('reuse-envelope', 'option-correct', {}), refusalWords('reuse-envelope', 'option-raise-caps', {})],
       detail: env.reds.map((r) => `${r.code}:${r.path}${r.detail ? ` — ${r.detail}` : ''}`).join('\n'),
     });
   }
@@ -1494,9 +1491,9 @@ export async function runReuse(opts) {
   // would mint into a directory nobody created is a typo, not a decision.
   if (!registryExists(registryDir)) {
     return done('registry-red', {
-      reds: [{ code: 'registry-missing', path: String(registryDir), detail: 'the registry path is operator-supplied and is never conjured' }],
-      decision: `The bridge registry ${JSON.stringify(registryDir)} does not exist, so no workflow could be offered and no green could be recorded.`,
-      options: ['create the registry directory', 'point --registry at the right one'],
+      reds: [{ code: 'registry-missing', path: String(registryDir), detail: refusalWords('reuse-registry', 'missing', {}) }],
+      decision: refusalWords('reuse-registry', 'not-offered', { registry: JSON.stringify(registryDir) }),
+      options: [refusalWords('reuse-registry', 'option-create', {}), refusalWords('reuse-registry', 'option-point', {})],
     });
   }
 
@@ -1668,15 +1665,14 @@ export async function runReuse(opts) {
         reds: [{
           code: 'green-predates-run',
           path: 'outcome',
-          detail: 'the close was already satisfied before this run did anything (already-green) — nothing here earned '
-            + 'a version, and a plan on the spine did not produce this green',
+          detail: refusalWords('reuse-bridge-row', 'green-predates-run', {}),
         }],
       });
     } else if (verdictClass === 'green' && read.plan === null) {
       // a green with no plan on the spine cannot mint a version — the artifact that
       // inherits is the one that RAN, and there is nothing here to inherit. Reported,
       // never faked with a placeholder.
-      bridgeWrites.push({ name, action: 'none', file: null, reds: [{ code: 'no-plan-executed', path: 'plan', detail: 'the run greened but emitted no accepted plan — nothing to mint (R1: the artifact that inherits is the one that ran)' }] });
+      bridgeWrites.push({ name, action: 'none', file: null, reds: [{ code: 'no-plan-executed', path: 'plan', detail: refusalWords('reuse-bridge-row', 'no-plan', {}) }] });
     } else if (verdictClass === 'green') {
       const meta = {
         name: name ?? job.job,
@@ -1708,8 +1704,7 @@ export async function runReuse(opts) {
         reds: [{
           code: 'run-paused-for-decision',
           path: 'outcome',
-          detail: `the run is waiting on a person (${outcome}) — nothing has been judged yet, so there is no result to `
-            + 'file against this workflow. The row is written by whatever the resumed run finally earns.',
+          detail: refusalWords('reuse-bridge-row', 'paused', { outcome }),
         }],
       });
     } else if (bridge) {
@@ -1759,13 +1754,10 @@ export async function runReuse(opts) {
     if (HUMAN_CHECKPOINTS.includes(row.runOutcome)) {
       return done(row.runOutcome, {
         category: row.runOutcome,
-        decision: 'The run reached a stage only a person can render, and it is waiting on that answer. Every further '
-          + 'try and the cold leg would run the same job to the same question, so the loop stops here rather than '
-          + 'buying attempts nobody can grade yet. Nothing is lost: the run kept everything it did, and it resumes '
-          + 'from this checkpoint once the decision is in.',
+        decision: refusalWords('reuse-stop', 'person-needed', {}),
         options: [
-          'read the evidence package the pause recorded, then answer it and resume this run',
-          'leave it: an unanswered checkpoint expires on its own once the pause TTL is up',
+          refusalWords('reuse-stop', 'option-read-evidence', {}),
+          refusalWords('reuse-stop', 'option-leave', {}),
         ],
       // NOT re-filed, for `interpreter-red`'s reason: the pause already escalated from
       // its own site inside the run, under this same name and with the evidence package
@@ -1774,26 +1766,26 @@ export async function runReuse(opts) {
     }
     const decisions = {
       'unapproved-spec': {
-        decision: `No approval record matches the per-try spec (hash ${trySpecHash}). Tightening the caps with an envelope makes a NEW spec version, and a new version is signed, not inherited — nothing was run.`,
+        decision: refusalWords('reuse-stop', 'unapproved-spec', { hash: trySpecHash }),
         options: [
           // the approval hash, never the per-try spec's: the number an operator TYPES
           // covers all three envelope numbers, and handing over the inner one would send
           // them to sign a version that leaves the try count unsigned
-          `sign this envelope: --approve ${approvalHash} (the approval hash covers all three numbers — per-try budget, per-try wall AND ${resolved ? resolved.bridgeTries : 'the'} tries)`,
-          'use an envelope equal to the spec\'s own caps, which leaves the per-try spec hash-identical',
+          refusalWords('reuse-stop', 'option-sign-envelope', { approvalHash, tries: resolved ? resolved.bridgeTries : 'the' }),
+          refusalWords('reuse-stop', 'option-equal-caps', {}),
         ],
       },
       'job-red': {
-        decision: 'The per-try spec did not validate, so no try can run — every further attempt would reproduce this exact refusal.',
-        options: ['fix the job spec', 'check the envelope: it writes budgetUsd/maxWallMs onto the spec, and both have bounds'],
+        decision: refusalWords('reuse-stop', 'job-red', {}),
+        options: [refusalWords('reuse-stop', 'option-fix-spec', {}), refusalWords('reuse-stop', 'option-check-envelope', {})],
       },
       'smoke-red': {
-        decision: 'The litectx primitive failed its known-answer check. No run verdict is trustworthy on a degraded primitive, and a second try would be judged by the same degraded one.',
-        options: ['fix the primitive/store', 'abandon the run'],
+        decision: refusalWords('reuse-stop', 'smoke-red', {}),
+        options: [refusalWords('reuse-stop', 'option-fix-primitive', {}), refusalWords('reuse-stop', 'option-abandon', {})],
       },
       'close-unsupported': {
-        decision: 'The plan flow cannot execute this job\'s close — it runs commands whose exit codes are truth. Nothing was judged, and no workflow can be graded by a close that will not run, so the next try and the cold leg would refuse identically for $0 apiece.',
-        options: ['restate the close as a staged (or single predicate) close — a spec edit, whose new hash needs re-approval', 'wait for the verdict-classes rung'],
+        decision: refusalWords('reuse-stop', 'close-unsupported', {}),
+        options: [refusalWords('reuse-stop', 'option-restate-close', {}), refusalWords('reuse-stop', 'option-wait-rung', {})],
       },
       'branch-red': {
         // NOT re-filed, for `interpreter-red`'s reason plus one of its own: the runner
@@ -1801,11 +1793,11 @@ export async function runReuse(opts) {
         // state (a patient that is not a git checkout, a crowded branch namespace),
         // never a library failing — the ledger excludes it for exactly that.
         refile: false,
-        decision: 'The run could not create its own work branch, and no job runs on the branch it was handed (PRD v1.57 §3). That is a property of the PATIENT, not of any stored workflow: every further try and the cold leg would refuse identically, for $0 apiece.',
+        decision: refusalWords('reuse-stop', 'branch-red', {}),
         options: [
-          'make the patient a git checkout with at least one commit',
-          'free the work-branch name (delete or rename the stale branches this run collided with)',
-          'abandon the run',
+          refusalWords('reuse-stop', 'option-git-checkout', {}),
+          refusalWords('reuse-stop', 'option-free-branch', {}),
+          refusalWords('reuse-stop', 'option-abandon', {}),
         ],
       },
       'interpreter-red': {
@@ -1816,8 +1808,8 @@ export async function runReuse(opts) {
         // the step-stalled lesson exactly. The stop is still decision-ready in the
         // return value, and the spine still carries the fault's own escalation.
         refile: false,
-        decision: 'The run stopped on a wiring/interpreter fault — the runner or a primitive it was handed is not correctly bound. That is a property of the RUN, not of any stored workflow: every further try would reproduce it, and so would the cold leg.',
-        options: ['fix the wiring the escalation names (provider factory, store binding)', 'abandon the run'],
+        decision: refusalWords('reuse-stop', 'interpreter-red', {}),
+        options: [refusalWords('reuse-stop', 'option-fix-wiring', {}), refusalWords('reuse-stop', 'option-abandon', {})],
       },
     };
     const d = decisions[row.runOutcome];
@@ -1858,9 +1850,9 @@ export async function runReuse(opts) {
     if (resume.approvalHash !== approvalHash) {
       return done('resume-red', {
         category: 'resume-red',
-        decision: 'The run being resumed was signed under a DIFFERENT envelope than this one, so nothing was run — a resume continues one signed run, never any run.',
-        options: ['resume with the envelope the dead run was signed under', 'start a fresh run under this envelope (the dead run\'s tries are then not inherited)'],
-        detail: `dead run's approval hash ${resume.approvalHash}\nthis envelope's approval hash ${approvalHash}`,
+        decision: refusalWords('reuse-stop', 'resume-other-envelope', {}),
+        options: [refusalWords('reuse-stop', 'option-resume-same-envelope', {}), refusalWords('reuse-stop', 'option-fresh-run-envelope', {})],
+        detail: refusalWords('reuse-stop', 'resume-hashes', { dead: resume.approvalHash, now: approvalHash }),
       });
     }
     for (const t of Array.isArray(resume.completed) ? resume.completed : []) {
@@ -1923,14 +1915,14 @@ export async function runReuse(opts) {
       const unfundable = remainingCapUsd <= 0
         ? {
           outcome: 'cap-halt',
-          decision: `Try ${rs.n} was killed with ${prior.spendComplete ? '' : 'at least '}$${prior.spentUsd.toFixed(4)} of its $${envelope.perTryBudgetUsd} already spent, so no money remains to restart it. Money already spent counts against the cap, so a killed try cannot buy a fresh allowance. The run stops here and keeps everything earned so far.`,
-          detail: `remaining for try ${rs.n}: $${remainingCapUsd.toFixed(4)} of $${envelope.perTryBudgetUsd}`,
+          decision: refusalWords('reuse-stop', 'cap-halt', { n: rs.n, complete: prior.spendComplete, spent: prior.spentUsd.toFixed(4), cap: envelope.perTryBudgetUsd }),
+          detail: refusalWords('reuse-stop', 'cap-halt-left', { n: rs.n, left: remainingCapUsd.toFixed(4), cap: envelope.perTryBudgetUsd }),
         }
         : remainingWallMs < MIN_WALL_MS
           ? {
             outcome: 'wall-halt',
-            decision: `Try ${rs.n} was killed with ${(prior.wallMs / 60000).toFixed(1)}min of its ${(envelope.perTryWallMs / 60000).toFixed(1)}min already spent, leaving less than one close timeout. A try that cannot fund its own close produces an unreadable row, and an unreadable row is a casualty rather than evidence (F45), so nothing was launched.`,
-            detail: `remaining for try ${rs.n}: ${remainingWallMs}ms, below the ${MIN_WALL_MS}ms floor (one close timeout)`,
+            decision: refusalWords('reuse-stop', 'wall-halt', { n: rs.n, usedMin: (prior.wallMs / 60000).toFixed(1), capMin: (envelope.perTryWallMs / 60000).toFixed(1) }),
+            detail: refusalWords('reuse-stop', 'wall-halt-left', { n: rs.n, leftMs: remainingWallMs, floorMs: MIN_WALL_MS }),
           }
           : null;
       if (unfundable) {
@@ -1939,9 +1931,9 @@ export async function runReuse(opts) {
           decision: unfundable.decision,
           detail: unfundable.detail,
           options: [
-            'raise the envelope (a bigger per-try budget/wall) and resume again — that is a NEW envelope, so it needs a new signature (--approve the printed hash)',
-            'revise the goal or the close — a spec edit, whose new hash needs re-approval',
-            'abandon the run',
+            refusalWords('reuse-stop', 'option-raise-envelope-resume', {}),
+            refusalWords('reuse-stop', 'option-revise-goal', {}),
+            refusalWords('reuse-stop', 'option-abandon', {}),
           ],
         });
       }
@@ -1958,8 +1950,8 @@ export async function runReuse(opts) {
           // decision it did not make (D3's rule, at the resume seam).
           return done('resume-red', {
             category: 'resume-red',
-            decision: `The workflow the killed run was part-way through (${JSON.stringify(rs.bridge)}) is no longer in the registry, so try ${rs.n} cannot be restarted and nothing was run. Which workflow this run continues from is not the runner's to change.`,
-            options: [`restore ${JSON.stringify(rs.bridge)} to the registry and resume again`, 'start a fresh run (the completed tries are then not inherited)'],
+            decision: refusalWords('reuse-stop', 'bridge-gone', { bridge: JSON.stringify(rs.bridge), n: rs.n }),
+            options: [refusalWords('reuse-stop', 'option-restore-bridge', { bridge: JSON.stringify(rs.bridge) }), refusalWords('reuse-stop', 'option-fresh-run-tries', {})],
             detail: `registry ${registryDir}`,
           });
         }
@@ -2004,15 +1996,15 @@ export async function runReuse(opts) {
 
     if (sel.refused) {
       return done('selection-refused', {
-        decision: `The workflow you pinned (${JSON.stringify(pinned)}) was refused: ${sel.reason}. Nothing was run — which workflow this job starts from is your call, not the runner's.`,
-        options: [`run it anyway by re-pinning ${JSON.stringify(pinned)} after reading the reason`, 'pin a different workflow', 'run cold (--force-cold)'],
+        decision: refusalWords('reuse-stop', 'pin-refused', { pinned: JSON.stringify(pinned), reason: sel.reason }),
+        options: [refusalWords('reuse-stop', 'option-repin', { pinned: JSON.stringify(pinned) }), refusalWords('reuse-stop', 'option-pin-other', {}), refusalWords('reuse-stop', 'option-run-cold', {})],
       });
     }
     if (sel.red) {
       return done('selection-red', {
         reds: [sel.red],
-        decision: `The selection call did not produce a usable answer (${sel.red.code}), so no workflow was chosen and no run was started. Falling back to a cold draft would be spending a run's budget on a decision nobody made.`,
-        options: ['rerun the selection', 'pin a workflow explicitly', 'run cold (--force-cold)'],
+        decision: refusalWords('reuse-stop', 'selection-unusable', { code: sel.red.code }),
+        options: [refusalWords('reuse-stop', 'option-rerun-selection', {}), refusalWords('reuse-stop', 'option-pin-explicit', {}), refusalWords('reuse-stop', 'option-run-cold', {})],
         detail: sel.red.detail,
       });
     }
@@ -2041,17 +2033,13 @@ export async function runReuse(opts) {
   if (coldStop) return coldStop;
   return done(cold.runOutcome, {
     category: 'reuse-exhausted',
-    decision: `Every authorized attempt is spent: ${tries.filter((t) => t.mode === 'bridge').length} workflow ${tries.filter((t) => t.mode === 'bridge').length === 1 ? 'try' : 'tries'} of ${resolved.bridgeTries}, then a cold draft, and the job's own verification is still not satisfied. The envelope pre-authorized exactly this much and no more.`,
+    decision: refusalWords('reuse-stop', 'exhausted', { bridgeTries: tries.filter((t) => t.mode === 'bridge').length, allowed: resolved.bridgeTries }),
     options: [
-      'raise the envelope (more tries, or a bigger per-try budget/wall) and rerun — resume-to-cap, the stop IS the checkpoint',
-      'revise the goal or the close — a spec edit, whose new hash needs re-approval',
-      'abandon the run',
+      refusalWords('reuse-stop', 'option-raise-envelope-rerun', {}),
+      refusalWords('reuse-stop', 'option-revise-goal', {}),
+      refusalWords('reuse-stop', 'option-abandon', {}),
     ],
-    detail: tries.map((t) => `try ${t.n} (${t.mode}${t.bridge ? ` "${t.bridge}"` : ''}): ${t.runOutcome}`
-      + `${t.failingStage ? ` at stage "${t.failingStage}"` : ''}`
-      + ` — ${t.spentUsd === null ? 'spend UNKNOWN' : `${t.spendComplete ? '' : '≥'}$${t.spentUsd.toFixed(4)}`} of $${t.capUsd},`
-      + ` ${typeof t.wallMs === 'number' && Number.isFinite(t.wallMs) ? `${(t.wallMs / 60000).toFixed(1)}min of ${(t.wallCapMs / 60000).toFixed(1)}min` : 'wall UNKNOWN'},`
-      + ` close ${t.closeReached ? 'reached' : 'NEVER REACHED'}`).join('\n'),
+    detail: tries.map((t) => refusalWords('reuse-stop', 'try-line', { n: t.n, mode: t.mode, bridge: t.bridge, runOutcome: t.runOutcome, failingStage: t.failingStage, spentUsd: t.spentUsd, spendComplete: t.spendComplete, capUsd: t.capUsd, wallMs: t.wallMs, wallCapMs: t.wallCapMs, closeReached: t.closeReached })).join('\n'),
   });
 }
 
@@ -2141,13 +2129,13 @@ export function writeGreenRow({ registryDir, bridge = null, meta, record }) {
     // that is refused rather than appended blind
     return sameCloseShape(held, stageNames)
       ? commit(appendGreen(held, record), target, 'appendGreen-shape-forked', mark)
-      : refuseWrite(target, { code: 'shape-fork-collision', path: `${target}.json`, detail: `the derived name for close [${stageNames.join(' → ')}] is already held by an entry of a different shape — refusing to append this green to a recipe another close greened` }, mark);
+      : refuseWrite(target, { code: 'shape-fork-collision', path: `${target}.json`, detail: refusalWords('reuse-bridge-row', 'shape-fork', { stages: stageNames.join(' → ') }) }, mark);
   }
   // A file of that name that `loadRegistry` could not READ is not an absent entry — it
   // is an entry nobody can see, and minting over it destroys whatever greens it held.
   // `loadRegistry` skips-and-reports for that reason; the mint must not undo the skip.
   if (existsSync(join(registryDir, `${target}.json`))) {
-    return refuseWrite(target, { code: 'mint-collision', path: `${target}.json`, detail: 'a file of this name exists but could not be read as a bridge — refusing to mint over it, because whatever greens it holds are not recoverable once overwritten. Repair or move it, then re-run.' }, mark);
+    return refuseWrite(target, { code: 'mint-collision', path: `${target}.json`, detail: refusalWords('reuse-bridge-row', 'mint-collision', {}) }, mark);
   }
   return commit(mintBridge({ ...meta, name: target }, record), target, forked ? 'mint-shape-forked' : 'mint', mark);
 }
@@ -2238,9 +2226,9 @@ export function writeRunGreenRow({ registryDir, job, name, outcome, plan, record
  */
 export function applyDoorDecision({ registryDir, name, runid, decision, at = null }) {
   if (!isNonEmptyString(registryDir) || !registryExists(registryDir)) {
-    return { ok: false, reds: [{ code: 'registry-missing', path: String(registryDir), detail: 'the registry path is operator-supplied and is never conjured' }], released: false, file: null };
+    return { ok: false, reds: [{ code: 'registry-missing', path: String(registryDir), detail: refusalWords('reuse-registry', 'missing', {}) }], released: false, file: null };
   }
-  if (!isNonEmptyString(name)) return { ok: false, reds: [{ code: 'invalid-value', path: 'name', detail: 'the workflow this run wrote its row against' }], released: false, file: null };
+  if (!isNonEmptyString(name)) return { ok: false, reds: [{ code: 'invalid-value', path: 'name', detail: refusalWords('reuse-bridge-row', 'door-name', {}) }], released: false, file: null };
   const file = join(registryDir, `${name}.json`);
   const loaded = loadBridge(file);
   if (!loaded.ok) return { ok: false, reds: loaded.reds, released: false, file: null };
