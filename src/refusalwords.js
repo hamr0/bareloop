@@ -2082,6 +2082,8 @@ export const REFUSAL_WORDS = {
   'thinking/ignored': () => 'thinking on (the model thought anyway)',
   'thinking/not-confirmed': (f) => `thinking ${f.mode} (not confirmed)`,
   'thinking/not-verified': (f) => `thinking ${f.mode} (not verified for this model)`,
+  // a key check that could not run (src/panel/authorroutes.js)
+  'provider-probe/no-usable-key': () => 'no usable key to check reachability with',
 };
 
 /**

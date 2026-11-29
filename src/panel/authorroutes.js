@@ -259,7 +259,7 @@ export function createAuthorRoutes(opts) {
       if (keyStatus !== 'found') {
         send(200, {
           ok: true, envKey: keyName, keyStatus, keyProblem: problem,
-          reachability: { checked: false, reachable: null, modelListed: null, status: null, note: 'no usable key to check reachability with' },
+          reachability: { checked: false, reachable: null, modelListed: null, status: null, note: refusalWords('provider-probe', 'no-usable-key', {}) },
         });
         return true;
       }
