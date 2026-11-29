@@ -501,6 +501,36 @@ export const REFUSAL_WORDS = {
   'close-gates/nothing-red-check': () => 'check the close is measuring the right thing (a tool that scans nothing exits clean)',
   'close-gates/nothing-red-sharper': () => 're-author the close from a sharper description of what is wrong today',
   'close-gates/nothing-red-abandon': () => 'the job may already be done \u2014 abandon it',
+  // the run-level write routes of the panel (src/panel/runroutes.js): what Stop, Accept, Rerun, Pause, Resume and Remove from Needs you refuse with, and what the engine's own refusal is shown as
+  'run-route/no-such-run': () => 'no such run',
+  'run-route/not-running': () => 'This run is not running, so there is nothing to stop.',
+  'run-route/still-starting': () => 'The run is still starting \u2014 it has not written its log yet. Try again in a moment.',
+  'run-route/stop-write-failed': (f) => `could not write the stop request: ${f.message}`,
+  'run-route/still-running': (f) => `This run is still running, so there is nothing to ${f.decide} yet.`,
+  'run-route/not-waiting-accept': () => 'This run is not waiting for your Accept (it opened no review door, the door was already answered, or it has expired).',
+  'run-route/not-waiting-other': (f) => `This run is not waiting for your answer, so it cannot be ${f.what} (it opened no review door, the door was already answered, or it has expired).`,
+  'run-route/rerun-words': () => 'Write what you want done differently, then press Rerun. Your words are what the next attempt is given.',
+  'run-route/no-signed-job': () => 'The signed job this run was judged by cannot be found on disk, so its door cannot be answered from here. Nothing was recorded.',
+  'run-route/engine-start-failed': (f) => `could not start the engine: ${f.message}`,
+  'run-route/waiting-accept': () => 'This run is waiting for your Accept, so it stays in Needs you until you answer it.',
+  'run-route/not-in-needs': () => 'This run is not in Needs you, so there is nothing to remove.',
+  'run-route/record-failed': (f) => `could not record it: ${f.message}`,
+  'run-route/resume-unavailable': (f) => `Resume is not available for this run (${f.why}).`,
+  'run-route/money-cap-number': () => 'the money cap must be a number above 0',
+  'run-route/time-cap-number': () => 'the time cap must be a number of minutes above 0',
+  'run-route/money-cap-low': (f) => `The money cap must be above what is already spent (${f.complete ? '' : 'at least '}${f.spent}) \u2014 raise it, then Resume.`,
+  'run-route/time-cap-low': (f) => `The time cap must be above the time already used (${f.minutes} min) \u2014 raise it, then Resume.`,
+  'run-route/monthly-config': (f) => `${f.message} \u2014 refusing rather than guess the monthly limit`,
+  'engine-refusal/outside': (f) => {
+    const files = Array.isArray(f.files) ? f.files : [];
+    const shown = files.length > 0 ? `: ${files.join(', ')}${Number(f.n) > files.length ? ` and ${Number(f.n) - files.length} more` : ''}` : '';
+    return `${f.n === 1 ? 'a file changed' : `${f.n} files changed`} outside ${f.prefixes}${shown}`;
+  },
+  'engine-refusal/accept-outside': (f) => `Accept did not go through: ${f.outside}. Nothing was recorded.`,
+  'engine-refusal/accept-checks': (f) => `Accept did not go through: the check ${f.shown}${f.more} said no. Nothing was recorded.`,
+  'engine-refusal/not-started': (f) => `${f.action} did not start. Nothing was spent on it. The details are in ${f.logFile}.`,
+  'engine-refusal/pause-failed': (f) => `Pause did not go through. Nothing was recorded. The details are in ${f.logFile}.`,
+  'engine-refusal/accept-failed': (f) => `Accept did not go through. Nothing was recorded. The details are in ${f.logFile}.`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
@@ -559,3 +589,13 @@ export const placeReasonWords = (reason) => ({
   'no-file': refusalWords('place-reason', 'no-file', {}),
   'empty-text': refusalWords('place-reason', 'empty-text', {}),
 }[String(reason)] ?? refusalWords('place-reason', 'no-file', {}));
+
+/** the sentence src/userrun.js writes when a door refuses to record a decision, and its reader {@link isPlainRefusalLine}
+ * @param {unknown} decision @returns {string} */
+export const doorRefusedLine = (decision) => `DOOR REFUSED (${decision}) \u2014 nothing was recorded and nothing was released.`;
+/** the sentence src/userrun.js writes when a paused run's checkpoint is too old to resume
+ * @param {unknown} detail @returns {string} */
+export const checkpointExpiredLine = (detail) => `CHECKPOINT EXPIRED \u2014 ${detail}`;
+/** whether a line of an engine log is one of the plain sentences bareloop writes for a person (its "Nothing spent." / "Nothing was spent." refusals, {@link doorRefusedLine}, {@link checkpointExpiredLine}): the reader of the writers above
+ * @param {string} line @returns {boolean} */
+export const isPlainRefusalLine = (line) => /(?:\bNothing (?:was )?spent\.|^DOOR REFUSED \(.*\) \u2014 nothing was recorded|^CHECKPOINT EXPIRED \u2014 )/.test(line);

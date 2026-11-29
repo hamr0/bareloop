@@ -84,7 +84,7 @@ import { claimRun, monthlyRefusalText, legSpend, chainSpend } from './monthly.js
 import { ConfigError } from './config.js';
 import { learnAtRunEnd, handedHints, releaseRun } from './learnstore.js';
 import { commandFor } from './invoke.js';
-import { endNotStarted } from './refusalwords.js';
+import { endNotStarted, doorRefusedLine, checkpointExpiredLine } from './refusalwords.js';
 import { keyNameFor, keyValueOf, priceReadout, ratesFor, ratesOfLine, resolveWorker, rowsForHome, REFUSE_NAME_MODEL } from './providerrows.js';
 // the banner's wall arithmetic, extracted so it is reachable by a test (F83): the
 // end-of-run readout sits past the approval gate, so nothing could ever drive it here
@@ -777,7 +777,7 @@ async function execute(ctx) {
     // an age comparison of its own.
     const age = checkpointAgeGate(deadEvents);
     if (!age.ok) {
-      err(`CHECKPOINT EXPIRED — ${age.detail}`);
+      err(checkpointExpiredLine(age.detail));
       err('The work is still on the run\'s own branch; what has expired is the DECISION, not the tree. The levers are yours:');
       err('  - start a fresh run against the current tree (the same hash, nothing to re-sign);');
       err(`  - or revise the goal/spec in ${SPEC_DESC} — a spec edit, so the hash changes and you sign the new one;`);
@@ -1268,7 +1268,7 @@ async function execute(ctx) {
     if (RULING.decision !== 'pause' && placeFactsOf(spec).length > 0) {
       const doorPlaceValues = placeValuesOfEvents(doorEvents ?? []);
       if (doorPlaceValues === null) {
-        err(`DOOR REFUSED (${RULING.decision}) — nothing was recorded and nothing was released.`);
+        err(doorRefusedLine(RULING.decision));
         err(NO_PLACE_RECORD_WORDS);
         throw new ExitSignal(2);
       }
@@ -1323,7 +1323,7 @@ async function execute(ctx) {
       emit: makeSpine(doorSpineFile, { startSeq: doorEvents?.at(-1)?.seq ?? 0 }),
     });
     if (!ans.ok) {
-      err(`\nDOOR REFUSED (${RULING.decision}) — nothing was recorded and nothing was released.`);
+      err(`\n${doorRefusedLine(RULING.decision)}`);
       for (const r of ans.reds) err(`  ${r.code}:${r.path} — ${r.detail}`);
       if (ans.mechanical?.stages?.length) {
         err('  the mechanical re-run, stage by stage:');

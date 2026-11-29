@@ -46,6 +46,6 @@ test('guard: the literal "waiting for your answer" lives only in src/checklist.j
     }
   };
   walk(src);
-  // runroutes.js: the Accept door's "not waiting for your answer" refusal is a different sentence about a run, not a row reason
-  assert.deepEqual(hits.sort(), ['checklist.js', 'panel/runroutes.js']);
+  // refusalwords.js (moved there from panel/runroutes.js): the Accept door's "not waiting for your answer" refusal is a different sentence about a run, not a row reason
+  assert.deepEqual(hits.sort(), ['checklist.js', 'refusalwords.js']);
 });
