@@ -2094,6 +2094,10 @@ export const REFUSAL_WORDS = {
   'run-stop/drained': () => 'process drained with no job-end — a provider call never settled (F140)',
   'run-stop/smoke-red': (f) => `The ${f.primitive} primitive failed its known-answer check — no run verdict is trustworthy on a degraded primitive.`,
   'run-stop/pricing-red': () => 'A provider result carried no priced cost — the hard cap cannot govern spend it cannot see (unpriced is never free, F6).',
+  // a close that fell back, questions left open, a pointing step that failed (src/authorreadout.js)
+  'readout/fell-back': (f) => `FELL BACK  ${f.from} broke ${f.count} check(s) (${f.stages}) — kept ${f.to} instead`,
+  'readout/open-questions': (f) => `open questions  ${f.count} — the confirm turn hit its 2-round cap with a "fix" still pending; read these before you sign`,
+  'readout/pointing-failed': (f) => `· pointing failed (${f.reason}); those rules are asked about`,
 };
 
 /**

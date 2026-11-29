@@ -71,7 +71,7 @@ export function fellBackLines(authoring) {
   const fb = authoring?.fellBack;
   if (!fb) return [];
   const stages = fb.brokenStages?.length ? fb.brokenStages.join(', ') : '(unnamed)';
-  return [`FELL BACK  ${fb.from} broke ${fb.brokenStages?.length ?? 0} check(s) (${stages}) — kept ${fb.to} instead`];
+  return [refusalWords('readout', 'fell-back', { from: fb.from, count: fb.brokenStages?.length ?? 0, stages, to: fb.to })];
 }
 
 /**
@@ -89,8 +89,7 @@ export function fellBackLines(authoring) {
 export function openQuestionLines(confirmed) {
   const qs = confirmed?.openQuestions ?? [];
   if (!qs.length) return ['open questions  (none)'];
-  const lines = [`open questions  ${qs.length} — the confirm turn hit its 2-round cap with a "fix" still pending; read `
-    + 'these before you sign'];
+  const lines = [refusalWords('readout', 'open-questions', { count: qs.length })];
   for (const q of qs) lines.push(`  ? ${q}`);
   return lines;
 }
@@ -190,7 +189,7 @@ export function phaseLine(phase, data = {}) {
     case 'shape-skipped': return `· ${refusalWords('draft-note', 'shape-skipped', { reason: data.reason ?? 'unknown' })}`;
     case 'look-done': return `· look ${data.state ?? 'unknown'} — ${data.facts ?? 0} fact(s) can be checked`;
     case 'fence-point': return '· pointing at the files your rules keep as they are…';
-    case 'fence-point-done': return data.reason ? `· pointing failed (${data.reason}); those rules are asked about` : `· ${data.kept ?? 0} of ${data.sent ?? 0} pointer(s) proved by code`;
+    case 'fence-point-done': return data.reason ? refusalWords('readout', 'pointing-failed', { reason: data.reason }) : `· ${data.kept ?? 0} of ${data.sent ?? 0} pointer(s) proved by code`;
     case 'ledger-suggest': return '· suggesting extra checks from your input…';
     case 'ledger-built': { const rows = Array.isArray(data.rows) ? data.rows : []; const not = rows.filter((/** @type {any} */ r) => r.state === 'not-checked').length; return `· the list of checks: ${rows.length} row(s), ${not} not checked`; }
     case 'draft-ledger-try': return `·   ${data.label}: ${data.kept ?? '?'} edit(s) kept, ${(data.refused ?? []).length} refused`;
