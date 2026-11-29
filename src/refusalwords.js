@@ -77,6 +77,8 @@ const NOTHING_RUN_SENTENCE = `${NOTHING_RUN[0].toUpperCase()}${NOTHING_RUN.slice
 /** the sentence every refusal of a run that cannot be exported as a repo job starts with */
 const EXPORT_REPO_ONLY = 'only repo jobs can be exported for now';
 
+/** what a stop of the newest-ticket look says last: the cause is fixed outside, then the job is started again */
+const TICKET_NEXT_AGAIN = 'Fix that, then start the job again.';
 /** what a stop the person asked for says first (the words the Run tab and the Ended block read) */
 const STOPPED_BY_PERSON = "stopped at the person's request";
 /** the last sentence of every refusal at a run's start */
