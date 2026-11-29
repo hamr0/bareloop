@@ -1774,6 +1774,30 @@ export const REFUSAL_WORDS = {
 
   // a bundle reference nobody can resolve (src/bundleref.js)
   'bundle-ref/unknown': (f) => `"${f.ref}" is neither a bundle folder nor the name of a bundle you exported (bareloop export makes one)`,
+
+  // what `bareloop run <bundle>` says when it stops, and the raises it shows back (src/bundlerun.js, src/bundleref.js); a person runs these on the command line
+  'bundle-run/raise-budget': (f) => `This raises the $ cap from $${f.old} to $${f.new}.`,
+  'bundle-run/raise-wall': (f) => `This raises the time cap from ${f.old} min to ${f.new} min.`,
+  'bundle-run/no-bundles': () => 'No exported bundles yet. Export one with 7.',
+  'bundle-run/no-bundle-chosen': () => 'No bundle chosen, nothing run.',
+  'bundle-run/no-repo-chosen': () => 'No repo chosen, nothing run.',
+  'bundle-run/nothing-chosen': () => 'Nothing chosen, nothing run.',
+  'bundle-run/not-signed-quit': () => 'Not signed, nothing run.',
+  'bundle-run/no-model-chosen': () => 'No model chosen, nothing run.',
+  'bundle-run/not-a-number': (f) => `"${f.pick}" is not one of the numbers above.`,
+  'bundle-run/bad-budget': (f) => `--budget must be a number, got ${f.got}`,
+  'bundle-run/bad-wall': (f) => `--wall must be a number of minutes, got ${f.got}`,
+  'bundle-run/raise-not-signed': () => 'Not signed (only "yes" signs a raise) — the caps stay as signed. Nothing ran.',
+  'bundle-run/bundle-not-signed': () => 'Not signed (only "yes" signs a bundle) — nothing ran.',
+  'bundle-run/approve-required': (f) => `--approve ${f.hash} is required for the first run of an unblessed bundle`,
+  'bundle-run/resume-bad-id': (f) => `--resume ${f.id} is not a run id of this bundle`,
+  'bundle-run/resume-no-record': (f) => `--resume ${f.id}: no readable ${f.file} — not a run of this bundle (or one that never started)`,
+  'bundle-run/resume-no-tree': (f) => `--resume ${f.id}: ${f.file} does not record a worktree, seed and repo`,
+  'bundle-run/resume-other-repo': (f) => `--repo ${f.repo} is not the repo run ${f.id} used (${f.used}) — a resume re-enters that run's own worktree`,
+  'bundle-run/resume-tree-gone': (f) => `--resume ${f.id}: its worktree ${f.tree} is gone — a resume needs the tree the halted run left`,
+  'bundle-run/repo-not-git': (f) => `--repo ${f.repo} must be a git repository with at least one commit: ${f.message}`,
+  'bundle-run/worktree-exists': (f) => `worktree already exists: ${f.tree}`,
+  'bundle-run/commit-failed': (f) => `the final commit FAILED, the work is still in the worktree uncommitted: ${f.message}`,
 };
 
 /**
