@@ -135,7 +135,7 @@ test('endedFor: the table — every outcome maps to its fixed reason, next line 
   assert.deepEqual(cap.rows, [['raise the cap:', 'Cap $ on the Chat card'], ['then:', 'press Resume']]);
   assert.equal(cap.next, 'raise the cap: Cap $ on the Chat card\nthen: press Resume', 'next stays the plain-text form of the rows');
   assert.deepEqual(cap.actions, [{ id: 'resume', label: 'Resume' }, { id: 'reuse', label: 'Reuse workflow' }], 'Resume then Reuse workflow');
-  assert.equal(cap.line, 'money cap — resume');
+  assert.equal(cap.line, 'money cap reached — resume');
 
   const wall = live('wall-halt', { o: { resume: ok } });
   assert.equal(wall.reason, 'Time cap reached.');
@@ -248,7 +248,7 @@ test('getRunDetail + listRuns: a cap-halt run carries the Ended block, the Resum
   assert.equal(d.resume.spentUsd, 8);
   assert.equal(typeof d.resume.wallUsedMs, 'number', 'the time used so far rides with the resume plan — the route\'s time refusal reads the same figure');
   const row = listRuns({ home }).find((r) => r.runid === 'cap1');
-  assert.equal(row.endedLine, 'money cap — resume');
+  assert.equal(row.endedLine, 'money cap reached — resume');
   assert.equal(row.glyph, '■', 'a capped run wears the stop sign (hamr 2026-11-24)');
 });
 
@@ -537,7 +537,7 @@ const DETAIL = {
   glyph: '✗',
   died: false,
   ended: {
-    reason: 'Money cap reached ($8.00 of $8.00).', next: 'raise the cap: Cap $ on the Chat card\nthen: press Resume', rows: [['raise the cap:', 'Cap $ on the Chat card'], ['then:', 'press Resume']], line: 'money cap — resume', actions: [{ id: 'resume', label: 'Resume' }],
+    reason: 'Money cap reached ($8.00 of $8.00).', next: 'raise the cap: Cap $ on the Chat card\nthen: press Resume', rows: [['raise the cap:', 'Cap $ on the Chat card'], ['then:', 'press Resume']], line: 'money cap reached — resume', actions: [{ id: 'resume', label: 'Resume' }],
   },
   resume: {
     budgetUsd: 8, maxWallMin: 60, spentUsd: 8, spendComplete: true, wallUsedMs: 61 * 60_000 - 5_000,

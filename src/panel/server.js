@@ -45,7 +45,7 @@ import { jobTypeLine, sourceOf } from '../sourcedefaults.js';
 import { rangeTokens } from '../rangereview.js';
 import { draftingPartFor, sessionDirForRow, readDraftSteps, readDraftLedger, mmss, stepped } from '../draftspend.js';
 import { isAgree } from '../pagemap.js';
-import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduledWords, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS } from '../refusalwords.js';
+import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduledWords, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS, withResume } from '../refusalwords.js';
 import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
 } from '../replayio.js';
@@ -321,7 +321,7 @@ function deriveDeath(row, records, outcome) {
   const last = withTs.length ? withTs[withTs.length - 1] : null;
   const when = last ? formatTimestamp(last.ts) : 'an unknown time';
   const lastThing = `${describeLastRecord(last)} at ${when}`;
-  const why = `died — no ending was recorded (killed, crashed, or the machine slept). Last thing it did: ${lastThing}.`;
+  const why = refusalWords('run-died', 'why', { lastThing });
 
   return {
     died: true, why, lastThing, ...floors,
@@ -436,14 +436,14 @@ export function legDividersFor(spineRecords, parts) {
     // the kind of ending comes from the owner (src/legs.js endOf); only the sentence is spelled here
     const e = endOf({ leg: { outcome: a === 'died' || a === null ? null : a, records: [] }, cutBy: 'leg' });
     let stopped;
-    if (e.end === 'capped-money') stopped = `money cap reached (${money})`;
-    else if (e.end === 'capped-time') stopped = 'time cap reached';
+    if (e.end === 'capped-money') stopped = refusalWords('leg-stop', 'money-cap', { money });
+    else if (e.end === 'capped-time') stopped = refusalWords('leg-stop', 'time-cap', {});
     else if (e.end === 'provider') stopped = END_WORDS.provider;
-    else if (e.end === 'check-timeout') stopped = 'your tests did not finish';
-    else if (e.end === 'stalled') stopped = 'a step stopped making progress';
-    else if (e.end === 'stopped') stopped = 'you stopped it';
-    else if (a === 'hitl-pause') stopped = 'paused for a decision';
-    else if (e.end === 'died') stopped = 'no ending was recorded';
+    else if (e.end === 'check-timeout') stopped = refusalWords('leg-stop', 'tests', {});
+    else if (e.end === 'stalled') stopped = refusalWords('leg-stop', 'stalled', {});
+    else if (e.end === 'stopped') stopped = refusalWords('leg-stop', 'you-stopped', {});
+    else if (a === 'hitl-pause') stopped = refusalWords('leg-stop', 'paused', {});
+    else if (e.end === 'died') stopped = refusalWords('leg-stop', 'no-ending', {});
     else stopped = String(a);
     const at = typeof l.start?.at === 'string' ? l.start.at : (typeof l.start?.ts === 'string' ? l.start.ts : null);
     const hasParts = parts.some((p) => typeof p.leg === 'number' && p.leg === l.leg);
@@ -586,7 +586,7 @@ function endedBase(summary, death, o) {
     return {
       reason: refusalWords('run-ended', 'died', { last: death.lastThing }),
       ...resumeOr('Resume.'),
-      line: resumeOk ? 'no ending recorded — resume' : 'no ending recorded',
+      line: withResume(refusalWords('run-line', 'no-ending', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
@@ -603,7 +603,7 @@ function endedBase(summary, death, o) {
     return {
       reason: refused.kind === 'arg-missing' ? refusalWords('run-ended', 'arg-missing', { param: refused.param, tool: refused.tool }) : refusalWords('run-ended', 'arg-wrong', { param: refused.param, tool: refused.tool, got: refused.got, expected: refused.expected }),
       next: CHANGE,
-      line: 'tool call refused',
+      line: refusalWords('run-line', 'tool-refused', {}),
       actions: [],
     };
   }
@@ -619,24 +619,24 @@ function endedBase(summary, death, o) {
     const e = endOf({ own: { green: false, outcome }, trip: { category: cat }, legCap: capKindOf({ outcome, category: cat, moneyHalt: o.moneyHalt }) });
     if (e.end === 'capped-money') {
       return {
-        reason: refusalWords('run-ended', 'money-cap', { ...capFacts(summary) }), next: CHANGE, line: 'money cap', actions: [],
+        reason: refusalWords('run-ended', 'money-cap', { ...capFacts(summary) }), next: CHANGE, line: refusalWords('run-line', 'money-cap', {}), actions: [],
       };
     }
     if (e.ladder && typeof strikes === 'number' && typeof limit === 'number') {
       return {
         reason: refusalWords('run-ended', 'fix-loop', { strikes, limit }),
         next: CHANGE,
-        line: 'stopped improving',
+        line: refusalWords('run-line', 'stopped-improving', {}),
         actions: [],
       };
     }
     if (e.end === 'capped-time') {
-      return { reason: refusalWords('run-ended', 'time-cap', {}), next: CHANGE, line: 'time cap', actions: [] };
+      return { reason: refusalWords('run-ended', 'time-cap', {}), next: CHANGE, line: refusalWords('run-line', 'time-cap', {}), actions: [] };
     }
     if (e.end === 'provider') {
       const d = detailOf(summary.stopReason);
       return {
-        reason: refusalWords('run-ended', 'provider', { detail: d }), next: CHANGE, line: 'the model provider failed', actions: [],
+        reason: refusalWords('run-ended', 'provider', { detail: d }), next: CHANGE, line: refusalWords('run-line', 'provider-failed', {}), actions: [],
       };
     }
   }
@@ -649,7 +649,7 @@ function endedBase(summary, death, o) {
       return {
         reason: refusalWords('run-ended', 'not-delivered', {}),
         ...(earned ? splitNext([['fix the destination:', 'the Destination'], ['then:', 'press Reuse workflow']]) : { next: CHANGE }),
-        line: `${GOAL_MET_LINE} — not delivered`,
+        line: refusalWords('run-line', 'not-delivered', { goalMet: GOAL_MET_LINE }),
         actions: earned ? REUSE : [],
       };
     }
@@ -662,7 +662,7 @@ function endedBase(summary, death, o) {
     return {
       reason: refusalWords('run-ended', 'money-cap', { ...capFacts(summary) }),
       ...resumeRows([['raise the cap:', 'Cap $ on the Chat card'], ['then:', 'press Resume']]),
-      line: resumeOk ? 'money cap — resume' : 'money cap',
+      line: withResume(refusalWords('run-line', 'money-cap', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
@@ -670,7 +670,7 @@ function endedBase(summary, death, o) {
     return {
       reason: refusalWords('run-ended', 'time-cap', {}),
       ...resumeRows([['raise the time:', 'Time cap (min) on the Chat card'], ['then:', 'press Resume']]),
-      line: resumeOk ? 'time cap — resume' : 'time cap',
+      line: withResume(refusalWords('run-line', 'time-cap', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
@@ -679,7 +679,7 @@ function endedBase(summary, death, o) {
     return {
       reason: refusalWords('run-ended', 'you-stopped', {}),
       ...resumeOr('Resume.'),
-      line: resumeOk ? 'you pressed Stop — resume' : 'you pressed Stop',
+      line: withResume(refusalWords('run-line', 'you-pressed-stop', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
@@ -688,7 +688,7 @@ function endedBase(summary, death, o) {
     return {
       reason: checkTimeoutWords(esc?.limitMs),
       ...resumeOr('Resume.'),
-      line: resumeOk ? 'tests did not finish — resume' : 'tests did not finish',
+      line: withResume(refusalWords('run-line', 'tests-unfinished', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
@@ -697,7 +697,7 @@ function endedBase(summary, death, o) {
     return {
       reason: refusalWords('run-ended', 'provider', { detail: d }),
       ...resumeOr('Resume.'),
-      line: resumeOk ? 'the model provider failed — resume' : 'the model provider failed',
+      line: withResume(refusalWords('run-line', 'provider-failed', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
@@ -705,7 +705,7 @@ function endedBase(summary, death, o) {
     return {
       reason: refusalWords('run-ended', 'stalled', {}),
       ...resumeRows([['resume:', 'press Resume'], ['or change the job:', 'press Reuse workflow']]),
-      line: resumeOk ? 'step stalled — resume' : 'step stalled',
+      line: withResume(refusalWords('run-line', 'step-stalled', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
@@ -715,7 +715,7 @@ function endedBase(summary, death, o) {
     return {
       reason: refusalWords('run-ended', 'replan-cut', {}),
       next: CHANGE,
-      line: 'replan cut off',
+      line: refusalWords('run-line', 'replan-cut', {}),
       actions: [],
     };
   }
@@ -724,7 +724,7 @@ function endedBase(summary, death, o) {
     return {
       reason: refusalWords('run-ended', 'goal-not-met', { detail: d }),
       next: CHANGE,
-      line: 'checks said no',
+      line: refusalWords('run-line', 'checks-said-no', {}),
       actions: [],
     };
   }
@@ -732,7 +732,7 @@ function endedBase(summary, death, o) {
     return {
       reason: refusalWords('run-ended', 'check-broke', {}),
       next: CHANGE,
-      line: 'check broke',
+      line: refusalWords('run-line', 'check-broke', {}),
       actions: [],
     };
   }
@@ -740,7 +740,7 @@ function endedBase(summary, death, o) {
   return {
     reason: refusalWords('run-ended', 'other', { code: outcome }),
     next: CHANGE,
-    line: 'stopped before the work',
+    line: refusalWords('run-line', 'before-work', {}),
     actions: [],
   };
 }
@@ -1525,8 +1525,8 @@ function changedOf(out, writeScope) {
     const outside = paths.filter((p) => !inside(p));
     const allowed = prefixes.map((x) => (writeScope.includes(`${x}/**`) || writeScope.includes(`${x}/*`) ? `${x}/` : x)).join(', ');
     scopeLine = outside.length === 0
-      ? `only ${allowed} was allowed; the run wrote ${paths.length} file${paths.length === 1 ? '' : 's'}, no other.`
-      : `only ${allowed} was allowed, but the run wrote ${outside.join(', ')}.`;
+      ? refusalWords('result-scope', 'inside', { allowed, count: paths.length })
+      : refusalWords('result-scope', 'outside', { allowed, outside: outside.join(', ') });
   }
   return {
     head, files: paths.length, paths, plus, minus, edits: edits.length, anyCut, byFile: [...byPath.values()],
@@ -3043,7 +3043,7 @@ function stepRoundsPage(runid, row, part, q, opts) {
     blocks.push({ seq: r.seq, rows });
   });
   for (const w of windows) {
-    if (!w.a) continue; // a try cut off before its checks ran has no check row
+    if (!w.a) continue; // a try that was cut off before any check has no check row
     const passed = w.a.checks.filter((/** @type {any} */ c) => c.pass).length;
     const failed = w.a.checks.length - passed;
     const named = w.a.checks.find((/** @type {any} */ c) => c.type === 'check-passes');
@@ -3293,11 +3293,11 @@ function enrichPartsWithStageKind(parts, kindMeta, spec = null) {
 }
 
 /** the words for a try the wall (or a cap, or a stop) ended before any of its checks ran (D2) */
-const CUT_OFF_WORDS = 'cut off before its checks ran';
+const CUT_OFF_WORDS = refusalWords('audit-try', 'cut-off', {});
 
 /** the words for a try no check ran in and that the person stopped, or that died (the Audit grid's "?" row) */
-const STOPPED_WORDS = 'you stopped it, no check ran';
-const DIED_WORDS = 'died, no check ran';
+const STOPPED_WORDS = refusalWords('audit-try', 'you-stopped', {});
+const DIED_WORDS = refusalWords('audit-try', 'died', {});
 
 /**
  * The Audit grid's "?" row words for a fix try that ended with no verdict (`attempt.stop`, src/replay.js): ONE table, code-owned.
@@ -3309,7 +3309,7 @@ const DIED_WORDS = 'died, no check ran';
 function noVerdictWords(stop) {
   // the kind of ending comes from the owner (src/legs.js endOf); the provider failure has ONE wording (hamr 2026-11-26, ruling 4)
   const e = endOf({ own: { green: false, outcome: 'escalated' }, trip: { category: stop.what } });
-  if (e.end === 'provider') return stop.detail ? `${END_WORDS.provider} (${stop.detail}), no check ran` : `${END_WORDS.provider}, no check ran`;
+  if (e.end === 'provider') return stop.detail ? refusalWords('audit-try', 'provider-detail', { provider: END_WORDS.provider, detail: stop.detail }) : refusalWords('audit-try', 'provider', { provider: END_WORDS.provider });
   if (stop.by === 'run-end' && e.end === 'stopped') return STOPPED_WORDS;
   return CUT_OFF_WORDS;
 }
@@ -3411,7 +3411,7 @@ function ordinal(n) {
 
 /**
  * The step card's extra line (PRD v1.106 Part 5 G): "5 tries · last try: 1 check passed, 1 failed", with the cut-off try named when there is one
- * ("4 tries (the 4th cut off before its checks ran) · last try: no checks ran"). Words for what passed and failed, never a fraction. `null`
+ * (the table's audit-try rows: how many tries, whether the last was cut off, what its checks did). Words for what passed and failed, never a fraction. `null`
  * when the step has no graded try (an old spine).
  * @param {Array<{n: number, cutOff: boolean, passed: number, failed: number, ran: number}>} tries
  * @returns {string|null}
@@ -3422,7 +3422,7 @@ export function triesLineOf(tries) {
   const count = `${tries.length} ${tries.length === 1 ? 'try' : 'tries'}${last.cutOff ? ` (the ${ordinal(last.n)} ${CUT_OFF_WORDS})` : ''}`;
   const checks = (/** @type {number} */ n) => `${n} ${n === 1 ? 'check' : 'checks'}`;
   let lastWords;
-  if (last.cutOff || last.ran === 0) lastWords = 'no checks ran';
+  if (last.cutOff || last.ran === 0) lastWords = refusalWords('audit-try', 'none-ran', {});
   else if (last.failed === 0) lastWords = `${checks(last.passed)} passed`;
   else if (last.passed === 0) lastWords = `${checks(last.failed)} failed`;
   else lastWords = `${checks(last.passed)} passed, ${last.failed} failed`;
@@ -3450,7 +3450,7 @@ export function toolsTallyLine(byTool, blocked) {
 }
 
 /**
- * A step's tries in order: each graded try (it ran checks) and, last, the one cut off before its checks ran (D2). `ran` is how many checks ran,
+ * A step's tries in order: each graded try (it ran checks) and, last, the one cut off with no check run (D2). `ran` is how many checks ran,
  * `passed`/`failed` how they went; a cut-off try ran none. The Audit, the step card and the Run summary all read this one list.
  * @param {any[]} attempts @param {any} cutOffTry
  * @returns {Array<{words?: string, n: number, cutOff: boolean, outcome: string|null, iteration: number|null, ran: number, passed: number, failed: number, thinking: string|null}>}
@@ -3907,7 +3907,7 @@ function getRunJobBody(runid, opts) {
     tools: 'not recorded',
     toolsList: null,
     thinkingTick: false,
-    note: 'no resolvable spec for this run (only bareloop-run bundle-layout runs carry one; a run-u run has none on disk)',
+    note: refusalWords('run-spec', 'none', {}),
   });
 
   // (a) bundle spec.json — unchanged path, still tried first.
@@ -3934,7 +3934,7 @@ function getRunJobBody(runid, opts) {
       if (specHash) {
         try { mismatch = jobSpecHash(spec) !== specHash; } catch { mismatch = false; }
       }
-      const note = mismatch ? 'this job was edited after this run (spec hash differs)' : null;
+      const note = mismatch ? refusalWords('run-spec', 'edited', {}) : null;
       return fromSpec(spec, true, `jobs/${row.job}.json`, note);
     }
   }
@@ -4338,7 +4338,7 @@ export function getStartFromImport(id, opts = {}) {
     origin: { runid: null, job: row.job, importId: id },
     card,
     from: 'imported job',
-    note: 'a Source is needed — an exported job carries none; it is checked and signed on this machine',
+    note: refusalWords('run-spec', 'source-needed', {}),
     specHash: jobSpecHash(spec),
     workflowKey: key,
     spec,

@@ -2129,6 +2129,41 @@ export const REFUSAL_WORDS = {
   'run-screen/registry-no-row': (f) => `\nREGISTRY   no row — ${f.reason}`,
   'run-screen/spine-leak': (f) => `\nSPINE LEAK: ${f.count} secret-shaped strings in ${f.spineFile} — a secret reached the run record; BRIDGE NOT WRITTEN`,
   'run-screen/job-and-spec': (f) => `--job ${f.jobArg} and --spec ${f.specArg} name a job two different ways — give one. --job picks a row from this script's own table; --spec points at an authored resolved-spec.json and reads its prepared copy's own source record for the workdir and seed (F185).`,
+  // why a run or a try ended, in the Run, Audit and Result tabs (src/panel/server.js)
+  'run-died/why': (f) => `died — no ending was recorded (killed, crashed, or the machine slept). Last thing it did: ${f.lastThing}.`,
+  'leg-stop/money-cap': (f) => `money cap reached (${f.money})`,
+  'leg-stop/time-cap': () => 'time cap reached',
+  'leg-stop/tests': () => 'your tests did not finish',
+  'leg-stop/stalled': () => 'a step stopped making progress',
+  'leg-stop/you-stopped': () => 'you stopped it',
+  'leg-stop/paused': () => 'paused for a decision',
+  'leg-stop/no-ending': () => 'no ending was recorded',
+  'run-line/no-ending': () => 'no ending recorded',
+  'run-line/tool-refused': () => 'tool call refused',
+  'run-line/money-cap': () => 'money cap reached',
+  'run-line/stopped-improving': () => 'stopped improving',
+  'run-line/time-cap': () => 'time cap reached',
+  'run-line/provider-failed': () => 'the model provider failed',
+  'run-line/you-pressed-stop': () => 'you pressed Stop',
+  'run-line/tests-unfinished': () => 'tests did not finish',
+  'run-line/step-stalled': () => 'step stalled',
+  'run-line/replan-cut': () => 'replan cut off',
+  'run-line/checks-said-no': () => 'checks said no',
+  'run-line/check-broke': () => 'check broke',
+  'run-line/before-work': () => 'stopped before the work',
+  'result-scope/inside': (f) => `only ${f.allowed} was allowed; the run wrote ${f.count} file${f.count === 1 ? '' : 's'}, no other.`,
+  'result-scope/outside': (f) => `only ${f.allowed} was allowed, but the run wrote ${f.outside}.`,
+  'audit-try/cut-off': () => 'cut off before its checks ran',
+  'audit-try/you-stopped': () => 'you stopped it, no check ran',
+  'audit-try/died': () => 'died, no check ran',
+  'audit-try/provider-detail': (f) => `${f.provider} (${f.detail}), no check ran`,
+  'audit-try/provider': (f) => `${f.provider}, no check ran`,
+  'audit-try/none-ran': () => 'no checks ran',
+  'run-spec/none': () => 'no resolvable spec for this run (only bareloop-run bundle-layout runs carry one; a run-u run has none on disk)',
+  'run-spec/edited': () => 'this job was edited after this run (spec hash differs)',
+  'run-spec/source-needed': () => 'a Source is needed — an exported job carries none; it is checked and signed on this machine',
+  // a goal met but the file not delivered (src/panel/server.js)
+  'run-line/not-delivered': (f) => `${f.goalMet} — not delivered`,
 };
 
 /**
@@ -2989,3 +3024,6 @@ export function sectionThisRunWords(rec) {
 export function triesTailWords(n) {
   return n > 0 ? `${n} ${n === 1 ? 'try' : 'tries'} started nothing` : '';
 }
+
+/** the card line of a run that can be resumed says so: the line, then ' — resume' @param {string} line @param {boolean} resumeOk @returns {string} */
+export const withResume = (line, resumeOk) => (resumeOk ? `${line} — resume` : line);
