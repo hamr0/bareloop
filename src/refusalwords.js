@@ -21,6 +21,11 @@ const NOTHING_SIGNED = 'Nothing was signed.';
 export const endNothingSigned = (s) => `${s} ${NOTHING_SIGNED}`;
 /** @param {string} s a refusal sentence @returns {string} the sentence without its closing "Nothing was signed." (a caller whose own words say what was or was not signed) */
 export const withoutNothingSigned = (s) => s.replace(/\s*Nothing was signed\.\s*$/, '');
+/** what a stop before any work says: nothing was run and nothing was spent (the lower-case clause of a longer sentence, and its sentence form) */
+const NOTHING_RUN = 'nothing was run and nothing was spent';
+const NOTHING_RUN_SENTENCE = `${NOTHING_RUN[0].toUpperCase()}${NOTHING_RUN.slice(1)}.`;
+/** what a stop the person asked for says first (the words the Run tab and the Ended block read) */
+const STOPPED_BY_PERSON = "stopped at the person's request";
 /** the last sentence of every refusal at a run's start */
 const NOT_STARTED = `The run did not start. ${NOTHING_SPENT}`;
 /** @param {unknown} s a refusal sentence @returns {boolean} whether it already says the run did not start / nothing was spent (the reader of {@link NOT_STARTED}'s words) */
@@ -704,7 +709,7 @@ export const REFUSAL_WORDS = {
   'patient-refused/pr-gone': (f) => `PATIENT REFUSED — the pull request's code (${f.head}) is no longer in this run's branch, so it cannot be resumed.`,
   'patient-refused/pr-gone-lever': (f) => 'This is a decision for you, not the harness: start the pull request again.',
   'run-stop/close-timing': (f) => `CLOSE-TIMING-RED — stage(s) never finished the timing preflight: ${f.names}. See ${f.spine}`,
-  'run-stop/close-timing-decision': (f) => `A close stage did not finish its timing test within the time allowed, so the close cannot be given a time limit on this machine. Nothing was run and nothing was spent. Stage(s): ${f.names}`,
+  'run-stop/close-timing-decision': (f) => `A close stage did not finish its timing test within ${f.ms === undefined ? 'the time allowed' : `${f.ms} ms`}, so the close cannot be given a time limit on this machine. ${NOTHING_RUN_SENTENCE}${f.names === undefined ? '' : ` Stage(s): ${f.names}`}`,
   'run-stop/watchdog-fired': (f) => `\nWATCHDOG   fired: ${f.reason} — the run was stopped from OUTSIDE, not by its own governance`,
   'run-warning/row-add': (f) => `WARNING: could not add this run to ~/.config/bareloop/runs.jsonl (${f.message}) — the run continues; the panel's list will be missing this row.`,
   'run-warning/row-settle': (f) => `WARNING: could not settle this run's claim in ~/.config/bareloop/runs.jsonl (${f.message}) — the next run settles it once this process is gone.`,
@@ -721,7 +726,7 @@ export const REFUSAL_WORDS = {
   'resume-note/same-plan-fine': (f) => '            Fine if the gap is MECHANICAL (a named wall, a count) — doomed by construction if the PLAN is the defect: F97 paid $0.82 to find that out.',
   'resume-note/top-up-hash': (f) => `  NOTE     the halted run was signed under ${f.dead}… and this spec hashes to ${f.now}…`,
   'resume-note/top-up': (f) => '           that is what a TOP-UP looks like: budgetUsd is in the hash, so raising it is a spec edit you sign below. The reloaded plan is re-validated against THIS spec and refused by name if it no longer fits.',
-  'door-answer/paused': (f) => `\nPAUSED BY YOU — nothing was run and nothing was spent. The checkpoint stands exactly as it was: the work is on the run's own branch, the plan and the money are where the paused leg left them.`,
+  'door-answer/paused': (f) => `\nPAUSED BY YOU — ${NOTHING_RUN}. The checkpoint stands exactly as it was: the work is on the run's own branch, the plan and the money are where the paused leg left them.`,
   'money-halt/head': (f) => `\nMONEY HALT — the cap cut the run at $${f.left ?? '?'} left of $${f.budget}. The verdict already minted STANDS: ${f.verdict ?? 'unknown'}${f.stage ? ` at stage "${f.stage}"` : ''}.`,
   'money-halt/lever-converging': (f) => 'the work was still converging when the money ran out; more money may finish it',
   'money-halt/lever-flat': (f) => 'more money is unlikely to help; this bundle\'s goal is signed and cannot be revised here',
@@ -1006,6 +1011,81 @@ export const REFUSAL_WORDS = {
   'panel-start/bad-port': (f) => `--port must be a valid TCP port, got ${f.got}`,
   'panel-start/port-in-use': (f) => `bareloop panel: port ${f.port} is already in use — pass --port to use a different one (never picked automatically)`,
   'panel-start/failed': (f) => `bareloop panel: failed to start — ${f.message}`,
+  // what the run's own escalation says when it refuses before any money goes out (src/planrun.js)
+  'run-halt/close-unsupported': (f) => `The job's close is a ${f.type} close — the plan flow executes commands whose exit codes are truth (a staged close, a single predicate, or an authored declaration).`,
+  'run-halt/close-absolute-path': () => `A close script bakes in an absolute path that exists on disk — it would judge the wrong tree by construction (F129), so ${NOTHING_RUN}.`,
+  'run-halt/option-fix-close-cwd': () => 'fix the close script to read the cwd it is given, never a baked-in path',
+  'run-halt/close-tampered': () => `A close script's bytes no longer match its signed sha256 — it would run something other than what was approved, so ${NOTHING_RUN}.`,
+  'run-halt/option-restore-close': () => 'restore the close script to its signed bytes',
+  'run-halt/option-resign-close': () => 're-sign the close if the change is intentional (a new spec hash needs re-approval)',
+  'run-halt/close-dir-required': () => `A close script reads BARELOOP_CLOSE_DIR (its own books directory, deliberately outside the patient tree) but the runner was given none — ${NOTHING_RUN}.`,
+  'run-halt/option-set-close-dir': () => 'run this job through a runner that sets closeDir (run-u.mjs, or the bundle CLI)',
+  'run-halt/wall-under-close-timeout': (f) => `maxWallMs (${f.wallMs}ms) is under the effective close timeout (${f.closeMs}ms) — a budget under one close cannot fund its own close, so ${NOTHING_RUN}.`,
+  'run-halt/option-raise-wall-to-close': () => 'raise maxWallMs to at least the printed close timeout and rerun (a spec edit, so the new hash needs re-approval)',
+  'run-halt/option-lower-close-timeout': () => 'sign a lower closeTimeoutMs override if the measured duration allows it (same re-approval)',
+  'run-halt/decision-red': () => `The decision handed to this run could not be applied, so ${NOTHING_RUN}.`,
+  'run-halt/option-rerun-resume': (f) => `re-run the resume with one of: ${f.decisions} (a rerun carries the text the worker converts)`,
+  'run-halt/decision-no-human-stage': (f) => `this job's close has no ${f.kind} stage, so a signer's "${f.decision}" has nothing to rule on — the verdict class is a promise about the CLOSE, and only a close that asks a person can be answered by one`,
+  'run-halt/decision-rerun-door': (f) => `the rerun door was taken on a previous run, and ${f.why}`,
+  'run-halt/signer-paused': () => `The signer looked and paused: nothing was asked for, so ${NOTHING_RUN}. The checkpoint stands exactly as it was — the work, the plan and the money are where the paused leg left them.`,
+  'run-halt/native-factory-missing': () => 'This job declares provider clipipe-subscription (native tool mode), but no native provider factory was wired into the runner.',
+  'run-halt/option-wire-native': () => 'wire a native CLIPipeProvider factory (opts.nativeProvider)',
+  'run-halt/option-change-provider': () => 'change the job provider to a Loop-driven one',
+  'run-halt/recipe-stale': (f) => `The selected workflow${f.name ? ` "${f.name}"` : ''} is not the right KIND of recipe for this job, so it was refused before anything was spent. Reusing it is not a decision this run can make for you.`,
+  'run-halt/option-rerun-cold': () => 'rerun COLD (draft a new plan from scratch)',
+  'run-halt/option-select-workflow': () => 'select a different workflow from the registry',
+  'run-halt/option-match-shapes': () => 'change the job spec so the shapes match (a spec edit — the new hash needs re-approval)',
+  'run-halt/option-accept-then-rerun': () => 'accept that run at the review door, then rerun',
+  // the levers an escalation offers when time or money ran out (src/planrun.js WALL_OPTIONS, MONEY_OPTIONS)
+  'run-halt/option-raise-wall': () => 'raise maxWallMs and rerun (resume-to-cap; a spec edit, so the new hash needs re-approval)',
+  'run-halt/option-revise-goal-time': () => 'revise the goal/spec so the work fits the time (same re-approval)',
+  'run-halt/option-top-up-resume': () => 'top up budgetUsd and rerun with --resume (resume-to-cap; a spec edit, so the new hash needs re-approval)',
+  'run-halt/option-top-up-bundle': () => 'resume is `run-u`-only in v1 — top up budgetUsd and re-fire the bundle from the start (a spec edit, so the new hash needs re-approval)',
+  'run-halt/option-revise-goal-budget': () => 'revise the goal/spec so the work fits the budget (same re-approval)',
+  // the run's own stops, halts and reasons after work began (src/planrun.js)
+  'run-halt/stopped-in-close': (f) => `${STOPPED_BY_PERSON}${f.killed ? ' (the check that was running was killed)' : ''}`,
+  'run-halt/stopped-at-round': () => `${STOPPED_BY_PERSON} (a stop request was honoured at a round boundary)`,
+  'run-halt/human-stage-waiting': (f) => `The close reached its human stage and is waiting on you: ${f.ask}`,
+  'run-halt/review-door': (f) => `The close minted ${f.outcome} and it STANDS. What happens to the work is yours: accept it, rerun it with your own words as the gap, or pause and come back.${f.held ? ' This is a rubric (soft-green) job, so its green earns no reuse until you accept it, whether or not a judge ran.' : ''}`,
+  'run-halt/close-seed-unreadable': (f) => `The authored close measures against this run's own seed, and the seed could not be read. ${f.fault}`,
+  'run-halt/option-check-git': () => 'check the repository is a git checkout with at least one commit',
+  'run-halt/close-decl-red': () => 'The authored close does not validate against the repository it is about to judge — a path it names, or a population it counts, does not match the seed tree. Nothing it rendered would be trustworthy.',
+  'run-halt/phase-cap-halt': (f) => `The budget gate tripped during ${f.phase} — the wallet cannot fund the plan flow.`,
+  'run-halt/phase-wall-halt': (f) => `The run reached its wall-clock cap during ${f.phase}. Time ran out, not capability.`,
+  'run-halt/phase-stalled': (f) => `The model stopped producing rounds during ${f.phase} and reissuing the call did not recover it.`,
+  'run-halt/phase-stopped': (f) => `You stopped the run during ${f.phase}. Nothing is discarded: the work on disk stands, and a resume continues the run.`,
+  'run-halt/option-resume-same-run': () => 'resume (the same run continues)',
+  'run-halt/phase-interpreter-red': (f) => `The ${f.phase} phase could not be set up — the runner or a primitive it was handed is not correctly bound.`,
+  'run-halt/phase-call-failed': (f) => `The ${f.phase} call failed (${f.category}) — no result exists.`,
+  'run-halt/option-fix-provider-binding': () => 'fix the provider binding',
+  'run-halt/step-setup-cap': (f) => `The budget gate tripped while building step "${f.step}" — the wallet cannot fund the plan flow.`,
+  'run-halt/step-setup-failed': (f) => `Step "${f.step}" could not be set up (${f.category}) — the worker, gate, or index failed before the step ran.`,
+  'run-halt/option-raise-budget': () => 'raise the job budget and rerun',
+  'run-halt/option-fix-environment': () => 'fix the interpreter/environment',
+  'run-halt/wall-after-steps': (f) => `The run reached its wall-clock cap after ${f.done} of ${f.total} steps. Time ran out, not capability.`,
+  'run-halt/wall-in-step': (f) => `The run reached its wall-clock cap while step "${f.step}" was running. Time ran out, not capability — the verdict the run already has stands.`,
+  'run-halt/ladder-ended-step': () => 'The ladder ended the step first',
+  'run-halt/meter-ended-step': () => 'The meter stopped the step first',
+  'run-halt/option-change-job-rerun': () => 'change the job and run it again',
+  'run-halt/fix-loop-blind': (f) => `${f.spent} fix iteration(s) spent and the close still red. Its output carries no number this run can compare, so no progress reading exists — the retired iteration count is what bounded the loop. Continue, change approach, or stop?`,
+  'run-halt/fix-loop-struck-out': (f) => `${f.strikes}/${f.limit} strikes — the fix loop stopped making progress against the close's own numbers (${f.reading}). Continue, change approach, or stop?`,
+  'run-halt/option-revise-goal-reachable': () => 'revise the goal/spec so the work is reachable (a spec edit, so the new hash needs re-approval)',
+  'run-halt/option-no-resume-rerun-fresh': () => 'this cannot be resumed — the close already rendered its verdict against the tree; revise the goal/spec and rerun fresh (a new hash needs re-approval)',
+  'run-halt/fix-waiting-on-signer': (f) => `the close is waiting on the signer at stage "${f.stage}" — every mechanical stage passes, so fix attempt ${f.iteration} could not change the answer`,
+  'run-halt/fix-wall-before-attempt': (f) => `the wall-clock cap passed before fix attempt ${f.iteration} could start. The verdict stands as the last close rendered it: ${f.verdict}${f.stage ? ` at stage "${f.stage}"` : ''}, after ${Number(f.iteration) - 1} fix iteration(s). Progress trend: ${f.trend} — ${f.reading}; ${f.lever}.`,
+  'run-halt/step-variance': (f) => `step "${f.step}" consumed ${f.percent}% of the run's remaining ${f.axis} across ${Number(f.iteration) - 1} attempt(s) with its exits still red. Run progress: ${f.reading}.`,
+  'run-halt/wall-before-step': (f) => `the wall-clock cap passed before step "${f.step}" attempt ${f.iteration} could start — the step was never funded to run. ${f.done} of ${f.total} step(s) completed before it. Nothing after the deadline is allowed to change the verdict the run already has.`,
+  'check-reused/note': (f) => `Checks not run again: same files as the last check at ${f.time}.`,
+  'attempt-cut/truncated': () => 'output cut at the token limit (max_tokens)',
+  'gap/trimmed-chars': (f) => `[${f.marker} ${f.withheld} of ${f.total} characters withheld — the cap is ${f.cap}]`,
+  'run-halt/trigger-exhausted': () => 'step exhausted its attempts with exits still red',
+  'run-halt/trigger-variance': (f) => `the meter stopped a step that was consuming the run — ${f.reading}`,
+  'run-halt/trigger-stalled': () => 'the model stopped producing rounds and reissuing the call did not recover it',
+  // what a resume says when the killed run's plan no longer validates (src/planrun.js)
+  'run-halt/resume-plan-red': () => 'The plan the killed run was executing no longer validates against this job spec, so the resume ran nothing. A reconstruction may re-use a plan; it may never run one the current signature does not admit.',
+  'run-halt/option-rerun-no-resume': () => `rerun WITHOUT --resume (the run drafts a cold plan against the current spec — the killed run's steps are then not inherited)`,
+  'run-halt/option-restore-spec': () => 'restore the spec version the dead run was signed under and resume again',
+  'run-halt/resume-divergence': (f) => `${f.completed} step(s) were completed but only ${f.skipped} line up with the reloaded plan in order — the rest are RUN, never skipped on an id that does not match`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */

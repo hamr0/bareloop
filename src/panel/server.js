@@ -2356,7 +2356,7 @@ function getRunDetailBody(runid, opts) {
     stopping: row.via !== 'import' && runIsAlive(row) && existsSync(stopFilePath(row.spine)),
     // hamr 2026-11-24 (D1-D2): the NOW row, only while the run is live: "Running your tests · M:SS" / "AI working · M:SS" / "Drafting · M:SS" (see nowOf); null once it ends
     now: nowText,
-    // D3: this leg's "Checks not run again: same files as the last check at 14:05." - the current leg's own `check-reused` record, shown above the NOW text (so only while NOW shows)
+    // D3: this leg's check-reused line (the words are the table's `check-reused/note`) - the current leg's own `check-reused` record, shown above the NOW text (so only while NOW shows)
     nowReused: nowText ? checkReusedOf(rawSpineRecords) : null,
     // P5-R: the run's legs in order (`after` = how the leg before ended) and the resume count — the Audit tab's
     // dividers and the map's connectors read these; never a second derivation of where a leg starts
