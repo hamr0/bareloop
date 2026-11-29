@@ -1509,7 +1509,6 @@ export const REFUSAL_WORDS = {
   'survey-absent/empty': () => 'the survey came back EMPTY and nothing failed to explain it — the scout did not complete',
   'survey-absent/short': (f) => `survey ${f.bytes} bytes < ${f.min} — the scout did not complete`,
   'survey-absent/no-artifact': (f) => `no artifact in the survey: ${f.red}`,
-  'survey-absent/unparseable': (f) => `the survey did not parse as JSON: ${f.message}`,
   'survey-absent/non-object': () => 'the survey parsed to a non-object',
   'survey-absent/empty-object': () => 'the survey parsed to an EMPTY object — that is the scout not completing, never "no special facts are needed"',
   'survey-absent/unpriced': () => 'the survey was never asked for: spend could not be priced, so the cap could not be enforced',
@@ -1906,6 +1905,7 @@ export const REFUSAL_WORDS = {
   'artifact-red/bad-arguments': (f) => `the reply's ${f.name} call arguments were not valid JSON (${f.error}) — nothing is repaired; the call must be re-sent whole`,
   'artifact-red/unparseable': (f) => `the ${f.what} did not parse as JSON: ${f.message}`,
   'artifact-red/no-artifact': (f) => `no artifact in the reply: ${f.red}`,
+
 };
 
 /**

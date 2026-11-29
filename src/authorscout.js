@@ -296,7 +296,7 @@ export function classifySurvey(blob, meta) {
   if (!code) return absent(refusalWords('survey-absent', 'no-artifact', { red }), SURVEY_CAUSES.NO_ARTIFACT);
   let parsed;
   try { parsed = JSON.parse(code); } catch (e) {
-    return absent(refusalWords('survey-absent', 'unparseable', { message: String(/** @type {any} */ (e)?.message ?? e) }), SURVEY_CAUSES.UNPARSEABLE);
+    return absent(refusalWords('artifact-red', 'unparseable', { what: 'survey', message: String(/** @type {any} */ (e)?.message ?? e) }), SURVEY_CAUSES.UNPARSEABLE);
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return absent(refusalWords('survey-absent', 'non-object', {}), SURVEY_CAUSES.NON_OBJECT);
