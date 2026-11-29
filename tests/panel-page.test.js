@@ -443,10 +443,10 @@ test('panelMoney: null/undefined/non-finite keeps the honest "unknown" text, nev
   assert.equal(panelMoney(NaN), 'unknown');
 });
 
-test('panelMoney (page copy) and panelMoney2 (src/panelmoney.js, the Node owner) print identically', async () => {
+test('panelMoney (page copy) and panelMoney2 (src/refusalwords.js, the Node owner) print identically', async () => {
   const html = readFileSync(PAGE_PATH, 'utf8');
   const { panelMoney } = loadMoneyFns(html);
-  const { panelMoney2 } = await import('../src/panelmoney.js');
+  const { panelMoney2 } = await import('../src/refusalwords.js');
   for (const v of [0, 0.00001, 0.0001, 0.0035, 0.0054, 0.00996, 0.0099, 0.01, 0.0149, 0.815, 0.82, 3.71, 291.17, null, undefined, NaN]) {
     assert.equal(panelMoney2(v), panelMoney(v), `value ${v}`);
   }

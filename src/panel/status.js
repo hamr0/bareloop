@@ -186,3 +186,14 @@ export function doorViewOf(door) {
 
 /** the marker a part wears for who did its work (PRD v1.106 Part 5 C/G): the model, or a person asked */
 export const ACTOR_MARKER = Object.freeze({ model: '[model]', human: '[human · ask]' });
+
+/**
+ * RULED 2026-10-15: the sign on the head of the Audit's `schedule` section. ONE small rule (hamr may still adjust it): [▶] only while a
+ * run of the job is running (as everywhere in the panel), [✗] when the SCHEDULE row is red, else [·] (on, waiting). RULED 2026-10-18 (v1.106
+ * Part 4): the header reads `[sign] word schedule · ...`, the sign AND the word both from the one status table (src/panel/status.js), never typed here.
+ * @param {{running: boolean, red: boolean}} f @returns {{sign: string, word: string}}
+ */
+export function scheduleSignFor(f) {
+  const { sign, word } = f.running ? STATUS.running : f.red ? STATUS.failed : STATUS.waiting;
+  return { sign, word };
+}

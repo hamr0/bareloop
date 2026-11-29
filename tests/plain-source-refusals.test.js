@@ -77,7 +77,6 @@ const EXEMPT_FILES = {
   'src/rowedit.js': 'prompt',
   'src/rubricstep.js': 'prompt',
   'src/run.js': 'spine record',
-  'src/schedulewords.js': 'words owner',
   'src/seednote.js': 'prompt',
   'src/selection.js': 'prompt',
   'src/shapelook.js': 'prompt',

@@ -35,7 +35,7 @@ import { proveInputFiles, looksLikeRubricInput, webFetchState } from '../source.
 import { validateJob, flowTypeOf, oldJobWords } from '../job.js';
 import { ticketAnyway } from './tickets.js';
 import { cardScheduleOf } from '../cardschedule.js';
-import { refusalWords, guardRefusedLine } from '../refusalwords.js';
+import { refusalWords, guardRefusedLine, panelMoney2 } from '../refusalwords.js';
 
 /** plain words for a run whose saved job no longer passes today's `validateJob` (RULED 2026-10-15): never the raw red codes */
 export const OLD_JOB_REUSE_WORDS = refusalWords('old-run', 'reuse', {});
@@ -48,7 +48,6 @@ import { ConfigError } from '../config.js';
 import { keysForDoor, keysHome } from '../keysfile.js';
 import { endpointOf, judgePick, keyValueOf, rowsForHome, tickedLines } from '../providerrows.js';
 import { thinkingForLine } from '../thinking.js';
-import { panelMoney2 } from '../panelmoney.js';
 import { apiKeyProblem, checkProviderReachable } from '../providers.js';
 import { reviseRefusal, sessionsRootOf } from '../revises.js';
 import { CHOICE_SAYS } from '../questionbox.js';

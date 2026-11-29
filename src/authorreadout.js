@@ -27,7 +27,6 @@ import { scrubRaw } from './text.js';
 import { checkTimedOutText } from './kinds.js';
 import { survivorsText } from './shell.js';
 export { checkTimedOutText };
-import { panelMoney2 } from './panelmoney.js';
 import { redactSecrets } from './validate.js';
 import { stepFileRel } from './rubricstep.js';
 import { lineRules } from './jobline.js';
@@ -35,7 +34,7 @@ import { jobTypeLine } from './sourcedefaults.js';
 import { planFromSpec, kindOfCheck } from './panel/jobplan.js';
 import { decidedWords } from './draftspend.js';
 import { ticketFilterWords } from './ticketfilter.js';
-import { withoutNotSpent, refusalWords } from './refusalwords.js';
+import { withoutNotSpent, refusalWords, panelMoney2 } from './refusalwords.js';
 
 /**
  * @param {{goal?: string|null, closeDecl?: any}} spec the RESOLVED spec — the bytes

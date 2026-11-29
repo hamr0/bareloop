@@ -1,9 +1,9 @@
 // borrowed-from: fwdloop test/m13-p5-ui.test.js@v0.29.0 (the Schedule row's ids, words and hints), re-shaped for bareloop's ONE card. ITEM33-BUILD piece 9 (R7). The page the panel SERVES is checked
-// for the control's ids, its words (src/schedulewords.js SCHEDULE_WORDS.card is the one table) and its position, and the page's own functions are extracted VERBATIM and driven against tiny fakes
+// for the control's ids, its words (src/refusalwords.js SCHEDULE_WORDS.card is the one table) and its position, and the page's own functions are extracted VERBATIM and driven against tiny fakes
 // (no browser here; the look is checked by screenshot, phone width by hamr's own DevTools).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SCHEDULE_WORDS } from '../src/schedulewords.js';
+import { SCHEDULE_WORDS } from '../src/refusalwords.js';
 import { world } from './flowtype-world.mjs';
 
 async function served(t) { const w = await world(t, { serve: true }); return w.page(); }
@@ -45,7 +45,7 @@ test('the SERVED card has the Schedule row with fwd\'s ids and the table\'s word
   assert.match(PAGE, new RegExp(`<label for="jf-sched">${W.label}</label>`));
   const opts = [...PAGE.match(/<select id="jf-sched"[\s\S]*?<\/select>/)[0].matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(opts, [['hand', 'By hand'], ['new-ticket', 'When a new ticket arrives'], ['daily', 'Every day at HH:MM']], 'fwd\'s three words, in fwd\'s order');
-  assert.deepEqual(Object.fromEntries(opts), W.options, 'the menu words are the one table (src/schedulewords.js)');
+  assert.deepEqual(Object.fromEntries(opts), W.options, 'the menu words are the one table (src/refusalwords.js)');
   const hint = (id) => PAGE.match(new RegExp(`<div class="hint" id="${id}"[^>]*hidden>([^<]*)</div>`))[1];
   assert.equal(hint('jf-sched-hint'), W.hint);
   assert.equal(hint('jf-sched-hint-rubric'), W.rubricHint);
@@ -135,13 +135,13 @@ test('syncCardLock freezes the Schedule row while a drafting session is live (it
   assert.deepEqual([cardSchedEl.disabled, cardSchedTimeEl.disabled], [false, false], 'a Reuse is a fresh start: the person may schedule it');
 });
 
-test('the page file on disk holds NO schedule word for the card\'s row: tokens only, filled by the server from the schedule words table (a reword is one edit in src/schedulewords.js)', async () => {
+test('the page file on disk holds NO schedule word for the card\'s row: tokens only, filled by the server from the schedule words table (a reword is one edit in src/refusalwords.js)', async () => {
   const { readFileSync } = await import('node:fs');
   const raw = readFileSync(new URL('../src/panel/index.html', import.meta.url), 'utf8');
   const row = raw.slice(raw.indexOf('id="jf-sched-field"'), raw.indexOf('<label for="jf-dest">'));
   assert.doesNotMatch(row, /Schedule<|By hand|When a new ticket|Every day at|off until the first green|older tickets never run/);
   assert.equal([...row.matchAll(/__BARELOOP_SCHED_[A-Z_]+__/g)].length, 7);
-  const { scheduleCardFill } = await import('../src/schedulewords.js');
+  const { scheduleCardFill } = await import('../src/refusalwords.js');
   assert.deepEqual(Object.keys(scheduleCardFill()).sort(), [...new Set(row.match(/__BARELOOP_SCHED_[A-Z_]+__/g))].sort(), 'every token the page holds is one the server fills, and no more');
 });
 

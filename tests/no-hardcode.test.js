@@ -40,14 +40,14 @@ const ALLOWED = [
     why: 'the npm registry address bareloop\'s own `update` choice reads the newest published version from (PRD v1.116); our own package, not a provider.',
   },
   {
-    file: 'src/panelmoney.js',
+    file: 'src/refusalwords.js',
     re: /<\$0\.0001/g,
     why: 'the panel money rule\'s own "smaller than the smallest shown amount" text — a display floor, not a token price.',
   },
   {
     file: 'src/panel/index.html',
     re: /<\$0\.0001/g,
-    why: 'the page copy of the same panel money rule (src/panelmoney.js) — a display floor, not a token price.',
+    why: 'the page copy of the same panel money rule (src/refusalwords.js) — a display floor, not a token price.',
   },
   {
     file: 'src/providershapes.js',

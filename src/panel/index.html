@@ -1011,7 +1011,7 @@
               <select id="jf-mcp" data-testid="jf-mcp" aria-label="MCP"></select>
               <div class="hint"><a class="link" id="jf-mcp-manage" data-testid="jf-mcp-manage" href="#">manage in Settings &gt; MCP</a></div>
             </div>
-            <!-- ITEM33-BUILD piece 9 (R7, fwd M13 p5): the Schedule is signed WITH the job; it is OFF until the job's first green run. The words are src/schedulewords.js SCHEDULE_WORDS.card, filled in by the server like the port. -->
+            <!-- ITEM33-BUILD piece 9 (R7, fwd M13 p5): the Schedule is signed WITH the job; it is OFF until the job's first green run. The words are src/refusalwords.js SCHEDULE_WORDS.card, filled in by the server like the port. -->
             <div class="field" id="jf-sched-field" data-testid="jf-sched-field">
               <label for="jf-sched">__BARELOOP_SCHED_LABEL__</label>
               <select id="jf-sched" data-testid="jf-sched" aria-label="Schedule">
@@ -2498,7 +2498,7 @@
   // ---- Run tab ----
   // panelMoney — the panel's ONE money render; every money display in THIS page (Run tab summary/
   // counters, Runs list rows, Result/Audit/Job tabs, chat cost lines) goes through it, no per-site
-  // rounding. Browser-script copy of `src/panelmoney.js` `panelMoney2` (a page cannot import a
+  // rounding. Browser-script copy of `src/refusalwords.js` `panelMoney2` (a page cannot import a
   // module); tests/panel-page.test.js pins the two to identical output. hamr's ruling 2026-10-19
   // (PRD "Part 6 rulings" (3)), superseding the 2026-09-28 "<$0.01" spelling:
   //   - null/undefined/non-finite -> "unknown" (never a fabricated $0).
@@ -2761,7 +2761,7 @@
   // every run — values only, no inputs, no buttons. A resume is the SAME run: no new card, no new job.
   // RULED 2026-10-15 (aligned with fwdloop M9 am7): ONE block, the same shape every time: ENDED (a finished run), NEXT (a finished run), SCHEDULE
   // (always: the schedule's words and a second line, or "By hand"). A schedule that started nothing turns the SCHEDULE row AND the frame red.
-  // The sentences are CODE-OWNED on the server (`endedFor`/`endedText` in src/panel/server.js, `detail.schedule` from src/schedulewords.js) — this only paints them.
+  // The sentences are CODE-OWNED on the server (`endedFor`/`endedText` in src/panel/server.js, `detail.schedule` from src/refusalwords.js) — this only paints them.
   // NEXT: `e.next` is one string; `e.rows` ([label, instruction] pairs, from endedFor) is there only when it holds several instructions
   function nextRow(e){
     if(!Array.isArray(e.rows) || e.rows.length < 2) return summaryRow("NEXT", e.next, "ended-next", false);
@@ -5741,7 +5741,7 @@
     var nameTouched = false; // the person typed their own name for a changed job
     // T Part 7: the card in SCHEDULE mode (opened by Schedule run / Cancel-modify schedule): the Reuse card plus the When field.
     // `sched` = {job, runid, words, cur, scheduled, refusal, now} while it is on, else null. `cur` = the signed trigger (the When field's
-    // starting value); every word comes from `words` (the server's one table, src/schedulewords.js SCHEDULE_WORDS).
+    // starting value); every word comes from `words` (the server's one table, src/refusalwords.js SCHEDULE_WORDS).
     var sched = null;
     var whenHash = null;       // the hash click 1 returned; null = click 1 not done (or a When / card box was edited since)
     var whenConfirm = null;    // the lower-cased words the label shows after click 1: "Confirm: every day at 13:15"

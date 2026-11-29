@@ -13,7 +13,7 @@ import { getStartFrom } from '../src/panel/server.js';
 import { keysForDoor, keysHome as kHome } from '../src/keysfile.js';
 import { rowsForHome } from '../src/providerrows.js';
 import { jobSpecHash } from '../src/job.js';
-import { gaveUpNextWords, retryWords } from '../src/schedulewords.js';
+import { gaveUpNextWords, retryWords } from '../src/refusalwords.js';
 import { fireWorld, recordingSpawn, tmp } from './trigger-world.mjs';
 
 const FAILURE = 'a scheduled fire hit install-needed and the 500 ms tick redid the copy and npm ci about twice a second';

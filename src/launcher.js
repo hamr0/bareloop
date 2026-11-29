@@ -19,8 +19,7 @@ import { keysHome, keysFilePath, ensureKeysFile } from './keysfile.js';
 import { openInOs } from './opener.js';
 import { PLAIN } from './tty-colour.js';
 import { runsListForCount, packageVersion, panelUrl } from './panel/server.js';
-import { dateTimeWords } from './schedulewords.js';
-import { endNothingChanged, refusalWords } from './refusalwords.js';
+import { endNothingChanged, refusalWords, dateTimeWords } from './refusalwords.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** the first port tried, and how many in a row (4700..4709) */

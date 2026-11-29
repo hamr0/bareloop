@@ -1,9 +1,9 @@
 // ITEM33-BUILD piece 9 (R7), rule 7: while a schedule signed with its job is OFF, the Run tab's SCHEDULE block reads the grey line "Schedule waiting for a green run" (one sentence from
-// src/schedulewords.js), the Audit `schedule` section and the Job tab's Schedule row read the same state, the schedule card says it, and once it is on none of it remains. The REAL
+// src/refusalwords.js), the Audit `schedule` section and the Job tab's Schedule row read the same state, the schedule card says it, and once it is on none of it remains. The REAL
 // panel over HTTP; the words are the table's, never typed here.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SCHEDULE_WORDS, jobScheduleWords } from '../src/schedulewords.js';
+import { SCHEDULE_WORDS, jobScheduleWords } from '../src/refusalwords.js';
 import { cardWorld } from './schedule-card-world.mjs';
 
 const WAITING = 'Schedule waiting for a green run';

@@ -12,7 +12,7 @@ import { GROUP_OF, TICKET_GROUPS } from '../src/panel/tickets.js';
 import { bucketOf, buildJobGrid, moneyWords, sumMoney } from '../src/panel/jobgrid.js';
 import { STATUS } from '../src/panel/status.js';
 import { getJobGrid, getRunResult, listRuns } from '../src/panel/server.js';
-import { panelMoney2 } from '../src/panelmoney.js';
+import { panelMoney2 } from '../src/refusalwords.js';
 import { createPanelServer } from '../src/panel/server.js';
 
 const NOW = Date.parse('2026-11-08T12:00:00Z');

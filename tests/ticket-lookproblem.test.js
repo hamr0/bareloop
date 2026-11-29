@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { lookProblemWords, scheduledNextFor } from '../src/schedulewords.js';
+import { lookProblemWords, scheduledNextFor } from '../src/refusalwords.js';
 import { recordLook, lookTickets } from '../src/triggertickets.js';
 import { appendRow } from '../src/triggerledger.js';
 import { ticketWorld, LIST, MCP, MIN } from './ticket-world.mjs';

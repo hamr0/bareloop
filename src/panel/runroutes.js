@@ -24,9 +24,8 @@ import { ConfigError } from '../config.js';
 import { keysForDoor } from '../keysfile.js';
 import { jobSpecHash, validateJob } from '../job.js';
 import { stopFilePath } from '../legs.js';
-import { panelMoney2 } from '../panelmoney.js';
 import { appendNeedsRemoved } from '../runlist.js';
-import { refusalWords, guardRefusedLine, isPlainRefusalLine, doorRedStagesOf, outsideGapOf } from '../refusalwords.js';
+import { refusalWords, guardRefusedLine, isPlainRefusalLine, doorRedStagesOf, outsideGapOf, panelMoney2 } from '../refusalwords.js';
 
 /** the tail of an engine log shown to the person when the engine refuses at start (bytes) */
 const LOG_TAIL_BYTES = 4000;

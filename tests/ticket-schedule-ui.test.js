@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { SCHEDULE_WORDS } from '../src/schedulewords.js';
+import { SCHEDULE_WORDS } from '../src/refusalwords.js';
 import { ticketInputLabels } from '../src/ticketschedule.js';
 import { LIST } from './ticket-world.mjs';
 

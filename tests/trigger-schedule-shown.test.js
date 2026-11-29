@@ -6,8 +6,8 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { appendRow } from '../src/triggerledger.js';
 import { appendRunEvent } from '../src/runlist.js';
-import { dateTimeWords, lowerFirst, scheduleSignFor } from '../src/schedulewords.js';
-import { STATUS } from '../src/panel/status.js';
+import { dateTimeWords, lowerFirst } from '../src/refusalwords.js';
+import { STATUS, scheduleSignFor } from '../src/panel/status.js';
 import { CLOCK, fireWorld, keysHome, makeRun, panel, specOf, SLOT } from './trigger-world.mjs';
 
 const detail = async (p, runid) => (await p.get(`/api/runs/${runid}`)).body;
