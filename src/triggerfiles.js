@@ -125,12 +125,12 @@ const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
  */
 export function checkTarget(mode, target) {
   if (mode === 'updated') {
-    if (existsSync(target) && lstatSync(target).isSymbolicLink()) throw new Error(`file to watch ${target} is a symlink; a symlink is refused`);
-    if (existsSync(target) && !lstatSync(target).isFile()) throw new Error(`${target} is not a file`);
+    if (existsSync(target) && lstatSync(target).isSymbolicLink()) throw new Error(refusalWords('trigger-file', 'symlink', { path: target }));
+    if (existsSync(target) && !lstatSync(target).isFile()) throw new Error(refusalWords('trigger-file', 'not-a-file', { path: target }));
   } else {
     let real;
-    try { real = realpathSync(target); } catch { throw new Error(`folder to watch ${target} does not exist`); }
-    if (!lstatSync(real).isDirectory()) throw new Error(`${target} is not a folder`);
+    try { real = realpathSync(target); } catch { throw new Error(refusalWords('trigger-file', 'folder-missing', { path: target })); }
+    if (!lstatSync(real).isDirectory()) throw new Error(refusalWords('trigger-file', 'not-a-folder', { path: target }));
   }
 }
 
@@ -155,8 +155,8 @@ export function createFileTrigger({ mode, target, ledger, sig, now = Date.now })
       const p = join(parent, basename(target));
       let st;
       try { st = lstatSync(p); } catch { return { files: [], refused }; }
-      if (st.isSymbolicLink()) return { files: [], refused: [{ path: p, why: 'a symlink is refused' }] };
-      if (!st.isFile()) return { files: [], refused: [{ path: p, why: 'not a regular file' }] };
+      if (st.isSymbolicLink()) return { files: [], refused: [{ path: p, why: refusalWords('trigger-file', 'symlink', { path: p }) }] };
+      if (!st.isFile()) return { files: [], refused: [{ path: p, why: refusalWords('trigger-file', 'not-a-file', { path: p }) }] };
       return { files: [p], refused };
     }
     let real;
@@ -166,7 +166,7 @@ export function createFileTrigger({ mode, target, ledger, sig, now = Date.now })
       const p = join(real, name);
       let st;
       try { st = lstatSync(p); } catch { continue; }
-      if (st.isSymbolicLink()) refused.push({ path: p, why: 'a symlink is refused' });
+      if (st.isSymbolicLink()) refused.push({ path: p, why: refusalWords('trigger-file', 'symlink', { path: p }) });
       else if (st.isFile()) files.push(p);
     }
     return { files, refused };

@@ -1885,7 +1885,12 @@ export const REFUSAL_WORDS = {
   // why a queued file is not run (src/triggerfiles.js recheck)
   'trigger-file/folder-gone': () => 'its folder is gone',
   'trigger-file/deleted': () => 'it was deleted',
-  'trigger-file/not-regular': () => 'it is no longer a regular file (a symlink is refused)',
+  'trigger-file/not-regular': () => "it is no longer a regular file (bareloop won't follow links)",
+  // why a file or folder to watch cannot be watched (src/triggerfiles.js checkTarget, and the files its poll refuses)
+  'trigger-file/symlink': (f) => WORDS.symlink(f.path),
+  'trigger-file/not-a-file': (f) => `${f.path} is not a file`,
+  'trigger-file/not-a-folder': (f) => `${f.path} is not a folder`,
+  'trigger-file/folder-missing': (f) => WORDS.missing(f.path),
 
   // why the learnings ledger cannot be read (src/learnstore.js); a file that is not readable JSON says the `config-problem/not-json` words
   'learn-ledger/not-version-one': (f) => `${f.file} is not a version-1 learnings ledger — fix or remove it`,
