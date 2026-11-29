@@ -147,6 +147,16 @@ export const REFUSAL_WORDS = {
   'recorded-inputs/no-input': (f) => `the source record has no input labelled "${f.label}"`,
   'recorded-inputs/unreadable': (f) => `input "${f.label}" could not be read: ${f.message}`,
   'recorded-inputs/changed': (f) => `input "${f.label}" has changed since the run started. Start a new run to use the changed input`,
+  // the rubric-step stage's own stops (src/kinds.js runRubricStep)
+  'rubric-run/record-unreadable': (f) => `the source record (source.json beside the job's tree) could not be read: ${f.message}`,
+  'rubric-run/no-input': (f) => `the step cites "${f.label}", but the source record has no input with that label`,
+  'rubric-run/changed': (f) => `input "${f.label}" (${f.rel}) has changed since the run started, so it is no longer the input the run was signed with. Start a new run to use the changed input`,
+  'rubric-run/over-limit': (f) => `${f.path} is over the ${f.limit} byte limit the rubric reads`,
+  'rubric-run/step-unreadable': (f) => `${f.path} could not be read: ${f.message}`,
+  'rubric-run/repo-listing': (f) => `the repo's files could not be listed to check the quotes: ${f.message}`,
+  'rubric-run/facts-unreadable': (f) => `the checked facts of line ${f.line} (${f.path}) could not be read for the number tie: ${f.message}`,
+  'rubric-run/stopped': (f) => `the rubric stopped: ${f.fault}`,
+  'rubric-run/not-regular': (f) => `${f.stage}: line ${f.line}: ${f.path} is not a regular file`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */

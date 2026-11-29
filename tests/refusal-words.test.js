@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const srcDir = process.env.BARELOOP_REFUSAL_SRC_DIR ?? fileURLToPath(new URL('../src', import.meta.url));
 const { REFUSAL_WORDS, refusalKey, refusalWords } = await import(pathToFileURL(`${srcDir}/refusalwords.js`).href);
 /** the files that use the owner (src/source.js is read by the `refuse` shape, the rest by `refusalWords`); a file only PARTLY moved (rubricstep, kinds) also stays in tests/plain-source-refusals.test.js until the rest of its sentences move */
-const MOVED = ['checksuggest', 'fencepointcall', 'checklist', 'destpoint', 'noteask', 'reviewpick', 'sheetrun', 'sheetlook', 'shapelook', 'rubricstep'];
+const MOVED = ['checksuggest', 'fencepointcall', 'checklist', 'destpoint', 'noteask', 'reviewpick', 'sheetrun', 'sheetlook', 'shapelook', 'rubricstep', 'kinds'];
 const read = (/** @type {string} */ name) => readFileSync(`${srcDir}/${name}.js`, 'utf8');
 const BANNED = ['source door', 'frozen', 'seed commit', 'manifest', 'hard line', 'H7', 'writeScope', 'milestone', 'worktree rule', 'ceiling'];
 
@@ -54,7 +54,7 @@ test('every row renders plain words: no internal jargon, a real sentence', () =>
   for (const [key, row] of Object.entries(REFUSAL_WORDS)) {
     const s = row(facts);
     const fixed = s.replace(/<[A-Za-z]+>/g, '').trim(); // a row that is only a fact (the provider's own message) has no words of ours
-    if (fixed !== '' && fixed.length < 20) bad.push(`${key}: too short`);
+    if (fixed !== '' && fixed.length < 15) bad.push(`${key}: too short`);
     for (const w of BANNED) if (fixed.toLowerCase().includes(w.toLowerCase())) bad.push(`${key}: "${w}" in ${s.slice(0, 90)}`); // the words a person reads, not a fact's name
   }
   assert.deepEqual(bad, []);

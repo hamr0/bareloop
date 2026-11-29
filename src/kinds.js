@@ -59,6 +59,7 @@
 // imported from the arbiter's shell, never re-spelled — two inventories are
 // two instruments.
 
+import { refusalWords } from './refusalwords.js';
 import { REPO_LABEL } from './sourcedefaults.js';
 import { CHECK_LIMIT_MS, DEFAULT_TIMEOUT_MS, MAX_BUFFER, STOP_FAULTS, boxMembers, git, sh, stageEnv } from './shell.js';
 import { namedFilesText } from './repocite.js';
@@ -1452,7 +1453,7 @@ async function runRubricStep(stage, ctx) {
   let manifest = { inputs: [] };
   if (!repoSource) {
     try { manifest = JSON.parse(await readFile(join(dirname(ctx.workdir), 'source.json'), 'utf8')); } catch (e) {
-      return stop(`the source record (source.json beside the job's tree) could not be read: ${/** @type {Error} */ (e).message}`);
+      return stop(refusalWords('rubric-run', 'record-unreadable', { message: /** @type {Error} */ (e).message }));
     }
   }
   const recorded = Array.isArray(manifest?.inputs) ? manifest.inputs : [];
@@ -1464,10 +1465,10 @@ async function runRubricStep(stage, ctx) {
     // a repo's cite label is built below, from the files the items name
     if (repoSource && label === REPO_LABEL) continue;
     const row = recorded.find((/** @type {any} */ r) => r && r.label === label);
-    if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return stop(`the step cites "${label}", but the source record has no input with that label`);
+    if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return stop(refusalWords('rubric-run', 'no-input', { label }));
     let buf;
-    try { buf = await readFile(join(ctx.workdir, row.rel)); } catch (e) { return stop(`input "${label}" (${row.rel}) could not be read: ${/** @type {Error} */ (e).message}`); }
-    if (sha256Of(buf) !== row.sha256) return stop(`input "${label}" (${row.rel}) has changed since the run started, so it is no longer the input the run was signed with. Start a new run to use the changed input`);
+    try { buf = await readFile(join(ctx.workdir, row.rel)); } catch (e) { return stop(refusalWords('input', 'unreadable-in-run', { role: label, rel: row.rel, message: /** @type {Error} */ (e).message })); }
+    if (sha256Of(buf) !== row.sha256) return stop(refusalWords('rubric-run', 'changed', { label, rel: row.rel }));
     inputShas[label] = row.sha256;
     inputs[label] = buf.toString('utf8');
   }
@@ -1483,10 +1484,10 @@ async function runRubricStep(stage, ctx) {
   try {
     const ls = await lstat(abs);
     if (!ls.isFile()) notRegular = true;
-    else if (ls.size > STEP_MAX_BYTES) return stop(`${stepFileRel(step)} is over the ${STEP_MAX_BYTES} byte limit the rubric reads`);
+    else if (ls.size > STEP_MAX_BYTES) return stop(refusalWords('rubric-run', 'over-limit', { path: stepFileRel(step), limit: STEP_MAX_BYTES }));
     else bytes = (await readFile(abs)).toString('utf8');
   } catch (e) {
-    if (/** @type {any} */ (e)?.code !== 'ENOENT') return stop(`${stepFileRel(step)} could not be read: ${/** @type {Error} */ (e).message}`);
+    if (/** @type {any} */ (e)?.code !== 'ENOENT') return stop(refusalWords('rubric-run', 'step-unreadable', { path: stepFileRel(step), message: /** @type {Error} */ (e).message }));
   }
   // a repo source: the whole text of ONLY the files the answer's items name, read from the run's tree (src/repocite.js); a file no item can be read from, or a text over the cap, is a plain-words red
   /** @type {string[]} */
@@ -1497,7 +1498,7 @@ async function runRubricStep(stage, ctx) {
     try { items = JSON.parse(bytes ?? 'null')?.results; } catch { /* no readable step file: the `happened` check says so */ }
     /** @type {ReturnType<typeof namedFilesText>} */
     let named;
-    try { named = namedFilesText(ctx.workdir, items); } catch (e) { return stop(`the repo's files could not be listed to check the quotes: ${/** @type {Error} */ (e).message.split('\n')[0]}`); }
+    try { named = namedFilesText(ctx.workdir, items); } catch (e) { return stop(refusalWords('rubric-run', 'repo-listing', { message: /** @type {Error} */ (e).message.split('\n')[0] })); }
     repoReds.push(...named.reds);
     inputs[REPO_LABEL] = named.text;
     inputShas[REPO_LABEL] = sha256Of(Buffer.from(named.text, 'utf8'));
@@ -1517,17 +1518,17 @@ async function runRubricStep(stage, ctx) {
     } catch (e) {
       // M2: an earlier line's file that is not there (the seed read, before any worker wrote) is a normal red, never an instrument fault
       if (/** @type {any} */ (e)?.code === 'ENOENT') { factMissing.push(n); continue; }
-      return stop(`the checked facts of line ${n} (${stepFileRel(n)}) could not be read for the number tie: ${/** @type {Error} */ (e).message}`);
+      return stop(refusalWords('rubric-run', 'facts-unreadable', { line: n, path: stepFileRel(n), message: /** @type {Error} */ (e).message }));
     }
   }
   const graded = await gradeStep({ params: p, bytes: notRegular ? null : bytes, outputBytes: notRegular ? null : bytes, inputs, factQuotes, factMissing, ...(repoReds.length > 0 ? { extraReds: repoReds } : {}), ...(sheets.roles.length > 0 ? { tables: sheets.tables } : {}) }, inputShas);
-  if (graded.verdict === 'stopped') return stop(`the rubric stopped: ${graded.fault}`, STOP_FAULTS.CRASHED);
+  if (graded.verdict === 'stopped') return stop(refusalWords('rubric-run', 'stopped', { fault: graded.fault }), STOP_FAULTS.CRASHED);
   // REPORT-ONLY: what each cited check read, handed to the runner's seam (the spine's `rubric-evidence`); nothing below reads it
   if (graded.evidence && typeof ctx.onRubricEvidence === 'function') {
     ctx.onRubricEvidence({ step, evidence: graded.evidence, ...(graded.evidenceTotal !== undefined ? { evidenceTotal: graded.evidenceTotal } : {}) });
   }
   const gap = new Gap(ctx.gapKeep, ctx.gapCap);
-  if (notRegular) gap.push(`${stage.name}: line ${step}: ${stepFileRel(step)} is not a regular file`);
+  if (notRegular) gap.push(refusalWords('rubric-run', 'not-regular', { stage: stage.name, line: step, path: stepFileRel(step) }));
   for (const l of graded.gapLines) gap.push(`${stage.name}: ${l}`);
   const red = graded.verdict === 'red' || notRegular;
   // each row of the line gets its own result (Addendum 2026-11-14 (c) piece 4), when the signed list is at hand: a REPORT of which row each gap belongs to, read by no verdict, governor or money path
