@@ -21,7 +21,7 @@
 // means or what an answer does — only where the answer comes from.
 
 import { judgePick, keyValueOf, modelChoiceFor, ratesOfLine, rowsForHome } from '../providerrows.js';
-import { withoutNotSpent } from '../refusalwords.js';
+import { withoutNotSpent, refusalWords } from '../refusalwords.js';
 import {
   mkdirSync, existsSync, writeFileSync, readdirSync,
 } from 'node:fs';
@@ -209,7 +209,7 @@ function isSlug(name) {
 }
 
 /** the one sentence both doors (New job card, Reuse) refuse a taken job name with (hamr 2026-11-27, ruling "A") */
-export const JOB_NAME_TAKEN_WORDS = (/** @type {string} */ name) => `A job named "${name}" already exists and is a different job. Pick another name.`;
+export const JOB_NAME_TAKEN_WORDS = (/** @type {string} */ name) => refusalWords('job-card', 'job-name-taken', { name });
 
 /**
  * THE owner of "is this job name taken": `true` when `jobs/<name>.json` already exists in the repo's own jobs/ dir
@@ -342,16 +342,16 @@ export function flowOfCard(card) {
  * @returns {{ok: true, flowType: 'plain'|'mcp'|'tickets', pick: {server: string, tools: string[]}|null} | {ok: false, error: string}}
  */
 export function resolveFlowCard(card, o = {}) {
-  if (card?.flowType !== undefined && !FLOW_TYPES.includes(card.flowType)) return { ok: false, error: `Flow type must be one of ${FLOW_TYPES.join(', ')}.` };
+  if (card?.flowType !== undefined && !FLOW_TYPES.includes(card.flowType)) return { ok: false, error: refusalWords('job-card', 'flow-type', { types: FLOW_TYPES.join(', ') }) };
   const { flowType, mcp } = flowOfCard(card);
   if (flowType === 'plain') return { ok: true, flowType, pick: null };
-  if (mcp === '') return { ok: false, error: 'Pick an MCP.' };
+  if (mcp === '') return { ok: false, error: refusalWords('job-card', 'pick-mcp', {}) };
   const pick = mcpPickFor(mcp, o);
   if (!pick.ok) return { ok: false, error: pick.say };
   if (flowType === 'tickets') {
     const ip = parseInputs(card.inputs);
     if (ip.ok && !ip.inputs.some((i) => parseTicketList(i.value).ok)) {
-      return { ok: false, error: 'Tickets MCP needs the ticket list address (the issues or pulls page of one repository) as an Inputs line.' };
+      return { ok: false, error: refusalWords('job-card', 'ticket-list', {}) };
     }
   }
   return { ok: true, flowType, pick: { server: pick.server, tools: pick.tools } };
@@ -365,9 +365,9 @@ export function resolveFlowCard(card, o = {}) {
  */
 export function ticketBoxProblem(card, flowType) {
   const typed = typeof card?.ticket === 'string' ? card.ticket.trim() : (typeof card?.ticket === 'number' ? String(card.ticket) : '');
-  if (flowType !== 'tickets') return typed === '' ? null : 'A ticket number is only for a Tickets MCP job. Clear the Ticket box.';
+  if (flowType !== 'tickets') return typed === '' ? null : refusalWords('job-card', 'ticket-not-needed', {});
   if (typed === '') return null;
-  return ticketNumberOf(typed) === undefined ? `The ticket must be ${TICKET_NUMBER_WORDS}, not "${typed}".` : null;
+  return ticketNumberOf(typed) === undefined ? refusalWords('job-card', 'ticket-number', { words: TICKET_NUMBER_WORDS, typed }) : null;
 }
 
 /**
@@ -430,14 +430,14 @@ export function buildReuseSpec(originSpec, card, rows) {
  * @returns {{ok: true}|{ok: false, error: string}}
  */
 export function validateReuseCard(card, opts = {}) {
-  if (!card || typeof card !== 'object') return { ok: false, error: 'missing job card' };
+  if (!card || typeof card !== 'object') return { ok: false, error: refusalWords('job-card', 'missing', {}) };
   const pick = judgePick(opts.rows ?? [], { provider: card.provider, model: card.model });
   if (!pick.ok) return { ok: false, error: pick.say };
   const ip = parseInputs(card.inputs);
   if (!ip.ok) return { ok: false, error: ip.error };
-  if (typeof card.destination !== 'string' || card.destination.trim() === '') return { ok: false, error: 'Destination is required' };
+  if (typeof card.destination !== 'string' || card.destination.trim() === '') return { ok: false, error: refusalWords('job-card', 'destination', {}) };
   if (typeof card.capUsd !== 'number' || !Number.isFinite(card.capUsd) || card.capUsd <= 0) {
-    return { ok: false, error: '$ cap is required and must be a positive number' };
+    return { ok: false, error: refusalWords('job-card', 'cap', {}) };
   }
   return { ok: true };
 }
@@ -448,7 +448,7 @@ const isAbsoluteDestination = (destination) => /^(\/|[a-zA-Z]:[\\/])/.test(desti
 export { nonRepoSourceMessage };
 
 /** the refusal for a plain-files rubric job whose Destination is not an absolute folder (ends with the words the session start shows) */
-export const FILES_DESTINATION_WORDS = 'Destination must be the full path of a folder, like /home/me/out — the finished files are delivered there. Nothing spent.';
+export const FILES_DESTINATION_WORDS = refusalWords('job-card', 'files-destination', {});
 
 /** the fixed example of a Destination refusal (code-owned; it never guesses a folder from the job's words) */
 export const DESTINATION_HINT = 'Type the folder that holds the files the job should change, like src/.';
@@ -471,7 +471,7 @@ export function startDestinationProblem(card) {
   if (isRepoLike) {
     const root = nearestGitAncestor(resolve(source))?.dir;
     const missing = root === undefined ? null : destinationMissingInRepo(root, destination);
-    if (missing !== null) return `Destination \`${missing}\` is not a folder or file in this repo. ${DESTINATION_HINT}`;
+    if (missing !== null) return refusalWords('job-card', 'destination-missing', { missing, hint: DESTINATION_HINT });
   }
   if (card?.checkType === 'rubric' && !isRepoLike && !isAbsoluteDestination(destination)) return FILES_DESTINATION_WORDS;
   return null;
@@ -486,7 +486,7 @@ export function startDestinationProblem(card) {
  * @returns {string|null} the plain refusal, or null when the Destination is fine
  */
 export function repoDestinationProblem(destination, isRepoLike) {
-  return isRepoLike && isAbsoluteDestination(destination) ? 'Destination must be a path inside the repo, like src/digest.js' : null;
+  return isRepoLike && isAbsoluteDestination(destination) ? refusalWords('job-card', 'repo-destination', {}) : null;
 }
 
 /**
@@ -498,25 +498,25 @@ export function repoDestinationProblem(destination, isRepoLike) {
  * @returns {{ok: true}|{ok: false, error: string, box: import('./refusal.js').RefusalBox|null}} `box` = the card box the refusal is about (F400), a literal at each check
  */
 export function validateJobCard(card, opts = {}) {
-  if (!card || typeof card !== 'object') return { ok: false, error: 'missing job card', box: null };
+  if (!card || typeof card !== 'object') return { ok: false, error: refusalWords('job-card', 'missing', {}), box: null };
   const { jobName, checkType, model, destination, capUsd } = card;
-  if (!isSlug(jobName)) return { ok: false, error: 'Job name must be a kebab-case slug (letters, digits, dashes)', box: BOX.name };
+  if (!isSlug(jobName)) return { ok: false, error: refusalWords('job-card', 'job-name-slug', {}), box: BOX.name };
   if (jobName !== opts.allowName && jobNameTaken(jobName, { jobsDir: opts.jobsDir, runJobNames: opts.runJobNames })) {
     return { ok: false, error: JOB_NAME_TAKEN_WORDS(jobName), box: BOX.name };
   }
-  if (checkType !== 'deterministic' && checkType !== 'rubric') return { ok: false, error: 'Check type must be deterministic or rubric', box: null };
+  if (checkType !== 'deterministic' && checkType !== 'rubric') return { ok: false, error: refusalWords('job-card', 'check-type', {}), box: null };
   const pick = judgePick(opts.rows ?? [], { provider: card.provider, model });
   if (!pick.ok) return { ok: false, error: pick.say, box: BOX.model };
-  if (card.thinking !== undefined && typeof card.thinking !== 'boolean') return { ok: false, error: 'Thinking on must be on or off', box: null };
+  if (card.thinking !== undefined && typeof card.thinking !== 'boolean') return { ok: false, error: refusalWords('job-card', 'thinking', {}), box: null };
   const jb = parseJobBlock(card.jobText);
   if (!jb.ok) return { ok: false, error: jb.error, box: BOX.job };
   const ib = cardInputs(card);
   if (!ib.ok) return { ok: false, error: ib.error, box: BOX.inputs };
   // hamr 2026-11-14: a repo job is Deterministic. Rubric on a repo is for a Tickets job only (its input is the ticket, below).
   if (checkType === 'rubric' && flowOfCard(card).flowType !== 'tickets' && looksLikeRepoSource(ib.inputs[0].value)) return { ok: false, error: REPO_RUBRIC_WORDS, box: BOX.job };
-  if (typeof destination !== 'string' || destination.trim() === '') return { ok: false, error: 'Destination is required', box: BOX.dest };
+  if (typeof destination !== 'string' || destination.trim() === '') return { ok: false, error: refusalWords('job-card', 'destination', {}), box: BOX.dest };
   if (typeof capUsd !== 'number' || !Number.isFinite(capUsd) || capUsd <= 0) {
-    return { ok: false, error: '$ cap is required and must be a positive number', box: BOX.capUsd };
+    return { ok: false, error: refusalWords('job-card', 'cap', {}), box: BOX.capUsd };
   }
   return { ok: true };
 }
@@ -768,7 +768,7 @@ export function createSession(card, deps = {}) {
     if (name === 'fence-point-done') appendDraftLog(outDir, { kind: 'fence-point', no: Math.max(0, state.steps.length - 1), edits: redactSecrets(JSON.stringify(data.edits ?? [])), results: redactSecrets(JSON.stringify(data.results ?? [])), reason: data.reason == null ? null : redactSecrets(String(data.reason)), at: new Date().toISOString() });
     if (name === 'draft-ledger-try') appendDraftLog(outDir, { kind: 'ledger-try', no: Math.max(0, state.steps.length - 1), label: data.label, kept: data.kept, refused: data.refused, at: new Date().toISOString() });
     if (name === 'draft-ledger' && Array.isArray(data.rows)) for (const r of data.rows) appendDraftLog(outDir, { phase: 'final', ...r, kind: 'ledger', no: Math.max(0, state.steps.length - 1), at: new Date().toISOString() });
-    if (name === 'shape-skipped') appendDraftLog(outDir, { kind: 'shape-skipped', no: Math.max(0, state.steps.length - 1), reason: redactSecrets(String(data.reason ?? '')), line: `the shape look did not complete: ${redactSecrets(String(data.reason ?? 'unknown'))}; going on without a shape`, at: new Date().toISOString() });
+    if (name === 'shape-skipped') appendDraftLog(outDir, { kind: 'shape-skipped', no: Math.max(0, state.steps.length - 1), reason: redactSecrets(String(data.reason ?? '')), line: refusalWords('draft-note', 'shape-skipped', { reason: redactSecrets(String(data.reason ?? 'unknown')) }), at: new Date().toISOString() });
     if (name === 'draft-retention' && Array.isArray(data.lines)) appendDraftLog(outDir, { kind: 'retention', no: Math.max(0, state.steps.length - 1), lines: data.lines, at: new Date().toISOString() });
     // a check running past 5 minutes: the running step's one line says so, in code's own words (src/kinds.js `checkRunningNote`; hamr 2026-11-21)
     if (name === 'check-running' && typeof data.text === 'string') {
@@ -797,7 +797,7 @@ export function createSession(card, deps = {}) {
       // again after a passing try (the drafter is shown what its checks read at the starting point) until its last call; say so in the drafting log, in code's words
       if (!lastTryRefused) appendDraftLog(outDir, {
         kind: 'try-again', no: Math.max(0, state.steps.findLastIndex((/** @type {any} */ x) => x.id === 'draft')), call: String(data.call ?? ''),
-        reason: `the last try was not refused, so drafting looks again (${data.i + 1} of ${data.of + 1}): the AI is shown what its checks read at the starting point and may keep or change its plan`,
+        reason: refusalWords('draft-note', 'look-again', { n: data.i + 1, of: data.of + 1 }),
         at: new Date().toISOString(),
       });
       lastTryRefused = false;
@@ -902,7 +902,7 @@ export function createSession(card, deps = {}) {
       } catch { draftThinkingPlan = null; }
     }
     stepStart('setup');
-    if (!modelChoice) { refuse(pick.ok ? 'Pick a model. Nothing was spent.' : pick.say, 'refused', BOX.model); return; }
+    if (!modelChoice) { refuse(pick.ok ? refusalWords('pick-model', '', {}) : pick.say, 'refused', BOX.model); return; }
     draftIdentity = { provider: modelChoice.provider, baseUrl: modelChoice.baseUrl ?? null, model: modelChoice.name };
     let providerEntry;
     try { providerEntry = resolveProvider(modelChoice.provider); } catch (e) { refuse(/** @type {Error} */ (e).message, 'refused', BOX.model); return; }
@@ -910,7 +910,7 @@ export function createSession(card, deps = {}) {
     const keyCfg = keyRows;
     const draftKeyName = modelChoice.envName;
     const apiKey = keyValueOf(env, draftKeyName);
-    if (!apiKey) { refuse(`${draftKeyName} not set. Stopped — nothing spent.`, 'refused', BOX.model); return; }
+    if (!apiKey) { refuse(refusalWords('model-key', 'not-set', { name: draftKeyName }), 'refused', BOX.model); return; }
     // the customer's own price on this row (USD per 1M in config.json), resolved once here at $0 and
     // handed to every model call this session makes; a bad price refuses, never falls back to the guess
     /** @type {import('../providerrows.js').PriceResult} */
@@ -922,11 +922,11 @@ export function createSession(card, deps = {}) {
       draftPrice = dp ? { ...dp, envName: modelChoice.envName } : null;
     }
     const keyProblem = apiKeyProblem(apiKey);
-    if (keyProblem) { refuse(`${draftKeyName} ${keyProblem}. Stopped — nothing spent.`, 'refused', BOX.model); return; }
+    if (keyProblem) { refuse(refusalWords('model-key', 'problem', { name: draftKeyName, problem: keyProblem }), 'refused', BOX.model); return; }
 
     // hamr 2026-11-14 (piece 6): a job made with PASS/FAIL examples or the old judge is not reused; old runs are not repaired. Before any copy or read.
     const oldJob = deps.reuse ? oldJobWords(deps.reuse.spec) : null;
-    if (oldJob !== null) { refuse(`${oldJob} Nothing spent.`); return; }
+    if (oldJob !== null) { refuse(refusalWords('old-job-refused', '', { words: oldJob })); return; }
     let verdictType = card.checkType === 'rubric' ? 'soft-green' : 'green';
     const into = join(outDir, 'source-seed');
     const isRepoLike = looksLikeRepoSource(SOURCE);
@@ -959,7 +959,7 @@ export function createSession(card, deps = {}) {
     if (repoRoot !== null) {
       const dirty = uncommittedCount(repoRoot);
       if (dirty > 0) {
-        stepDetail('copy', `${dirty} uncommitted change(s) in your repo are not in this job — it starts from commit ${shortHead(repoRoot) ?? 'HEAD'}.`);
+        stepDetail('copy', refusalWords('worktree-note', 'uncommitted', { count: dirty, head: shortHead(repoRoot) ?? 'HEAD' }));
       }
     }
     // ONE rule for Destination (the same for a fresh card and a reuse card): for a REPO source it is the write fence
@@ -1011,7 +1011,7 @@ export function createSession(card, deps = {}) {
     // from then on `setDestination` is the only writer (record first, atomic), nothing copies it back onto the card: every later reader reads the record (`destinationNow`), the served state overlays it (`recordedDestination`), and the fence is built from it (`fenceFromRecord`).
     const MANIFEST_PATH = /** @type {string} */ (prep.manifestPath);
     if (card.checkType !== 'rubric' && readManifestDestination(MANIFEST_PATH) === null && String(card.destination ?? '').trim() !== '') {
-      try { await setManifestDestination(MANIFEST_PATH, card.destination); } catch (e) { refuse(`could not record the Destination (${/** @type {Error} */ (e).message})`); return; }
+      try { await setManifestDestination(MANIFEST_PATH, card.destination); } catch (e) { refuse(refusalWords('draft-refused', 'record-destination', { message: /** @type {Error} */ (e).message })); return; }
     }
     const scopeOfDestination = (/** @type {string} */ d) => d.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
     const destinationNow = () => readManifestDestination(MANIFEST_PATH) ?? card.destination;
@@ -1060,13 +1060,13 @@ export function createSession(card, deps = {}) {
             stepDetail('install', 'Installed packages (npm ci).');
             stepDone('install');
             stepStart('check');
-          } else installFailed = 'it ran but node_modules is still missing';
+          } else installFailed = refusalWords('install-needed', 'still-missing-after-install', {});
         } else installFailed = ci.reason;
       }
       if (depsGap) {
         state.phase = 'install-needed';
         stepLabel('install', STEP_LABELS.install); // the person is the one installing now
-        stepStart('install', `${installFailed ? `Installing packages (npm ci) failed: ${redactSecrets(installFailed)}. ` : ''}Packages missing in the job's worktree. Run: cd ${prep.tree} && ${depsGap.command}`);
+        stepStart('install', refusalWords('install-needed', 'ask', { failed: installFailed ? redactSecrets(installFailed) : null, tree: prep.tree, command: depsGap.command }));
         for (;;) {
           state.pendingAsk = { kind: 'install-needed', tree: prep.tree, command: depsGap.command, reason: depsGap.reason };
           // eslint-disable-next-line no-await-in-loop
@@ -1074,7 +1074,7 @@ export function createSession(card, deps = {}) {
           state.pendingAsk = null;
           depsGap = missingDependencies(prep.tree, prep.manifest.sourceSubdir ?? '');
           if (!depsGap) break;
-          stepDetail('install', `Still missing (${depsGap.reason}). Install, then Check again. Run: cd ${prep.tree} && ${depsGap.command}`);
+          stepDetail('install', refusalWords('install-needed', 'still-missing', { reason: depsGap.reason, tree: prep.tree, command: depsGap.command }));
         }
         stepDone('install');
         stepStart('check');
@@ -1119,7 +1119,7 @@ export function createSession(card, deps = {}) {
       if (!spec.closeDecl) {
         const bytes = checkCloseByteSignature(spec, outDir);
         if (!bytes.ok) {
-          refuse(`a close script does not match its signed bytes (${bytes.reds.map((r) => r.stage).join(', ')}) — refusing to sign`);
+          refuse(refusalWords('draft-refused', 'close-bytes', { stages: bytes.reds.map((r) => r.stage).join(', ') }));
           return;
         }
         const hash = jobSpecHash(spec);
@@ -1184,7 +1184,7 @@ export function createSession(card, deps = {}) {
       stepStart('reuse', 'drafting skipped ($0)');
       const reused = JSON.parse(JSON.stringify(deps.reuse.spec));
       if (workflowKey(reused) !== deps.reuse.workflowKey) {
-        refuse('the reused spec is not the signed workflow (more than Source, Destination and the caps differ) — refusing');
+        refuse(refusalWords('draft-refused', 'reused-spec', {}));
         return;
       }
       // S4: a sheet stage is graded at the seed against the fingerprint this session records beside its own copy of the input; a draft records it inside the author loop, which a Reuse skips (src/sheetrun.js `recordSheetShas`)
@@ -1276,7 +1276,7 @@ export function createSession(card, deps = {}) {
       .filter((r) => ![...AUTHORED_SPEC_FIELDS, ...CONFIRM_AUTHORED_FIELDS, ...PLAIN_FOLDER_DEFERRED_FIELDS]
         .some((f) => String(r.path) === f || String(r.path).startsWith(`${f}.`)));
     if (draftReds.length) {
-      refuse(`the spec draft does not validate — ${draftReds.map((r) => `${r.code} at ${r.path}`).join('; ')}`);
+      refuse(refusalWords('draft-refused', 'spec-invalid', { reds: draftReds.map((r) => `${r.code} at ${r.path}`).join('; ') }));
       return;
     }
 
@@ -1284,7 +1284,7 @@ export function createSession(card, deps = {}) {
     const answers = { 1: renderJobLines(jobLines) };
     const required = RUBRIC_FILES ? [1] : requiredAnswersFor(verdictType);
     for (const n of required) {
-      if (!answers[n]) { refuse(`the ${verdictType} check type needs ${required.length} answers and one is missing (key ${n})`); return; }
+      if (!answers[n]) { refuse(refusalWords('draft-refused', 'answer-missing', { verdictType, count: required.length, key: n })); return; }
     }
 
     // TEST SEAMS (see the constructor's own note): a test overrides
@@ -1389,7 +1389,7 @@ export function createSession(card, deps = {}) {
           // one `~` line is one line: the person's own words, newlines folded to spaces, nothing else touched
           text = String(a).replace(/\s*\n\s*/g, ' ').trim();
           if (text) break;
-          say('bot', 'An answer is needed here — there is no skip. Type it in the box below and press Send.');
+          say('bot', refusalWords('draft-answer', 'no-skip', {}));
         }
         // a code-forced look question about a `~` rule is answered by a BUTTON (hamr 2026-11-15; `send` refuses words with no choice): `agree` writes the code's reading (a reading ask) or the proposed check (a check ask)
         // as the rule, `drop` leaves the rule Not checked. Only a READING question also takes the person's own correction (`rule`, the box's words), which REPLACES the asked rule. The choice decides, never the words.
@@ -1473,9 +1473,9 @@ export function createSession(card, deps = {}) {
           wrong += 1;
           appendDraftLog(outDir, { kind: 'dest-fence', no, state: 'wrong', line: unnamed.n, entries, answer: typed === null ? 'other' : 'typed', to: redactSecrets(typed ?? String(a)), at: new Date().toISOString() });
           const shown = typed ?? String(a).trim();
-          const why = typed !== null && destinationIsRoot(typed) ? 'The whole repo (.) cannot be the place a job may change files; type a folder.' : `${shown === '' ? 'That' : shown} holds none of the code or tests (${proposal}).`;
-          if (wrong >= 2) return { stop: `Destination ${redactSecrets(destinationNow().trim().replace(/\s*\n\s*/g, ', '))} still holds none of the code or tests (${proposal}) after two tries, so the draft stopped. Start a new draft with a Destination that holds the code or the tests.` };
-          say('bot', `${redactSecrets(why)} Approve ${proposal}, or type a folder that holds some of it.`);
+          const why = typed !== null && destinationIsRoot(typed) ? refusalWords('dest-fence-wrong', 'root', {}) : refusalWords('dest-fence-wrong', 'holds-none', { shown, proposal });
+          if (wrong >= 2) return { stop: refusalWords('dest-fence-wrong', 'stop', { destination: redactSecrets(destinationNow().trim().replace(/\s*\n\s*/g, ', ')), proposal }) };
+          say('bot', refusalWords('dest-fence-wrong', 'reask', { why: redactSecrets(why), proposal }));
         }
       }
       : null;
@@ -1596,7 +1596,7 @@ export function createSession(card, deps = {}) {
     /** @type {any} */
     const uncovered = signing === null ? jv.reds.find((/** @type {any} */ r) => r.code === 'job-line-uncovered' && Number.isInteger(r.line)) : undefined;
     const why = uncovered
-      ? `${verb} would leave line ${uncovered.line} with no check, so it stays. Use Revise to change the job instead.`
+      ? refusalWords('final-edit', 'line-uncovered', { verb, line: uncovered.line })
       : signing === null
         ? tryRefusedText({ reds: jv.reds.map((/** @type {any} */ r) => ({ ...r, detail: String(r.detail ?? '') })) })
         : signingStopText({ reds: signing.reds ?? [], refusal: signing.refusal, noCheck: false, spend: { knownUsd: state.draftSpentUsd, spendComplete: state.draftSpendComplete } });
@@ -1611,8 +1611,8 @@ export function createSession(card, deps = {}) {
    */
   const sheetFinalEdit = async (op, key) => {
     const block = finalCtx?.block;
-    if (state.phase !== 'prepared' || finalCtx === null || !state.finalPlan || finalCtx.repo || !block || (block.shapeDrops.rules.size === 0 && !block.rows.some((/** @type {any} */ r) => r.kind === 'sheet' || r.kind === 'shape' || r.can?.how === 'shape')) || dropping) return { ok: false, refused: 'no-plan', error: 'no plan is waiting where checks can be dropped or added right now' };
-    if (!isRowChoice(op)) return { ok: false, refused: 'bad-choice', error: 'not one of the choices' };
+    if (state.phase !== 'prepared' || finalCtx === null || !state.finalPlan || finalCtx.repo || !block || (block.shapeDrops.rules.size === 0 && !block.rows.some((/** @type {any} */ r) => r.kind === 'sheet' || r.kind === 'shape' || r.can?.how === 'shape')) || dropping) return { ok: false, refused: 'no-plan', error: refusalWords('final-edit', 'no-plan', {}) };
+    if (!isRowChoice(op)) return { ok: false, refused: 'bad-choice', error: refusalWords('job-card', 'not-a-choice', {}) };
     dropping = true;
     try {
       const k = String(key ?? '');
@@ -1652,9 +1652,9 @@ export function createSession(card, deps = {}) {
     state,
     /** @param {string} text @param {unknown} [choice] the button used in the question box (`agree`, `drop`, `rule`); absent = the words reading (the CLI's way, old pages) */
     send: (text, choice) => {
-      if (!state.pendingAsk) return { ok: false, error: 'nothing is being asked right now' };
-      if (state.pendingAsk.kind === 'menu') return { ok: false, error: 'use Sign & run for a plan, never Send — the chat can never sign or pick a plan action' };
-      if (state.pendingAsk.kind === 'install-needed') return { ok: false, error: 'install the packages, then click Check again — nothing to send here' };
+      if (!state.pendingAsk) return { ok: false, error: refusalWords('session', 'nothing-asked', {}) };
+      if (state.pendingAsk.kind === 'menu') return { ok: false, error: refusalWords('session', 'use-sign-run', {}) };
+      if (state.pendingAsk.kind === 'install-needed') return { ok: false, error: refusalWords('session', 'install-first', {}) };
       // a check question (a look's reading, a proposed check) is answered by its button only (hamr 2026-11-15): typed words with no choice are refused and the question stays open
       if (choice === undefined && state.pendingAsk.kind === 'answer' && state.pendingAsk.source === 'look') return { ok: false, refused: 'bad-choice', error: CHOICE_SAYS.bad };
       if (choice !== undefined) {
@@ -1680,12 +1680,12 @@ export function createSession(card, deps = {}) {
      * (`draftSpentUsd`/`cost` are never touched); the phase freezes at 'abandoned' (a TERMINAL phase, so the
      * one-at-a-time lock releases); a parked ask or install wait is released so the run unwinds. */
     abandon: () => {
-      if (['refused', 'abandoned', 'error', 'signed', 'signing-failed'].includes(state.phase)) return { ok: false, error: 'this session is not live — nothing to abandon' };
+      if (['refused', 'abandoned', 'error', 'signed', 'signing-failed'].includes(state.phase)) return { ok: false, error: refusalWords('session', 'not-live', {}) };
       abandoned = true;
       abortChecks.abort();
       phaseValue = 'abandoned';
       dropWorktree();
-      state.error = 'Abandoned by you — money already spent stays booked.';
+      state.error = refusalWords('session', 'abandoned', {});
       state.pendingAsk = null;
       closeOpenMsg();
       if (resolvePending) { const r = resolvePending; resolvePending = null; r(null); }
@@ -1695,7 +1695,7 @@ export function createSession(card, deps = {}) {
     /** the [Check again] button — re-runs the SAME `missingDependencies`
      * check on the SAME copy, never a second install of its own. */
     checkDeps: () => {
-      if (state.phase !== 'install-needed' || !resolveDepsCheck) return { ok: false, error: 'not waiting on an install check right now' };
+      if (state.phase !== 'install-needed' || !resolveDepsCheck) return { ok: false, error: refusalWords('session', 'no-install-wait', {}) };
       const r = resolveDepsCheck;
       resolveDepsCheck = null;
       r();
@@ -1707,8 +1707,8 @@ export function createSession(card, deps = {}) {
      * @param {unknown} op @param {unknown} key @returns {{ok: true}|{ok: false, error: string, refused?: string}}
      */
     rowEdit: (op, key) => {
-      if (!state.pendingAsk || state.pendingAsk.kind !== 'menu' || planEdit === null) return { ok: false, refused: 'no-plan', error: 'no plan is waiting where checks can be dropped or added right now' };
-      if (!isRowChoice(op)) return { ok: false, refused: 'bad-choice', error: 'not one of the choices' };
+      if (!state.pendingAsk || state.pendingAsk.kind !== 'menu' || planEdit === null) return { ok: false, refused: 'no-plan', error: refusalWords('final-edit', 'no-plan', {}) };
+      if (!isRowChoice(op)) return { ok: false, refused: 'bad-choice', error: refusalWords('job-card', 'not-a-choice', {}) };
       const r = planEdit(op, String(key ?? ''));
       if (!r.ok) return { ok: false, refused: 'bad-row', error: String(r.why) };
       const at = state.messages.findLastIndex((/** @type {any} */ m) => m.kind === 'plan');
@@ -1725,10 +1725,10 @@ export function createSession(card, deps = {}) {
      * @param {unknown} key @returns {Promise<{ok: true}|{ok: false, error: string, refused: string}>}
      */
     dropStage: async (key) => {
-      if (state.phase !== 'prepared' || finalCtx === null || !state.finalPlan || !finalCtx.repo || dropping) return { ok: false, refused: 'no-plan', error: 'no plan is waiting where checks can be dropped right now' };
+      if (state.phase !== 'prepared' || finalCtx === null || !state.finalPlan || !finalCtx.repo || dropping) return { ok: false, refused: 'no-plan', error: refusalWords('final-edit', 'no-plan-drop', {}) };
       const name = stageNameOfKey(key);
       const rowOk = name !== '' && Array.isArray(finalCtx.spec.closeDecl?.list) && finalCtx.spec.closeDecl.list.some((/** @type {any} */ r) => r && r.key === key && r.kind === 'stage' && r.state === 'built');
-      if (!rowOk) return { ok: false, refused: 'bad-row', error: 'only a check the agent added can be dropped' };
+      if (!rowOk) return { ok: false, refused: 'bad-row', error: refusalWords('final-edit', 'only-agent', {}) };
       dropping = true;
       try {
         const droppedLine = Number(finalCtx.spec.closeDecl.list.find((/** @type {any} */ r) => r && r.key === key)?.line ?? 1);
@@ -1762,13 +1762,13 @@ export function createSession(card, deps = {}) {
      * @param {unknown} op @param {unknown} key @returns {Promise<{ok: true}|{ok: false, error: string, refused?: string}>}
      */
     finalEdit: (op, key) => (finalCtx?.repo
-      ? (op === 'drop' ? api.dropStage(key) : Promise.resolve({ ok: false, refused: 'no-plan', error: 'no plan is waiting where checks can be dropped or added right now' }))
+      ? (op === 'drop' ? api.dropStage(key) : Promise.resolve({ ok: false, refused: 'no-plan', error: refusalWords('final-edit', 'no-plan', {}) }))
       : sheetFinalEdit(op, key)),
     /** click 1 — the confirm pick. Never signs on its own. */
     signPrepare: () => {
       // the final card (prepared) has no menu left: the plan is already confirmed, so this click has nothing to confirm and the page moves on to the signing click (it never signs here)
       if (state.phase === 'prepared' && !state.pendingAsk) return { ok: true };
-      if (!state.pendingAsk || state.pendingAsk.kind !== 'menu') return { ok: false, error: 'The plan is almost ready — wait a moment, then press Sign & run again.' };
+      if (!state.pendingAsk || state.pendingAsk.kind !== 'menu') return { ok: false, error: refusalWords('session', 'plan-not-ready', {}) };
       answer('confirm');
       return { ok: true };
     },
