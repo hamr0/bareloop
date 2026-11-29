@@ -34,8 +34,8 @@ test('a rubric card whose Inputs line 1 is a repo is refused at $0 in the exact 
   const repo = makeRepo();
   const r = validateJobCard(card({ inputs: `repo: ${repo}` }), { rows });
   assert.equal(r.ok, false);
-  assert.equal(r.error, 'A repo job uses a Deterministic check.');
-  assert.equal(REPO_RUBRIC_WORDS, 'A repo job uses a Deterministic check.');
+  assert.equal(r.error, REPO_RUBRIC_WORDS);
+  assert.match(r.error, /^The first Inputs line is a folder inside a git repo, so this is a repo job, and a repo job is checked by code \(Deterministic\)\. Set Check type to Deterministic, or point that line at a folder that is not in a git repo\.$/);
   assert.equal(validateJobCard(card({ checkType: 'deterministic', inputs: `repo: ${repo}` }), { rows }).ok, true);
 });
 
@@ -46,6 +46,6 @@ test('the CLI interview refuses a soft-green (rubric) class on a repo the same w
     encoding: 'utf8', timeout: 60_000, input: `repo: ${repo}\n\n`, env: { ...process.env, HOME: tmp('repo-rubric-home-'), ANTHROPIC_API_KEY: '' },
   });
   assert.notEqual(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout + r.stderr, /A repo job uses a Deterministic check\./);
+  assert.match(r.stdout + r.stderr, /a repo job is checked by code \(Deterministic\)\./);
   assert.equal(existsSync(join(out, 'answers.json')), false, 'nothing was written');
 });

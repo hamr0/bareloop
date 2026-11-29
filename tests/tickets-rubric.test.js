@@ -89,6 +89,6 @@ test('the card: rubric on a repo is refused, but a Tickets + rubric card (the re
   const repo = makeRepo();
   const rows = keyRows({ filled: ['ANTHROPIC_API_KEY'], config: ANTH_CFG });
   const card = { checkType: 'rubric', model: 'claude-sonnet-5', jobName: 'tix-rubric-card', jobText: 'Quote the ticket title\n~ quote it exactly', inputs: `repo: ${repo}\nTickets: ${LIST}`, destination: '/tmp/out', capUsd: 1 };
-  assert.equal(validateJobCard(card, { rows }).error, 'A repo job uses a Deterministic check.');
+  assert.match(validateJobCard(card, { rows }).error, /repo job, and a repo job is checked by code \(Deterministic\)\. Set Check type to Deterministic/);
   assert.deepEqual(validateJobCard({ ...card, flowType: 'tickets', mcp: 'github' }, { rows }), { ok: true });
 });

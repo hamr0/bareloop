@@ -1838,7 +1838,7 @@ export const REFUSAL_WORDS = {
   'job-block/orphan-rule': (f) => `The job, line ${f.line}: a "~" line belongs to the numbered line above it, and there is none yet`,
   'job-block/input-shape': (f) => `Inputs, line ${f.line}: write it as "label: value"`,
   'job-block/pass-fail-gone': () => 'PASS/FAIL examples are gone — write what you want as a ~ rule.',
-  'job-block/repo-rubric': () => 'A repo job uses a Deterministic check.',
+  'job-block/repo-rubric': () => 'The first Inputs line is a folder inside a git repo, so this is a repo job, and a repo job is checked by code (Deterministic). Set Check type to Deterministic, or point that line at a folder that is not in a git repo.',
 
   // why a suggested check is dropped (src/checkpick.js keepOrDrop): the reason is shown beside the guardrail
   'check-drop/unreadable': () => 'unreadable suggestion',
