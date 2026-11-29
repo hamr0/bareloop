@@ -24,6 +24,8 @@ const WORDS = {
   pageSecret: (/** @type {unknown} */ url, /** @type {unknown} */ names) => `the page at ${url} carries a known secret shape (${names}) - refused, secrets never enter a job.`,
   readNewCommit: (/** @type {unknown} */ dir) => `bareloop could not read the commit it just made in ${dir}. Check that git works there and try again.`,
 };
+/** what a rule the page cannot show is called, where `where` is ' on the page' or '' */
+const CANT_CHECK = (/** @type {unknown} */ where) => `I can't check this${where}`;
 /** the start of a repo-job Inputs refusal, and the frame of a rubric-job Inputs refusal */
 const inputsAt = (/** @type {Facts} */ f) => `Inputs, line ${f.line}: `;
 const rubricAt = (/** @type {Facts} */ f, /** @type {string} */ s) => `line ${f.line}: ${s} Nothing spent.`;
@@ -196,9 +198,17 @@ export const REFUSAL_WORDS = {
   'input-changed': (f) => `input "${f.label}" (${f.rel}) has changed since the run started. Start a new run to use the changed input.`,
   'source-record/unreadable': (f) => `the source record could not be read: ${f.message}`,
   'input/unreadable-in-run': (f) => `input "${f.role}" (${f.rel}) could not be read: ${f.message}`,
+  // the AI's answer about a page, a sheet or the shape of an answer was not readable twice (src/pagemap.js, src/sheetlook.js, src/shapelook.js); no Resume: a draft is not a run
+  'map-unreadable': (f) => `The AI's answer about ${f.subject} was not readable twice. Nothing was signed.`,
+  // the asks code makes about a ~ rule the page cannot check, and the stop when there are too many (src/pagemap.js)
+  'look-ask/cant-check': (f) => `Your line ${f.line} says "${f.rule}". ${CANT_CHECK(f.where)}. Drop it?`,
+  'look-asks/too-many': (f) => `Your job has ${f.count} rules I can't check or had to guess. Please rewrite it so each one says what to look for. My readings: ${f.list}.`,
+  'look-asks/item-reading': (f) => `line ${f.line} "${f.rule}" → ${f.reading}`,
+  'look-asks/item-cant': (f) => `line ${f.line} "${f.rule}" → ${CANT_CHECK(f.where)}`,
   // the AI's look at a sheet (src/sheetlook.js) and at the shape of an answer (src/shapelook.js): same three stops
   ...lookStops('sheet-look', 'the sheet'),
   ...lookStops('shape-look', 'the shape of the answer'),
+  ...lookStops('page-look', 'the page'),
   // the recorded inputs a rubric step reads at drafting and at run start (src/rubricstep.js readFrozenInputs)
   'recorded-inputs/repo-listing': (f) => `the repo's files could not be listed: ${f.message}`,
   'recorded-inputs/no-input': (f) => `the source record has no input labelled "${f.label}"`,

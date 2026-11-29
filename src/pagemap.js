@@ -19,6 +19,7 @@ import { applyPageRules, validReading } from './pagerules.js';
 import { dryReadMoney, dryReadTimes, dryReadPhrases } from './pagedry.js';
 import { ruleWords, FACT_LANGS } from './facts.js';
 import { lookFactOf } from './inputlook.js';
+import { refusalWords } from './refusalwords.js';
 
 const require = createRequire(import.meta.url);
 const { Loop } = require('bare-agent');
@@ -95,9 +96,6 @@ export function parseMapAnswer(text) {
 export const defaultLoop = (/** @type {any} */ { system, onLlmResult, provider, rates }) =>
   new Loop({ provider, system, onLlmResult, ...(rates ? { rates } : {}) });
 
-/** the plain-word stop when the answer was not readable twice (no Resume: a draft is not a run) */
-export const MAP_UNREADABLE = 'The AI\'s answer about the page was not readable twice. Nothing was signed.';
-
 /**
  * Run the map: one call per page input.
  * @param {{texts: Record<string, string>, inputs: {n: number, label: string}[], jobLines: {n: number, text: string, rule?: string, rules?: string[]}[],
@@ -154,7 +152,7 @@ export async function runPageMap({
     while (mapping === null) {
       // the cap is checked BEFORE every call, never inside one
       const halt = halted();
-      if (halt) return absent(halt === 'cap-halt' ? `the AI's look at the page was not made: the $${ceilingUsd} cap was already spent` : 'the AI\'s look at the page was not made: spend could not be priced, so the cap could not be enforced', SURVEY_CAUSES.NOT_FUNDED, halt);
+      if (halt) return absent(halt === 'cap-halt' ? refusalWords('page-look', 'spend-cap', { ceilingUsd }) : refusalWords('page-look', 'unpriced', {}), SURVEY_CAUSES.NOT_FUNDED, halt);
       attempts += 1;
       const loop = createLoop({ system: MAP_SYSTEM, onLlmResult: undefined, provider, ...priced });
       /** @type {any} */
@@ -172,15 +170,15 @@ export async function runPageMap({
         // the failed attempt may already be billed: it is booked UNPRICED, so the spend stays "not complete" (never a $0)
         record({ error: casualty }, attempts);
         if (!transportRetried) { transportRetried = true; continue; }
-        return absent(`the call about the page failed: ${redactSecrets(casualty)}`, SURVEY_CAUSES.CALL_FAILED);
+        return absent(refusalWords('page-look', 'call-failed', { error: redactSecrets(casualty) }), SURVEY_CAUSES.CALL_FAILED);
       }
       record(r, attempts);
-      if (r?.error && !isOutputCutOff(r)) return absent(`the call about the page failed: ${redactSecrets(String(r.error))}`, SURVEY_CAUSES.CALL_FAILED);
+      if (r?.error && !isOutputCutOff(r)) return absent(refusalWords('page-look', 'call-failed', { error: redactSecrets(String(r.error)) }), SURVEY_CAUSES.CALL_FAILED);
       // a truncated answer (max_tokens) is a malformed one
       const parsed = isOutputCutOff(r) ? { ok: false } : parseMapAnswer(r?.text);
       if (parsed.ok) { mapping = /** @type {any} */ (parsed).mapping; break; }
       malformed += 1;
-      if (malformed >= 2) return absent(MAP_UNREADABLE, SURVEY_CAUSES.UNPARSEABLE);
+      if (malformed >= 2) return absent(refusalWords('map-unreadable', '', { subject: 'the page' }), SURVEY_CAUSES.UNPARSEABLE);
     }
     const kept = applyPageRules(texts[label], mapping, jobLines);
     // money build v2: "can it read" - a money fact whose forms read no result line of the page, by the run's own checker, is Not checked
@@ -225,7 +223,7 @@ export function readingOfQuestion(q) {
 }
 
 /** @param {number} n @param {string} rule @returns {string} the can't-check ask of a rule the page cannot check */
-export const cantCheckQuestion = (n, rule, where = ' on the page') => `Your line ${n} says "${rule}". I can't check this${where}. Drop it?`;
+export const cantCheckQuestion = (n, rule, where = ' on the page') => refusalWords('look-ask', 'cant-check', { line: n, rule, where });
 
 /**
  * PRD v1.107 Part 5b ("the look reads, code asks"): the early asks CODE forces before any paid drafting, from the look's own result. Every `~` rule is
@@ -288,6 +286,8 @@ const ruleBounds = (r) => (r.op === 'between' ? [r.lo, r.hi] : [r.value]);
  * @param {LookAsk[]} asks @returns {string}
  */
 export function tooManyAsksText(asks, where = ' on the page') {
-  const list = asks.map((a) => `line ${a.line} "${a.ruleText}" → ${a.reading ?? `I can't check this${where}`}`).join('; ');
-  return redactSecrets(`Your job has ${asks.length} rules I can't check or had to guess. Please rewrite it so each one says what to look for. My readings: ${list}.`);
+  const list = asks.map((a) => ((a.reading ?? null) === null
+    ? refusalWords('look-asks', 'item-cant', { line: a.line, rule: a.ruleText, where })
+    : refusalWords('look-asks', 'item-reading', { line: a.line, rule: a.ruleText, reading: a.reading }))).join('; ');
+  return redactSecrets(refusalWords('look-asks', 'too-many', { count: asks.length, list }));
 }

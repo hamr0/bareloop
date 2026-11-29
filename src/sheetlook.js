@@ -13,7 +13,7 @@ import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
 import { AUTHOR_CALL_TIMEOUT_MS, AUTHOR_SCOUT_MAX_TOKENS, SURVEY_CAUSES } from './authorscout.js';
 import { parseCsv } from './csv.js';
-import { MAP_UNREADABLE, runPageMap, defaultLoop } from './pagemap.js';
+import { runPageMap, defaultLoop } from './pagemap.js';
 import { tieOf } from './pagerules.js';
 import { wordsSaidOn } from './rubricstep.js';
 import { refusalWords } from './refusalwords.js';
@@ -167,7 +167,7 @@ export async function lookAtSheet({ label, text, jobLines, callModel }) {
     if (r.error !== undefined) return { ok: false, reason: refusalWords('sheet-look', 'call-failed', { error: r.error }), attempts };
     const parsed = r.cutOff === true ? { ok: false } : parseSheetAnswer(r.text);
     if (parsed.ok) return { ok: true, attempts, ...applySheetWords(text, /** @type {any} */ (parsed).words, jobLines, label) };
-    if (attempts >= 2) return { ok: false, reason: MAP_UNREADABLE.replace('about the page', 'about the sheet'), attempts };
+    if (attempts >= 2) return { ok: false, reason: refusalWords('map-unreadable', '', { subject: 'the sheet' }), attempts };
   }
 }
 
