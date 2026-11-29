@@ -1353,6 +1353,28 @@ export const REFUSAL_WORDS = {
   'start-refused/launch-failed': (f) => endNothingStarted(`The run could not be launched (${f.message}).`),
   'start-refused/refused-at-once': (f) => endNothingStarted(`The run was refused as it started${f.line}.`),
   'start-refused/could-not-start': (f) => endNothingStarted(`The run could not start (${f.message}).`),
+  // an older run's saved job, refused by a door (src/panel/authorroutes.js OLD_JOB_*_WORDS: reuse, resume, accept, rerun, pause)
+  'old-run/reuse': () => "This run was made by an older bareloop. Its saved job doesn't pass today's checks, so it can't be reused. Start a new job instead.",
+  'old-run/other': (f) => `This run was made by an older bareloop. Its saved job doesn't pass today's checks, so it can't be ${f.what}. Use Reuse workflow on a newer run, or start a new job.`,
+  // the start of a drafting session and the panel's author routes (src/panel/authorroutes.js)
+  'start-session/old-job': (f) => `${f.words} ${NOTHING_SPENT}`,
+  'start-session/live': () => 'an authoring session is already live \u2014 one at a time',
+  'start-session/no-new-ticket': (f) => `${f.say} ${NOTHING_SPENT}`,
+  'start-session/inputs-check-failed': (f) => `could not check the inputs: ${f.message}`,
+  'author-route/no-models': () => 'Tick a model in Settings > Providers.',
+  'author-route/no-such-run-to-reuse': () => 'no such run to reuse',
+  'author-route/no-such-session': () => 'no such session',
+  'author-route/held-by-schedule': () => 'This run was started by a schedule and is waiting for your Accept. Accept it first, then it can be reused.',
+  'author-route/run-anyway-failed': (f) => endNothingStarted(`could not run it anyway: ${f.message}.`),
+  'author-route/check-change-failed': () => 'could not change that check',
+  // signing a prepared session (src/panel/authorroutes.js signRun)
+  'sign-refused/not-prepared': (f) => `session is not prepared (phase=${f.phase}) \u2014 nothing to sign`,
+  'sign-refused/hash-mismatch': () => 'spec hash mismatch \u2014 refusing to sign',
+  'sign-refused/no-spec': () => 'no resolved spec on disk \u2014 refusing to sign',
+  'sign-refused/monthly-unreadable': () => 'could not read the signed spec to check the monthly limit \u2014 refusing to sign',
+  'sign-refused/plan-unreadable': () => 'could not read the signed spec to compare it with the plan you were shown \u2014 refusing to sign',
+  'sign-refused/no-schedule-door': () => 'this panel cannot keep a schedule, so the job was not signed',
+  'sign-refused/schedule-unreadable': () => 'could not read the signed spec to sign its schedule \u2014 refusing to sign',
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
