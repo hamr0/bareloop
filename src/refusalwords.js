@@ -65,6 +65,8 @@ export function measuredWords(measured) {
 }
 /** the unit a too-long / too-short red names (`chars` or `words`), in a person's words */
 const SHAPE_UNIT_WORDS = Object.freeze({ chars: 'characters', words: 'words' });
+/** a close script that no longer hashes to what was signed (said by the run's start, and by the shell when it checks before a close runs) */
+const CLOSE_TAMPERED = "A close script's bytes no longer match its signed sha256 — it would run something other than what was approved";
 /** the words every claim-count check names its source with ("at least 2 claim(s) are listed under "in""), said once: the gap line and the card's signed check text read the same words */
 const CLAIMS_LISTED = 'claim(s) are listed under';
 /** @param {string} bound 'at least' or 'at most' @param {unknown} n @param {unknown} source @returns {string} a claim-count check's own text (the signed part text and the card read it) */
@@ -1065,7 +1067,7 @@ export const REFUSAL_WORDS = {
   'run-halt/close-unsupported': (f) => `The job's close is a ${f.type} close — the plan flow executes commands whose exit codes are truth (a staged close, a single predicate, or an authored declaration).`,
   'run-halt/close-absolute-path': () => `A close script bakes in an absolute path that exists on disk — it would judge the wrong tree by construction (F129), so ${NOTHING_RUN}.`,
   'run-halt/option-fix-close-cwd': () => 'fix the close script to read the cwd it is given, never a baked-in path',
-  'run-halt/close-tampered': () => `A close script's bytes no longer match its signed sha256 — it would run something other than what was approved, so ${NOTHING_RUN}.`,
+  'run-halt/close-tampered': () => `${CLOSE_TAMPERED}, so ${NOTHING_RUN}.`,
   'run-halt/option-restore-close': () => 'restore the close script to its signed bytes',
   'run-halt/option-resign-close': () => 're-sign the close if the change is intentional (a new spec hash needs re-approval)',
   'run-halt/close-dir-required': () => `A close script reads BARELOOP_CLOSE_DIR (its own books directory, deliberately outside the patient tree) but the runner was given none — ${NOTHING_RUN}.`,
@@ -1436,6 +1438,38 @@ export const REFUSAL_WORDS = {
   'close-decl/genre-env-empty': (f) => `${f.name} is recorded with no value \u2014 an empty variable is not the same instruction as an unset one, and the genre never builds one`,
   'close-decl/genre-env-ungrounded': (f) => `${f.name} is recorded as the genre's own injection but "${f.element}" matches nothing in the seed tree \u2014 the arbiter builds this value by joining source prefixes it already filtered against the listing, so a path the tree does not contain is not one it can have written`,
   'close-decl/needs-seed': () => 'a declared close needs both the repository it judges (cwd) and the seed it measures against (seedRef) \u2014 neither has a default, because a defaulted baseline grades a tree nobody chose',
+
+  // the shell's own close faults and loop stops (src/ralph.js CLOSE_FAULTS and the escalations of the middle's throws); the options that name a lever of the run's money or time are the run-halt rows
+  'close-fault/failed': () => 'The close itself cannot run \u2014 no verdict is trustworthy until it is fixed.',
+  'close-fault/option-fix-close': () => 'fix the close command',
+  'close-fault/timed-out': () => 'The close ran but never finished judging \u2014 it hit the timeout and was killed. It did not fail; it did not answer.',
+  'close-fault/option-raise-timeout': () => 'raise the close timeout',
+  'close-fault/option-faster-close': () => 'make the close faster',
+  'close-fault/killed': () => 'The close died by signal (OOM, or an external kill) \u2014 it rendered no judgment, so its exit tells you nothing about the tree.',
+  'close-fault/option-rerun-killed': () => 're-run (a transient kill)',
+  'close-fault/option-fix-environment': () => 'fix the close environment (memory, sandbox limits)',
+  'close-fault/crashed': () => 'The close exited without judging anything \u2014 it crashed rather than failed. Its exit code is NOT a verdict, in either direction.',
+  'close-fault/option-fix-crash': () => 'fix what makes the close crash at startup',
+  'close-fault/option-fix-argv': () => 'fix the close argv',
+  'close-fault/option-lower-floor': () => 'lower the declared judgment floor if the suite legitimately shrank',
+  'close-fault/tampered': () => `${CLOSE_TAMPERED}, so no verdict from it can be trusted.`,
+  'loop-halt/cap-halt': (f) => `Budget gate tripped mid-run (${f.message}). Continue with a higher cap, change approach, or stop?`,
+  'loop-halt/option-change-middle': () => 'change the middle/harness',
+  'loop-halt/gate-red': () => 'The gate denied an action mid-run \u2014 the harness asked for something outside its scope.',
+  'loop-halt/option-widen-scope': () => 'widen the write scope deliberately',
+  'loop-halt/provider-red': () => 'The provider path failed mid-run (transport, not logic) \u2014 no verdict exists and the spend for the failed call is unknown (F6).',
+  'loop-halt/step-variance': () => 'A step consumed a large share of the run with its exits still red \u2014 the meter stopped it before another attempt.',
+  'loop-halt/option-replan': () => 'let the planner re-allocate what is left (replan)',
+  'loop-halt/wall-halt': () => 'The run reached its wall-clock cap \u2014 time ran out, not capability. Nothing is discarded: the last verdict rendered stands, and the stop is the checkpoint.',
+  'loop-halt/stopped-step': () => 'You stopped the run. Nothing is discarded: the work on disk stands, and a resume re-enters this step.',
+  'loop-halt/step-stalled': () => 'The model stopped producing rounds and reissuing the call did not recover it \u2014 a stall, not a fault.',
+  'loop-halt/hitl-pause': () => 'The close reached its human stage \u2014 the run is paused, decision-ready, and the clock is stopped.',
+  'loop-halt/option-rerun-gap': () => 'rerun (your words become the gap the worker converts)',
+  'loop-halt/option-pause-keeps': () => 'pause (the checkpoint keeps, and it resumes)',
+  'loop-halt/middle-broke': () => 'The middle itself broke \u2014 no harness verdict is trustworthy until it is fixed.',
+  'loop-halt/ladder-struck-out': (f) => `${f.strikes}/${f.limit} strikes \u2014 the step stopped making progress. ${f.brief} Continue, change approach, or stop?`,
+  'loop-halt/runs-spent': (f) => `${f.spent}/${f.spent} runs spent, close still red. Continue, change approach, or stop?`,
+  'loop-halt/option-raise-run-cap': () => 'raise the cap and rerun',
 };
 
 /**

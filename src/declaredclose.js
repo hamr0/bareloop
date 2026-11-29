@@ -25,7 +25,7 @@
 //   * THE FORBIDDEN ZONE (`CLOSE_FAULTS`). A stage that rendered no judgment is
 //     NOT a verdict: it routes by its own typed fault (`STOP_FAULTS`, stamped in
 //     M1 at the site that observed it) into the arbiter's four rows, so a
-//     timeout still offers "raise the close timeout" and a spawn failure still
+//     timeout still offers "raise the timeout" and a spawn failure still
 //     offers "fix the close". Pooling them would erase exactly the decision
 //     information the escalation carries.
 //   * THE GAP HEADER. `close stage "<name>" failed:` — the SAME spelling, from

@@ -1768,8 +1768,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     cutMidCall: false,
     ...extra,
   });
-  /** the wall's decision-ready levers, BYTE-IDENTICAL to ralph's own `wall-halt`
-   * entry (ralph.js DECISIONS). One category must hand a human ONE option list: which
+  /** the wall's decision-ready levers: the SAME table rows ralph's own `wall-halt`
+   * entry reads (ralph.js DECISIONS). One category must hand a human ONE option list: which
    * site read the clock is an implementation detail, and a shorter list here quietly
    * withheld the second lever (revise the goal) from every stop this file escalates.
    * Both levers are spec edits — a changed spec hash the runner refuses until it is

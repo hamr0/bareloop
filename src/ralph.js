@@ -1,10 +1,12 @@
 // The outer shell — fixed, deliberately dumb, permanent (PRD §4). It holds the
 // arbiter (the close: exit code = truth) and the iteration budget, and nothing
 // inside negotiates with either (design law #1: the agent never authors its
-// arbiter). Stateless across runs and stdlib-only by design: it must stay too
+// arbiter). Stateless across runs and stdlib-only by design (the words of its
+// stops come from src/refusalwords.js, which imports nothing): it must stay too
 // dumb to be gamed. Do not make it smarter.
 
 import { spawn } from 'node:child_process';
+import { refusalWords } from './refusalwords.js';
 
 // ── the close's child process, run WITHOUT freezing the host (F68) ───────────
 // The close used to run through `spawnSync`, which blocks the host event loop for
@@ -439,23 +441,23 @@ export function boundGap(s, keepPattern) {
 export const CLOSE_FAULTS = Object.freeze({
   failed: {
     category: 'broken-close',
-    decision: 'The close itself cannot run — no verdict is trustworthy until it is fixed.',
-    options: ['fix the close command', 'abandon the task'],
+    decision: refusalWords('close-fault', 'failed', {}),
+    options: [refusalWords('close-fault', 'option-fix-close', {}), 'abandon the task'],
   },
   'timed-out': {
     category: 'close-timeout',
-    decision: 'The close ran but never finished judging — it hit the timeout and was killed. It did not fail; it did not answer.',
-    options: ['raise the close timeout', 'make the close faster', 'abandon the task'],
+    decision: refusalWords('close-fault', 'timed-out', {}),
+    options: [refusalWords('close-fault', 'option-raise-timeout', {}), refusalWords('close-fault', 'option-faster-close', {}), 'abandon the task'],
   },
   killed: {
     category: 'close-killed',
-    decision: 'The close died by signal (OOM, or an external kill) — it rendered no judgment, so its exit tells you nothing about the tree.',
-    options: ['re-run (a transient kill)', 'fix the close environment (memory, sandbox limits)', 'abandon the task'],
+    decision: refusalWords('close-fault', 'killed', {}),
+    options: [refusalWords('close-fault', 'option-rerun-killed', {}), refusalWords('close-fault', 'option-fix-environment', {}), 'abandon the task'],
   },
   crashed: {
     category: 'close-crashed',
-    decision: 'The close exited without judging anything — it crashed rather than failed. Its exit code is NOT a verdict, in either direction.',
-    options: ['fix what makes the close crash at startup', 'fix the close argv', 'lower the declared judgment floor if the suite legitimately shrank', 'abandon the task'],
+    decision: refusalWords('close-fault', 'crashed', {}),
+    options: [refusalWords('close-fault', 'option-fix-crash', {}), refusalWords('close-fault', 'option-fix-argv', {}), refusalWords('close-fault', 'option-lower-floor', {}), 'abandon the task'],
   },
   // PRD item 27/M2 (`docs/product/CLOSE-INTEGRITY-BUILD.md`) — a close
   // script's bytes no longer match what was signed. Distinct from every row
@@ -469,8 +471,8 @@ export const CLOSE_FAULTS = Object.freeze({
   // approved.
   'close-tampered': {
     category: 'close-tampered',
-    decision: "A close script's bytes no longer match its signed sha256 — it would run something other than what was approved, so no verdict from it can be trusted.",
-    options: ['restore the close script to its signed bytes', 're-sign the close if the change is intentional (a new spec hash needs re-approval)', 'abandon the task'],
+    decision: refusalWords('close-fault', 'tampered', {}),
+    options: [refusalWords('run-halt', 'option-restore-close', {}), refusalWords('run-halt', 'option-resign-close', {}), 'abandon the task'],
   },
 });
 
@@ -659,23 +661,23 @@ export async function ralph({ middle, close, judge, capRuns, ladder, emit, redac
       const category = e && typeof e.category === 'string' ? e.category : 'interpreter-red';
       if (category === 'cap-halt') emit('cap-halt', { category, meaning: 'not under cap — not "can\'t"', detail: String(e.message || e) });
       const DECISIONS = {
-        'cap-halt': [`Budget gate tripped mid-run (${e && e.message}). Continue with a higher cap, change approach, or stop?`,
-          ['raise the cap and rerun', 'change the middle/harness', 'abandon the task']],
+        'cap-halt': [refusalWords('loop-halt', 'cap-halt', { message: e && e.message }),
+          [refusalWords('run-halt', 'option-raise-budget', {}), refusalWords('loop-halt', 'option-change-middle', {}), 'abandon the task']],
         // No site in this tree mints `gate-red` any more: a BA-11 denial streak is
         // a bounded attempt now (planrun's two `ask`s), not a terminal, because the
         // fence HOLDING is governance working, not a fault. The entry stays because
         // this catch is a dumb passthrough — it files whatever category the thrower
         // names, so an unlisted one would read out with the generic text.
-        'gate-red': ['The gate denied an action mid-run — the harness asked for something outside its scope.',
-          ['widen the write scope deliberately', 'change the middle/harness', 'abandon the task']],
-        'provider-red': ['The provider path failed mid-run (transport, not logic) — no verdict exists and the spend for the failed call is unknown (F6).',
-          ['retry the run', 'fix the provider binding', 'abandon the task']],
+        'gate-red': [refusalWords('loop-halt', 'gate-red', {}),
+          [refusalWords('loop-halt', 'option-widen-scope', {}), refusalWords('loop-halt', 'option-change-middle', {}), 'abandon the task']],
+        'provider-red': [refusalWords('loop-halt', 'provider-red', {}),
+          ['retry the run', refusalWords('run-halt', 'option-fix-provider-binding', {}), 'abandon the task']],
         // A (PRD v1.27) — the METER stopped this attempt before it started: the
         // step had already eaten a declared share of the run with its exits
         // unmoved. Not a fault, not a cap: the caller reads this category and
         // REPLANS, so the message must not say anything broke.
-        'step-variance': ['A step consumed a large share of the run with its exits still red — the meter stopped it before another attempt.',
-          ['let the planner re-allocate what is left (replan)', 'raise the budget and rerun', 'abandon the task']],
+        'step-variance': [refusalWords('loop-halt', 'step-variance', {}),
+          [refusalWords('loop-halt', 'option-replan', {}), refusalWords('run-halt', 'option-raise-budget', {}), 'abandon the task']],
         // T/F64 — the run's WALL CLOCK stopped this: either the caller's deadline
         // came back as the provider's own timeout (F64, mid-attempt) or the caller
         // read the clock and declined to START another attempt (W-2, between them).
@@ -687,40 +689,38 @@ export async function ralph({ middle, close, judge, capRuns, ladder, emit, redac
         // The two levers are BOTH spec edits (a changed spec hash the runner refuses
         // until it is re-approved), and they point opposite ways — which is why the
         // caller's detail carries the progress trend that says which one fits.
-        'wall-halt': ['The run reached its wall-clock cap — time ran out, not capability. Nothing is discarded: the last verdict rendered stands, and the stop is the checkpoint.',
-          ['raise maxWallMs and rerun (resume-to-cap; a spec edit, so the new hash needs re-approval)',
-            'revise the goal/spec so the work fits the time (same re-approval)',
-            'abandon the task']],
+        'wall-halt': [refusalWords('loop-halt', 'wall-halt', {}),
+          [refusalWords('run-halt', 'option-raise-wall', {}), refusalWords('run-halt', 'option-revise-goal-time', {}), 'abandon the task']],
         // P5 item 5 — the PERSON asked to stop at a round boundary: nothing failed, nothing is discarded.
         'stopped': [phase
-          ? `You stopped the run during the ${phase} phase. Nothing is discarded: the work on disk stands, and a resume continues the run.`
-          : 'You stopped the run. Nothing is discarded: the work on disk stands, and a resume re-enters this step.',
-          ['resume (the same run continues)', 'abandon the task']],
+          ? refusalWords('run-halt', 'phase-stopped', { phase: `the ${phase} phase` })
+          : refusalWords('loop-halt', 'stopped-step', {}),
+          [refusalWords('run-halt', 'option-resume-same-run', {}), 'abandon the task']],
         // F66 — the STALL WATCHDOG gave up: no round completed for the stall window,
-        // three times over, and reissuing the call did not recover it. It borrows both
+        // three times over, and a reissued call did not recover it. It borrows both
         // siblings' rules. Like `step-variance`, the caller reads this category and
         // REPLANS, so the planner's lever leads. Like `wall-halt`, nothing broke — the
         // socket stayed alive the whole time (that is the measured mechanism), so the
         // message must not send a human to debug transport, and the default's "fix the
         // interpreter" would aim a human at the one component that did nothing wrong.
-        'step-stalled': ['The model stopped producing rounds and reissuing the call did not recover it — a stall, not a fault.',
-          ['let the planner re-allocate what is left (replan)', 'retry the run', 'check provider status', 'abandon the task']],
+        'step-stalled': [refusalWords('loop-halt', 'step-stalled', {}),
+          [refusalWords('loop-halt', 'option-replan', {}), 'retry the run', 'check provider status', 'abandon the task']],
         // N4 — the close is WAITING ON A PERSON. Nothing failed and nothing is
         // discarded: every mechanical stage passes and the one stage left is a
         // question no worker can answer, so the loop stopped rather than buying
-        // an attempt that could not change the answer. The caller renders the
+        // an attempt that could change nothing. The caller renders the
         // real decision-ready package (`hitl-pause`, with the evidence); this
         // entry exists so the passthrough never narrates a paused run as a
         // broken middle.
-        'hitl-pause': ['The close reached its human stage — the run is paused, decision-ready, and the clock is stopped.',
-          ['accept', 'rerun (your words become the gap the worker converts)', 'pause (the checkpoint keeps, and it resumes)']],
+        'hitl-pause': [refusalWords('loop-halt', 'hitl-pause', {}),
+          ['accept', refusalWords('loop-halt', 'option-rerun-gap', {}), refusalWords('loop-halt', 'option-pause-keeps', {})]],
       };
       // Object.hasOwn, not bare lookup: a category named after an
       // Object.prototype member ("toString") would return the inherited
       // function, and destructuring it would crash the shell inside its own
       // escalation path — the one place that must never break.
       const [decision, options] = (Object.hasOwn(DECISIONS, category) ? DECISIONS[category] : undefined)
-        ?? ['The middle itself broke — no harness verdict is trustworthy until it is fixed.', ['fix the interpreter', 'abandon the task']];
+        ?? [refusalWords('loop-halt', 'middle-broke', {}), [refusalWords('run-halt', 'option-fix-environment', {}), 'abandon the task']];
       emit('escalation', {
         category, decisionReady: true, verdicts,
         spend: { runs: iteration, capRuns },
@@ -751,7 +751,7 @@ export async function ralph({ middle, close, judge, capRuns, ladder, emit, redac
     verdicts.push(workerCrashed ? 'worker-crash' : v.verdict);
     // A judge that reports `stopped` means the PERSON's Stop killed the check — never a verdict, never a close fault; end like a stop at a round seam.
     if (v.verdict === 'stopped') {
-      emit('escalation', { category: 'stopped', decisionReady: true, verdicts, spend: { runs: iteration, capRuns }, decision: 'You stopped the run. Nothing is discarded: the work on disk stands, and a resume re-enters this step.', options: ['resume (the same run continues)', 'abandon the task'], detail: `stopped at the person's request${v.killed === true ? ' (the check that was running was killed)' : ''}` });
+      emit('escalation', { category: 'stopped', decisionReady: true, verdicts, spend: { runs: iteration, capRuns }, decision: refusalWords('loop-halt', 'stopped-step', {}), options: [refusalWords('run-halt', 'option-resume-same-run', {}), 'abandon the task'], detail: refusalWords('run-halt', 'stopped-in-close', { killed: v.killed === true }) });
       emit('run-end', { outcome: 'escalated', iterations: iteration });
       return 'escalated';
     }
@@ -805,8 +805,8 @@ export async function ralph({ middle, close, judge, capRuns, ladder, emit, redac
             ...(rep.distinctGaps === undefined ? {} : { distinctGaps: rep.distinctGaps }),
           },
           { runs: iteration, strikes: rep.strikes, strikeLimit: rep.limit },
-          term?.decision ?? `${rep.strikes}/${rep.limit} strikes — the step stopped making progress. ${ladder.brief()} Continue, change approach, or stop?`,
-          term?.options ?? ['let the planner re-allocate what is left (replan)', 'change approach', 'abandon the task']);
+          term?.decision ?? refusalWords('loop-halt', 'ladder-struck-out', { strikes: rep.strikes, limit: rep.limit, brief: ladder.brief() }),
+          term?.options ?? [refusalWords('loop-halt', 'option-replan', {}), 'change approach', 'abandon the task']);
       }
     }
   }
@@ -817,6 +817,6 @@ export async function ralph({ middle, close, judge, capRuns, ladder, emit, redac
   // be a bound in name only.
   const spent = /** @type {number} */ (capRuns);
   return exhausted(spent, { capRuns }, { runs: spent, capRuns },
-    `${spent}/${spent} runs spent, close still red. Continue, change approach, or stop?`,
-    ['raise the cap and rerun', 'change the middle/harness', 'abandon the task']);
+    refusalWords('loop-halt', 'runs-spent', { spent }),
+    [refusalWords('loop-halt', 'option-raise-run-cap', {}), refusalWords('loop-halt', 'option-change-middle', {}), 'abandon the task']);
 }

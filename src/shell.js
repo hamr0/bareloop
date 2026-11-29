@@ -28,7 +28,7 @@ export const MAX_BUFFER = 16 * 1024 * 1024;
  * pre-typed spines only).
  *
  * The rows are kept apart for the reason `CLOSE_FAULTS` keeps them apart: they
- * are DIFFERENT HUMAN DECISIONS. "raise the close timeout", "fix the argv" and
+ * are DIFFERENT HUMAN DECISIONS. "raise the timeout", "fix the argv" and
  * "re-run, it was OOM-killed" are three answers, and a declared close that
  * pooled all three into `failed` would hand every one of them the same option
  * list. `failed` is the default because "the close cannot run" is the safe
