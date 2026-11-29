@@ -7,7 +7,7 @@
 import { basename } from 'node:path';
 import { panelMoney2 } from './panel/authorroutes.js';
 import { STATUS } from './panel/status.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, endNothingStarted, endNothingSpent, withoutNothingStarted } from './refusalwords.js';
 
 /** @typedef {import('./trigger.js').Trigger} Trigger */
 
@@ -271,9 +271,9 @@ export function startedAuditWords(rec, originNo) {
   return `started by the schedule · ${lowerFirst(String(rec.trigger ?? ''))}${slot}${from}${rec.catchUp === true ? ' · catch-up' : ''}`;
 }
 
-/** a refusal's own words without its trailing "Nothing started." @param {unknown} why */
+/** a refusal's own words without its trailing "Nothing started." or "Nothing spent." (the table's reader of both) @param {unknown} why */
 function reasonOf(why) {
-  return String(why ?? '').replace(/(?<!\s)\s*Nothing (started|spent)\.\s*$/, '').trim().replace(/\.$/, '');
+  return withoutNothingStarted(why).trim().replace(/\.$/, '');
 }
 
 /**
@@ -281,14 +281,14 @@ function reasonOf(why) {
  * @param {any} row a ledger row (`busy` | `monthly-exhausted` | `refused` | `gave-up`) @param {boolean} [short]
  */
 export function skippedWords(row, short = false) {
-  if (row.kind === 'busy') return short ? 'busy: a run of this job was still working' : 'busy: a run of this job was still working. Nothing started.';
+  if (row.kind === 'busy') return short ? 'busy: a run of this job was still working' : endNothingStarted('busy: a run of this job was still working.');
   if (row.kind === 'monthly-exhausted') {
     const left = typeof row.leftUsd === 'number' ? `${row.atLeast === true ? 'at most ' : ''}${panelMoney2(row.leftUsd)}` : 'little';
     const need = typeof row.needUsd === 'number' ? panelMoney2(row.needUsd) : 'more';
-    return short ? `month used up: ${left} left, needs ${need}` : `month used up: ${left} left, needs ${need}. Nothing spent.`;
+    return short ? `month used up: ${left} left, needs ${need}` : endNothingSpent(`month used up: ${left} left, needs ${need}.`);
   }
   const r = lowerFirst(reasonOf(row.why));
-  return short ? `refused: ${r}` : `refused: ${r}. Nothing started.`;
+  return short ? `refused: ${r}` : endNothingStarted(`refused: ${r}.`);
 }
 
 /**
