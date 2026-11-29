@@ -3,6 +3,7 @@
 import { priceOf, scrubRaw, tallyCalls, capStop, extractArtifact, callCasualty } from './text.js';
 import { redactSecrets } from './validate.js';
 import { isOutputCutOff } from './transport.js';
+import { refusalWords } from './refusalwords.js';
 
 /** @typedef {{code: string, path: string, detail: string, [k: string]: any}} Red */
 
@@ -193,7 +194,7 @@ export async function askStructured({ messages, generate, mode, retries, label, 
       red = {
         code: 'artifact-red',
         path: channel.name,
-        detail: "the AI's answer was cut off at the output limit",
+        detail: refusalWords('artifact-red', 'cut-off', {}),
         axis: 'output-truncated',
       };
     } else if (mode === 'tool') {
@@ -218,8 +219,7 @@ export async function askStructured({ messages, generate, mode, retries, label, 
         red = {
           code: 'artifact-red',
           path: channel.name,
-          detail: `the reply's ${channel.name} call arguments were not valid JSON `
-            + `(${redactSecrets(String(r.malformedToolCall.error))}) — nothing is repaired; the call must be re-sent whole`,
+          detail: refusalWords('artifact-red', 'bad-arguments', { name: channel.name, error: redactSecrets(String(r.malformedToolCall.error)) }),
           axis: 'malformed-tool-call-arguments',
         };
       } else if (box.calls.length === 1) {
@@ -241,9 +241,9 @@ export async function askStructured({ messages, generate, mode, retries, label, 
       const { code, red: extractRed } = extractArtifact(raw);
       if (code) {
         try { return { artifact: JSON.parse(code), attempts, convo, raw, providerError: null, red: null, budget: null }; }
-        catch (e) { red = { code: 'artifact-red', path: at, detail: `the ${at} did not parse as JSON: ${String(/** @type {any} */ (e)?.message ?? e)}`, axis: 'unparseable-json' }; }
+        catch (e) { red = { code: 'artifact-red', path: at, detail: refusalWords('artifact-red', 'unparseable', { what: at, message: String(/** @type {any} */ (e)?.message ?? e) }), axis: 'unparseable-json' }; }
       } else {
-        red = { code: 'artifact-red', path: at, detail: `no artifact in the reply: ${extractRed}`, axis: 'no-artifact' };
+        red = { code: 'artifact-red', path: at, detail: refusalWords('artifact-red', 'no-artifact', { red: extractRed }), axis: 'no-artifact' };
       }
     }
 

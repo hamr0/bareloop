@@ -1900,6 +1900,12 @@ export const REFUSAL_WORDS = {
 
   // the learnings file cannot be read (src/learn.js hintsErrorLine)
   'learn-hints/unreadable': (f) => `The learnings file could not be read, so no lessons were given: ${f.reason}`,
+
+  // why the AI's reply is not a usable artifact (src/ask.js askStructured)
+  'artifact-red/cut-off': () => "the AI's answer was cut off at the output limit",
+  'artifact-red/bad-arguments': (f) => `the reply's ${f.name} call arguments were not valid JSON (${f.error}) — nothing is repaired; the call must be re-sent whole`,
+  'artifact-red/unparseable': (f) => `the ${f.what} did not parse as JSON: ${f.message}`,
+  'artifact-red/no-artifact': (f) => `no artifact in the reply: ${f.red}`,
 };
 
 /**
