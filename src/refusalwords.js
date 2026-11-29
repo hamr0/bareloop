@@ -118,6 +118,8 @@ const WORDS = {
 const CANT_CHECK = (/** @type {unknown} */ where) => `I can't check this${where}`;
 /** what a pick-a-number answer that is none of the choices says first @param {unknown} choice @returns {string} */
 const notAChoice = (choice) => `${JSON.stringify(choice)} is not one of the choices.`;
+/** what a refusal of a remote MCP server says (a Settings check and every run reader say it the same way) @param {unknown} server @returns {string} */
+const remoteServer = (server) => `${server} is a remote server, not supported yet`;
 /** a list fact said as words: the items joined by `sep` (a single value says itself) */
 const joined = (/** @type {unknown} */ list, /** @type {string} */ sep) => (Array.isArray(list) ? list.join(sep) : String(list));
 /** the end of the red for an item whose `file` is not a tracked file */
@@ -1314,7 +1316,7 @@ export const REFUSAL_WORDS = {
   'settings-open/path-sent': () => "The keys folder is opened from the panel's own settings; a path cannot be sent. Nothing was opened.",
   'settings-check/pick-one': () => endNothingStarted('Pick an MCP to check.'),
   'settings-check/not-listed': () => endNothingStarted('That MCP is not in the list.'),
-  'settings-check/remote': () => endNothingStarted('A remote server is not supported yet.'),
+  'settings-check/remote': (f) => endNothingStarted(`${remoteServer(f.server)}.`),
   'settings-check/shadowed': () => endNothingStarted('An earlier path has an MCP with this name, so this one is not used.'),
   'settings-check/already-checking': () => 'That MCP is being checked right now.',
   'settings-check/log-failed': () => 'The check ran but its result could not be saved.',
@@ -1622,7 +1624,7 @@ export const REFUSAL_WORDS = {
   'ticket-mcp/not-offered': (f) => `${f.server} does not offer ${f.tool}${f.pullNote ? ' (its GitHub server needs the pull_requests toolset enabled)' : ''}`,
   'ticket-mcp/tool-failed': (f) => `${f.server}: ${f.tool} failed: ${f.why}`,
   'ticket-mcp/no-token': () => 'GitHub token unavailable — the server asked for a login (is pass locked?)',
-  'ticket-mcp/remote': (f) => `${f.server} is a remote server, not supported yet`,
+  'ticket-mcp/remote': (f) => remoteServer(f.server),
   'ticket-mcp/bad-number': (f) => `ticket number ${JSON.stringify(f.number)} is not ${f.words}`,
   'ticket-mcp/tool-not-listed': (f) => `the job does not list ${f.tool}, the tool that reads ${f.what}`,
   'ticket-mcp/returned-nothing': (f) => `${f.server}: ${f.tool} returned nothing for ${f.url}`,

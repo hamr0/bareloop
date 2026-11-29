@@ -272,7 +272,7 @@ export function createSettingsRoutes(opts) {
     const place = sources().places.find((p) => p.servers.some((x) => x.name === server));
     const row = place?.servers.find((x) => x.name === server);
     if (!place || !row) return refuse('unknown-mcp', refusalWords('settings-check', 'not-listed', {}));
-    if (row.remote) return refuse('remote-mcp', refusalWords('settings-check', 'remote', {}));
+    if (row.remote) return refuse('remote-mcp', refusalWords('settings-check', 'remote', { server }));
     if (row.shadowedBy !== null) return refuse('shadowed-mcp', refusalWords('settings-check', 'shadowed', {}));
     if (checking.has(server)) return refuse('already-checking', refusalWords('settings-check', 'already-checking', {}), 409);
     checking.add(server);
