@@ -24,6 +24,28 @@ const FACTS_LIMIT_HINT = ' This line lists facts: a limit you can say as a time,
 export const endNothingSigned = (s) => `${s} ${NOTHING_SIGNED}`;
 /** @param {string} s a refusal sentence @returns {string} the sentence without its closing "Nothing was signed." (a caller whose own words say what was or was not signed) */
 export const withoutNothingSigned = (s) => s.replace(/\s*Nothing was signed\.\s*$/, '');
+/** what a refusal that changed nothing says last (a schedule card's refusals, the settings that cannot be undone, the launcher's stop): the one wording, written by {@link endNothingChanged} and read back by {@link withoutNothingChanged} */
+const NOTHING_CHANGED = 'Nothing was changed.';
+/** @param {string} s a refusal sentence @returns {string} the sentence with {@link NOTHING_CHANGED} after it */
+export const endNothingChanged = (s) => `${s} ${NOTHING_CHANGED}`;
+/** @param {string} s a refusal sentence @returns {string} the sentence without its closing "Nothing was changed." (a caller whose own words say what was or was not done) */
+export const withoutNothingChanged = (s) => s.replace(/ Nothing was changed\.$/, '');
+/** what a refusal of a save says last (a settings page's save, a question's answer): the one wording, written by {@link endNothingSaved} */
+const NOTHING_SAVED = 'Nothing was saved.';
+/** @param {string} s a refusal sentence @returns {string} the sentence with {@link NOTHING_SAVED} after it */
+export const endNothingSaved = (s) => `${s} ${NOTHING_SAVED}`;
+/** what a refusal that started nothing says last (a schedule's fire, a ticket run, an MCP check): the one wording, written by {@link endNothingStarted} and read back by {@link withoutNothingStarted} */
+const NOTHING_STARTED = 'Nothing started.';
+/** @param {string} s a refusal sentence @returns {string} the sentence with {@link NOTHING_STARTED} after it */
+export const endNothingStarted = (s) => `${s} ${NOTHING_STARTED}`;
+/** @param {unknown} s a refusal's words @returns {string} the words without a closing "Nothing started." or "Nothing spent." (a caller whose own words say what was or was not started) */
+export const withoutNothingStarted = (s) => String(s ?? '').replace(/(?<!\s)\s*Nothing (started|spent)\.\s*$/, '');
+/** the words a settings page says when config.json cannot be read (said on its own, and with the save refusal's closing words) */
+const BROKEN_CONFIG = 'Your settings file (config.json) cannot be read. Fix or remove it, then look again.';
+/** what the New job card's Schedule row can sign (a clock or a ticket; a file trigger is set after the first good run) */
+const CARD_TRIGGERS = 'The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run.';
+/** a monthly limit that cannot be read is never guessed @param {unknown} message the config error's own words @returns {string} */
+const monthlyConfigWords = (message) => `${message} \u2014 refusing rather than guess the monthly limit`;
 /** the words every claim-count check names its source with ("at least 2 claim(s) are listed under "in""), said once: the gap line and the card's signed check text read the same words */
 const CLAIMS_LISTED = 'claim(s) are listed under';
 /** @param {string} bound 'at least' or 'at most' @param {unknown} n @param {unknown} source @returns {string} a claim-count check's own text (the signed part text and the card read it) */
@@ -437,9 +459,10 @@ export const REFUSAL_WORDS = {
   'card-schedule/not-a-ticket-job': (f) => `${f.reason} ${NOTHING_SPENT}`,
   'card-schedule/one-ticket-list': () => `When a new ticket arrives needs exactly one ticket list in Inputs. ${NOTHING_SPENT}`,
   'card-schedule/trigger-red': (f) => `${f.say}. ${NOTHING_SPENT}`,
-  'card-schedule/file-trigger': () => `The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run. ${NOTHING_SPENT}`,
+  'card-schedule/file-trigger': () => `${CARD_TRIGGERS} ${NOTHING_SPENT}`,
+  'schedule-sign/file-trigger': () => endNothingSigned(CARD_TRIGGERS),
   // the Schedule card's words (src/schedulewords.js SCHEDULE_WORDS.notGreen / .stale)
-  'schedule-card/not-green': () => 'This job has not had a good run yet. Run it by hand and get it right first; then you can set when it runs. A rubric job also needs your Accept once. Nothing was changed.',
+  'schedule-card/not-green': () => endNothingChanged('This job has not had a good run yet. Run it by hand and get it right first; then you can set when it runs. A rubric job also needs your Accept once.'),
   'schedule-card/stale': () => `What you were shown is not what is on the card now. ${NOTHING_SIGNED} Look again, then sign.`,
   // a place rule (the version or date a ~ rule reads from a file's heading, src/placerule.js): why a rule is not a legal one, why a read found nothing, the $0 stop and the Audit lines
   'place-rule-red/shape': () => 'a place rule is {kind, prefix, end, shape, skip}',
@@ -564,7 +587,8 @@ export const REFUSAL_WORDS = {
   'run-route/time-cap-number': () => 'the time cap must be a number of minutes above 0',
   'run-route/money-cap-low': (f) => `The money cap must be above what is already spent (${f.complete ? '' : 'at least '}${f.spent}) \u2014 raise it, then Resume.`,
   'run-route/time-cap-low': (f) => `The time cap must be above the time already used (${f.minutes} min) \u2014 raise it, then Resume.`,
-  'run-route/monthly-config': (f) => `${f.message} \u2014 refusing rather than guess the monthly limit`,
+  'run-route/monthly-config': (f) => monthlyConfigWords(f.message),
+  'schedule-fire/monthly-config': (f) => endNothingStarted(`${monthlyConfigWords(f.message)}.`),
   'engine-refusal/outside': (f) => {
     const files = Array.isArray(f.files) ? f.files : [];
     const shown = files.length > 0 ? `: ${files.join(', ')}${Number(f.n) > files.length ? ` and ${Number(f.n) - files.length} more` : ''}` : '';
@@ -1229,6 +1253,58 @@ export const REFUSAL_WORDS = {
   'job-red/model-none': () => 'no model is named — a job carries its own model, or the run is given --model <id> (one ticked in Settings > Providers with both prices)',
   'job-red/wall-bounds': (f) => `integer milliseconds >= ${f.min} (one close timeout). Enforcement is a between-round deadline, measured as maxWallMs + closeStages x closeTimeoutMs (design addendum 1: loop.stop() cannot cut an in-flight call; W5: every close stage runs under the full timeout), so a budget under one close cannot fund its own close and the advertised number would be more wrong than right`,
   'job-red/close-timeout-bounds': (f) => `integer milliseconds >= ${f.floor} (the arbiter's floor) — a signed override may sit above the autoset estimate, never below the floor every close timeout has always had`,
+
+  // the schedule card's own look at a new-ticket schedule (src/ticketschedule.js), said when it refuses
+  'ticket-look/not-tickets-job': () => endNothingChanged('Only a Tickets MCP job can start on a new ticket.'),
+  'ticket-look/input-not-in-job': (f) => endNothingChanged(`The input "${f.input}" is not one of this job's Inputs, so no new ticket can start a run from it.`),
+  'ticket-look/input-not-list': (f) => endNothingChanged(`The input "${f.input}" is not a ticket list (a GitHub issues page), so no new ticket can start a run from it.`),
+  'ticket-look/no-look-tool': (f) => endNothingChanged(`This job's signed tools do not include ${f.tool}, the tool that looks for new tickets, so a new ticket cannot start a run. Draft the job again as a Tickets MCP job.`),
+  // the question box's refusals of an answer (src/questionbox.js); a refusal leaves the question open and writes nothing
+  'choice-refused/bad': () => endNothingSaved('That answer is not one of the choices.'),
+  'choice-refused/not-offered': () => endNothingSaved('That choice is not offered for this question.'),
+  'choice-refused/out-of-date': () => endNothingSaved('This page is out of date. Reload it and answer again.'),
+  'choice-refused/no-rule': () => endNothingSaved('That question is about the job line, not one of your ~ rules, so there is nothing to drop.'),
+  'choice-refused/pick-column': () => endNothingSaved('This question has a list to choose from: pick one of the columns, or Drop it.'),
+  'choice-refused/blank': () => 'An answer is needed here \u2014 there is no skip. Type it in the box and press Send.',
+  // the settings routes (src/panel/settingsroutes.js): what a refused save or check says
+  'settings-read/config-broken': () => BROKEN_CONFIG,
+  'settings-save/config-broken': () => endNothingSaved(BROKEN_CONFIG),
+  'settings-key/not-set': () => 'No key set for this provider.',
+  'settings-key/bad': () => 'The key has a space or a line break in it. Fix it in your keys file, then reload keys.',
+  'settings-test/no-base-url': (f) => `Type a Base URL for ${f.slot} in Settings.`,
+  'settings-test/no-models': () => 'The provider did not list any models.',
+  'settings-refused/unknown-provider': () => 'That provider is not known.',
+  'settings-save/cached-price': () => endNothingSaved('Cached input has no price of its own: it is priced as input.'),
+  'settings-save/pick-model': () => endNothingSaved('Pick a model line.'),
+  'settings-save/bad-shape': () => endNothingSaved('Pick an API shape from the list.'),
+  'settings-save/bad-base-url': () => endNothingSaved('The Base URL must start with http:// or https://.'),
+  'settings-save/bad-legacy-max-tokens': () => endNothingSaved('The legacy max_tokens tick must be on or off.'),
+  'settings-save/nothing-to-save': () => 'Nothing to save.',
+  'settings-save/bad-path': (f) => endNothingSaved(String(f.why)),
+  'settings-save/path-listed': () => endNothingSaved('That path is already in the list.'),
+  'settings-save/path-unknown': () => endNothingChanged('That path is not one you added.'),
+  'settings-open/path-sent': () => "The keys folder is opened from the panel's own settings; a path cannot be sent. Nothing was opened.",
+  'settings-check/pick-one': () => endNothingStarted('Pick an MCP to check.'),
+  'settings-check/not-listed': () => endNothingStarted('That MCP is not in the list.'),
+  'settings-check/remote': () => endNothingStarted('A remote server is not supported yet.'),
+  'settings-check/shadowed': () => endNothingStarted('An earlier path has an MCP with this name, so this one is not used.'),
+  'settings-check/already-checking': () => 'That MCP is being checked right now.',
+  'settings-check/log-failed': () => 'The check ran but its result could not be saved.',
+  'settings-check/timed-out': () => 'The server did not answer in time.',
+  'settings-check/not-started': () => 'The server did not start.',
+  'settings-check/gone': () => 'The server is not in the list any more.',
+  'settings-check/failed': () => 'The check failed.',
+  'settings-refused/no-such-route': () => 'Settings cannot do that. Keys are typed into your keys file by hand.',
+  'settings-money/bad-limit': () => 'the monthly limit must be a number above 0 (leave it blank for no limit)',
+  // the schedule routes (src/panel/schedules.js): a set refused, with nothing changed
+  'schedule-set/no-such-run': () => endNothingChanged('That run is not in the list.'),
+  'schedule-set/bad-trigger': (f) => endNothingChanged(`${f.say}.`),
+  'schedule-set/bad-card': (f) => endNothingChanged(`${f.error}.`),
+  'schedule-set/bad-destination': (f) => endNothingChanged(withoutNotSpent(String(f.problem))),
+  'schedule-set/repo-file-trigger': () => endNothingChanged('A job that works on a repo cannot start when a file arrives. Only a job on your own files can.'),
+  'schedule-set/trigger-unusable': (f) => endNothingChanged(`${f.message}.`),
+  'schedule-set/spec-not-valid': (f) => endNothingChanged(`The job this would sign is not valid (${joined(Array.isArray(f.reds) ? f.reds.map((/** @type {{code: string, path: string}} */ r) => `${r.code} at ${r.path}`) : f.reds, '; ')}).`),
+  'schedule-set/spec-not-the-good-run': () => endNothingChanged('The job this would sign is not the one that had the good run.'),
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */

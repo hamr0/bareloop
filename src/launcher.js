@@ -20,6 +20,7 @@ import { openInOs } from './opener.js';
 import { PLAIN } from './tty-colour.js';
 import { runsListForCount, packageVersion, panelUrl } from './panel/server.js';
 import { dateTimeWords } from './schedulewords.js';
+import { endNothingChanged } from './refusalwords.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** the first port tried, and how many in a row (4700..4709) */
@@ -248,7 +249,7 @@ export async function installCmd(io, d, shown) {
   await headerOnce(io, d, shown);
   const major = Number((d.nodeVersion ?? process.versions.node).split('.')[0]);
   if (!(major >= MIN_NODE_MAJOR)) {
-    fail(io, d, `bareloop needs node ${MIN_NODE_MAJOR} or newer; this is node ${d.nodeVersion ?? process.versions.node}. Nothing was changed.`);
+    fail(io, d, endNothingChanged(`bareloop needs node ${MIN_NODE_MAJOR} or newer; this is node ${d.nodeVersion ?? process.versions.node}.`));
     return 1;
   }
   const dir = keysHome(d.home);

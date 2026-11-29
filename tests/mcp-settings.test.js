@@ -149,7 +149,7 @@ test('a remote server (no start command) is listed, marked remote, refused a che
   assert.equal(find(r.body, 'beeper')[0].check, null);
   const c = await w.post('/api/settings/mcp-check', { server: 'beeper' });
   assert.equal(c.body.refused, 'remote-mcp');
-  assert.equal(c.body.say, 'A remote server is not supported yet. Nothing was started.');
+  assert.equal(c.body.say, 'A remote server is not supported yet. Nothing started.');
   assert.equal(existsSync(path.join(w.cfg, 'mcp-checks.jsonl')), false, 'a refused press wrote a check line');
   // the run reader looks in the process home (the scratch HOME): the same remote server there is refused at $0
   inProcessHome(t, '.mcp.json', { mcpServers: { beeper: { type: 'http', url: 'https://example.invalid/mcp' } } });

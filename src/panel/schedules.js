@@ -31,7 +31,7 @@ import {
   SCHEDULE_WORDS, dateTimeWords, gaveUpDateWords, lateRefusalWords, nextInWords, nextSlotShort, nextTimeWords, retryNextWords, sameMonthAs, scheduledNextFor, scheduledWords, lookProblemWords, skippedWords,
 } from '../schedulewords.js';
 import { buildReuseSpec, startDestinationProblem, validateReuseCard } from './authorsession.js';
-import { endNothingSigned, withoutNotSpent } from '../refusalwords.js';
+import { endNothingSigned, refusalWords } from '../refusalwords.js';
 
 /** a spawn error after the consuming row releases it at most this many times; then it stays consumed (bounded rows) */
 export const MAX_RELEASES = 3;
@@ -258,7 +258,7 @@ export function createScheduleDoor(deps) {
     const reply = (status, b) => ({ ok: /** @type {false} */ (false), reply: { status, body: { ok: false, ...b } } });
     const runid = typeof body?.runid === 'string' ? body.runid : '';
     const job = (typeof body?.job === 'string' && SLUG_RE.test(body.job) ? body.job : null) ?? deps.jobOfRun(runid);
-    if (!job || !SLUG_RE.test(job)) return reply(400, { refused: 'run', say: 'That run is not in the list. Nothing was changed.' });
+    if (!job || !SLUG_RE.test(job)) return reply(400, { refused: 'run', say: refusalWords('schedule-set', 'no-such-run', {}) });
     // by hand: a cancel reads nothing else (T3, never refused)
     if (body?.when === null) {
       const cur = readSchedule(job);
@@ -267,7 +267,7 @@ export function createScheduleDoor(deps) {
     const green = greenFor(job);
     if (!green.ok) return reply(409, { refused: 'no-green-run', say: green.say });
     const tv = validateTrigger(body?.when);
-    if (!tv.ok) return reply(400, { refused: 'bad-trigger', say: `${tv.say}. Nothing was changed.` });
+    if (!tv.ok) return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'bad-trigger', { say: tv.say }) });
     const { trigger } = tv;
     const pre = deps.startFrom(green.run.runid);
     if (!pre || !pre.ok) return reply(409, { refused: 'no-green-run', say: SCHEDULE_WORDS.notGreen });
@@ -279,17 +279,17 @@ export function createScheduleDoor(deps) {
       model: pre.spec.model, ...(worker ? { provider: worker.envName } : {}),
     };
     const rv = validateReuseCard(card, { rows });
-    if (!rv.ok) return reply(400, { refused: 'bad-card', say: `${rv.error}. Nothing was changed.` });
+    if (!rv.ok) return reply(400, { refused: 'bad-card', say: refusalWords('schedule-set', 'bad-card', { error: rv.error }) });
     // the SAME Destination check the session start runs (never a copy), at both clicks: a fire that would be refused for its
     // Destination is never signed
     const destProblem = startDestinationProblem({ ...card, checkType: pre.spec.verdictType === 'soft-green' ? 'rubric' : 'deterministic' });
-    if (destProblem !== null) return reply(400, { refused: 'bad-card', say: `${withoutNotSpent(destProblem)} Nothing was changed.` });
+    if (destProblem !== null) return reply(400, { refused: 'bad-card', say: refusalWords('schedule-set', 'bad-destination', { problem: destProblem }) });
     const ip = parseInputs(card.inputs);
     if (isFileTrigger(trigger)) {
       // a repo job's later inputs must be tracked files inside the repo, so an outside file cannot be one (I.3)
       const first = ip.ok ? ip.inputs[0]?.value : '';
       if (pre.spec.verdictType !== 'soft-green' || (first && looksLikeRepoSource(first))) {
-        return reply(400, { refused: 'bad-trigger', say: 'A job that works on a repo cannot start when a file arrives. Only a job on your own files can. Nothing was changed.' });
+        return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'repo-file-trigger', {}) });
       }
       try {
         checkTarget(trigger.kind === 'new-file' ? 'new' : 'updated', trigger.kind === 'new-file' ? trigger.folder : trigger.path);
@@ -297,7 +297,7 @@ export function createScheduleDoor(deps) {
           if (!existsSync(dirname(trigger.path))) throw new Error(`the folder of ${trigger.path} does not exist`);
         }
       } catch (e) {
-        return reply(400, { refused: 'bad-trigger', say: `${/** @type {Error} */ (e).message}. Nothing was changed.` });
+        return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'trigger-unusable', { message: /** @type {Error} */ (e).message }) });
       }
     }
     const spec = buildReuseSpec(pre.spec, card, rows);
@@ -309,8 +309,8 @@ export function createScheduleDoor(deps) {
       if (!look.ok) return reply(400, { refused: 'bad-trigger', say: look.say });
     }
     const jv = validateJob(spec, { shellCapUsd: spec.budgetUsd });
-    if (!jv.ok) return reply(400, { refused: 'bad-spec', say: `The job this would sign is not valid (${jv.reds.map((r) => `${r.code} at ${r.path}`).join('; ')}). Nothing was changed.` });
-    if (workflowKey(spec) !== green.key) return reply(400, { refused: 'bad-spec', say: 'The job this would sign is not the one that had the good run. Nothing was changed.' });
+    if (!jv.ok) return reply(400, { refused: 'bad-spec', say: refusalWords('schedule-set', 'spec-not-valid', { reds: jv.reds }) });
+    if (workflowKey(spec) !== green.key) return reply(400, { refused: 'bad-spec', say: refusalWords('schedule-set', 'spec-not-the-good-run', {}) });
     let monthlyNote = null;
     try {
       const room = checkMonthlyRoom({ capUsd: spec.budgetUsd, home: deps.home, sessionsRoot: deps.sessionsRoot, now });
@@ -483,7 +483,7 @@ export function createScheduleDoor(deps) {
         }
       } catch (e) {
         if (!(e instanceof ConfigError)) throw e;
-        return told('refused', `${e.message} — refusing rather than guess the monthly limit. Nothing started.`);
+        return told('refused', refusalWords('schedule-fire', 'monthly-config', { message: e.message }));
       }
       // already consumed (a live `fire`/`ran` row, e.g. given up on after releases): never start it a second time
       if (readLedger(ledger).rows.length > 0 && withoutReleased(readLedger(ledger).rows).some((r) => r.id === consumeId && (cause.kind !== 'ticket' || r.sig === sig))) {
@@ -562,7 +562,7 @@ export function createScheduleDoor(deps) {
         if (!room.ok) return { ok: false, say: "This month's limit has no room for this job's cap. Nothing started." };
       } catch (e) {
         if (!(e instanceof ConfigError)) throw e;
-        return { ok: false, say: `${e.message} — refusing rather than guess the monthly limit. Nothing started.` };
+        return { ok: false, say: refusalWords('schedule-fire', 'monthly-config', { message: e.message }) };
       }
       const cause = { kind: /** @type {const} */ ('ticket'), number, sha: `ticket:${number}`, byHand: true, ...(fromRun === undefined ? {} : { fromRun }) };
       const accept = starter.wouldAccept(job, cause);
@@ -662,7 +662,7 @@ export function createScheduleDoor(deps) {
       if (typeof job !== 'string' || !SLUG_RE.test(job)) return { ok: false, say: endNothingSigned('This job has no name a schedule can be kept under.') };
       const tv = validateTrigger(o.trigger);
       if (!tv.ok) return { ok: false, say: endNothingSigned(`${tv.say}.`) };
-      if (!isClockTrigger(tv.trigger) && !isTicketTrigger(tv.trigger)) return { ok: false, say: endNothingSigned('The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run.') };
+      if (!isClockTrigger(tv.trigger) && !isTicketTrigger(tv.trigger)) return { ok: false, say: refusalWords('schedule-sign', 'file-trigger', {}) };
       if (readSchedule(job)) return { ok: false, say: endNothingSigned('This job already has a schedule. Change it with Cancel / modify schedule on one of its runs.') };
       if (isTicketTrigger(tv.trigger)) {
         const look = ticketLookOf(o.spec, tv.trigger);

@@ -125,7 +125,7 @@ const ALLOWED = [
     why: 'the file names of two of the four MCP config places bare-agent itself reads (the person\'s own client configs, listed so a server is found where bare-agent finds it). Config file paths, not a model provider or a model.',
   },
   {
-    file: 'src/panel/settingsroutes.js',
+    file: 'src/refusalwords.js',
     re: /http:\/\/ or https:\/\/\./g,
     why: 'the sentence that a Base URL must start with http:// or https:// (the SHAPE of an address, not an address).',
   },

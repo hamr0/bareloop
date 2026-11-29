@@ -5,7 +5,7 @@
 import { validateTrigger, isClockTrigger, isTicketTrigger } from './trigger.js';
 import { ticketInputLabels, ticketLookOf } from './ticketschedule.js';
 import { parseTicketList } from './ticketshape.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, withoutNothingChanged } from './refusalwords.js';
 
 /**
  * @param {any} card the card as submitted (`card.schedule` = {kind, hour?, minute?, day?} or absent / null / {kind: 'hand'})
@@ -31,7 +31,7 @@ export function cardScheduleOf(card, o) {
       // the same sentence the sign-time check would say (not a Tickets job, no issues list, no list_issues signed)
       const first = (o.inputs.find((i) => { const l = parseTicketList(i.value); return l.ok && l.kind === 'issue'; }) ?? o.inputs.find((i) => i.label))?.label ?? '';
       const look = ticketLookOf(spec, { kind: 'new-ticket', input: first });
-      return no(refusalWords('card-schedule', 'not-a-ticket-job', { reason: look.ok ? refusalWords('card-schedule', 'cannot-start-on-ticket', {}) : look.say.replace(/ Nothing was changed\.$/, '') }));
+      return no(refusalWords('card-schedule', 'not-a-ticket-job', { reason: look.ok ? refusalWords('card-schedule', 'cannot-start-on-ticket', {}) : withoutNothingChanged(look.say) }));
     }
     if (labels.length !== 1) return no(refusalWords('card-schedule', 'one-ticket-list', {}));
     want = { kind: 'new-ticket', input: labels[0] };
