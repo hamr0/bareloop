@@ -1798,6 +1798,13 @@ export const REFUSAL_WORDS = {
   'bundle-run/repo-not-git': (f) => `--repo ${f.repo} must be a git repository with at least one commit: ${f.message}`,
   'bundle-run/worktree-exists': (f) => `worktree already exists: ${f.tree}`,
   'bundle-run/commit-failed': (f) => `the final commit FAILED, the work is still in the worktree uncommitted: ${f.message}`,
+
+  // why the newest ticket cannot be found for a run (src/ticketnext.js newestUnrunTicket)
+  'ticket-next/not-issues-list': () => `The newest ticket can only be found on an issues list, so this job cannot pick the newest one. ${TICKET_NEXT_AGAIN}`,
+  'ticket-next/tool-missing': (f) => `This job's signed tools do not include ${f.tool}, the tool that finds the newest ticket. ${TICKET_NEXT_AGAIN}`,
+  'ticket-next/look-failed': (f) => `The newest ticket could not be looked up. The reason: ${/[.?!]$/.test(String(f.reason)) ? f.reason : `${f.reason}.`} ${TICKET_NEXT_AGAIN}`,
+  'ticket-next/none-open': (f) => `No open ticket at ${f.list}.`,
+  'ticket-next/nothing-new': (f) => `No new ticket since #${f.number}. Nothing to run.`,
 };
 
 /**
