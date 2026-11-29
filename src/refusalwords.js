@@ -224,6 +224,8 @@ export const REFUSAL_WORDS = {
   'language-unsupported/detail': (f) => `We can't run this kind of job yet: the nearest project file is ${f.manifest}, which names "${f.language}" as this repository's language. The catalogue only has ${f.genre} genre data for ${joined(f.languages, ' and ')} today \u2014 a language it has no data for must refuse rather than author a close without the guards it cannot supply.`,
   'language-unsupported/wait': (f) => `wait for a later build to add ${f.language} (PRD item 33 M3b)`,
   'language-unsupported/restate': (f) => `restate the job for ${joined(f.languages, ' or ')}, the languages this catalogue currently measures`,
+  // a kill left processes running (src/shell.js survivorsText): who, and the one command that stops them
+  'processes-left': (f) => `Some test processes did not stop: pid ${joined(f.pids, ', ')}. To stop them: kill ${joined(f.pids, ' ')}`,
   // the recorded inputs a rubric step reads at drafting and at run start (src/rubricstep.js readFrozenInputs)
   'recorded-inputs/repo-listing': (f) => `the repo's files could not be listed: ${f.message}`,
   'recorded-inputs/no-input': (f) => `the source record has no input labelled "${f.label}"`,

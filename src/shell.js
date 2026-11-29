@@ -2,6 +2,7 @@
 // the check limits, the stop-fault vocabulary and `git`. A leaf: it imports nothing from kinds.js, so kinds.js and src/source.js can both reach it.
 import { spawn, execFile } from 'node:child_process';
 import { CLOSE_ENV_DENY } from './ralph.js';
+import { refusalWords } from './refusalwords.js';
 
 /**
  * THE one limit for an AI-drafted check (hamr, 2026-11-21): 30 minutes per command, at drafting, at the signing gates and
@@ -152,7 +153,7 @@ export function boxMembers(pgid) {
  * @param {number[]} pids @returns {string}
  */
 export function survivorsText(pids) {
-  return `Some test processes did not stop: pid ${pids.join(', ')}. To stop them: kill ${pids.join(' ')}`;
+  return refusalWords('processes-left', '', { pids });
 }
 /** after a kill: look for the box to empty, a moment at a time (SIGKILL lands asynchronously); what is still there is a survivor
  * @param {number} pgid @param {(pgid: number) => Promise<number[]>} list @returns {Promise<number[]>} */
