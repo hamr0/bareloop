@@ -10,6 +10,7 @@
 // Third outcomes, each named, never silently fine: a sheet bareguard cannot read as a table (`tableSha` null: a row with another cell count than the header, a repeated header), a name with no drafting copy, a refusal by `createRubric`.
 
 import { checkTables, tableSha, rubricVocabulary } from 'bareguard';
+import { refusalWords } from './refusalwords.js';
 
 /** the bareguard rules a sheet check may use (`diff` is out of scope) */
 export const SHEET_RULES = Object.freeze(['cells', 'table']);
@@ -115,7 +116,7 @@ export function sheetCheckReds(checks, line, tables) {
   const reds = [];
   const seen = new Set();
   /** @param {string} name @param {string} table */
-  const columnRed = (name, table) => `${at} '${name}' is not a real column of "${table}" (its columns: ${tables[table].header.map((h) => `'${h}'`).join(', ')}). Copy a column name exactly.`;
+  const columnRed = (name, table) => refusalWords('sheet-column', 'not-real', { at, name, table, columns: tables[table].header.map((h) => `'${h}'`).join(', ') });
   for (const p of problems) {
     const key = `${p.kind}\u0000${p.table}`;
     if (p.kind === 'no-table' && !seen.has(key)) reds.push(`${at} the sheet check reads "${p.table}", which has no saved copy to test against`);

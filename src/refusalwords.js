@@ -1894,6 +1894,9 @@ export const REFUSAL_WORDS = {
   'field-name/too-long': (f) => `a field name is at most ${f.max} characters`,
   'field-name/forbidden': (f) => `a field name cannot hold "${f.char}"`,
   'field-name/reserved': (f) => `"${f.name}" is a word the checker uses for its own gaps, so it cannot name a field`,
+
+  // a column of a sheet check that is not real (src/sheetchecks.js)
+  'sheet-column/not-real': (f) => `${f.at} '${f.name}' is not a real column of "${f.table}" (its columns: ${f.columns}). Copy a column name exactly.`,
 };
 
 /**
