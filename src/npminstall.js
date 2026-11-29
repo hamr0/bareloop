@@ -12,6 +12,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnClose, CLOSE_ENV_DENY } from './ralph.js';
 import { redactSecrets } from './validate.js';
+import { refusalWords } from './refusalwords.js';
 
 /** Wall-clock cap for one `npm ci`: 10 minutes. A cold install of a large repo is minutes, never an hour;
  * past this the person is better served by the printed command in their own terminal. Operator-set. */
@@ -92,8 +93,8 @@ async function runStep(run, args, cwd, env, timeoutMs, what) {
   const r = await run('npm', args, { env, cwd, timeoutMs });
   if (r.error) {
     const code = r.error.code;
-    if (code === 'ETIMEDOUT') return { ok: false, reason: `${what}timed out after ${Math.round(timeoutMs / 1000)}s` };
-    if (code === 'ENOENT') return existsSync(cwd) ? { ok: false, reason: 'npm was not found' } : { ok: false, reason: 'the install folder does not exist' };
+    if (code === 'ETIMEDOUT') return { ok: false, reason: refusalWords('npm-install', 'too-slow', { what, seconds: Math.round(timeoutMs / 1000) }) };
+    if (code === 'ENOENT') return existsSync(cwd) ? { ok: false, reason: refusalWords('npm-install', 'no-npm', {}) } : { ok: false, reason: refusalWords('npm-install', 'no-folder', {}) };
     return { ok: false, reason: `${what}${redactSecrets(String(r.error.message ?? r.error))}`.slice(0, 200) };
   }
   if (r.status === 0) return { ok: true };

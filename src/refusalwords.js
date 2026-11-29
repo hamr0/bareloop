@@ -1867,6 +1867,11 @@ export const REFUSAL_WORDS = {
   'sheet-build/no-check': () => 'No check was picked for it, so you judge it at Accept.',
   'sheet-build/no-check-fits': () => 'A check was picked, but it cannot check this rule, so you judge it at Accept.',
   'sheet-build/line-not-sheet': (f) => `line ${f.line} is not a sheet line`,
+
+  // why the install of a copied repo's packages stopped (src/npminstall.js runStep)
+  'npm-install/too-slow': (f) => `${f.what}timed out after ${f.seconds}s`,
+  'npm-install/no-npm': () => 'npm was not found',
+  'npm-install/no-folder': () => 'the install folder does not exist',
 };
 
 /**
