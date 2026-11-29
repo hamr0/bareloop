@@ -84,7 +84,7 @@ import { claimRun, monthlyRefusalText, legSpend, chainSpend } from './monthly.js
 import { ConfigError } from './config.js';
 import { learnAtRunEnd, handedHints, releaseRun } from './learnstore.js';
 import { commandFor } from './invoke.js';
-import { endNotStarted, endNothingSpent, doorRefusedLine, checkpointExpiredLine } from './refusalwords.js';
+import { refusalWords, endNotStarted, endNothingSpent, doorRefusedLine, checkpointExpiredLine, doorRedLine, DOOR_STAGES_LINE, doorStageRow } from './refusalwords.js';
 import { keyNameFor, keyValueOf, priceReadout, ratesFor, ratesOfLine, resolveWorker, rowsForHome, REFUSE_NAME_MODEL } from './providerrows.js';
 // the banner's wall arithmetic, extracted so it is reachable by a test (F83): the
 // end-of-run readout sits past the approval gate, so nothing could ever drive it here
@@ -425,7 +425,7 @@ async function execute(ctx) {
   });
   const shimArg = ctx.readShim ?? null;
   if (shimArg !== null && !Object.prototype.hasOwnProperty.call(READ_SHIM_ARM_NAMES, shimArg)) {
-    err(`unknown --read-shim "${shimArg}" — one of: ${Object.keys(READ_SHIM_ARM_NAMES).join(', ')}`);
+    err(refusalWords('cli-flag', 'read-shim', { value: shimArg, names: Object.keys(READ_SHIM_ARM_NAMES).join(', ') }));
     throw new ExitSignal(2);
   }
   const READ_SHIM = shimArg === null ? 'cap' : READ_SHIM_ARM_NAMES[shimArg];
@@ -450,7 +450,7 @@ async function execute(ctx) {
   const SCOUT_NAMES = /** @type {Record<string, boolean>} */ ({ on: true, true: true, off: false, false: false });
   const scoutArg = ctx.scout ?? null;
   if (scoutArg !== null && !Object.prototype.hasOwnProperty.call(SCOUT_NAMES, scoutArg)) {
-    err(`unknown --scout "${scoutArg}" — one of: ${Object.keys(SCOUT_NAMES).join(', ')}`);
+    err(refusalWords('cli-flag', 'scout', { value: scoutArg, names: Object.keys(SCOUT_NAMES).join(', ') }));
     throw new ExitSignal(2);
   }
   const SCOUT = scoutArg === null ? true : SCOUT_NAMES[scoutArg];
@@ -640,19 +640,16 @@ async function execute(ctx) {
   const DOOR = ctx.door ?? null;
   const REVIEW_DOOR_ON = ctx.reviewDoor === true;
   if (DOOR !== null && RESUME !== null) {
-    die('--door answers the review door of a run that FINISHED; --resume continues one that HALTED. Those are two '
-      + 'different runs in two different states — give one.');
+    die(refusalWords('cli-flag', 'door-and-resume', {}));
   }
   if (DECIDE !== null && RESUME === null && DOOR === null) {
-    die('--decide answers a PAUSED run (--resume) or a finished run\'s REVIEW DOOR (--door), and there is neither here. '
-      + 'A decision is an answer to something that already exists — there is nothing for it to rule on at the start of a fresh run.');
+    die(refusalWords('cli-flag', 'decide-needs-pause-or-door', {}));
   }
   // A door that carries no text REFUSES the flag rather than dropping it. Silently
   // discarding words a person typed is worse than refusing them: they would believe
   // they had said something, and nothing downstream would ever carry it.
   if (TEXT !== null && DECIDE !== 'rerun') {
-    die(`--text is for the rerun door: only a "rerun" carries text (the human's words ARE the gap the worker converts from). `
-      + `${DECIDE === null ? 'No --decide was given at all.' : `This run was handed --decide ${DECIDE}, which takes none.`}`);
+    die(refusalWords('cli-flag', 'text-only-rerun', { decide: DECIDE }));
   }
   /** the signer's answer, normalised at the LIBRARY's seam, or null for every
    * ordinary run and for the leg that pauses. Never authored here, never defaulted,
@@ -660,7 +657,7 @@ async function execute(ctx) {
   const RULING = (() => {
     if (DECIDE === null) return null;
     const norm = normalizeHumanRuling({ decision: DECIDE, ...(TEXT === null ? {} : { text: TEXT }) });
-    if (!norm.ok) die(`--decide ${JSON.stringify(DECIDE)} is not a ruling this run can act on: ${norm.why}`);
+    if (!norm.ok) die(refusalWords('cli-flag', 'decide-not-a-ruling', { decide: JSON.stringify(DECIDE), why: norm.why }));
     return norm.ruling;
   })();
   /** the patient's tree, and the spine directory beside it — derived ONCE, here, because
@@ -696,9 +693,9 @@ async function execute(ctx) {
    * the run's facts at the surface is how a screen comes to disagree with a spine. */
   let pauseRecord = null;
   if (deadSpineFile !== null) {
-    if (!existsSync(deadSpineFile)) die(`--resume: no spine at ${deadSpineFile} — a resume continues a run that happened, and this one left no log`);
+    if (!existsSync(deadSpineFile)) die(refusalWords('resume-refused', 'no-spine', { file: deadSpineFile }));
     let raw = '';
-    try { raw = readFileSync(deadSpineFile, 'utf8'); } catch (e) { die(`--resume: cannot read ${deadSpineFile}: ${e.message}`); }
+    try { raw = readFileSync(deadSpineFile, 'utf8'); } catch (e) { die(refusalWords('resume-refused', 'cannot-read', { file: deadSpineFile, message: e.message })); }
     // ONE parser for the spine's text (src/legs.js `parseSpineText`): a kill can land mid-append, so a broken
     // LAST line is the failure being modelled; and a resumed run's own file carries exactly one torn line
     // directly before each `leg-resume` marker (the resume never edits the torn bytes, it starts a fresh
@@ -707,10 +704,10 @@ async function execute(ctx) {
     const parsedDead = parseSpineText(raw);
     for (const t of parsedDead.tolerated) {
       err(t.why === 'tail'
-        ? `--resume: ignoring a truncated final line in ${deadSpineFile} (a kill mid-append — the expected shape)`
-        : `--resume: ignoring a truncated line ${t.line} in ${deadSpineFile} (a kill mid-append, left isolated by the next leg's marker)`);
+        ? refusalWords('resume-refused', 'torn-tail', { file: deadSpineFile })
+        : refusalWords('resume-refused', 'torn-line', { line: t.line, file: deadSpineFile }));
     }
-    if (parsedDead.corrupt) die(`--resume: ${deadSpineFile} is corrupt at line ${parsedDead.corrupt.line} (${parsedDead.corrupt.message}) — a reconstruction from a damaged log would invent a history`);
+    if (parsedDead.corrupt) die(refusalWords('resume-refused', 'corrupt', { file: deadSpineFile, line: parsedDead.corrupt.line, message: parsedDead.corrupt.message }));
     /** every record of the run's one file (all legs) */
     deadAllEvents = parsedDead.records;
     const allDeadEvents = deadAllEvents;
@@ -741,7 +738,7 @@ async function execute(ctx) {
     // a run's row carries its LATEST leg's pid (the run list folds `leg-start`); any earlier leg's note pid is checked too
     const alivePid = [watchdog?.pid, rowPid].find((p) => Number.isInteger(p) && isLiveRunner(p));
     if (alivePid !== undefined) {
-      die(`--resume: pid ${alivePid} from ${deadSpineFile} is still alive (a bareloop runner). Two processes on one patient is unrecoverable — stop it first.`);
+      die(refusalWords('resume-refused', 'still-alive', { pid: alivePid, file: deadSpineFile }));
     }
     // WHEN did the dead leg stop? The watchdog's kill record is later, better evidence
     // than the last spine event for a run that was KILLED — and worse evidence for one
@@ -757,11 +754,11 @@ async function execute(ctx) {
       resumableOutcomes: RESUMABLE_HALTS,
       ...(deathAt === null ? {} : { deathAt }),
     });
-    if (!dead.started) die(`--resume: ${deadSpineFile} carries no job-start — that is not a bareloop run's spine`);
-    if (dead.job !== spec.job) die(`--resume: that spine is job "${dead.job}", not "${spec.job}" — a resume continues ONE job, and running another job's plan as this one's is a substitution nothing here is allowed to make`);
-    if (dead.greened) die('--resume: that run already GREENED — there is nothing to resume.');
-    if (dead.ended) die(`--resume: that run reached its own terminal (${dead.endOutcome}) — only a governance halt (${RESUMABLE_HALTS.join(' / ')}) leaves work to continue. Start a fresh run.`);
-    if (!dead.restart) die(`--resume: ${deadSpineFile} has no attempt to continue — it never opened one.`);
+    if (!dead.started) die(refusalWords('resume-refused', 'no-job-start', { file: deadSpineFile }));
+    if (dead.job !== spec.job) die(refusalWords('resume-refused', 'other-job', { dead: dead.job, job: spec.job }));
+    if (dead.greened) die(refusalWords('resume-refused', 'greened', {}));
+    if (dead.ended) die(refusalWords('resume-refused', 'terminal', { outcome: dead.endOutcome, halts: RESUMABLE_HALTS.join(' / ') }));
+    if (!dead.restart) die(refusalWords('resume-refused', 'no-attempt', { file: deadSpineFile }));
     // ── THE PAUSE TTL (2026-08-12 §2): a hitl checkpoint is kept for 60 days.
     //
     // The rule and the number are the LIBRARY's (`checkpointAgeGate` / `PAUSE_TTL_MS`,
@@ -778,10 +775,10 @@ async function execute(ctx) {
     const age = checkpointAgeGate(deadEvents);
     if (!age.ok) {
       err(checkpointExpiredLine(age.detail));
-      err('The work is still on the run\'s own branch; what has expired is the DECISION, not the tree. The levers are yours:');
-      err('  - start a fresh run against the current tree (the same hash, nothing to re-sign);');
-      err(`  - or revise the goal/spec in ${SPEC_DESC} — a spec edit, so the hash changes and you sign the new one;`);
-      err('  - or abandon it and keep the verdict the paused run already minted.');
+      err(refusalWords('expired', 'checkpoint-levers-intro', {}));
+      err(refusalWords('expired', 'lever-fresh-run', {}));
+      err(refusalWords('expired', 'checkpoint-lever-revise', { spec: SPEC_DESC }));
+      err(refusalWords('expired', 'checkpoint-lever-abandon', {}));
       throw new ExitSignal(2);
     }
     // F102 — DOES THIS CHECKPOINT ALREADY HOLD AN ANSWER? A leg that received a
@@ -798,7 +795,7 @@ async function execute(ctx) {
     // rather than being repaired — a decision nobody can read is not one to act on.
     const resolved = resolveHumanRuling(RULING, HELD);
     if (!resolved.ok) {
-      die(`${RULING === null ? `--resume: the held decision on ${deadSpineFile}` : `--decide ${RULING.decision}`}: ${resolved.why}`);
+      die(refusalWords('resume-refused', 'held-decision', { held: RULING === null, file: deadSpineFile, decision: RULING?.decision, why: resolved.why }));
     }
     // A decision answers a PAUSE. Every other checkpoint here stopped on an allowance,
     // and nothing about it is waiting on a person — handing one a ruling would let an
@@ -808,8 +805,7 @@ async function execute(ctx) {
     // answered, not about the close's shape). A HELD decision is deliberately exempt:
     // it was answered against a pause, on a leg that then died carrying it.
     if (RULING !== null && dead.endOutcome !== HITL_PAUSE) {
-      die(`--decide ${RULING.decision}: that run stopped on ${dead.endOutcome ?? 'an unrecorded terminal'}, not at a human stage. `
-        + 'A decision answers a pause — the run has to have asked you something before you can answer it. Resume it without a decision.');
+      die(refusalWords('resume-refused', 'decide-not-at-pause', { decision: RULING.decision, outcome: dead.endOutcome }));
     }
     pauseRecord = deadEvents.filter((/** @type {any} */ e) => e?.type === HITL_PAUSE).at(-1) ?? null;
   }
@@ -826,32 +822,31 @@ async function execute(ctx) {
   /** @type {{spentUsd: number, spendComplete: boolean}|null} */
   let doorPrior = null;
   if (doorSpineFile !== null) {
-    if (!existsSync(doorSpineFile)) die(`--door: no spine at ${doorSpineFile} — a door belongs to a run that happened, and this one left no log`);
+    if (!existsSync(doorSpineFile)) die(refusalWords('door-refused', 'no-spine', { file: doorSpineFile }));
     let raw = '';
-    try { raw = readFileSync(doorSpineFile, 'utf8'); } catch (e) { die(`--door: cannot read ${doorSpineFile}: ${e.message}`); }
+    try { raw = readFileSync(doorSpineFile, 'utf8'); } catch (e) { die(refusalWords('door-refused', 'cannot-read', { file: doorSpineFile, message: e.message })); }
     // the same parser as the resume reader: a resumed run's file carries one torn line before each marker
     const parsedDoor = parseSpineText(raw);
-    if (parsedDoor.corrupt) die(`--door: ${doorSpineFile} is corrupt at line ${parsedDoor.corrupt.line} (${parsedDoor.corrupt.message}) — a decision made on a damaged record is a decision about a run nobody can read`);
+    if (parsedDoor.corrupt) die(refusalWords('door-refused', 'corrupt', { file: doorSpineFile, line: parsedDoor.corrupt.line, message: parsedDoor.corrupt.message }));
     doorEvents = parsedDoor.records;
     const start = doorEvents.find((/** @type {any} */ e) => e?.type === 'job-start');
-    if (!start) die(`--door: ${doorSpineFile} carries no job-start — that is not a bareloop run's spine`);
-    if (start.job !== spec.job) die(`--door: that spine is job "${start.job}", not "${spec.job}" — a door is answered against the spec that was signed for it`);
+    if (!start) die(refusalWords('door-refused', 'no-job-start', { file: doorSpineFile }));
+    if (start.job !== spec.job) die(refusalWords('door-refused', 'other-job', { start: start.job, job: spec.job }));
     // THE DOOR ITSELF. Its absence is a refusal and never an invented one: a run that
     // opened no door has a verdict standing on its own, and answering a door nobody
     // was shown the evidence for is the rubber stamp this whole class exists to stop.
     doorRecord = doorRecordOf(doorEvents);
     if (!doorRecord) {
-      die(`--door ${DOOR}: that run opened no review door — its verdict (${currentLegView(doorEvents)?.outcome ?? 'unrecorded'}) stands on its own and there is nothing here to dispose of.\n`
-        + '  A soft-green run opens one always; a green-class run opens one only when the run was launched with --review-door.');
+      die(refusalWords('door-refused', 'no-door', { door: DOOR, outcome: currentLegView(doorEvents)?.outcome }));
     }
     // …and the 60-day TTL, read HERE for the same reason the pause TTL is read with
     // the spine gates: an expired door must refuse BEFORE a hash is signed for it.
     const dage = doorAgeGate(doorRecord);
     if (!dage.ok) {
-      err(`DOOR EXPIRED — ${dage.detail}`);
-      err('That expiry IS what "cancel" used to be: the verdict the run minted stands, nothing graduated, and nobody had to decide.');
-      err('  - start a fresh run against the current tree (the same hash, nothing to re-sign);');
-      err(`  - or revise the goal/spec in ${SPEC_DESC} — a spec edit, so the hash changes and you sign the new one.`);
+      err(refusalWords('expired', 'door', { detail: dage.detail }));
+      err(refusalWords('expired', 'door-meaning', {}));
+      err(refusalWords('expired', 'lever-fresh-run', {}));
+      err(refusalWords('expired', 'door-lever-revise', { spec: SPEC_DESC }));
       throw new ExitSignal(2);
     }
     // the chain's spend, on ONE basis per shape (`chainSpend`, src/monthly.js): a resumed run's several legs are
@@ -982,7 +977,7 @@ async function execute(ctx) {
       diff: readDiff(Array.isArray(doorRecord?.changed?.paths) ? doorRecord.changed.paths : []),
     })) out(l);
     out(`\n  hash     ${specHash}`);
-    if ((ctx.approve ?? null) !== null) err(`\nREFUSED: --approve ${(ctx.approve ?? null)} does not match this spec version.`);
+    if ((ctx.approve ?? null) !== null) err(refusalWords('approve-refused', 'mismatch', { approve: (ctx.approve ?? null) }));
     // THE PREVIEW MAKES THE SAME PROMISE THE RUN'S OWN READOUT DOES (2B), read the
     // same way: `quarantined` says the credit is HELD; whether there is anything to
     // RELEASE is answered by the registry, not the class. The run's readout answers
@@ -1082,7 +1077,7 @@ async function execute(ctx) {
       // The operator is looking at a spine that says `step-red`; without this line the
       // resume reads as the gate having quietly stopped refusing.
       if (dead.wallDerivedHalt) {
-        out('           recorded step-red RE-READ as wall-halt off this run\'s own wall-bounded record — the wall was crossed before it ended');
+        out(refusalWords('resume-note', 'wall-halt-reread', {}));
       }
       // the fold line says which of the two counters folds, per case: on an ordinary
       // resume BOTH do (unchanged), and on a decide-time rerun the money still does
@@ -1146,10 +1141,10 @@ async function execute(ctx) {
       const moneyLeft = spec.budgetUsd - rs.priorSpentUsd;
       const timeLeft = RESUME_WALL_MS;
       if (moneyLeft <= 0 || (timeLeft !== null && timeLeft <= 0)) {
-        out('  ⚠ NOTHING LEFT — this run halted because its allowance ran out, and nothing here refills it:');
-        if (moneyLeft <= 0) out(`            budgetUsd $${spec.budgetUsd} is already spent (${moneyLeft < 0 ? `over by $${(-moneyLeft).toFixed(4)}` : 'exactly'})`);
-        if (timeLeft !== null && timeLeft <= 0) out(`            maxWallMs ${/** @type {number} */ (WALL_MS) / 60000}min is already burnt`);
-        out(`            RAISE the number(s) in ${SPEC_DESC} first — that is a spec edit, so the hash below changes and you sign the new one. Resuming as-is re-halts immediately for a close precheck's worth of nothing.`);
+        out(refusalWords('resume-note', 'nothing-left', {}));
+        if (moneyLeft <= 0) out(refusalWords('resume-note', 'budget-spent', { budget: spec.budgetUsd, left: moneyLeft }));
+        if (timeLeft !== null && timeLeft <= 0) out(refusalWords('resume-note', 'wall-burnt', { wallMin: /** @type {number} */ (WALL_MS) / 60000 }));
+        out(refusalWords('resume-note', 'raise-first', { spec: SPEC_DESC }));
       }
       // F97 — the DOOMED SHAPE, which is the warning the line above cannot give. That
       // one fires when the ALLOWANCE is gone; this one fires when the allowance is fine
@@ -1159,14 +1154,14 @@ async function execute(ctx) {
       // ONLY — a mechanical gap (a named wall, a count) converts on re-entry every time,
       // and only the operator can tell which kind of gap this is.
       if (doomedResume(rs)) {
-        out('  ⚠ SAME PLAN, NO REPLANS — this resume re-enters the plan that already failed, and cannot redraw it:');
-        out('            a resume does not re-draft (the spine says scout-skipped {reason:"resumed"}); the plan reloads byte-for-byte,');
-        out('            and the replan limit shown above is spent, so the one channel that could replace it is gone.');
-        out('            Fine if the gap is MECHANICAL (a named wall, a count) — doomed by construction if the PLAN is the defect: F97 paid $0.82 to find that out.');
+        out(refusalWords('resume-note', 'same-plan', {}));
+        out(refusalWords('resume-note', 'same-plan-reload', {}));
+        out(refusalWords('resume-note', 'same-plan-limit', {}));
+        out(refusalWords('resume-note', 'same-plan-fine', {}));
       }
       if (dead.specHash && dead.specHash !== specHash) {
-        out(`  NOTE     the halted run was signed under ${dead.specHash.slice(0, 12)}… and this spec hashes to ${specHash.slice(0, 12)}…`);
-        out('           that is what a TOP-UP looks like: budgetUsd is in the hash, so raising it is a spec edit you sign below. The reloaded plan is re-validated against THIS spec and refused by name if it no longer fits.');
+        out(refusalWords('resume-note', 'top-up-hash', { dead: dead.specHash.slice(0, 12), now: specHash.slice(0, 12) }));
+        out(refusalWords('resume-note', 'top-up', {}));
       }
     }
     // ── THE REVIEW (N4, ruling 2 + 2026-08-12 §5.2). This is the screen the whole
@@ -1178,14 +1173,10 @@ async function execute(ctx) {
       // if the record that says WHAT a person was asked is gone: refusing would
       // strand real work, so say it, and let the operator decide with the spine
       // in front of them.
-      printPauseEvidence(pauseRecord, [
-        'HUMAN REVIEW — this run paused for a person, but its `hitl-pause` record is not on the spine, so there is',
-        'no evidence package to show. Read the spine and the patient yourself before answering; nothing here can',
-        `stand in for it: ${deadSpineFile}`,
-      ]);
+      printPauseEvidence(pauseRecord, refusalWords('pause-record-missing', 'resume', { file: deadSpineFile }).split('\n'));
     }
     out(`  hash     ${specHash}`);
-    if ((ctx.approve ?? null) !== null) err(`\nREFUSED: --approve ${(ctx.approve ?? null)} does not match this spec version.`);
+    if ((ctx.approve ?? null) !== null) err(refusalWords('approve-refused', 'mismatch', { approve: (ctx.approve ?? null) }));
     // WHICH DOOR. A pause with no ruling yet is offered all three, rerun first
     // (2026-08-12 §4 — the ~40% rubber-stamp datum: the lean is toward the answer that
     // costs a cycle, never toward the one that mints a green nobody read). A pause WITH
@@ -1255,9 +1246,9 @@ async function execute(ctx) {
   let DOOR_PLACE_VALUES = null;
   if (doorSpineFile !== null) {
     if (RULING === null) {
-      err('NO DECISION — this run is standing at its review door and no decision was given.');
-      err('Answer it with one of: --decide rerun --text "<your words>" · --decide accept · --decide pause');
-      err('(the same command without --approve prints the evidence package — that is the screen this decision is made on)');
+      err(refusalWords('no-decision', 'door', {}));
+      err(refusalWords('no-decision', 'answer-with', {}));
+      err(refusalWords('no-decision', 'door-read', {}));
       throw new ExitSignal(2);
     }
     const answeredAt = new Date().toISOString();
@@ -1324,10 +1315,10 @@ async function execute(ctx) {
     });
     if (!ans.ok) {
       err(`\n${doorRefusedLine(RULING.decision)}`);
-      for (const r of ans.reds) err(`  ${r.code}:${r.path} — ${r.detail}`);
+      for (const r of ans.reds) err(doorRedLine(r));
       if (ans.mechanical?.stages?.length) {
-        err('  the mechanical re-run, stage by stage:');
-        for (const s of ans.mechanical.stages) err(`    ${s.name}  ${s.verdict}`);
+        err(DOOR_STAGES_LINE);
+        for (const s of ans.mechanical.stages) err(doorStageRow(s.name, s.verdict));
       }
       throw new ExitSignal(2);
     }
@@ -1337,7 +1328,7 @@ async function execute(ctx) {
         // Cross-run learnings: the human Accept releases a hold an older version wrote for a rubric run (new runs count at run end) (forward only; a rerun or a
         // pause never does). Its own try/catch: a record, never a verdict.
         if (cfgOn && DOOR !== null) {
-          try { releaseRun({ home: cfgHome, runid: DOOR.includes('/') || DOOR.endsWith('.jsonl') ? basename(DOOR).replace(/^u-/, '').replace(/\.jsonl$/, '') : DOOR }); } catch (/** @type {any} */ e) { err(`WARNING: could not release this run's lessons in the learnings ledger (${redactSecrets(String(e?.message ?? e)).split('\n')[0]}).`); }
+          try { releaseRun({ home: cfgHome, runid: DOOR.includes('/') || DOOR.endsWith('.jsonl') ? basename(DOOR).replace(/^u-/, '').replace(/\.jsonl$/, '') : DOOR }); } catch (/** @type {any} */ e) { err(refusalWords('run-warning', 'lessons-release', { message: redactSecrets(String(e?.message ?? e)).split('\n')[0] })); }
         }
         out(`  proved   ${ans.mechanical?.ran ?? 0} mechanical stage(s) re-ran on the tree as it stands, and passed — an accept is not a rubber stamp`);
         // the review report staged under output/ at green lands at Destination NOW, after the re-run passed, and is committed on the work branch (nothing lands on a refusal or a pause)
@@ -1406,7 +1397,7 @@ async function execute(ctx) {
   // it was never what a pause costs. `accept` and `rerun` still meet the wall below —
   // they commission work, and work meets the clock.
   if (PAUSED && RULING?.decision === 'pause') {
-    out(`\nPAUSED BY YOU — nothing was run and nothing was spent. The checkpoint stands exactly as it was: the work is on the run's own branch, the plan and the money are where the paused leg left them.`);
+    out(refusalWords('door-answer', 'paused', {}));
     out(`  keeps    ${PAUSE_TTL_MS / 86_400_000} days from the pause on the record — after that the checkpoint expires on its own, and nothing has to be decided today to let that happen`);
     out('  resume   the SAME runid, whenever you want, with the door you pick then:');
     out(`           ${INVOKE} --resume ${RESUME}${SHIM_TAIL}${SCOUT_TAIL}${DRAFT_TAIL}${REGISTRY_TAIL} --decide accept --approve ${PRINT_APPROVE}`);
@@ -1423,10 +1414,10 @@ async function execute(ctx) {
   // hole: `--wall-ms 0` used to reach u-watchdog, which defaulted it to null and armed
   // no deadline at all while this banner still claimed a wall.
   if (dead && RESUME_WALL_MS !== null && RESUME_WALL_MS <= 0) {
-    err(`WALL ALREADY EXHAUSTED — the halted run burned ${(dead.restart.priorWallMs / 60000).toFixed(1)}min of the signed ${/** @type {number} */ (WALL_MS) / 60000}min, so this resume starts with no time at all.`);
-    err('Nothing here refills it (a run may never widen its own cap). The lever is yours:');
-    err(`  - RAISE maxWallMs in ${SPEC_DESC} — that is a spec edit, so the hash changes and you sign the new one with --approve;`);
-    err('  - or revise the goal/spec, or abandon the run and keep the verdict it already minted.');
+    err(refusalWords('wall-exhausted', 'head', { burnedMin: (dead.restart.priorWallMs / 60000).toFixed(1), signedMin: /** @type {number} */ (WALL_MS) / 60000 }));
+    err(refusalWords('wall-exhausted', 'lever', {}));
+    err(refusalWords('wall-exhausted', 'lever-raise', { spec: SPEC_DESC }));
+    err(refusalWords('wall-exhausted', 'lever-other', {}));
     // NAMED, because it is a real and non-obvious consequence rather than an oversight:
     // a PAUSED run whose wall is gone cannot be ACCEPTED — an accept re-runs every
     // mechanical stage against the tree as it stands (OPEN-3), which is work, and work
@@ -1438,8 +1429,8 @@ async function execute(ctx) {
     // runs nothing and spends nothing, so there is no allowance for it to be charged
     // against, and the checkpoint it keeps is the one already on disk.
     if (PAUSED) {
-      err('  NOTE: this run is waiting on a DECISION and its wall is gone, so accept and rerun cannot be applied until the wall is.');
-      err(`        --decide pause is still open and always is: it costs nothing in any state, and the checkpoint keeps for ${PAUSE_TTL_MS / 86_400_000} days.`);
+      err(refusalWords('wall-exhausted', 'paused-note', {}));
+      err(refusalWords('wall-exhausted', 'paused-pause-open', { ttlDays: PAUSE_TTL_MS / 86_400_000 }));
     }
     throw new ExitSignal(2);
   }
@@ -1450,9 +1441,9 @@ async function execute(ctx) {
   // ruling would re-run the close and pause again at the same stage, buying a precheck
   // to ask the same question twice.
   if (PAUSED && RULING === null) {
-    err('NO DECISION — this resume continues a run that is waiting on a person, and no decision was given.');
-    err('Answer it with one of: --decide rerun --text "<your words>" · --decide accept · --decide pause');
-    err('(run the same command without --approve to read the evidence package first — that is the screen this decision is made on)');
+    err(refusalWords('no-decision', 'resume', {}));
+    err(refusalWords('no-decision', 'answer-with', {}));
+    err(refusalWords('no-decision', 'resume-read', {}));
     throw new ExitSignal(2);
   }
 
@@ -1484,13 +1475,13 @@ async function execute(ctx) {
     const workerKeyName = /** @type {NonNullable<typeof W> & {ok: true}} */ (W).row.envName;
     // A job's worker key is its Settings row's own variable — there is no built-in name.
     workerApiKey = keyValueOf(env, workerKeyName);
-    if (!workerApiKey) { err(`${workerKeyName} not set (secrets load from the environment — never the tree)`); throw new ExitSignal(2); }
+    if (!workerApiKey) { err(refusalWords('model-key', 'env-missing', { name: workerKeyName })); throw new ExitSignal(2); }
     // F181 — a key that reads as "set" above can still carry a line break/
     // control char/stray whitespace (a two-line secret-store entry, e.g.) and
     // crash Node's own header-encode inside the paid span. Refuse at the SAME
     // door, before any provider is constructed; never echo the value.
     const workerKeyProblem = apiKeyProblem(workerApiKey);
-    if (workerKeyProblem) { err(`${workerKeyName} ${workerKeyProblem} — refusing rather than crashing mid-call (never trimmed or repaired; fix the value at its source)`); throw new ExitSignal(2); }
+    if (workerKeyProblem) { err(refusalWords('model-key', 'env-problem', { name: workerKeyName, problem: workerKeyProblem })); throw new ExitSignal(2); }
   }
 
   // THE MONTHLY $ LIMIT (PANEL-BUILD.md P4a; hamr 2026-09-30: "whoever runs first claims the limit and
@@ -1531,7 +1522,7 @@ async function execute(ctx) {
     if (picked.ok) {
       ticket = { number: picked.number, mcp: ctx.pickNewest.mcp, ...(ctx.pickNewest.repo ? { repo: /** @type {const} */ (true) } : {}) };
       out(`${SELECTOR}: no --ticket given, so this run takes the newest ticket it has not run: #${picked.number}.`);
-    } else if (picked.nothingNew === true) pickSkip = `${picked.say} Nothing spent.`;   // a race with a scheduled run: a quiet SKIP (the R5 shape), not a failure
+    } else if (picked.nothingNew === true) pickSkip = refusalWords('ticket', 'quiet-skip', { say: picked.say });   // a race with a scheduled run: a quiet SKIP (the R5 shape), not a failure
     else pickRefusal = endNotStarted(picked.say);
   }
   // every row carries its runner's pid and the leg cap, limit set or not: a limit set LATER still holds it
@@ -1555,12 +1546,12 @@ async function execute(ctx) {
       }
     } catch (e) {
       if (!(e instanceof ConfigError)) throw e;
-      err(`${e.message} — refusing to start rather than guess the monthly limit. Nothing spent.`);
+      err(refusalWords('monthly', 'unreadable-limit', { message: e.message }));
       throw new ExitSignal(2);
     }
     if (refusal !== null) {
       err(refusal);
-      err('Nothing spent. Lower the cap, or raise the monthly limit in Settings.');
+      err(refusalWords('monthly', 'lower-the-cap', {}));
       throw new ExitSignal(2);
     }
   }
@@ -1597,7 +1588,7 @@ async function execute(ctx) {
       claimedRow = { runid, spine: spineFile, home: deps.runlistHome, leg: LEG };
     }
   } catch (/** @type {any} */ e) {
-    err(`WARNING: could not add this run to ~/.config/bareloop/runs.jsonl (${e.message}) — the run continues; the panel's list will be missing this row.`);
+    err(refusalWords('run-warning', 'row-add', { message: e.message }));
   }
 
   /** a run refused before it started: ONE settled event on its listed row ($0, complete), the claim freed, the plain words kept for the panel (Runs list + Ended block); never a `released` row, which would unlist it */
@@ -1653,7 +1644,7 @@ async function execute(ctx) {
       const verdict = decideTicket({ text: fresh.ticketText, filter: spec.ticketFilter });
       if (verdict.outcome === 'skip' && ctx.anyway !== true) {
         const words = skipWords(verdict.reason, spec.ticketFilter);
-        out(`${SELECTOR}: skipped: ${words}. Nothing spent.`);
+        out(refusalWords('ticket', 'skipped', { selector: SELECTOR, words }));
         if (claimedRow) {
           try { appendRunEvent({ runid, type: 'settled', by: runid, reason: 'skipped', words, spentUsd: 0, spendComplete: true, at: new Date().toISOString() }, { home: claimedRow.home }); } catch { /* the exit stands; the dead pid's claim is closed by the next run */ }
           claimedRow = null; // settled, not released: the row stays listed so the person sees the ticket was skipped, and why
@@ -1661,13 +1652,13 @@ async function execute(ctx) {
         throw new ExitSignal(0);
       }
       if (verdict.outcome === 'run' && verdict.unsure !== undefined) ticketUnsure = verdict.unsure;
-      if (verdict.outcome === 'run' && verdict.unsure !== undefined) out(`${SELECTOR}: the ticket filter was unsure (${verdict.unsure}), so the ticket runs.`);
+      if (verdict.outcome === 'run' && verdict.unsure !== undefined) out(refusalWords('ticket', 'filter-unsure', { selector: SELECTOR, unsure: verdict.unsure }));
     }
     // piece 12: a PR job's worktree is moved to the PR's head BEFORE the seed is read and the work branch is made (planrun, later); every refusal ends in "Nothing spent."
     if (fresh.ok && prIn !== undefined) {
       const read = await readSourceManifest(ctx.into);
       const repoRoot = read.stop === null && read.present && typeof read.manifest?.repo === 'string' ? read.manifest.repo : null;
-      if (repoRoot === null) fresh = { ok: false, error: 'This pull request job has no repository to check the code out of. The run did not start. Nothing spent.' };
+      if (repoRoot === null) fresh = { ok: false, error: refusalWords('pr-checkout', 'no-repo', {}) };
       else {
         const co = await checkoutPrHead({ repo: repoRoot, worktree: wd, pr: prIn });
         if (co.ok) {
@@ -1734,16 +1725,16 @@ async function execute(ctx) {
     // COLD-MEANS-COLD reset below is about a fresh baseline, which this is not.
     const gate = resumeTreeGate({ head: git(['rev-parse', 'HEAD']), seed: SEED, dirty: git(['status', '--porcelain']) });
     if (!gate.ok) {
-      err(`PATIENT REFUSED — ${gate.detail}`);
-      err('This is a decision for you, not the harness: reset and start fresh, or put HEAD back where the halted run left it and resume again.');
+      err(refusalWords('patient-refused', 'head-moved', { detail: gate.detail }));
+      err(refusalWords('patient-refused', 'head-moved-lever', {}));
       throw new ExitSignal(2);
     }
     out(`patient   ${gate.detail ?? 'clean — the halted run left no uncommitted work'} (store kept: it is indexing this run already paid for)`);
     // piece 12 (item 12): a PR job resumes WITHOUT fetching; the work branch must still hold the PR's code, or it is the existing "gone branch" stop
     const prHead = ((m) => (m.stop === null && m.present ? m.manifest?.prHead : undefined))(await readSourceManifest(into));
     if (typeof prHead === 'string' && !(await prHeadIsAncestor(wd, prHead))) {
-      err(`PATIENT REFUSED — the pull request's code (${prHead.slice(0, 12)}) is no longer in this run's branch, so it cannot be resumed.`);
-      err('This is a decision for you, not the harness: start the pull request again.');
+      err(refusalWords('patient-refused', 'pr-gone', { head: prHead.slice(0, 12) }));
+      err(refusalWords('patient-refused', 'pr-gone-lever', {}));
       throw new ExitSignal(2);
     }
   } else {
@@ -1914,7 +1905,7 @@ async function execute(ctx) {
     if (dp.stop !== null) {
       emit('destination-refused', { code: dp.code, detail: dp.stop });
       emit('run-end', { outcome: 'escalated' });
-      err(`DESTINATION-RED — ${dp.stop}. See ${spineFile}`);
+      err(refusalWords('run-stop', 'destination', { stop: dp.stop, spine: spineFile }));
       releaseClaimedRow(); // a $0 refusal after the spine exists: no ghost row, no "at least" month
       throw new ExitSignal(1);
     }
@@ -1929,11 +1920,11 @@ async function execute(ctx) {
     emit('close-timing', { perStage: closeTimingResolved.timing.perStage, slowestMs: closeTimingResolved.timing.slowestMs, slowestName: closeTimingResolved.timing.slowestName, ceilingMs: null, source: 'estimated' });
     emit('escalation', {
       category: 'close-timing-red', decisionReady: true,
-      decision: `A close stage did not finish its timing test within the time allowed, so the close cannot be given a time limit on this machine. Nothing was run and nothing was spent. Stage(s): ${names}`,
-      options: ['investigate why the stage hangs (infra/network/resource issue)', 'sign an explicit closeTimeoutMs override once the real duration is known', 'abandon the task'],
+      decision: refusalWords('run-stop', 'close-timing-decision', { names }),
+      options: [refusalWords('readout', 'timing-investigate', {}), refusalWords('readout', 'timing-override', {}), 'abandon the task'],
     });
     emit('run-end', { outcome: 'escalated' });
-    err(`CLOSE-TIMING-RED — stage(s) never finished the timing preflight: ${names}. See ${spineFile}`);
+    err(refusalWords('run-stop', 'close-timing', { names, spine: spineFile }));
     releaseClaimedRow(); // a $0 refusal after the spine exists: no ghost row, no "at least" month
     throw new ExitSignal(1);
   }
@@ -2146,7 +2137,7 @@ async function execute(ctx) {
     try {
       const fin = legSpend(events);
       appendRunEvent({ runid, type: 'settled', by: runid, spentUsd: fin.usd, spendComplete: fin.complete, at: new Date().toISOString(), ...(LEG > 1 ? { leg: LEG } : {}) }, { home: cfgHome });
-    } catch (/** @type {any} */ e) { err(`WARNING: could not settle this run's claim in ~/.config/bareloop/runs.jsonl (${e.message}) — the next run settles it once this process is gone.`); }
+    } catch (/** @type {any} */ e) { err(refusalWords('run-warning', 'row-settle', { message: e.message })); }
   }
   // The run-end tally of cross-run learnings ($0, code only, no model): the whole spine (all legs) and the gate audit become cards
   // folded into the ONE ledger (a rubric job's count at run end too). Its own try/catch, like the settle above: a
@@ -2160,7 +2151,7 @@ async function execute(ctx) {
         home: cfgHome, runid, events: allEvents, auditFiles: [filedAudit, join(wd, 'gate-audit.jsonl')], spec, specHash, workflowKey: workflowKey(spec), workdir: wd,
         trust: quarantinesCredit(spec.verdictType) ? 'rubric' : 'deterministic',
       });
-    } catch (/** @type {any} */ e) { err(`WARNING: could not record this run's lessons in the learnings ledger (${redactSecrets(String(e?.message ?? e)).split('\n')[0]}) — the run itself is unaffected.`); }
+    } catch (/** @type {any} */ e) { err(refusalWords('run-warning', 'lessons', { message: redactSecrets(String(e?.message ?? e)).split('\n')[0] })); }
   }
   // the ONE spelling of the text-side scan (src/validate.js) — a hand-rolled copy
   // here would be the ninth, and one that misses a shape leaks on the very output
@@ -2300,7 +2291,7 @@ async function execute(ctx) {
   // run pauses decision-ready; nothing here adjusts a budget, and nothing here relaunches.
   const mh = events.findLast((e) => e.type === 'money-halt');
   if (mh) {
-    out(`\nMONEY HALT — the cap cut the run at $${mh.remainingUsd?.toFixed?.(4) ?? '?'} left of $${mh.budgetUsd}. The verdict already minted STANDS: ${mh.verdict ?? 'unknown'}${mh.stage ? ` at stage "${mh.stage}"` : ''}.`);
+    out(refusalWords('money-halt', 'head', { left: mh.remainingUsd?.toFixed?.(4), budget: mh.budgetUsd, verdict: mh.verdict, stage: mh.stage }));
     out(`  trend   ${mh.trend} — ${mh.reading}`);
     if (ctx.bundle) {
       // a bundle's spec is manifest-hashed: there is no budgetUsd to edit and no new hash to sign. The room that
@@ -2311,25 +2302,25 @@ async function execute(ctx) {
       const signed = ctx.bundle.signedBudgetUsd;
       const spentUsd = typeof mh.budgetUsd === 'number' && typeof mh.remainingUsd === 'number' ? mh.budgetUsd - mh.remainingUsd : null;
       const spentTxt = spentUsd === null ? '?' : `${mh.spendComplete === false ? '≥' : ''}$${spentUsd.toFixed(4)}`;
-      const lever = mh.trend === 'converging' ? 'the work was still converging when the money ran out; more money may finish it'
-        : mh.trend === 'flat' ? 'more money is unlikely to help; this bundle\'s goal is signed and cannot be revised here'
-          : 'read the last close output before deciding whether more money is worth it';
+      const lever = mh.trend === 'converging' ? refusalWords('money-halt', 'lever-converging', {})
+        : mh.trend === 'flat' ? refusalWords('money-halt', 'lever-flat', {})
+          : refusalWords('money-halt', 'lever-other', {});
       out(`  lever   ${lever}`);
       if (spentUsd !== null && spentUsd >= signed) {
         // the whole signed ceiling is spent: "more than spent, at most signed" is unsatisfiable, so no resume line is printed
-        out(`          · no room left under the signed cap: this run spent all of the signed $${signed}, and raising a bundle's cap needs your typed yes (--yes)`);
+        out(refusalWords('money-halt', 'no-room', { signed }));
         out('          · abandon the task');
       } else {
-        out(`          · choose a larger --budget on the resume line below (the room left is the signed $${signed}; going past it asks you to type yes)`);
+        out(refusalWords('money-halt', 'larger-budget', { signed }));
         out('          · abandon the task');
         out(`  resume  ${ctx.bundle.invoke}${WALL_FLAG} --resume ${runid}${SHIM_TAIL}${SCOUT_TAIL}${DRAFT_TAIL}${REGISTRY_TAIL} --budget <more than ${spentTxt}, above $${signed} asks you to type yes> --approve ${PRINT_APPROVE}`);
-        out('          (type the --budget number yourself — nothing here fills it in, so this line does not run as printed; nothing in the run may widen its own budget)');
+        out(refusalWords('money-halt', 'type-budget', {}));
       }
     } else {
       out(`  lever   ${mh.lever}`);
       for (const o of mh.options ?? []) out(`          · ${o}`);
       out(`  resume  ${INVOKE} --resume ${runid}${SHIM_TAIL}${SCOUT_TAIL}${DRAFT_TAIL}${REGISTRY_TAIL} --approve <the NEW hash after you edit budgetUsd>`);
-      out('          (the top-up is yours to sign — nothing in the run may widen its own budget)');
+      out(refusalWords('money-halt', 'top-up-yours', {}));
     }
   }
   // A STALL is a checkpoint too (hamr's go, 2026-08-13). Its own escalation prints one
@@ -2338,16 +2329,16 @@ async function execute(ctx) {
   // Unlike the money halt above, nothing here needs re-signing: no allowance moved, so
   // the hash already approved is the hash that resumes.
   if (outcome === 'step-stalled') {
-    out('\nSTALL HALT — the model stopped producing rounds and reissuing the call did not recover it. The tree, the plan and the steps already finished STAND.');
+    out(refusalWords('stall-halt', 'head', {}));
     out(`  resume  ${INVOKE} --resume ${runid}${SHIM_TAIL}${SCOUT_TAIL}${DRAFT_TAIL}${REGISTRY_TAIL} --approve ${PRINT_APPROVE}`);
-    out('          (no spec edit, so the hash is unchanged — this re-enters at the stalled step and re-pays for none of the ones before it)');
-    out('          (if the allowance is what actually ran out underneath the stall, that preview says so and refuses — it is read there, not asserted here)');
+    out(refusalWords('stall-halt', 'hash-same', {}));
+    out(refusalWords('stall-halt', 'allowance', {}));
   }
   // F393 (hamr 2026-11-24): a check that never finished inside its limit judged nothing and spent no allowance — Resume runs it again.
   if (outcome === 'check-timeout') {
-    out('\nCHECK TIMEOUT — your tests did not finish inside their limit, so nothing was judged. The tree, the plan and the steps already finished STAND.');
+    out(refusalWords('check-timeout', 'head', {}));
     out(`  resume  ${INVOKE} --resume ${runid}${SHIM_TAIL}${SCOUT_TAIL}${DRAFT_TAIL}${REGISTRY_TAIL} --approve ${PRINT_APPROVE}`);
-    out('          (no spec edit, so the hash is unchanged — the check runs again at the start of the resumed leg)');
+    out(refusalWords('check-timeout', 'hash-same', {}));
   }
   // PRD v1.80 TODO #4 / F115 — provider-red JOINS the resumable set. The one
   // transport retry (src/planrun.js's `withTransportRetry`) already ran and
@@ -2362,13 +2353,13 @@ async function execute(ctx) {
     const seed = pr.restart?.seed ?? null;
     const total = Array.isArray(seed?.plan?.steps) ? seed.plan.steps.length : null;
     const done = Array.isArray(seed?.completedSteps) ? seed.completedSteps.length : 0;
-    out('\nPROVIDER-RED — the transport retry above also failed; no close ever rendered a verdict. The tree, the plan and the steps already finished STAND.');
+    out(refusalWords('provider-red', 'head', {}));
     out(`  died    ${total === null ? 'before a plan was accepted — nothing paid is re-payable'
       : done >= total ? `at the close — all ${total} step(s) finished`
         : `in step ${done + 1} of ${total}`}`);
     out(`  resume  ${INVOKE} --resume ${runid}${SHIM_TAIL}${SCOUT_TAIL}${DRAFT_TAIL}${REGISTRY_TAIL} --approve ${PRINT_APPROVE}`);
-    out('          (no spec edit, so the hash is unchanged — this re-enters at the recorded step and re-pays for none of the ones before it)');
-    out('          (if the allowance is what actually ran out underneath the transport fault, that preview says so and refuses — it is read there, not asserted here)');
+    out(refusalWords('provider-red', 'hash-same', {}));
+    out(refusalWords('provider-red', 'allowance', {}));
   }
   // ── N4 §1.4/§5.2 — THE PAUSE, at the terminal the person is actually standing at.
   // The run stopped decision-ready with the clock stopped (ruling 1) and everything
@@ -2381,10 +2372,7 @@ async function execute(ctx) {
   if (outcome === HITL_PAUSE) {
     const pause = events.filter((e) => e.type === HITL_PAUSE).at(-1) ?? null;
     out('');
-    printPauseEvidence(pause, [
-      'HUMAN REVIEW — the run paused for a person but wrote no `hitl-pause` record; read the spine and the patient',
-      'yourself before answering. Nothing here can stand in for the evidence it did not write.',
-    ]);
+    printPauseEvidence(pause, refusalWords('pause-record-missing', 'run-end', {}).split('\n'));
     out('  clock    STOPPED — the wall does not run while a person is reading (W-2), and this leg\'s elapsed is what folds into the resume');
     out('');
     const answer = (/** @type {string} */ tail) => `${INVOKE} --resume ${runid}${SHIM_TAIL}${SCOUT_TAIL}${DRAFT_TAIL}${REGISTRY_TAIL}${tail} --approve ${PRINT_APPROVE}`;
@@ -2412,9 +2400,9 @@ async function execute(ctx) {
     let amend;
     try {
       const rep = await sheetReportLines({ workdir: wd, closeDecl: spec.closeDecl });
-      if (!rep.ok) out(`\nSHEET TOTALS  not added to the report - ${rep.error}`);
+      if (!rep.ok) out(refusalWords('sheet-totals', 'not-added', { error: rep.error }));
       else if (Object.keys(rep.byRel).length > 0) amend = deliveredAmender(rep.byRel);
-    } catch (e) { out(`\nSHEET TOTALS  not added to the report - ${/** @type {Error} */ (e)?.message ?? String(e)}`); }
+    } catch (e) { out(refusalWords('sheet-totals', 'not-added', { error: /** @type {Error} */ (e)?.message ?? String(e) })); }
     const runNo = runNoOfThisRun();
     const co = await copyOut({ tree: wd, into, destination: frontDoor.destination, ...(amend ? { amend } : {}), report: { name: spec.job, render: deliveredReporter({ closeDecl: spec.closeDecl, jobLines: spec.jobLines, job: spec.job, runNo }) } });
     if (co.stop === null) {
@@ -2569,7 +2557,7 @@ async function execute(ctx) {
   // completed leaves no readout at all — the marker beside the spine IS the record.)
   if (existsSync(`${spineFile}.watchdog.json`)) {
     const m = JSON.parse(readFileSync(`${spineFile}.watchdog.json`, 'utf8'));
-    out(`\nWATCHDOG   fired: ${m.reason} — the run was stopped from OUTSIDE, not by its own governance`);
+    out(refusalWords('run-stop', 'watchdog-fired', { reason: m.reason }));
   }
   // event-loop freezes the run survived — the sampler's record of WHERE the loop was blocked
   if (existsSync(lagFile)) {
@@ -2727,8 +2715,7 @@ export async function main(argv, deps = {}) {
         + 'and reads its prepared copy\'s own source manifest for the workdir and seed (F185).');
     }
     if (jobArg === null && specArg === null) {
-      die(`give one of --job <key> (one of: ${Object.keys(JOBS).join(', ')}) or --spec <path to resolved-spec.json> `
-        + '— a run has to name a job one of the two ways.');
+      die(refusalWords('cli-job', 'neither', { keys: Object.keys(JOBS).join(', ') }));
     }
     /** @type {{spec: string, workdir: string, spine: string, seed: string, into?: string}} */
     let target;
@@ -2748,7 +2735,7 @@ export async function main(argv, deps = {}) {
 
     if (jobArg !== null) {
       target = JOBS[/** @type {keyof typeof JOBS} */ (jobArg)];
-      if (!target) { err(`unknown --job "${jobArg}" — one of: ${Object.keys(JOBS).join(', ')}`); throw new ExitSignal(2); }
+      if (!target) { err(refusalWords('cli-job', 'unknown', { job: jobArg, keys: Object.keys(JOBS).join(', ') })); throw new ExitSignal(2); }
       // THE SPEC IS THE OTHER HALF, AND IT MAY NOT BE THERE YET. A row in the table above
       // is the RUNNER's half of a job — the patient, its seed, where the spine goes. The
       // spec is the SIGNER's half: it is authored (scripts/run-interview.mjs →
@@ -2757,32 +2744,28 @@ export async function main(argv, deps = {}) {
       // reads as the runner being broken rather than as the job being unauthored.
       specPath = fileURLToPath(new URL(`../jobs/${target.spec}`, import.meta.url));
       if (!existsSync(specPath)) {
-        die(`--job ${jobArg}: there is no spec at ${specPath}.\n`
-          + '  The table row is the runner\'s half of a job (patient, seed, spine); the SPEC is yours — authored through\n'
-          + '  the panel\'s drafting (or node scripts/run-interview.mjs and node scripts/run-author.mjs), then signed. Nothing here can stand in for it: a job\n'
-          + '  with no spec has no goal, no close, no budget and no hash to approve.');
+        die(refusalWords('cli-job', 'no-spec', { job: jobArg, spec: specPath }));
       }
       try { spec = JSON.parse(readFileSync(specPath, 'utf8')); } catch (e) {
-        die(`--job ${jobArg}: ${specPath} is not readable JSON (${e.message}) — a spec nobody can parse is a spec nobody signed`);
+        die(refusalWords('cli-job', 'spec-not-json', { job: jobArg, spec: specPath, message: e.message }));
       }
       SELECTOR = `--job ${jobArg}`;
       SPEC_DESC = `jobs/${target.spec}`;
     } else {
       specPath = resolve(/** @type {string} */ (specArg));
       if (!existsSync(specPath)) {
-        die(`--spec ${specPath} does not exist — a run needs the resolved-spec.json an authoring session actually wrote `
-          + '(the panel\'s drafting session, or node scripts/run-author.mjs\'s own `out/resolved-spec.json`), never a path nobody authored');
+        die(refusalWords('cli-spec', 'missing', { spec: specPath }));
       }
       let raw;
       try { raw = readFileSync(specPath, 'utf8'); } catch (e) {
-        die(`--spec ${specPath}: cannot read (${/** @type {Error} */ (e).message})`);
+        die(refusalWords('cli-spec', 'cannot-read', { spec: specPath, message: /** @type {Error} */ (e).message }));
       }
       try { spec = JSON.parse(/** @type {string} */ (raw)); } catch (e) {
-        die(`--spec ${specPath} is not readable JSON (${e.message}) — a spec nobody can parse is a spec nobody signed`);
+        die(refusalWords('cli-spec', 'not-json', { spec: specPath, message: e.message }));
       }
       // hamr 2026-11-14: a job made with PASS/FAIL examples or the old judge refuses in plain words, ahead of every other check
       const oldJob = oldJobWords(spec);
-      if (oldJob) die(`--spec ${specPath}: ${oldJob} Nothing spent.`);
+      if (oldJob) die(refusalWords('cli-spec', 'old-job', { spec: specPath, words: oldJob }));
       // validateJob'd HERE, at $0, before a single filesystem lookup for the
       // source manifest or a single line of the preview prints — a `--job` row's
       // spec is developer-authored and reaches this same check inside `runJob`
@@ -2795,8 +2778,7 @@ export async function main(argv, deps = {}) {
       // the function's own default cap ($2) sits under every shipped job's budget.
       const jv = validateJob(spec, { shellCapUsd: typeof spec?.budgetUsd === 'number' ? spec.budgetUsd : undefined });
       if (!jv.ok) {
-        die(`--spec ${specPath} fails validateJob — ${jv.reds.length} red(s):\n`
-          + jv.reds.map((r) => `  ${r.code} at ${r.path}${r.detail ? ` — ${r.detail}` : ''}`).join('\n'));
+        die(refusalWords('cli-spec', 'fails-validate', { spec: specPath, count: jv.reds.length, list: jv.reds.map((r) => `  ${r.code} at ${r.path}${r.detail ? ` — ${r.detail}` : ''}`).join('\n') }));
       }
       // THE PREPARED COPY'S OWN SOURCE MANIFEST — never typed, never guessed. A
       // `resolved-spec.json` written by run-author.mjs sits in the SAME `--out`
@@ -2806,36 +2788,31 @@ export async function main(argv, deps = {}) {
       // spec was authored against.
       let entries;
       try { entries = readdirSync(dirname(specPath), { withFileTypes: true }); } catch (e) {
-        die(`--spec ${specPath}: ${dirname(specPath)} could not be listed (${/** @type {Error} */ (e).message}) — cannot find the prepared copy beside it`);
+        die(refusalWords('cli-spec', 'cannot-list', { spec: specPath, dir: dirname(specPath), message: /** @type {Error} */ (e).message }));
       }
       const candidates = entries
         .filter((e) => e.isDirectory() && e.name.startsWith('source-') && existsSync(join(dirname(specPath), e.name, 'source.json')))
         .map((e) => join(dirname(specPath), e.name));
       if (candidates.length === 0) {
-        die(`--spec ${specPath}: no prepared copy beside it — looked for a source-*/ directory carrying source.json in `
-          + `${dirname(specPath)} and found none. A --spec run reads its workdir and seed off the copy the authoring `
-          + `session prepared; it is never typed or guessed. Prepare one first: draft the job in the panel (or node scripts/run-interview.mjs, `
-          + 'then node scripts/run-author.mjs against a --source) before running this spec.');
+        die(refusalWords('cli-spec', 'no-copy', { spec: specPath, dir: dirname(specPath) }));
       }
       if (candidates.length > 1) {
-        die(`--spec ${specPath}: ${candidates.length} prepared copies sit beside it (${candidates.join(', ')}) — `
-          + 'a --spec run cannot guess which one this spec was authored against; point --spec at a resolved-spec.json '
-          + 'with exactly one source-*/ sibling.');
+        die(refusalWords('cli-spec', 'many-copies', { spec: specPath, count: candidates.length, list: candidates.join(', ') }));
       }
       const into = candidates[0];
       const manifestRead = await readSourceManifest(into);
       if (manifestRead.stop !== null) {
-        die(`--spec ${specPath}: ${manifestRead.code} — ${manifestRead.stop}`);
+        die(refusalWords('cli-spec', 'copy-stop', { spec: specPath, code: manifestRead.code, stop: manifestRead.stop }));
       }
       if (!manifestRead.present || !manifestRead.manifest) {
-        die(`--spec ${specPath}: ${into} carries no source.json — not a prepared copy this runner can trust`);
+        die(refusalWords('cli-spec', 'no-source-json', { spec: specPath, into }));
       }
       // PART 1c (RF22): a FRESH run with web inputs fetches each address again before the worker starts. That happens in execute(),
       // AFTER the run is listed (`ctx.refreeze`); a resume / door / decision keeps the copy its first start froze.
       refreeze = argFlag('resume') === null && argFlag('door') === null && argFlag('decide') === null;
       const seed = manifestRead.manifest.seed;
       if (typeof seed !== 'string' || !seed) {
-        die(`--spec ${specPath}: ${into}/source.json has no starting commit recorded, so this is not a copy bareloop prepared and it will not run on it. Prepare the source again`);
+        die(refusalWords('cli-spec', 'no-commit', { spec: specPath, into }));
       }
       // P6 item 1: a repo job's tree is a WORKTREE in the person's own repo, recorded in the manifest; every other prepared
       // copy keeps its tree at `<into>/tree`
@@ -2844,8 +2821,8 @@ export async function main(argv, deps = {}) {
       const specWorkdir = worktreeRun ? manifestRead.manifest.worktree : join(into, 'tree');
       if (!existsSync(specWorkdir) || !existsSync(join(specWorkdir, '.git'))) {
         die(worktreeRun
-          ? `--spec ${specPath}: the job's worktree is gone (${specWorkdir} has no .git) — nothing to run against; start the job again from the page`
-          : `--spec ${specPath}: the prepared copy's tree is gone (${specWorkdir} has no .git) — nothing to run against; re-prepare the source`);
+          ? refusalWords('cli-spec', 'worktree-gone', { spec: specPath, workdir: specWorkdir })
+          : refusalWords('cli-spec', 'tree-gone', { spec: specPath, workdir: specWorkdir }));
       }
       target = {
         // display-only in --spec mode (SPEC_DESC below is what actually prints)
@@ -2867,13 +2844,13 @@ export async function main(argv, deps = {}) {
     const ticketArg = argFlag('ticket');
     const anyway = argv.includes('--anyway');
     const tickets = flowTypeOf(spec) === 'tickets';
-    if (anyway && ticketArg === null) die('--anyway needs --ticket <number>: it runs that one ticket even when the job\'s filter would skip it.');
+    if (anyway && ticketArg === null) die(refusalWords('cli-ticket', 'anyway-needs-ticket', {}));
     /** @type {number|undefined} */
     let ticketNumber;
     if (ticketArg !== null) {
       ticketNumber = ticketNumberOf(ticketArg);
-      if (ticketNumber === undefined) die(`--ticket takes ${TICKET_NUMBER_WORDS}, not "${ticketArg}".`);
-      if (!tickets) die('--ticket is for a job that reads tickets, and this job has no ticket source.');
+      if (ticketNumber === undefined) die(refusalWords('cli-ticket', 'takes', { words: TICKET_NUMBER_WORDS, given: ticketArg }));
+      if (!tickets) die(refusalWords('cli-ticket', 'no-source', {}));
     }
     // a fresh Tickets run that names no ticket takes the NEWEST UNRUN one (piece 8; fwd newestUnrunTicket): `execute` makes the schedule's own look at $0 over the job's signed
     // `list_issues`, AFTER the run's own row is built so a look that is refused is a LISTED, settled run (R7b 5), never a silent exit. A typed `--ticket` never reaches it.

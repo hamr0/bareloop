@@ -602,8 +602,8 @@ test('F137: doorTimingRedLines mirrors the in-run close-timing-red wording/optio
   // escalation already uses — same catalogue, never a second invented list.
   // PANEL-BUILD.md P0 — that escalation lives in src/userrun.js now.
   const src = readFileSync(new URL('../src/userrun.js', import.meta.url), 'utf8');
-  assert.match(src, /'investigate why the stage hangs \(infra\/network\/resource issue\)'/);
-  assert.match(src, /'sign an explicit closeTimeoutMs override once the real duration is known'/);
+  assert.match(src, /refusalWords\('readout', 'timing-investigate', \{\}\)/);
+  assert.match(src, /refusalWords\('readout', 'timing-override', \{\}\)/);
   assert.match(src, /'abandon the task'/);
   assert.match(lines[1], /investigate why the stage hangs \(infra\/network\/resource issue\)/);
   assert.match(lines[2], /sign an explicit closeTimeoutMs override once the real duration is known/);

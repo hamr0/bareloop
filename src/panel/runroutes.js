@@ -26,7 +26,7 @@ import { jobSpecHash, validateJob } from '../job.js';
 import { stopFilePath } from '../legs.js';
 import { panelMoney2 } from '../panelmoney.js';
 import { appendNeedsRemoved } from '../runlist.js';
-import { refusalWords, isPlainRefusalLine } from '../refusalwords.js';
+import { refusalWords, isPlainRefusalLine, doorRedStagesOf } from '../refusalwords.js';
 
 /** the tail of an engine log shown to the person when the engine refuses at start (bytes) */
 const LOG_TAIL_BYTES = 4000;
@@ -101,7 +101,7 @@ export function engineRefusalWords(tail, kind, logFile, questionOf = () => null)
       // RULED 2026-10-16 (A): a refused Accept names each failed check by the panel's own plain question
       const outside = kind === 'accept' ? outsideFilesOf(tail) : null;
       if (outside !== null) return refusalWords('engine-refusal', 'accept-outside', { outside });
-      const asked = kind === 'accept' ? doorRedStages(tail).map((n) => questionOf(n)).filter((q) => typeof q === 'string' && q !== '') : [];
+      const asked = kind === 'accept' ? doorRedStagesOf(tail).map((n) => questionOf(n)).filter((q) => typeof q === 'string' && q !== '') : [];
       if (asked.length > 0) {
         const shown = asked.slice(0, 3).map((q) => `"${q}"`).join('; ');
         const more = asked.length > 3 ? ` and ${asked.length - 3} more` : '';
@@ -129,27 +129,6 @@ function outsideFilesOf(tail) {
     return refusalWords('engine-refusal', 'outside', { n: Number(m[1]), prefixes: m[2], files });
   }
   return null;
-}
-
-/**
- * The stage names a door-accept-red refusal failed on, read from the engine's own refusal lines (src/userrun.js):
- * the `door-accept-red:stage.<name> — ...` line and the `<name>  <verdict>` lines of "the mechanical re-run, stage by stage"
- * whose verdict is not `satisfied`. Names only — the caller maps them to the panel's plain questions.
- * @param {string} tail
- * @returns {string[]}
- */
-function doorRedStages(tail) {
-  /** @type {string[]} */
-  const names = [];
-  let inList = false;
-  for (const line of String(tail ?? '').split('\n')) {
-    const red = /^\s*door-accept-red:stage\.(.+?) — /.exec(line);
-    if (red) { names.push(red[1]); continue; }
-    if (/^\s*the mechanical re-run, stage by stage:/.test(line)) { inList = true; continue; }
-    const row = inList ? /^\s{4}(\S.*?)\s{2,}(\S+)\s*$/.exec(line) : null;
-    if (row && row[2] !== 'satisfied') names.push(row[1]);
-  }
-  return [...new Set(names)];
 }
 
 /**

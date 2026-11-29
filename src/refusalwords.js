@@ -625,6 +625,139 @@ export const REFUSAL_WORDS = {
   'reuse-stop/exhausted': (f) => `Every authorized attempt is spent: ${f.bridgeTries} workflow ${f.bridgeTries === 1 ? 'try' : 'tries'} of ${f.allowed}, then a cold draft, and the job's own verification is still not satisfied. The envelope pre-authorized exactly this much and no more.`,
   'reuse-stop/option-raise-envelope-rerun': () => 'raise the envelope (more tries, or a bigger per-try budget/wall) and rerun — resume-to-cap, the stop IS the checkpoint',
   'reuse-stop/try-line': (f) => `try ${f.n} (${f.mode}${f.bridge ? ` "${f.bridge}"` : ''}): ${f.runOutcome}${f.failingStage ? ` at stage "${f.failingStage}"` : ''} — ${f.spentUsd === null ? 'spend UNKNOWN' : `${f.spendComplete ? '' : '≥'}$${Number(f.spentUsd).toFixed(4)}`} of $${f.capUsd}, ${typeof f.wallMs === 'number' && Number.isFinite(f.wallMs) ? `${(Number(f.wallMs) / 60000).toFixed(1)}min of ${(Number(f.wallCapMs) / 60000).toFixed(1)}min` : 'wall UNKNOWN'}, close ${f.closeReached ? 'reached' : 'NEVER REACHED'}`,
+  'cli-flag/read-shim': (f) => `unknown --read-shim "${f.value}" — one of: ${f.names}`,
+  'cli-flag/scout': (f) => `unknown --scout "${f.value}" — one of: ${f.names}`,
+  'cli-flag/door-and-resume': (f) => '--door answers the review door of a run that FINISHED; --resume continues one that HALTED. Those are two '
+    + 'different runs in two different states — give one.',
+  'cli-flag/decide-needs-pause-or-door': (f) => '--decide answers a PAUSED run (--resume) or a finished run\'s REVIEW DOOR (--door), and there is neither here. '
+    + 'A decision is an answer to something that already exists — there is nothing for it to rule on at the start of a fresh run.',
+  'cli-flag/text-only-rerun': (f) => `--text is for the rerun door: only a "rerun" carries text (the human's words ARE the gap the worker converts from). ` + `${f.decide === null ? 'No --decide was given at all.' : `This run was handed --decide ${f.decide}, which takes none.`}`,
+  'cli-flag/decide-not-a-ruling': (f) => `--decide ${f.decide} is not a ruling this run can act on: ${f.why}`,
+  'resume-refused/no-spine': (f) => `--resume: no spine at ${f.file} — a resume continues a run that happened, and this one left no log`,
+  'resume-refused/cannot-read': (f) => `--resume: cannot read ${f.file}: ${f.message}`,
+  'resume-refused/torn-tail': (f) => `--resume: ignoring a truncated final line in ${f.file} (a kill mid-append — the expected shape)`,
+  'resume-refused/torn-line': (f) => `--resume: ignoring a truncated line ${f.line} in ${f.file} (a kill mid-append, left isolated by the next leg's marker)`,
+  'resume-refused/corrupt': (f) => `--resume: ${f.file} is corrupt at line ${f.line} (${f.message}) — a reconstruction from a damaged log would invent a history`,
+  'resume-refused/still-alive': (f) => `--resume: pid ${f.pid} from ${f.file} is still alive (a bareloop runner). Two processes on one patient is unrecoverable — stop it first.`,
+  'resume-refused/no-job-start': (f) => `--resume: ${f.file} carries no job-start — that is not a bareloop run's spine`,
+  'resume-refused/other-job': (f) => `--resume: that spine is job "${f.dead}", not "${f.job}" — a resume continues ONE job, and running another job's plan as this one's is a substitution nothing here is allowed to make`,
+  'resume-refused/greened': (f) => '--resume: that run already GREENED — there is nothing to resume.',
+  'resume-refused/terminal': (f) => `--resume: that run reached its own terminal (${f.outcome}) — only a governance halt (${f.halts}) leaves work to continue. Start a fresh run.`,
+  'resume-refused/no-attempt': (f) => `--resume: ${f.file} has no attempt to continue — it never opened one.`,
+  'expired/checkpoint-levers-intro': (f) => 'The work is still on the run\'s own branch; what has expired is the DECISION, not the tree. The levers are yours:',
+  'expired/lever-fresh-run': (f) => '  - start a fresh run against the current tree (the same hash, nothing to re-sign);',
+  'expired/checkpoint-lever-revise': (f) => `  - or revise the goal/spec in ${f.spec} — a spec edit, so the hash changes and you sign the new one;`,
+  'expired/checkpoint-lever-abandon': (f) => '  - or abandon it and keep the verdict the paused run already minted.',
+  'resume-refused/held-decision': (f) => `${f.held ? `--resume: the held decision on ${f.file}` : `--decide ${f.decision}`}: ${f.why}`,
+  'resume-refused/decide-not-at-pause': (f) => `--decide ${f.decision}: that run stopped on ${f.outcome ?? 'an unrecorded terminal'}, not at a human stage. `
+    + 'A decision answers a pause — the run has to have asked you something before you can answer it. Resume it without a decision.',
+  'door-refused/no-spine': (f) => `--door: no spine at ${f.file} — a door belongs to a run that happened, and this one left no log`,
+  'door-refused/cannot-read': (f) => `--door: cannot read ${f.file}: ${f.message}`,
+  'door-refused/corrupt': (f) => `--door: ${f.file} is corrupt at line ${f.line} (${f.message}) — a decision made on a damaged record is a decision about a run nobody can read`,
+  'door-refused/no-job-start': (f) => `--door: ${f.file} carries no job-start — that is not a bareloop run's spine`,
+  'door-refused/other-job': (f) => `--door: that spine is job "${f.start}", not "${f.job}" — a door is answered against the spec that was signed for it`,
+  'door-refused/no-door': (f) => `--door ${f.door}: that run opened no review door — its verdict (${f.outcome ?? 'unrecorded'}) stands on its own and there is nothing here to dispose of.\n`
+    + '  A soft-green run opens one always; a green-class run opens one only when the run was launched with --review-door.',
+  'expired/door': (f) => `DOOR EXPIRED — ${f.detail}`,
+  'expired/door-meaning': (f) => 'That expiry IS what "cancel" used to be: the verdict the run minted stands, nothing graduated, and nobody had to decide.',
+  'expired/door-lever-revise': (f) => `  - or revise the goal/spec in ${f.spec} — a spec edit, so the hash changes and you sign the new one.`,
+  'approve-refused/mismatch': (f) => `\nREFUSED: --approve ${f.approve} does not match this spec version.`,
+  'no-decision/door': (f) => 'NO DECISION — this run is standing at its review door and no decision was given.',
+  'no-decision/answer-with': (f) => 'Answer it with one of: --decide rerun --text "<your words>" · --decide accept · --decide pause',
+  'no-decision/door-read': (f) => '(the same command without --approve prints the evidence package — that is the screen this decision is made on)',
+  'no-decision/resume': (f) => 'NO DECISION — this resume continues a run that is waiting on a person, and no decision was given.',
+  'no-decision/resume-read': (f) => '(run the same command without --approve to read the evidence package first — that is the screen this decision is made on)',
+  'wall-exhausted/head': (f) => `WALL ALREADY EXHAUSTED — the halted run burned ${f.burnedMin}min of the signed ${f.signedMin}min, so this resume starts with no time at all.`,
+  'wall-exhausted/lever': (f) => 'Nothing here refills it (a run may never widen its own cap). The lever is yours:',
+  'wall-exhausted/lever-raise': (f) => `  - RAISE maxWallMs in ${f.spec} — that is a spec edit, so the hash changes and you sign the new one with --approve;`,
+  'wall-exhausted/lever-other': (f) => '  - or revise the goal/spec, or abandon the run and keep the verdict it already minted.',
+  'wall-exhausted/paused-note': (f) => '  NOTE: this run is waiting on a DECISION and its wall is gone, so accept and rerun cannot be applied until the wall is.',
+  'wall-exhausted/paused-pause-open': (f) => `        --decide pause is still open and always is: it costs nothing in any state, and the checkpoint keeps for ${f.ttlDays} days.`,
+  'model-key/env-missing': (f) => `${f.name} not set (secrets load from the environment — never the tree)`,
+  'model-key/env-problem': (f) => `${f.name} ${f.problem} — refusing rather than crashing mid-call (never trimmed or repaired; fix the value at its source)`,
+  'monthly/unreadable-limit': (f) => `${f.message} — refusing to start rather than guess the monthly limit. Nothing spent.`,
+  'monthly/lower-the-cap': (f) => 'Nothing spent. Lower the cap, or raise the monthly limit in Settings.',
+  'ticket/quiet-skip': (f) => `${f.say} Nothing spent.`,
+  'ticket/skipped': (f) => `${f.selector}: skipped: ${f.words}. Nothing spent.`,
+  'ticket/filter-unsure': (f) => `${f.selector}: the ticket filter was unsure (${f.unsure}), so the ticket runs.`,
+  'pr-checkout/no-repo': (f) => 'This pull request job has no repository to check the code out of. The run did not start. Nothing spent.',
+  'patient-refused/head-moved': (f) => `PATIENT REFUSED — ${f.detail}`,
+  'patient-refused/head-moved-lever': (f) => 'This is a decision for you, not the harness: reset and start fresh, or put HEAD back where the halted run left it and resume again.',
+  'patient-refused/pr-gone': (f) => `PATIENT REFUSED — the pull request's code (${f.head}) is no longer in this run's branch, so it cannot be resumed.`,
+  'patient-refused/pr-gone-lever': (f) => 'This is a decision for you, not the harness: start the pull request again.',
+  'run-stop/close-timing': (f) => `CLOSE-TIMING-RED — stage(s) never finished the timing preflight: ${f.names}. See ${f.spine}`,
+  'run-stop/close-timing-decision': (f) => `A close stage did not finish its timing test within the time allowed, so the close cannot be given a time limit on this machine. Nothing was run and nothing was spent. Stage(s): ${f.names}`,
+  'run-stop/watchdog-fired': (f) => `\nWATCHDOG   fired: ${f.reason} — the run was stopped from OUTSIDE, not by its own governance`,
+  'run-warning/row-add': (f) => `WARNING: could not add this run to ~/.config/bareloop/runs.jsonl (${f.message}) — the run continues; the panel's list will be missing this row.`,
+  'run-warning/row-settle': (f) => `WARNING: could not settle this run's claim in ~/.config/bareloop/runs.jsonl (${f.message}) — the next run settles it once this process is gone.`,
+  'run-warning/lessons': (f) => `WARNING: could not record this run's lessons in the learnings ledger (${f.message}) — the run itself is unaffected.`,
+  'run-warning/lessons-release': (f) => `WARNING: could not release this run's lessons in the learnings ledger (${f.message}).`,
+  'resume-note/wall-halt-reread': (f) => '           recorded step-red RE-READ as wall-halt off this run\'s own wall-bounded record — the wall was crossed before it ended',
+  'resume-note/nothing-left': (f) => '  ⚠ NOTHING LEFT — this run halted because its allowance ran out, and nothing here refills it:',
+  'resume-note/budget-spent': (f) => `            budgetUsd $${f.budget} is already spent (${Number(f.left) < 0 ? `over by $${(-Number(f.left)).toFixed(4)}` : 'exactly'})`,
+  'resume-note/wall-burnt': (f) => `            maxWallMs ${f.wallMin}min is already burnt`,
+  'resume-note/raise-first': (f) => `            RAISE the number(s) in ${f.spec} first — that is a spec edit, so the hash below changes and you sign the new one. Resuming as-is re-halts immediately for a close precheck's worth of nothing.`,
+  'resume-note/same-plan': (f) => '  ⚠ SAME PLAN, NO REPLANS — this resume re-enters the plan that already failed, and cannot redraw it:',
+  'resume-note/same-plan-reload': (f) => '            a resume does not re-draft (the spine says scout-skipped {reason:"resumed"}); the plan reloads byte-for-byte,',
+  'resume-note/same-plan-limit': (f) => '            and the replan limit shown above is spent, so the one channel that could replace it is gone.',
+  'resume-note/same-plan-fine': (f) => '            Fine if the gap is MECHANICAL (a named wall, a count) — doomed by construction if the PLAN is the defect: F97 paid $0.82 to find that out.',
+  'resume-note/top-up-hash': (f) => `  NOTE     the halted run was signed under ${f.dead}… and this spec hashes to ${f.now}…`,
+  'resume-note/top-up': (f) => '           that is what a TOP-UP looks like: budgetUsd is in the hash, so raising it is a spec edit you sign below. The reloaded plan is re-validated against THIS spec and refused by name if it no longer fits.',
+  'door-answer/paused': (f) => `\nPAUSED BY YOU — nothing was run and nothing was spent. The checkpoint stands exactly as it was: the work is on the run's own branch, the plan and the money are where the paused leg left them.`,
+  'money-halt/head': (f) => `\nMONEY HALT — the cap cut the run at $${f.left ?? '?'} left of $${f.budget}. The verdict already minted STANDS: ${f.verdict ?? 'unknown'}${f.stage ? ` at stage "${f.stage}"` : ''}.`,
+  'money-halt/lever-converging': (f) => 'the work was still converging when the money ran out; more money may finish it',
+  'money-halt/lever-flat': (f) => 'more money is unlikely to help; this bundle\'s goal is signed and cannot be revised here',
+  'money-halt/lever-other': (f) => 'read the last close output before deciding whether more money is worth it',
+  'money-halt/no-room': (f) => `          · no room left under the signed cap: this run spent all of the signed $${f.signed}, and raising a bundle's cap needs your typed yes (--yes)`,
+  'money-halt/larger-budget': (f) => `          · choose a larger --budget on the resume line below (the room left is the signed $${f.signed}; going past it asks you to type yes)`,
+  'money-halt/type-budget': (f) => '          (type the --budget number yourself — nothing here fills it in, so this line does not run as printed; nothing in the run may widen its own budget)',
+  'money-halt/top-up-yours': (f) => '          (the top-up is yours to sign — nothing in the run may widen its own budget)',
+  'stall-halt/head': (f) => '\nSTALL HALT — the model stopped producing rounds and reissuing the call did not recover it. The tree, the plan and the steps already finished STAND.',
+  'stall-halt/hash-same': (f) => '          (no spec edit, so the hash is unchanged — this re-enters at the stalled step and re-pays for none of the ones before it)',
+  'stall-halt/allowance': (f) => '          (if the allowance is what actually ran out underneath the stall, that preview says so and refuses — it is read there, not asserted here)',
+  'check-timeout/head': (f) => '\nCHECK TIMEOUT — your tests did not finish inside their limit, so nothing was judged. The tree, the plan and the steps already finished STAND.',
+  'check-timeout/hash-same': (f) => '          (no spec edit, so the hash is unchanged — the check runs again at the start of the resumed leg)',
+  'provider-red/head': (f) => '\nPROVIDER-RED — the transport retry above also failed; no close ever rendered a verdict. The tree, the plan and the steps already finished STAND.',
+  'provider-red/hash-same': (f) => '          (no spec edit, so the hash is unchanged — this re-enters at the recorded step and re-pays for none of the ones before it)',
+  'provider-red/allowance': (f) => '          (if the allowance is what actually ran out underneath the transport fault, that preview says so and refuses — it is read there, not asserted here)',
+  'sheet-totals/not-added': (f) => `\nSHEET TOTALS  not added to the report - ${f.error}`,
+  'run-stop/destination': (f) => `DESTINATION-RED — ${f.stop}. See ${f.spine}`,
+  'cli-job/neither': (f) => `give one of --job <key> (one of: ${f.keys}) or --spec <path to resolved-spec.json> `
+    + '— a run has to name a job one of the two ways.',
+  'cli-job/unknown': (f) => `unknown --job "${f.job}" — one of: ${f.keys}`,
+  'cli-job/no-spec': (f) => `--job ${f.job}: there is no spec at ${f.spec}.\n`
+    + '  The table row is the runner\'s half of a job (patient, seed, spine); the SPEC is yours — authored through\n'
+    + '  the panel\'s drafting (or node scripts/run-interview.mjs and node scripts/run-author.mjs), then signed. Nothing here can stand in for it: a job\n'
+    + '  with no spec has no goal, no close, no budget and no hash to approve.',
+  'cli-job/spec-not-json': (f) => `--job ${f.job}: ${f.spec} is not readable JSON (${f.message}) — a spec nobody can parse is a spec nobody signed`,
+  'cli-spec/missing': (f) => `--spec ${f.spec} does not exist — a run needs the resolved-spec.json an authoring session actually wrote `
+    + '(the panel\'s drafting session, or node scripts/run-author.mjs\'s own `out/resolved-spec.json`), never a path nobody authored',
+  'cli-spec/cannot-read': (f) => `--spec ${f.spec}: cannot read (${f.message})`,
+  'cli-spec/not-json': (f) => `--spec ${f.spec} is not readable JSON (${f.message}) — a spec nobody can parse is a spec nobody signed`,
+  'cli-spec/old-job': (f) => `--spec ${f.spec}: ${f.words} Nothing spent.`,
+  'cli-spec/fails-validate': (f) => `--spec ${f.spec} fails validateJob \u2014 ${f.count} red(s):\n${f.list}`,
+  'cli-spec/cannot-list': (f) => `--spec ${f.spec}: ${f.dir} could not be listed (${f.message}) — cannot find the prepared copy beside it`,
+  'cli-spec/no-copy': (f) => `--spec ${f.spec}: no prepared copy beside it — looked for a source-*/ directory carrying source.json in `
+    + `${f.dir} and found none. A --spec run reads its workdir and seed off the copy the authoring `
+    + `session prepared; it is never typed or guessed. Prepare one first: draft the job in the panel (or node scripts/run-interview.mjs, `
+    + 'then node scripts/run-author.mjs against a --source) before running this spec.',
+  'cli-spec/many-copies': (f) => `--spec ${f.spec}: ${f.count} prepared copies sit beside it (${f.list}) — `
+    + 'a --spec run cannot guess which one this spec was authored against; point --spec at a resolved-spec.json '
+    + 'with exactly one source-*/ sibling.',
+  'cli-spec/copy-stop': (f) => `--spec ${f.spec}: ${f.code} — ${f.stop}`,
+  'cli-spec/no-source-json': (f) => `--spec ${f.spec}: ${f.into} carries no source.json — not a prepared copy this runner can trust`,
+  'cli-spec/no-commit': (f) => `--spec ${f.spec}: ${f.into}/source.json has no starting commit recorded, so this is not a copy bareloop prepared and it will not run on it. Prepare the source again`,
+  'cli-spec/worktree-gone': (f) => `--spec ${f.spec}: the job's worktree is gone (${f.workdir} has no .git) — nothing to run against; start the job again from the page`,
+  'cli-spec/tree-gone': (f) => `--spec ${f.spec}: the prepared copy's tree is gone (${f.workdir} has no .git) — nothing to run against; re-prepare the source`,
+  'cli-ticket/anyway-needs-ticket': (f) => '--anyway needs --ticket <number>: it runs that one ticket even when the job\'s filter would skip it.',
+  'cli-ticket/takes': (f) => `--ticket takes ${f.words}, not "${f.given}".`,
+  'cli-ticket/no-source': (f) => '--ticket is for a job that reads tickets, and this job has no ticket source.',
+  // the review screen of a paused run whose pause record is not on the spine (src/userrun.js printPauseEvidence): the lines it prints, one per line of the row
+  'pause-record-missing/resume': (f) => 'HUMAN REVIEW \u2014 this run paused for a person, but its `hitl-pause` record is not on the spine, so there is\n'
+    + 'no evidence package to show. Read the spine and the patient yourself before answering; nothing here can\n'
+    + `stand in for it: ${f.file}`,
+  'pause-record-missing/run-end': () => 'HUMAN REVIEW \u2014 the run paused for a person but wrote no `hitl-pause` record; read the spine and the patient\n'
+    + 'yourself before answering. Nothing here can stand in for the evidence it did not write.',
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
@@ -693,3 +826,33 @@ export const checkpointExpiredLine = (detail) => `CHECKPOINT EXPIRED \u2014 ${de
 /** whether a line of an engine log is one of the plain sentences bareloop writes for a person (its "Nothing spent." refusals, {@link doorRefusedLine}, {@link checkpointExpiredLine}): the reader of the writers above
  * @param {string} line @returns {boolean} */
 export const isPlainRefusalLine = (line) => /(?:\bNothing spent\.|^DOOR REFUSED \(.*\) \u2014 nothing was recorded|^CHECKPOINT EXPIRED \u2014 )/.test(line);
+
+/** what a door that refuses an Accept writes under {@link doorRefusedLine}: one line per red, then the mechanical re-run's stages. {@link doorRedStagesOf} reads the same lines back (the panel's plain questions name the stages that failed) */
+const DOOR_RED_SEP = ' — ';
+const DOOR_STAGES_HEAD = 'the mechanical re-run, stage by stage:';
+/** @param {{code: string, path: string, detail: string}} r one red of the refused door @returns {string} */
+export const doorRedLine = (r) => `  ${r.code}:${r.path}${DOOR_RED_SEP}${r.detail}`;
+/** the line that opens the door's stage-by-stage list */
+export const DOOR_STAGES_LINE = `  ${DOOR_STAGES_HEAD}`;
+/** @param {string} name @param {string} verdict @returns {string} one stage of the door's mechanical re-run */
+export const doorStageRow = (name, verdict) => `    ${name}  ${verdict}`;
+/**
+ * The stage names a refused Accept failed on, read back from the engine's refusal lines ({@link doorRedLine}, {@link DOOR_STAGES_LINE}, {@link doorStageRow}):
+ * the `door-accept-red:stage.<name>` line and the stages of the re-run list whose verdict is not `satisfied`.
+ * @param {string} tail @returns {string[]}
+ */
+export function doorRedStagesOf(tail) {
+  /** @type {string[]} */
+  const names = [];
+  let inList = false;
+  const redLine = new RegExp(`^\\s*door-accept-red:stage\\.(.+?)${DOOR_RED_SEP}`);
+  const listHead = new RegExp(`^\\s*${DOOR_STAGES_HEAD}`);
+  for (const line of String(tail ?? '').split('\n')) {
+    const red = redLine.exec(line);
+    if (red) { names.push(red[1]); continue; }
+    if (listHead.test(line)) { inList = true; continue; }
+    const row = inList ? /^\s{4}(\S.*?)\s{2,}(\S+)\s*$/.exec(line) : null;
+    if (row && row[2] !== 'satisfied') names.push(row[1]);
+  }
+  return [...new Set(names)];
+}

@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { jobSpecHash } from '../src/job.js';
 import { PAUSE_TTL_MS } from '../src/reuse.js';
+import { refusalWords } from '../src/refusalwords.js';
 import { deathAtOf, evidencePackage, resumeAtLines } from '../src/u-readout.js';
 import { cleanEnv } from './helpers.js';
 
@@ -472,8 +473,9 @@ test('§1 the PAUSE door launches NOTHING and keeps the checkpoint the operator 
   assert.ok(at > 0, 'the pause door is answered in the runner');
   const end = src.indexOf('\n  }', at); // PANEL-BUILD.md P0: src/userrun.js indents this block one level deeper
   const block = src.slice(at, end);
-  assert.match(block, /PAUSED BY YOU/);
-  assert.match(block, /nothing was run and nothing was spent/, 'a pause costs nothing — that is the whole of it');
+  assert.match(block, /refusalWords\('door-answer', 'paused', \{\}\)/);
+  assert.match(refusalWords('door-answer', 'paused', {}), /PAUSED BY YOU/);
+  assert.match(refusalWords('door-answer', 'paused', {}), /nothing was run and nothing was spent/, 'a pause costs nothing — that is the whole of it');
   assert.match(block, /--resume \$\{RESUME\}/, 'and it points at the SAME runid: the checkpoint that matters is the one already on disk');
   // PANEL-BUILD.md P0 — src/userrun.js's execute() never calls process.exit
   // itself (a library function returns a code / throws); the same refusal is
