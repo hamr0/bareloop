@@ -5,6 +5,7 @@
 import { validateTrigger, isClockTrigger, isTicketTrigger } from './trigger.js';
 import { ticketInputLabels, ticketLookOf } from './ticketschedule.js';
 import { parseTicketList } from './ticketshape.js';
+import { refusalWords } from './refusalwords.js';
 
 /**
  * @param {any} card the card as submitted (`card.schedule` = {kind, hour?, minute?, day?} or absent / null / {kind: 'hand'})
@@ -17,9 +18,9 @@ export function cardScheduleOf(card, o) {
   if (pick === undefined || pick === null || pick.kind === 'hand') return { ok: true, trigger: null };
   /** @param {string} error */
   const no = (error) => ({ ok: /** @type {const} */ (false), error });
-  if (typeof pick !== 'object' || Array.isArray(pick)) return no('The Schedule is not something this card can sign. Nothing spent.');
+  if (typeof pick !== 'object' || Array.isArray(pick)) return no(refusalWords('card-schedule', 'not-signable', {}));
   if (typeof card.jobName === 'string' && card.jobName !== '' && o.hasSchedule?.(card.jobName)) {
-    return no(`The job "${card.jobName}" already has a schedule. Change it with Cancel / modify schedule on one of its runs. Nothing spent.`);
+    return no(refusalWords('card-schedule', 'has-schedule', { job: card.jobName }));
   }
   /** @type {unknown} */
   let want = pick;
@@ -30,13 +31,13 @@ export function cardScheduleOf(card, o) {
       // the same sentence the sign-time check would say (not a Tickets job, no issues list, no list_issues signed)
       const first = (o.inputs.find((i) => { const l = parseTicketList(i.value); return l.ok && l.kind === 'issue'; }) ?? o.inputs.find((i) => i.label))?.label ?? '';
       const look = ticketLookOf(spec, { kind: 'new-ticket', input: first });
-      return no(`${look.ok ? 'This job cannot start on a new ticket.' : look.say.replace(/ Nothing was changed\.$/, '')} Nothing spent.`);
+      return no(refusalWords('card-schedule', 'not-a-ticket-job', { reason: look.ok ? refusalWords('card-schedule', 'cannot-start-on-ticket', {}) : look.say.replace(/ Nothing was changed\.$/, '') }));
     }
-    if (labels.length !== 1) return no('When a new ticket arrives needs exactly one ticket list in Inputs. Nothing spent.');
+    if (labels.length !== 1) return no(refusalWords('card-schedule', 'one-ticket-list', {}));
     want = { kind: 'new-ticket', input: labels[0] };
   }
   const tv = validateTrigger(want);
-  if (!tv.ok) return no(`${tv.say}. Nothing spent.`);
-  if (!isClockTrigger(tv.trigger) && !isTicketTrigger(tv.trigger)) return no('The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run. Nothing spent.');
+  if (!tv.ok) return no(refusalWords('card-schedule', 'trigger-red', { say: tv.say }));
+  if (!isClockTrigger(tv.trigger) && !isTicketTrigger(tv.trigger)) return no(refusalWords('card-schedule', 'file-trigger', {}));
   return { ok: true, trigger: tv.trigger };
 }

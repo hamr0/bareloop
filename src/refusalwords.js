@@ -399,6 +399,14 @@ export const REFUSAL_WORDS = {
   'ticket-freeze/git-unread': (f) => `git could not be read in ${f.dir}: ${f.why}`,
   'ticket-freeze/dir-taken': (f) => `${f.dir} is already in this repository, and bareloop keeps the ticket there - rename it, then start the run again`,
   'ticket-freeze/write-failed': (f) => `the ticket could not be written (${f.why})`,
+  // the Schedule row of the New job card, checked at $0 before any session (src/cardschedule.js): every one ends "Nothing spent."
+  'card-schedule/not-signable': () => `The Schedule is not something this card can sign. ${NOTHING_SPENT}`,
+  'card-schedule/has-schedule': (f) => `The job "${f.job}" already has a schedule. Change it with Cancel / modify schedule on one of its runs. ${NOTHING_SPENT}`,
+  'card-schedule/cannot-start-on-ticket': () => 'This job cannot start on a new ticket.',
+  'card-schedule/not-a-ticket-job': (f) => `${f.reason} ${NOTHING_SPENT}`,
+  'card-schedule/one-ticket-list': () => `When a new ticket arrives needs exactly one ticket list in Inputs. ${NOTHING_SPENT}`,
+  'card-schedule/trigger-red': (f) => `${f.say}. ${NOTHING_SPENT}`,
+  'card-schedule/file-trigger': () => `The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run. ${NOTHING_SPENT}`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
