@@ -6,6 +6,7 @@
 //             the mechanical floor (file exists, text not empty) is shown as a `$` row but is never counted as a check.
 // Nothing here decides a verdict; the list says what the drafter may build, and code builds the rest.
 import { askStructured, makeCostBook } from './ask.js';
+import { askFailReason } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 
 /** at most this many `!` checks come from the call */
@@ -136,6 +137,6 @@ export async function runLedgerSuggest({ jobLines, texts, generate, ceilingUsd =
   const beforeRaws = book.raws().length;
   const r = await askStructured({ messages: [{ role: 'user', content: ledgerUserText(jobLines, texts) }], generate, mode: 'tool', retries: 1, label: LEDGER_LABEL, book, channel: ledgerChannel() });
   const extra = r.artifact && Array.isArray(r.artifact.extra) ? r.artifact.extra : [];
-  const reason = r.artifact ? null : (r.budget ? 'the spend cap was reached' : (r.providerError ?? r.red?.detail ?? 'the answer could not be read'));
+  const reason = r.artifact ? null : askFailReason(r);
   return { extra, reason, calls: book.report().calls.slice(before), raws: book.raws().slice(beforeRaws) };
 }
