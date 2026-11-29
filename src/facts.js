@@ -11,6 +11,7 @@
 
 import { rubricVocabulary } from 'bareguard';
 import { placeRuleProblem } from './placerule.js';
+import { refusalWords } from './refusalwords.js';
 
 /** the shapes a fact may have (bareguard's value kinds, plus `phrase` = a presence decide) */
 export const FACT_SHAPES = Object.freeze(['money', 'number', 'date', 'time', 'phrase', 'text']);
@@ -110,7 +111,7 @@ export function factShapeReds(part, w, red) {
           : `"${k}" is not a field of a fact — fields: ${FACT_FIELDS.join(', ')}`);
       }
       if (!(typeof f.name === 'string' && NAME_RE.test(f.name))) red('invalid-value', `${fw}.name`, 'the fact\'s name: letters, spaces, "_" or "-" only (no digits), at most 64 characters');
-      else if (seen.has(f.name)) red('invalid-value', `${fw}.name`, `the name "${f.name}" is used twice on this line`);
+      else if (seen.has(f.name)) red('invalid-value', `${fw}.name`, refusalWords('block-reason', 'name-used-twice', { name: f.name }));
       else seen.add(f.name);
       if (!FACT_SHAPES.includes(f.shape)) { red('invalid-value', `${fw}.shape`, `one of ${FACT_SHAPES.join(' | ')}`); return; }
       if (Object.hasOwn(f, 'aiProposal') && typeof f.aiProposal !== 'boolean') red('invalid-value', `${fw}.aiProposal`, 'true when the AI turned the person\'s words into this number');
@@ -354,27 +355,27 @@ export function plainFactItem(item, part) {
   const f = m[2] !== undefined && Array.isArray(part.facts) ? part.facts[Number(m[2])] : null;
   const who = f ? `${at}, fact "${f.name}"` : at;
   const detail = m[4] ?? '';
-  const say = (/** @type {string} */ s) => `${who}: ${s}`;
+
   switch (m[3]) {
-    case 'quote-not-found': return `${at}: the quote is not found word for word in "${part.source}"`;
-    case 'empty-quote': return `${at}: the quote is empty — copy the words from "${part.source}" that hold the facts`;
-    case 'quote-too-long': return `${at}: the quote is too long — copy only that one result's own words, not more`;
-    case 'numbers': return `${at}: the number ${detail} is not in the quote the way the value writes it — write each value as the quote writes it (for example "9:27 AM", not "09:27")`;
-    case 'value-over': case 'value-under': return say(`the value in the quote is ${m[3] === 'value-over' ? 'above' : 'below'} what the rule allows${f && f.rule ? ` (${ruleWords(f)})` : ''}`);
-    case 'value-none': return say(`the quote holds no ${f ? f.shape : 'value'}${f && f.anchor !== undefined ? ` after "${f.anchor}"` : ''}`);
-    case 'value-many': return say(`the quote holds more than one ${f ? f.shape : 'value'} — quote only the words that hold this one`);
-    case 'value-malformed': return say(`a ${f ? f.shape : 'value'} in the quote is not written in a form the check can read`);
-    case 'anchor-missing': return say(`the label "${f ? f.anchor : ''}" is not in the quote`);
-    case 'anchor-ambiguous': return say(`the label "${f ? f.anchor : ''}" is in the quote more than once`);
-    case 'until-missing': return say(`"${f ? f.until : ''}" does not follow the label "${f ? f.anchor : ''}" in the quote`);
-    case 'phrase-missing': return say(`the quote does not say "${detail}"`);
+    case 'quote-not-found': return refusalWords('fact-item', 'quote-not-found', { at, source: part.source });
+    case 'empty-quote': return refusalWords('fact-item', 'empty-quote', { at, source: part.source });
+    case 'quote-too-long': return refusalWords('fact-item', 'quote-too-long', { at });
+    case 'numbers': return refusalWords('fact-item', 'numbers', { at, detail });
+    case 'value-over': case 'value-under': return refusalWords('fact-item', 'value-bound', { who, side: m[3] === 'value-over' ? 'above' : 'below', limit: f && f.rule ? ` (${ruleWords(f)})` : '' });
+    case 'value-none': return refusalWords('fact-item', 'value-none', { who, shape: f ? f.shape : 'value', after: f && f.anchor !== undefined ? ` after "${f.anchor}"` : '' });
+    case 'value-many': return refusalWords('fact-item', 'value-many', { who, shape: f ? f.shape : 'value' });
+    case 'value-malformed': return refusalWords('fact-item', 'value-malformed', { who, shape: f ? f.shape : 'value' });
+    case 'anchor-missing': return refusalWords('fact-item', 'anchor-missing', { who, anchor: f ? f.anchor : '' });
+    case 'anchor-ambiguous': return refusalWords('fact-item', 'anchor-ambiguous', { who, anchor: f ? f.anchor : '' });
+    case 'until-missing': return refusalWords('fact-item', 'until-missing', { who, until: f ? f.until : '', anchor: f ? f.anchor : '' });
+    case 'phrase-missing': return refusalWords('fact-item', 'phrase-missing', { who, detail });
     // bareguard's any-of presence decide reports `none-found` when no word is in the quote; the red names the signed words
-    case 'none-found': return say(f && Array.isArray(f.anyOf) ? `the quote says none of ${quotedWords(f.anyOf)}` : 'the quote says none of the words');
-    case 'claim-value-missing': return say('no value was given in "values"');
-    case 'claim-value-malformed': return say('the value is not written as a value of this kind');
-    case 'claim-value-absent': return say('the value is not in the quote as a whole word');
-    case 'claim-value-unknown': return say('this value is not one of the signed facts');
-    case 'claim-value-mismatch': return say(`the value is not what the quote holds (${detail.replace('!=', ' is not ')})`);
+    case 'none-found': return (f && Array.isArray(f.anyOf) ? refusalWords('fact-item', 'none-found', { who, words: quotedWords(f.anyOf) }) : refusalWords('fact-item', 'none-found-plain', { who }));
+    case 'claim-value-missing': return refusalWords('fact-item', 'claim-value-missing', { who });
+    case 'claim-value-malformed': return refusalWords('fact-item', 'claim-value-malformed', { who });
+    case 'claim-value-absent': return refusalWords('fact-item', 'claim-value-absent', { who });
+    case 'claim-value-unknown': return refusalWords('fact-item', 'claim-value-unknown', { who });
+    case 'claim-value-mismatch': return refusalWords('fact-item', 'value-mismatch', { who, detail: detail.replace('!=', ' is not ') });
     default: return `${who}: ${m[3]}${detail ? ` ${detail}` : ''}`;
   }
 }

@@ -1169,6 +1169,26 @@ export const REFUSAL_WORDS = {
   'list-mismatch/shown-not-signed': (f) => `shown to you but not in the signed close: ${f.what}`,
   'list-mismatch/signed-not-shown': (f) => `in the signed close but not shown to you: ${f.what}`,
   'list-mismatch/shown': (f) => `The checks you were shown do not match the checks the signed close would run (${f.parts}). ${NOTHING_SIGNED_WORDS} — draft again.`,
+  // why a signed fact's quote does not pass, in plain words (src/facts.js plainFactItem)
+  'fact-item/quote-not-found': (f) => `${f.at}: the quote is not found word for word in "${f.source}"`,
+  'fact-item/empty-quote': (f) => `${f.at}: the quote is empty — copy the words from "${f.source}" that hold the facts`,
+  'fact-item/quote-too-long': (f) => `${f.at}: the quote is too long — copy only that one result's own words, not more`,
+  'fact-item/numbers': (f) => `${f.at}: the number ${f.detail} is not in the quote the way the value writes it — write each value as the quote writes it (for example "9:27 AM", not "09:27")`,
+  'fact-item/value-bound': (f) => `${f.who}: the value in the quote is ${f.side} what the rule allows${f.limit}`,
+  'fact-item/value-none': (f) => `${f.who}: the quote holds no ${f.shape}${f.after}`,
+  'fact-item/value-many': (f) => `${f.who}: the quote holds more than one ${f.shape} — quote only the words that hold this one`,
+  'fact-item/value-malformed': (f) => `${f.who}: a ${f.shape} in the quote is not written in a form the check can read`,
+  'fact-item/anchor-missing': (f) => `${f.who}: the label "${f.anchor}" is not in the quote`,
+  'fact-item/anchor-ambiguous': (f) => `${f.who}: the label "${f.anchor}" is in the quote more than once`,
+  'fact-item/until-missing': (f) => `${f.who}: "${f.until}" does not follow the label "${f.anchor}" in the quote`,
+  'fact-item/phrase-missing': (f) => `${f.who}: the quote does not say "${f.detail}"`,
+  'fact-item/none-found': (f) => `${f.who}: the quote says none of ${f.words}`,
+  'fact-item/none-found-plain': (f) => `${f.who}: the quote says none of the words`,
+  'fact-item/claim-value-missing': (f) => `${f.who}: no value was given in \"values\"`,
+  'fact-item/claim-value-malformed': (f) => `${f.who}: the value is not written as a value of this kind`,
+  'fact-item/claim-value-absent': (f) => `${f.who}: the value is not in the quote as a whole word`,
+  'fact-item/claim-value-unknown': (f) => `${f.who}: this value is not one of the signed facts`,
+  'fact-item/value-mismatch': (f) => `${f.who}: the value is not what the quote holds (${f.detail})`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
