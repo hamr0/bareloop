@@ -260,13 +260,13 @@ export async function sh(cmd, args, { cwd, env: declared = {}, timeoutMs = DEFAU
     const code = /** @type {any} */ (r.error).code;
     // AFTER A KILL, the box is checked: a process still in it is named in the stop (said only then)
     const left = boxPid !== null && (code === 'ETIMEDOUT' || code === 'ENOBUFS' || code === 'ABORTED') ? await boxSurvivors(boxPid, listBox) : [];
-        if (code === 'ABORTED') return { stop: `INSTRUMENT: "${cmd}" was stopped before it finished`, fault: STOP_FAULTS.KILLED, ...(left.length ? { survivors: left } : {}) };
-    if (code === 'ETIMEDOUT') return { stop: `INSTRUMENT: "${cmd}" did not finish inside ${timeoutMs}ms`, fault: STOP_FAULTS.TIMED_OUT, ...(left.length ? { survivors: left } : {}) };
-    if (code === 'ENOBUFS') return { stop: `INSTRUMENT: "${cmd}" output was bigger than ${maxBuffer >= 1048576 ? `${maxBuffer / 1048576} MB` : `${maxBuffer} bytes`}, so it was cut off and any number read from it is unknown, not zero`, fault: STOP_FAULTS.CRASHED, ...(left.length ? { survivors: left } : {}) };
-    return { stop: `INSTRUMENT: "${argv}" could not be run (${code ?? String(r.error.message)})`, fault: STOP_FAULTS.FAILED };
+        if (code === 'ABORTED') return { stop: refusalWords('instrument', 'stopped', { cmd }), fault: STOP_FAULTS.KILLED, ...(left.length ? { survivors: left } : {}) };
+    if (code === 'ETIMEDOUT') return { stop: refusalWords('instrument', 'timed-out', { cmd, timeoutMs }), fault: STOP_FAULTS.TIMED_OUT, ...(left.length ? { survivors: left } : {}) };
+    if (code === 'ENOBUFS') return { stop: refusalWords('instrument', 'too-much-output', { cmd, maxBuffer }), fault: STOP_FAULTS.CRASHED, ...(left.length ? { survivors: left } : {}) };
+    return { stop: refusalWords('instrument', 'not-run', { argv, cause: code ?? String(r.error.message) }), fault: STOP_FAULTS.FAILED };
   }
-  if (r.status === null) return { stop: `INSTRUMENT: "${cmd}" returned a null exit code (killed by ${r.signal ?? 'an unknown signal'})`, fault: STOP_FAULTS.KILLED };
-  if (typeof r.stdout !== 'string' || typeof r.stderr !== 'string') return { stop: `INSTRUMENT: "${cmd}" produced unreadable output`, fault: STOP_FAULTS.CRASHED };
+  if (r.status === null) return { stop: refusalWords('instrument', 'null-exit', { cmd, signal: r.signal }), fault: STOP_FAULTS.KILLED };
+  if (typeof r.stdout !== 'string' || typeof r.stderr !== 'string') return { stop: refusalWords('instrument', 'unreadable-output', { cmd }), fault: STOP_FAULTS.CRASHED };
   return { stop: null, code: r.status, out: `${r.stdout}${r.stderr}`, dropped, ms: Date.now() - t0 };
 }
 

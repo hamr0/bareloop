@@ -316,10 +316,10 @@ class Gap {
  */
 export async function seedAtHead(workdir) {
   const r = await git(workdir, ['rev-parse', 'HEAD']);
-  if (!r.ok) return { stop: `INSTRUMENT: could not read HEAD in ${workdir}: ${String(r.err).trim()}`, seedRef: null };
+  if (!r.ok) return { stop: refusalWords('instrument', 'head-unreadable', { workdir, err: r.err }), seedRef: null };
   const sha = r.out.trim().split('\n')[0].trim();
   if (!/^[0-9a-f]{7,64}$/.test(sha)) {
-    return { stop: `INSTRUMENT: git rev-parse HEAD in ${workdir} did not return a commit sha`, seedRef: null };
+    return { stop: refusalWords('instrument', 'head-not-sha', { workdir }), seedRef: null };
   }
   return { stop: null, seedRef: sha };
 }
@@ -341,7 +341,7 @@ export async function seedListing(workdir, seedRef) {
   // (`"caf\303\251.js"`), so a listing entry would never equal the path on disk (F276 gap c).
   const r = await git(workdir, ['ls-tree', '-r', '-z', '--name-only', seedRef]);
   if (!r.ok) {
-    return { stop: `INSTRUMENT: git ls-tree -r ${seedRef} failed in ${workdir}: ${String(r.err).trim()}`, files: null };
+    return { stop: refusalWords('instrument', 'ls-tree-failed', { seedRef, workdir, err: r.err }), files: null };
   }
   return { stop: null, files: r.out.split('\0').filter(Boolean) };
 }
@@ -407,11 +407,11 @@ export const ARBITER_BOOK_STORES = Object.freeze([SMOKE_STORE, LITECTX_STORE]);
  */
 export async function changedSet(workdir, seedRef) {
   const verify = await git(workdir, ['rev-parse', '--verify', `${seedRef}^{commit}`]);
-  if (!verify.ok) return { stop: `INSTRUMENT: the starting copy of the work ("${seedRef}") is missing from ${workdir}, so bareloop cannot compare against it. Start a new run`, fault: STOP_FAULTS.FAILED };
+  if (!verify.ok) return { stop: refusalWords('instrument', 'seed-missing', { seedRef, workdir }), fault: STOP_FAULTS.FAILED };
   const d = await git(workdir, ['diff', '--name-only', seedRef]);
-  if (!d.ok) return { stop: `INSTRUMENT: git diff against "${seedRef}" failed: ${String(d.err).trim()}`, fault: d.fault };
+  if (!d.ok) return { stop: refusalWords('instrument', 'diff-failed', { seedRef, err: d.err }), fault: d.fault };
   const u = await git(workdir, ['ls-files', '--others', '--exclude-standard']);
-  if (!u.ok) return { stop: `INSTRUMENT: git ls-files --others failed: ${String(u.err).trim()}`, fault: u.fault };
+  if (!u.ok) return { stop: refusalWords('instrument', 'untracked-failed', { err: u.err }), fault: u.fault };
   const split = (/** @type {string} */ s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
   /** @type {{path: string, book: string}[]} */
   const excluded = [];
@@ -515,14 +515,14 @@ export async function addedLines(workdir, seedRef, rel, { untracked = false } = 
     if (!st.isFile()) return { stop: null, lines: [], note: null };
     if (st.size > MAX_SCAN_BYTES) return { stop: null, lines: [], note: `${rel}: ${st.size}B exceeds the ${MAX_SCAN_BYTES}B scan cap — NOT scanned` };
     let buf;
-    try { buf = await readFile(abs); } catch (e) { return { stop: `INSTRUMENT: ${rel} could not be read: ${String(/** @type {any} */ (e)?.message ?? e)}`, fault: STOP_FAULTS.CRASHED }; }
+    try { buf = await readFile(abs); } catch (e) { return { stop: refusalWords('instrument', 'file-unreadable', { rel, message: String(/** @type {any} */ (e)?.message ?? e) }), fault: STOP_FAULTS.CRASHED }; }
     if (buf.includes(0)) return { stop: null, lines: [], note: `${rel}: binary — NOT scanned` };
     return { stop: null, lines: buf.toString('utf8').split('\n').map((text, i) => ({ n: i + 1, text })), note: null };
   }
   const d = await git(workdir, ['diff', '-U0', '--no-color', seedRef, '--', rel]);
   // `ok` IS `code === 0` (see `git`), and a spawn fault comes back `code: null`,
   // so a second `code !== 0` clause was a tautology reading as a live guard.
-  if (!d.ok) return { stop: `INSTRUMENT: git diff -U0 for ${rel} failed: ${String(d.err).trim()}`, fault: d.fault };
+  if (!d.ok) return { stop: refusalWords('instrument', 'file-diff-failed', { rel, err: d.err }), fault: d.fault };
   /** @type {{n: number, text: string}[]} */
   const lines = [];
   let n = 0;
@@ -852,18 +852,18 @@ export function parseValue(output, terms, { scope = null, workdir = '' } = {}) {
     let region = output;
     if (t.region !== 'whole-output') {
       let anchor;
-      try { anchor = new RegExp(t.region.anchor, 'm'); } catch (e) { return { stop: `INSTRUMENT: term ${i} region anchor /${t.region.anchor}/ is not a valid regex: ${String(/** @type {any} */ (e)?.message ?? e)}`, fault: STOP_FAULTS.CRASHED }; }
+      try { anchor = new RegExp(t.region.anchor, 'm'); } catch (e) { return { stop: refusalWords('instrument', 'anchor-invalid', { i, anchor: t.region.anchor, message: String(/** @type {any} */ (e)?.message ?? e) }), fault: STOP_FAULTS.CRASHED }; }
       const m = anchor.exec(output);
-      if (!m) return { stop: `INSTRUMENT: term ${i} region anchor /${t.region.anchor}/ matched nothing — the region the number lives in could not be located`, fault: STOP_FAULTS.CRASHED };
+      if (!m) return { stop: refusalWords('instrument', 'anchor-unmatched', { i, anchor: t.region.anchor }), fault: STOP_FAULTS.CRASHED };
       const got = m[t.region.capture];
-      if (typeof got !== 'string') return { stop: `INSTRUMENT: term ${i} region anchor matched but capture group ${t.region.capture} did not participate`, fault: STOP_FAULTS.CRASHED };
+      if (typeof got !== 'string') return { stop: refusalWords('instrument', 'anchor-capture-missing', { i, capture: t.region.capture }), fault: STOP_FAULTS.CRASHED };
       region = got;
     }
 
     // 2. collect matches line by line, so the scope filter can read each
     //    line's own path
     let re;
-    try { re = new RegExp(t.lineMatch, 'g'); } catch (e) { return { stop: `INSTRUMENT: term ${i} lineMatch /${t.lineMatch}/ is not a valid regex: ${String(/** @type {any} */ (e)?.message ?? e)}`, fault: STOP_FAULTS.CRASHED }; }
+    try { re = new RegExp(t.lineMatch, 'g'); } catch (e) { return { stop: refusalWords('instrument', 'linematch-invalid', { i, lineMatch: t.lineMatch, message: String(/** @type {any} */ (e)?.message ?? e) }), fault: STOP_FAULTS.CRASHED }; }
     /** @type {number[]} */
     const values = [];
     /** @type {string[]} */
@@ -887,9 +887,9 @@ export function parseValue(output, terms, { scope = null, workdir = '' } = {}) {
       for (const h of hits) {
         if (t.capture === null) { values.push(1); continue; }
         const rawCapture = h[t.capture];
-        if (typeof rawCapture !== 'string') return { stop: `INSTRUMENT: term ${i} matched but capture group ${t.capture} did not participate — the number is unknown, not zero`, fault: STOP_FAULTS.CRASHED };
+        if (typeof rawCapture !== 'string') return { stop: refusalWords('instrument', 'capture-missing', { i, capture: t.capture }), fault: STOP_FAULTS.CRASHED };
         const n = Number.parseInt(rawCapture, 10);
-        if (!Number.isFinite(n)) return { stop: `INSTRUMENT: term ${i} captured "${rawCapture}", which is not an integer`, fault: STOP_FAULTS.CRASHED };
+        if (!Number.isFinite(n)) return { stop: refusalWords('instrument', 'capture-not-integer', { i, raw: rawCapture }), fault: STOP_FAULTS.CRASHED };
         values.push(n);
       }
     }
@@ -915,8 +915,8 @@ export function parseValue(output, terms, { scope = null, workdir = '' } = {}) {
         // would be the message lying about which lane the line went down.
         return {
           stop: dropped > 0
-            ? `INSTRUMENT: term ${i} (/${t.lineMatch}/, aggregate "first") matched ${dropped} line(s) and the scope filter excluded every one of them — the number was never reported FOR THIS POPULATION, so it is unknown, not zero`
-            : `INSTRUMENT: term ${i} (/${t.lineMatch}/, aggregate "first") matched nothing — the number was never reported, so it is unknown, not zero`,
+            ? refusalWords('instrument', 'first-excluded', { i, lineMatch: t.lineMatch, dropped })
+            : refusalWords('instrument', 'first-unmatched', { i, lineMatch: t.lineMatch }),
           fault: STOP_FAULTS.CRASHED,
           notes,
         };
@@ -955,7 +955,7 @@ export function makeSeedTrees() {
       if (cached) return cached;
       const verify = await git(workdir, ['rev-parse', '--verify', `${seedRef}^{commit}`]);
       if (!verify.ok) {
-        const v = { stop: `INSTRUMENT: the starting copy of the work ("${seedRef}") is missing from ${workdir}, so bareloop cannot compare against it. Start a new run`, fault: STOP_FAULTS.FAILED };
+        const v = { stop: refusalWords('instrument', 'seed-missing', { seedRef, workdir }), fault: STOP_FAULTS.FAILED };
         answers.set(key, v);
         return v;
       }
@@ -964,7 +964,7 @@ export function makeSeedTrees() {
       const add = await git(workdir, ['worktree', 'add', '--detach', dir, seedRef]);
       if (!add.ok) {
         await rm(root, { recursive: true, force: true });
-        const v = { stop: `INSTRUMENT: could not create a seed worktree at ${seedRef}: ${String(add.err).trim()}`, fault: add.fault };
+        const v = { stop: refusalWords('instrument', 'seed-worktree', { seedRef, err: add.err }), fault: add.fault };
         answers.set(key, v);
         return v;
       }
@@ -1191,7 +1191,7 @@ async function runCountNotWorse(stage, ctx) {
   const p = stage.params;
   const norm = normalizeParser(p.parser, `${stage.name}.parser`);
   if (!norm.ok) {
-    return stopped(stage, ctx, `INSTRUMENT: ${stage.name}'s parser does not normalise: ${norm.reds.map((r) => `${r.path} — ${r.detail}`).join('; ')}`,
+    return stopped(stage, ctx, refusalWords('instrument', 'parser', { stage: stage.name, reds: norm.reds }),
       {}, STOP_FAULTS.CRASHED);
   }
   const terms = /** @type {any[]} */ (norm.terms);
@@ -1248,7 +1248,7 @@ async function runCountNotWorse(stage, ctx) {
     // silently re-open the fake-green lane under every close already signed.
     if (r.code !== 0 && v.preScopeMatches === 0) {
       return {
-        stop: `INSTRUMENT: "${p.cmd}" exited ${r.code} and its output matched none of the parser's terms — a crashed tool reporting nothing is unknown, not zero (measuring ${where})`,
+        stop: refusalWords('instrument', 'crashed-no-terms', { cmd: p.cmd, code: r.code, where }),
         fault: STOP_FAULTS.CRASHED,
         // empty BY CONSTRUCTION, not by oversight: every scope note requires a
         // matching line, and this branch requires that there were none
@@ -1366,7 +1366,7 @@ async function runPatternAbsentInDiff(stage, ctx) {
   /** @type {RegExp[]} */
   const res = [];
   for (const q of p.patterns) {
-    try { res.push(new RegExp(q.regex)); } catch (e) { return stopped(stage, ctx, `INSTRUMENT: pattern "${q.id}" is not a valid regex: ${String(/** @type {any} */ (e)?.message ?? e)}`, {}, STOP_FAULTS.CRASHED); }
+    try { res.push(new RegExp(q.regex)); } catch (e) { return stopped(stage, ctx, refusalWords('instrument', 'pattern-invalid', { id: q.id, message: String(/** @type {any} */ (e)?.message ?? e) }), {}, STOP_FAULTS.CRASHED); }
   }
 
   const gap = new Gap(ctx.gapKeep, ctx.gapCap);
@@ -1444,7 +1444,7 @@ async function runFilesChanged(stage, ctx) {
 async function runRubricStep(stage, ctx) {
   const p = stage.params;
   const step = p.step;
-  const stop = (/** @type {string} */ why, /** @type {string} */ fault = STOP_FAULTS.FAILED) => stopped(stage, ctx, `INSTRUMENT: stage "${stage.name}": ${why}`, { step }, fault);
+  const stop = (/** @type {string} */ why, /** @type {string} */ fault = STOP_FAULTS.FAILED) => stopped(stage, ctx, refusalWords('instrument', 'stage', { stage: stage.name, words: why }), { step }, fault);
   // the source door's record of what was frozen: beside the tree, one level up (`<into>/source.json`, `<into>/tree`)
   // the SIGNED source (`ctx.source`, from the close's `closeDecl.source`, src/sourcedefaults.js) says where the input comes from: a repo records no frozen input (the worker read the repo's own files), every other stage reads the source door's
   // record. Nothing is sniffed from the tree: a stage whose source was not given reads the record, and a missing record is an INSTRUMENT STOP.
@@ -1685,7 +1685,7 @@ async function runHumanConfirms(stage, ctx) {
   const ask = stage?.params?.ask;
   const norm = normalizeHumanRuling(ctx.humanRuling ?? null);
   if (!norm.ok) {
-    return stopped(stage, ctx, `INSTRUMENT: stage "${stage.name}" was handed a decision it cannot read — ${norm.why}`,
+    return stopped(stage, ctx, refusalWords('instrument', 'human-unreadable', { stage: stage.name, why: norm.why }),
       {}, STOP_FAULTS.CRASHED);
   }
   if (norm.ruling === null) {
@@ -1714,8 +1714,7 @@ async function runHumanConfirms(stage, ctx) {
       detail: { ask: ask ?? null, decision: 'rerun' },
     });
   }
-  return stopped(stage, ctx, `INSTRUMENT: stage "${stage.name}" was handed a "${norm.ruling.decision}" decision, which `
-    + 'is the signer ending the run and is never a verdict about the tree — the runner consumes it before the close',
+  return stopped(stage, ctx, refusalWords('instrument', 'human-decision', { stage: stage.name, decision: norm.ruling.decision }),
   {}, STOP_FAULTS.CRASHED);
 }
 
@@ -1753,17 +1752,17 @@ export async function runStage(stage, ctx) {
 
 /** @param {any} stage @param {Ctx} ctx @returns {Promise<StageResult>} */
 async function runStageIn(stage, ctx) {
-  if (stage === null || typeof stage !== 'object' || Array.isArray(stage)) return stopped(null, ctx, 'INSTRUMENT: a stage must be an object {name, kind, params}', {}, STOP_FAULTS.CRASHED);
+  if (stage === null || typeof stage !== 'object' || Array.isArray(stage)) return stopped(null, ctx, refusalWords('instrument', 'stage-not-object', {}), {}, STOP_FAULTS.CRASHED);
   const fn = RUNNERS[stage.kind];
   if (!fn) {
-    return stopped(stage, ctx, `INSTRUMENT: stage "${stage.name}" declares kind "${stage.kind}", which this executor does not implement (locked or unknown) — the live kinds are ${LIVE_KINDS.join(', ')}`,
+    return stopped(stage, ctx, refusalWords('instrument', 'kind-unknown', { stage: stage.name, kind: stage.kind, kinds: LIVE_KINDS }),
       { kind: stage.kind }, STOP_FAULTS.CRASHED);
   }
-  if (stage.params === null || typeof stage.params !== 'object') return stopped(stage, ctx, `INSTRUMENT: stage "${stage.name}" declares no params object`, {}, STOP_FAULTS.CRASHED);
+  if (stage.params === null || typeof stage.params !== 'object') return stopped(stage, ctx, refusalWords('instrument', 'no-params', { stage: stage.name }), {}, STOP_FAULTS.CRASHED);
   try {
     return await fn(stage, ctx);
   } catch (e) {
-    return stopped(stage, ctx, `INSTRUMENT: stage "${stage.name}" threw: ${String(/** @type {any} */ (e)?.stack ?? e)}`, {}, STOP_FAULTS.CRASHED);
+    return stopped(stage, ctx, refusalWords('instrument', 'threw', { stage: stage.name, stack: String(/** @type {any} */ (e)?.stack ?? e) }), {}, STOP_FAULTS.CRASHED);
   }
 }
 

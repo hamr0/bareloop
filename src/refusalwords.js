@@ -11,6 +11,8 @@
 
 /** the one spend-cap idea; every stop that says it says it with these words */
 const SPEND_CAP = 'the spend cap was reached';
+/** the mark that starts every stop of the close's own instrument; the words after it are the rows `instrument/*` */
+const INSTRUMENT = 'INSTRUMENT: ';
 /** the last sentence of every refusal at a run's start */
 const NOT_STARTED = 'The run did not start. Nothing spent.';
 /** @param {unknown} s a refusal sentence @returns {boolean} whether it already says the run did not start / nothing was spent (the reader of {@link NOT_STARTED}'s words) */
@@ -234,6 +236,40 @@ export const REFUSAL_WORDS = {
   'language-unsupported/restate': (f) => `restate the job for ${joined(f.languages, ' or ')}, the languages this catalogue currently measures`,
   // a kill left processes running (src/shell.js survivorsText): who, and the one command that stops them
   'processes-left': (f) => `Some test processes did not stop: pid ${joined(f.pids, ', ')}. To stop them: kill ${joined(f.pids, ' ')}`,
+  // the stops of the close's own instrument (src/shell.js sh(), src/kinds.js): what a person reads in the replay report and in the goal-not-met line. The marker is part of the words, written here only.
+  'instrument/stopped': (f) => `${INSTRUMENT}"${f.cmd}" was stopped before it finished`,
+  'instrument/timed-out': (f) => `${INSTRUMENT}"${f.cmd}" did not finish inside ${f.timeoutMs}ms`,
+  'instrument/too-much-output': (f) => `${INSTRUMENT}"${f.cmd}" output was bigger than ${Number(f.maxBuffer) >= 1048576 ? `${Number(f.maxBuffer) / 1048576} MB` : `${f.maxBuffer} bytes`}, so it was cut off and any number read from it is unknown, not zero`,
+  'instrument/not-run': (f) => `${INSTRUMENT}"${f.argv}" could not be run (${f.cause})`,
+  'instrument/null-exit': (f) => `${INSTRUMENT}"${f.cmd}" returned a null exit code (killed by ${f.signal ?? 'an unknown signal'})`,
+  'instrument/unreadable-output': (f) => `${INSTRUMENT}"${f.cmd}" produced unreadable output`,
+  'instrument/head-unreadable': (f) => `${INSTRUMENT}could not read HEAD in ${f.workdir}: ${String(f.err).trim()}`,
+  'instrument/head-not-sha': (f) => `${INSTRUMENT}git rev-parse HEAD in ${f.workdir} did not return a commit sha`,
+  'instrument/ls-tree-failed': (f) => `${INSTRUMENT}git ls-tree -r ${f.seedRef} failed in ${f.workdir}: ${String(f.err).trim()}`,
+  'instrument/seed-missing': (f) => `${INSTRUMENT}the starting copy of the work ("${f.seedRef}") is missing from ${f.workdir}, so bareloop cannot compare against it. Start a new run`,
+  'instrument/diff-failed': (f) => `${INSTRUMENT}git diff against "${f.seedRef}" failed: ${String(f.err).trim()}`,
+  'instrument/untracked-failed': (f) => `${INSTRUMENT}git ls-files --others failed: ${String(f.err).trim()}`,
+  'instrument/file-unreadable': (f) => `${INSTRUMENT}${f.rel} could not be read: ${f.message}`,
+  'instrument/file-diff-failed': (f) => `${INSTRUMENT}git diff -U0 for ${f.rel} failed: ${String(f.err).trim()}`,
+  'instrument/anchor-invalid': (f) => `${INSTRUMENT}term ${f.i} region anchor /${f.anchor}/ is not a valid regex: ${f.message}`,
+  'instrument/anchor-unmatched': (f) => `${INSTRUMENT}term ${f.i} region anchor /${f.anchor}/ matched nothing — the region the number lives in could not be located`,
+  'instrument/anchor-capture-missing': (f) => `${INSTRUMENT}term ${f.i} region anchor matched but capture group ${f.capture} did not participate`,
+  'instrument/linematch-invalid': (f) => `${INSTRUMENT}term ${f.i} lineMatch /${f.lineMatch}/ is not a valid regex: ${f.message}`,
+  'instrument/capture-missing': (f) => `${INSTRUMENT}term ${f.i} matched but capture group ${f.capture} did not participate — the number is unknown, not zero`,
+  'instrument/capture-not-integer': (f) => `${INSTRUMENT}term ${f.i} captured "${f.raw}", which is not an integer`,
+  'instrument/first-excluded': (f) => `${INSTRUMENT}term ${f.i} (/${f.lineMatch}/, aggregate "first") matched ${f.dropped} line(s) and the scope filter excluded every one of them — the number was never reported FOR THIS POPULATION, so it is unknown, not zero`,
+  'instrument/first-unmatched': (f) => `${INSTRUMENT}term ${f.i} (/${f.lineMatch}/, aggregate "first") matched nothing — the number was never reported, so it is unknown, not zero`,
+  'instrument/seed-worktree': (f) => `${INSTRUMENT}could not create a seed worktree at ${f.seedRef}: ${String(f.err).trim()}`,
+  'instrument/parser': (f) => `${INSTRUMENT}${f.stage}'s parser does not normalise: ${Array.isArray(f.reds) ? /** @type {{path: string, detail: string}[]} */ (f.reds).map((r) => `${r.path} \u2014 ${r.detail}`).join('; ') : f.reds}`,
+  'instrument/crashed-no-terms': (f) => `${INSTRUMENT}"${f.cmd}" exited ${f.code} and its output matched none of the parser's terms — a crashed tool reporting nothing is unknown, not zero (measuring ${f.where})`,
+  'instrument/pattern-invalid': (f) => `${INSTRUMENT}pattern "${f.id}" is not a valid regex: ${f.message}`,
+  'instrument/stage': (f) => `${INSTRUMENT}stage "${f.stage}": ${f.words}`,
+  'instrument/human-unreadable': (f) => `${INSTRUMENT}stage "${f.stage}" was handed a decision it cannot read — ${f.why}`,
+  'instrument/human-decision': (f) => `${INSTRUMENT}stage "${f.stage}" was handed a "${f.decision}" decision, which is the signer ending the run and is never a verdict about the tree — the runner consumes it before the close`,
+  'instrument/stage-not-object': () => `${INSTRUMENT}a stage must be an object {name, kind, params}`,
+  'instrument/kind-unknown': (f) => `${INSTRUMENT}stage "${f.stage}" declares kind "${f.kind}", which this executor does not implement (locked or unknown) — the live kinds are ${joined(f.kinds, ', ')}`,
+  'instrument/no-params': (f) => `${INSTRUMENT}stage "${f.stage}" declares no params object`,
+  'instrument/threw': (f) => `${INSTRUMENT}stage "${f.stage}" threw: ${f.stack}`,
   // the recorded inputs a rubric step reads at drafting and at run start (src/rubricstep.js readFrozenInputs)
   'recorded-inputs/repo-listing': (f) => `the repo's files could not be listed: ${f.message}`,
   'recorded-inputs/no-input': (f) => `the source record has no input labelled "${f.label}"`,
