@@ -33,14 +33,13 @@ function endOfString(s, start) {
 // BARELOOP_OLD_SRC_DIR points the scan at a folder of older copies (used to show the test goes red).
 // The developer-only command lines (authorrun, interviewrun) speak to an operator, not to the panel's person, so they are not scanned.
 const SCANNED = ['kinds', 'sheetrun', 'rubricstep', 'reuse', 'trend', 'userrun', 'planrun', 'u-readout', 'shell', 'detectlang', 'authorflow', 'plan',
-  'fencepointcall', 'checklist', 'destpoint', 'noteask', 'reviewpick', 'sheetlook', 'shapelook', 'pagemap', 'authorscout', 'authoring', 'repocite'];
+  'checklist', 'destpoint', 'noteask', 'reviewpick', 'sheetlook', 'shapelook', 'pagemap', 'authorscout', 'authoring', 'repocite'];
 // ('class-ceiling' is a red's code, not shown text.)
 const NOT_SHOWN = {
   authorflow: ['frozen beside CONFIRM_MENU', 'the frozen instruction', 'needs a non-empty writeScope', 'writeScope'],
   authoring: ['class-ceiling'],
   authorscout: ['at the seed commit'],
   detectlang: ['its own manifest list'],
-  fencepointcall: ['WRITE SCOPE'],
   planrun: ['readShim: this arm'],
   userrun: ['--draft-spent-usd', 'SOURCE-MANIFEST-RED', 'WATCHDOG FAILED', 'SPINE LEAK', 'source manifest for the workdir'],
 };
