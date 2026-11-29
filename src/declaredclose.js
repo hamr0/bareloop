@@ -511,7 +511,7 @@ function translate(r, redact) {
       // Never falsy: every consumer guards with `if (gap)`, and an empty red
       // would silently kill gap feedback, the after-red hooks and the stall
       // detector at once (the same rule `runClose` states for its own path).
-      gap: gapText || `(stage "${r.stage}" rendered a red with no output)`,
+      gap: gapText || refusalWords('close-gap', 'red-no-output', { stage: r.stage }),
       exitCode: r.exitCode ?? EXIT_RED,
       judgedCount: 1,
     };

@@ -2056,6 +2056,10 @@ export const REFUSAL_WORDS = {
   'import/changed': () => 'changed since import',
   'import/not-approved': () => 'not approved on this machine yet — it has never run green here',
   'import/approval-stale': () => 'approval is stale — the bundle changed since it was approved',
+  // a ticket list address that is not a GitHub issues or pulls page (src/ticketshape.js)
+  'ticket-list/not-github': (f) => `${f.listUrl} is not a GitHub issues or pull requests address (the issues or pulls page of one repository)`,
+  // a close stage that failed and said nothing (src/declaredclose.js)
+  'close-gap/red-no-output': (f) => `(stage "${f.stage}" rendered a red with no output)`,
 };
 
 /**
