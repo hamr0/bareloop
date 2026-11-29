@@ -11,6 +11,7 @@
 
 import { SECRET_PATTERNS, redactSecrets } from './validate.js';
 import { TAG } from './labelscan.js';
+import { refusalWords } from './refusalwords.js';
 
 /** the session options (incognito: no auth ever enters; blockPrivateNetwork: SSRF guard); ONE frozen object so a test can pin them */
 export const CONNECT_OPTIONS = Object.freeze({ incognito: true, blockPrivateNetwork: true });
@@ -94,15 +95,15 @@ export function pageContentChars(text) {
  */
 export async function fetchPageText(url, { connect, timeoutMs = PAGE_FETCH_TIMEOUT_MS, idleMs = NETWORK_IDLE_MS, idleTimeoutMs = NETWORK_IDLE_TIMEOUT_MS, closeWaitMs = 3000, retryWaitMs = RETRY_WAIT_MS, settleMs = SETTLE_BUDGET_MS, settleIntervalMs = SETTLE_INTERVAL_MS } = {}) {
   let u;
-  try { u = new URL(url.trim()); } catch { return { ok: false, error: `${url} is not a web address bareloop can read` }; }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, error: `${url} is not an http or https address` };
-  if (u.username !== '' || u.password !== '') return { ok: false, error: 'a web address with a user name or password in it is refused - bareloop reads a page with no credentials at all' };
-  if (SECRET_PATTERNS.some((re) => re.test(u.href))) return { ok: false, error: 'the web address carries a known secret shape - secrets never enter a job' };
+  try { u = new URL(url.trim()); } catch { return { ok: false, error: refusalWords('source-unreadable', 'bad-address', { source: url }) }; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, error: refusalWords('page-fetch', 'not-http', { url }) };
+  if (u.username !== '' || u.password !== '') return { ok: false, error: refusalWords('source-unreadable', 'login-in-link', {}) };
+  if (SECRET_PATTERNS.some((re) => re.test(u.href))) return { ok: false, error: refusalWords('source-unreadable', 'secret-in-link', {}) };
   /** @type {(opts: Record<string, any>) => Promise<FetchPage>} */
   let open;
   if (connect) open = connect;
   else {
-    try { open = /** @type {any} */ ((await import('barebrowse')).connect); } catch (e) { return { ok: false, error: `the page reader (barebrowse) could not be loaded: ${/** @type {Error} */ (e).message}` }; }
+    try { open = /** @type {any} */ ((await import('barebrowse')).connect); } catch (e) { return { ok: false, error: refusalWords('page-fetch', 'reader-missing', { message: /** @type {Error} */ (e).message }) }; }
   }
   /** @type {{ok: false, error: string}} */
   let last = { ok: false, error: '' };
@@ -116,7 +117,7 @@ export async function fetchPageText(url, { connect, timeoutMs = PAGE_FETCH_TIMEO
     last = { ok: false, error: r.error };
     if (attempt < FETCH_ATTEMPTS && retryWaitMs > 0) await new Promise((res) => setTimeout(res, retryWaitMs));
   }
-  return { ok: false, error: `${last.error} (tried ${FETCH_ATTEMPTS} times)`, ...(attempts.length ? { attempts } : {}) };
+  return { ok: false, error: refusalWords('page-fetch', 'tried-times', { error: last.error, times: FETCH_ATTEMPTS }), ...(attempts.length ? { attempts } : {}) };
 }
 
 /**
@@ -152,18 +153,18 @@ async function attemptOnce(u, open, { timeoutMs, idleMs, idleTimeoutMs, closeWai
         }
         return snap;
       })(),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error(`no answer inside ${Math.round(timeoutMs / 1000)} seconds`), { deadline: true })), timeoutMs); }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error(refusalWords('page-fetch', 'no-answer', { seconds: Math.round(timeoutMs / 1000) })), { deadline: true })), timeoutMs); }),
     ]);
-    if (typeof text !== 'string') return { ok: false, retry: false, error: `${u.href} did not come back as text` };
-    if (/\[BOT CHALLENGE DETECTED[\] ]/.test(text)) return { ok: false, retry: false, error: `${u.href} asked for a human check (a bot challenge), so the page could not be read` };
+    if (typeof text !== 'string') return { ok: false, retry: false, error: refusalWords('page-fetch', 'not-text', { href: u.href }) };
+    if (/\[BOT CHALLENGE DETECTED[\] ]/.test(text)) return { ok: false, retry: false, error: refusalWords('page-fetch', 'bot-challenge', { href: u.href }) };
     const size = text.trim().length;
-    if (size < MIN_PAGE_CHARS) return { ok: false, retry: false, error: `${u.href} came back with ${size === 0 ? 'no text' : `only ${size} characters of text`} (less than ${MIN_PAGE_CHARS}) - the page did not load, or holds nothing to read` };
-    if (pageContentChars(text) < MIN_CONTENT_CHARS) return { ok: false, retry: true, error: `${u.href} came back with only the site's own header and menus - the page did not load its content, so there is nothing to read`, record: headerRecord(text, Date.now() - t0) };
+    if (size < MIN_PAGE_CHARS) return { ok: false, retry: false, error: refusalWords('page-fetch', 'too-short', { href: u.href, size, min: MIN_PAGE_CHARS }) };
+    if (pageContentChars(text) < MIN_CONTENT_CHARS) return { ok: false, retry: true, error: refusalWords('page-fetch', 'header-only', { href: u.href }), record: headerRecord(text, Date.now() - t0) };
     return { ok: true, text, url: u.href };
   } catch (e) {
     const msg = /** @type {Error} */ (e)?.message ?? String(e);
     const timedOut = /** @type {any} */ (e)?.deadline === true || /time[d ]?-?out/i.test(msg);
-    return { ok: false, retry: timedOut, error: `${u.href} could not be read: ${msg}` };
+    return { ok: false, retry: timedOut, error: refusalWords('page-fetch', 'unreadable', { href: u.href, message: msg }) };
   } finally {
     stopped = true;
     if (timer !== undefined) clearTimeout(timer);

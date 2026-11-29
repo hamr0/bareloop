@@ -1686,6 +1686,17 @@ export const REFUSAL_WORDS = {
   'config-problem/mcp-path-line': () => 'Each MCP path must be one line of at most 500 characters.',
   'config-problem/mcp-path-full': (f) => `The MCP path "${f.path}" must be a full path (it starts with /).`,
   'config-problem/mcp-path-twice': (f) => `The MCP path "${f.path}" is listed twice.`,
+
+  // why a page could not be fetched as text (src/pagefetch.js fetchPageText, attemptOnce); a bad address, a login in the link and a secret in the link use the `source-unreadable` rows
+  'page-fetch/not-http': (f) => `${f.url} is not an http or https address`,
+  'page-fetch/reader-missing': (f) => `the page reader (barebrowse) could not be loaded: ${f.message}`,
+  'page-fetch/no-answer': (f) => `no answer inside ${f.seconds} seconds`,
+  'page-fetch/not-text': (f) => `${f.href} did not come back as text`,
+  'page-fetch/bot-challenge': (f) => `${f.href} asked for a human check (a bot challenge), so the page could not be read`,
+  'page-fetch/too-short': (f) => `${f.href} came back with ${f.size === 0 ? 'no text' : `only ${f.size} characters of text`} (less than ${f.min}) - the page did not load, or holds nothing to read`,
+  'page-fetch/header-only': (f) => `${f.href} came back with only the site's own header and menus - the page did not load its content, so there is nothing to read`,
+  'page-fetch/unreadable': (f) => `${f.href} could not be read: ${f.message}`,
+  'page-fetch/tried-times': (f) => `${f.error} (tried ${f.times} times)`,
 };
 
 /**
