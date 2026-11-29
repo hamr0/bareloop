@@ -32,6 +32,16 @@ const callStops = (key, subject, notDone) => ({
 });
 
 /**
+ * The three stops of one paid "look" call (`src/sheetlook.js`, `src/shapelook.js`): the cap was spent, spend could not be priced, the call failed.
+ * @param {string} key @param {string} subject @returns {Record<string, (f: Facts) => string>}
+ */
+const lookStops = (key, subject) => ({
+  [`${key}/spend-cap`]: (f) => `the AI's look at ${subject} was not made: the $${f.ceilingUsd} cap was already spent`,
+  [`${key}/unpriced`]: () => `the AI's look at ${subject} was not made: spend could not be priced, so the cap could not be enforced`,
+  [`${key}/call-failed`]: (f) => `the call about ${subject} failed: ${f.error}`,
+});
+
+/**
  * code, or code/why, to the sentence. A row reads ONLY the facts its site passes; the raw error
  * of a failed call goes in `facts.details` and is added after the sentence by {@link refusalWords}.
  * @type {Record<string, (f: Facts) => string>}
@@ -129,6 +139,8 @@ export const REFUSAL_WORDS = {
   // shared by the sheet and rubric closes (src/sheetrun.js, src/rubricstep.js, src/kinds.js)
   'source-record/unreadable': (f) => `the source record could not be read: ${f.message}`,
   'input/unreadable-in-run': (f) => `input "${f.role}" (${f.rel}) could not be read: ${f.message}`,
+  // the AI's look at a sheet (src/sheetlook.js) and at the shape of an answer (src/shapelook.js): same three stops
+  ...lookStops('sheet-look', 'the sheet'),
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */

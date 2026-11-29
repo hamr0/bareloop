@@ -16,6 +16,7 @@ import { parseCsv } from './csv.js';
 import { MAP_UNREADABLE, runPageMap, defaultLoop } from './pagemap.js';
 import { tieOf } from './pagerules.js';
 import { wordsSaidOn } from './rubricstep.js';
+import { refusalWords } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 import { countPhrase, wordForms } from './factwords.js';
 import { findColumn, columnQuestion, columnTieQuestion } from './sheetfind.js';
@@ -163,7 +164,7 @@ export async function lookAtSheet({ label, text, jobLines, callModel }) {
   for (;;) {
     attempts += 1;
     const r = await callModel(content, attempts);
-    if (r.error !== undefined) return { ok: false, reason: `the call about the sheet failed: ${r.error}`, attempts };
+    if (r.error !== undefined) return { ok: false, reason: refusalWords('sheet-look', 'call-failed', { error: r.error }), attempts };
     const parsed = r.cutOff === true ? { ok: false } : parseSheetAnswer(r.text);
     if (parsed.ok) return { ok: true, attempts, ...applySheetWords(text, /** @type {any} */ (parsed).words, jobLines, label) };
     if (attempts >= 2) return { ok: false, reason: MAP_UNREADABLE.replace('about the page', 'about the sheet'), attempts };
@@ -225,7 +226,7 @@ export async function runSheetLook({
         // the cap is checked BEFORE every call, never inside one
         const halt = halted();
         if (halt) {
-          met.stop = { reason: halt === 'cap-halt' ? `the AI's look at the sheet was not made: the $${ceilingUsd} cap was already spent` : 'the AI\'s look at the sheet was not made: spend could not be priced, so the cap could not be enforced', cause: SURVEY_CAUSES.NOT_FUNDED, budgetStop: halt };
+          met.stop = { reason: halt === 'cap-halt' ? refusalWords('sheet-look', 'spend-cap', { ceilingUsd }) : refusalWords('sheet-look', 'unpriced', {}), cause: SURVEY_CAUSES.NOT_FUNDED, budgetStop: halt };
           return { error: 'stopped' };
         }
         attempts += 1;
@@ -245,12 +246,12 @@ export async function runSheetLook({
           // the failed attempt may already be billed: it is booked UNPRICED, so the spend stays "not complete" (never a $0)
           record({ error: casualty }, attempts);
           if (!transportRetried) { transportRetried = true; continue; }
-          met.stop = { reason: `the call about the sheet failed: ${redactSecrets(casualty)}`, cause: SURVEY_CAUSES.CALL_FAILED, budgetStop: null };
+          met.stop = { reason: refusalWords('sheet-look', 'call-failed', { error: redactSecrets(casualty) }), cause: SURVEY_CAUSES.CALL_FAILED, budgetStop: null };
           return { error: 'stopped' };
         }
         record(r, attempts);
         if (r?.error && !isOutputCutOff(r)) {
-          met.stop = { reason: `the call about the sheet failed: ${redactSecrets(String(r.error))}`, cause: SURVEY_CAUSES.CALL_FAILED, budgetStop: null };
+          met.stop = { reason: refusalWords('sheet-look', 'call-failed', { error: redactSecrets(String(r.error)) }), cause: SURVEY_CAUSES.CALL_FAILED, budgetStop: null };
           return { error: 'stopped' };
         }
         return isOutputCutOff(r) ? { text: '', cutOff: true } : { text: r?.text };
