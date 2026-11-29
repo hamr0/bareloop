@@ -1837,6 +1837,18 @@ export const REFUSAL_WORDS = {
   'job-block/input-shape': (f) => `Inputs, line ${f.line}: write it as "label: value"`,
   'job-block/pass-fail-gone': () => 'PASS/FAIL examples are gone — write what you want as a ~ rule.',
   'job-block/repo-rubric': () => 'A repo job uses a Deterministic check.',
+
+  // why a suggested check is dropped (src/checkpick.js keepOrDrop): the reason is shown beside the guardrail
+  'check-drop/unreadable': () => 'unreadable suggestion',
+  'check-drop/not-on-list': (f) => `rule "${f.rule}" is not on bareguard's list`,
+  'check-drop/not-offered': (f) => `rule "${f.rule}" is on bareguard's list but is not offered here`,
+  'check-drop/does-not-take': (f) => `${f.rule} does not take ${f.field}`,
+  'check-drop/not-whole': (f) => `${f.field} ${f.value} is not a whole number >= ${f.floor}`,
+  'check-drop/number-not-named': (f) => `${f.field} ${f.value} is not a number the guardrail names (${f.named})`,
+  'check-drop/not-words': (f) => `${f.field} is not a list of words`,
+  'check-drop/words-not-in': (f) => `${f.field} "${f.word}" is not in the guardrail's words`,
+  'check-drop/word-not-of': (f) => `${f.field} word "${f.word}" is not a word of the guardrail`,
+  'check-drop/section-count': (f) => `the guardrail says ${f.want} sections; the check has ${f.have}`,
 };
 
 /**

@@ -10,6 +10,7 @@ import { rubricVocabulary } from 'bareguard';
 import { plainWords, OFFERED } from './checkwords.js';
 import { KEPT_WORDS } from './pickrecord.js';
 import { lineRules } from './jobline.js';
+import { refusalWords } from './refusalwords.js';
 
 export { plainWords, OFFERED };
 
@@ -134,15 +135,15 @@ const tokens = (/** @type {unknown} */ t) => new Set(norm(t).match(/[\p{L}\p{N}]
  * @returns {{kept: true, check: Record<string, any>}|{kept: false, why: string}}
  */
 export function keepOrDrop(guardrail, sug) {
-  if (sug == null || typeof sug !== 'object') return { kept: false, why: 'unreadable suggestion' };
+  if (sug == null || typeof sug !== 'object') return { kept: false, why: refusalWords('check-drop', 'unreadable', {}) };
   const { rule } = sug;
   if (rule === 'none' || rule === undefined || rule === null) return { kept: false, why: 'none' };
-  if (typeof rule !== 'string' || !Object.hasOwn(VOCAB, rule)) return { kept: false, why: `rule "${rule}" is not on bareguard's list` };
-  if (!OFFERED.includes(rule)) return { kept: false, why: `rule "${rule}" is on bareguard's list but is not offered here` };
+  if (typeof rule !== 'string' || !Object.hasOwn(VOCAB, rule)) return { kept: false, why: refusalWords('check-drop', 'not-on-list', { rule }) };
+  if (!OFFERED.includes(rule)) return { kept: false, why: refusalWords('check-drop', 'not-offered', { rule }) };
   const own = Object.keys(VOCAB[rule].fields).filter((k) => !IGNORED.has(k));
   for (const k of own) if (VOCAB[rule].fields[k].required && sug[k] == null) return { kept: false, why: `${rule} needs ${k}` };
   const allowed = new Set([...own, 'rule', 'line', 'guardrail']);
-  for (const k of Object.keys(sug)) if (sug[k] != null && !allowed.has(k)) return { kept: false, why: `${rule} does not take ${k}` };
+  for (const k of Object.keys(sug)) if (sug[k] != null && !allowed.has(k)) return { kept: false, why: refusalWords('check-drop', 'does-not-take', { rule, field: k }) };
   /** @type {Record<string, any>} */
   const check = { rule };
   for (const k of own) {
@@ -150,26 +151,26 @@ export function keepOrDrop(guardrail, sug) {
     if (v == null) continue;
     if (NUM_FIELDS.includes(k)) {
       const floor = rule === 'maxListItems' ? 0 : 1; // maxListItems 0 = no bullets (bareguard 0.35); every other count starts at 1
-      if (!Number.isInteger(v) || v < floor) return { kept: false, why: `${k} ${JSON.stringify(v)} is not a whole number >= ${floor}` };
+      if (!Number.isInteger(v) || v < floor) return { kept: false, why: refusalWords('check-drop', 'not-whole', { field: k, value: JSON.stringify(v), floor }) };
       const named = rule === 'maxWords' || rule === 'minWords' ? guardrailWordNumbers(guardrail)
         : k === 'wordsPerSection' ? [guardrailWordsPerSection(guardrail)].filter((x) => x !== null)
           : listBoundNumbers(rule, guardrail);
-      if (!named.includes(v)) return { kept: false, why: `${k} ${v} is not a number the guardrail names (${named.join(', ') || 'it names none'})` };
+      if (!named.includes(v)) return { kept: false, why: refusalWords('check-drop', 'number-not-named', { field: k, value: v, named: named.join(', ') || 'it names none' }) };
       check[k] = v;
     } else if (WORD_FIELDS.includes(k)) {
-      if (!Array.isArray(v) || v.length === 0 || v.some((s) => typeof s !== 'string' || s.trim() === '')) return { kept: false, why: `${k} is not a list of words` };
+      if (!Array.isArray(v) || v.length === 0 || v.some((s) => typeof s !== 'string' || s.trim() === '')) return { kept: false, why: refusalWords('check-drop', 'not-words', { field: k }) };
       const gTok = tokens(guardrail);
       const gNorm = norm(guardrail);
       for (const s of v) {
-        if (!gNorm.includes(norm(s))) return { kept: false, why: `${k} "${s}" is not in the guardrail's words` };
-        for (const t of tokens(s)) if (!gTok.has(t)) return { kept: false, why: `${k} word "${t}" is not a word of the guardrail` };
+        if (!gNorm.includes(norm(s))) return { kept: false, why: refusalWords('check-drop', 'words-not-in', { field: k, word: s }) };
+        for (const t of tokens(s)) if (!gTok.has(t)) return { kept: false, why: refusalWords('check-drop', 'word-not-of', { field: k, word: t }) };
       }
       check[k] = v;
     }
   }
   if (rule === 'sections' || rule === 'sectionOrder' || rule === 'sectionWords') {
     const want = guardrailSectionCount(guardrail);
-    if (want !== null && check.names.length !== want) return { kept: false, why: `the guardrail says ${want} sections; the check has ${check.names.length}` };
+    if (want !== null && check.names.length !== want) return { kept: false, why: refusalWords('check-drop', 'section-count', { want, have: check.names.length }) };
   }
   return { kept: true, check };
 }
