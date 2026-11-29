@@ -407,6 +407,27 @@ export const REFUSAL_WORDS = {
   'card-schedule/one-ticket-list': () => `When a new ticket arrives needs exactly one ticket list in Inputs. ${NOTHING_SPENT}`,
   'card-schedule/trigger-red': (f) => `${f.say}. ${NOTHING_SPENT}`,
   'card-schedule/file-trigger': () => `The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run. ${NOTHING_SPENT}`,
+  // a place rule (the version or date a ~ rule reads from a file's heading, src/placerule.js): why a rule is not a legal one, why a read found nothing, the $0 stop and the Audit lines
+  'place-rule-red/shape': () => 'a place rule is {kind, prefix, end, shape, skip}',
+  'place-rule-red/field': (f) => `"${f.field}" is not a field of a place rule (fields: ${f.fields})`,
+  'place-rule-red/kind': (f) => `kind is one of ${f.kinds}`,
+  'place-rule-red/prefix': () => 'prefix starts with # marks and a space',
+  'place-rule-red/end': () => 'end is the mark the value is read up to (or $EOL)',
+  'place-rule-red/value-shape': (f) => `shape is one of ${f.shapes}`,
+  'place-rule-red/skip': () => 'skip is a list of words',
+  'place-reason/mixed-levels': () => 'the file writes its version headings at more than one level',
+  'place-reason/no-heading-line': () => 'the file has no heading at the level the rule reads',
+  'place-reason/first-heading-mismatch': () => 'the newest heading does not start the way the rule says',
+  'place-reason/end-mark-missing': () => 'the newest heading does not have the mark the rule reads up to',
+  'place-reason/capture-not-shape': () => 'the newest heading does not carry a version number',
+  'place-reason/only-skipped-headings': () => 'the file has only an Unreleased heading and no release after it',
+  'place-reason/no-date-on-line': () => 'the newest heading line carries no date',
+  'place-reason/no-file': () => 'the input could not be read',
+  'place-reason/empty-text': () => 'the input is empty',
+  'place-stop/not-found': (f) => `${f.name}: not found (${f.reason})`,
+  'place-stop/found': (f) => `${f.name}: found ${f.value}${f.was === null ? '' : ` (was ${f.was})`}`,
+  'place-stop/tail': () => `Reuse workflow and adjust the rules, or check the input. ${NOT_STARTED}`,
+  'place-stop/no-record': () => 'This run has no record of the values it read, so it cannot be checked again. Use Reuse workflow.',
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
@@ -451,3 +472,17 @@ export function readingOfQuestion(q) {
   const b = s.indexOf(READING_ASKED, a + 1);
   return a >= 0 && b > a ? s.slice(a + READING_HEAD.length, b) : null;
 }
+
+/** the plain words of a place read's reason (a code of the closed list), or the words of "the input could not be read" for any other
+ * @param {unknown} reason @returns {string} */
+export const placeReasonWords = (reason) => ({
+  'mixed-levels': refusalWords('place-reason', 'mixed-levels', {}),
+  'no-heading-line': refusalWords('place-reason', 'no-heading-line', {}),
+  'first-heading-mismatch': refusalWords('place-reason', 'first-heading-mismatch', {}),
+  'end-mark-missing': refusalWords('place-reason', 'end-mark-missing', {}),
+  'capture-not-shape': refusalWords('place-reason', 'capture-not-shape', {}),
+  'only-skipped-headings': refusalWords('place-reason', 'only-skipped-headings', {}),
+  'no-date-on-line': refusalWords('place-reason', 'no-date-on-line', {}),
+  'no-file': refusalWords('place-reason', 'no-file', {}),
+  'empty-text': refusalWords('place-reason', 'empty-text', {}),
+}[String(reason)] ?? refusalWords('place-reason', 'no-file', {}));
