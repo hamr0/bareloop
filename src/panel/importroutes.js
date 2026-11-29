@@ -174,7 +174,7 @@ export function readImports(home) {
 }
 
 /** The ONE spelling of the plain-words line for a changed import (Run tab, reuse refusal). The list tag stays the short statusText. */
-export const IMPORT_CHANGED_LINE = 'files changed since you imported it \u2014 Reuse is off. Import it again if the change was yours.';
+export const IMPORT_CHANGED_LINE = refusalWords('import', 'changed-line', {});
 
 /**
  * Re-read one imported folder NOW and say how it stands against the import: `ok`, `changed` (the bundle's own
@@ -186,10 +186,10 @@ export const IMPORT_CHANGED_LINE = 'files changed since you imported it \u2014 R
 export function bundleStatus(row) {
   const bundle = readBundle(row.dir);
   const reds = bundle.reds.map((r) => r.code);
-  if (!existsSync(row.dir)) return { status: 'missing', statusText: 'folder not found — it was moved or deleted since import', reds, bundle };
+  if (!existsSync(row.dir)) return { status: 'missing', statusText: refusalWords('import', 'folder-gone', {}), reds, bundle };
   const hash = bundle.manifest && typeof bundle.manifest.bundleHash === 'string' ? bundle.manifest.bundleHash : null;
   if (bundle.ok && hash === row.bundleHash) return { status: 'ok', statusText: null, reds, bundle };
-  return { status: 'changed', statusText: 'changed since import', reds, bundle };
+  return { status: 'changed', statusText: refusalWords('import', 'changed', {}), reds, bundle };
 }
 
 /**
@@ -215,8 +215,8 @@ export function bundleHistoryAndApproval(bundle) {
     },
     approved: approval.ok,
     approvedText: approval.ok ? `approved on this machine${blessedAt ? ` (first green run ${blessedAt})` : ''}`
-      : (approval.unblessed ? 'not approved on this machine yet — it has never run green here'
-        : 'approval is stale — the bundle changed since it was approved'),
+      : (approval.unblessed ? refusalWords('import', 'not-approved', {})
+        : refusalWords('import', 'approval-stale', {})),
   };
 }
 

@@ -56,7 +56,6 @@ const EXEMPT_FILES = {
   'src/pagemap.js': 'prompt',
   'src/panel/authorroutes.js': 'label',
   'src/panel/authorsession.js': 'label',
-  'src/panel/importroutes.js': 'label',
   'src/panel/runroutes.js': 'label',
   'src/panel/schedulestart.js': 'spine record',
   'src/panel/server.js': 'label',
@@ -310,6 +309,10 @@ const SENTENCE_EXEMPT = new Map([
   ["src/launcher.js", "${} panels stopped.", "label"],
   ["src/launcher.js", "Panel stopped.", "label"],
   ["src/launcher.js", "Panel not running — starting it.", "status line"],
+  ["src/panel/importroutes.js", "approved on this machine${}", "label"],
+  ["src/panel/importroutes.js", " (first green run ${})", "label"],
+  ["src/panel/importroutes.js", "GET only", "API reply"],
+  ["src/panel/importroutes.js", "GET or POST only", "API reply"],
 ].map(([f, t, cls]) => [`${f}\u0000${t}`, cls]));
 
 test('the scan reads the whole tree: a hundred and more files, thousands of sentences (a scan that finds nothing is broken)', () => {

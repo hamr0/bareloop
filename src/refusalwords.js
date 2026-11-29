@@ -2050,6 +2050,12 @@ export const REFUSAL_WORDS = {
   'launcher/other-version': (f) => `It is version ${/** @type {{version: unknown}} */ (f.found).version}; this bareloop is ${f.mine}. Run bareloop stop, then bareloop start, to use ${f.mine}.`,
   'launcher/port-taken': (f) => `${/** @type {unknown[]} */ (f.ports)[0]} is taken, using ${f.chosen}.`,
   'launcher/not-stopped': () => 'Not stopped.',
+  // an imported job whose folder changed, or whose approval is missing or stale (src/panel/importroutes.js)
+  'import/changed-line': () => 'files changed since you imported it \u2014 Reuse is off. Import it again if the change was yours.',
+  'import/folder-gone': () => 'folder not found — it was moved or deleted since import',
+  'import/changed': () => 'changed since import',
+  'import/not-approved': () => 'not approved on this machine yet — it has never run green here',
+  'import/approval-stale': () => 'approval is stale — the bundle changed since it was approved',
 };
 
 /**
