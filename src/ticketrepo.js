@@ -11,6 +11,7 @@ import { parseTicketList } from './ticketshape.js';
 import { configForServer, remoteRefusal, readCall } from './ticketmcp.js';
 import { readTicket, prRecordOfTicket } from './ticket.js';
 import { hideTicketInput, TICKET_INPUT_DIR } from './worktree.js';
+import { refusalWords } from './refusalwords.js';
 
 export { TICKET_INPUT_DIR };
 
@@ -28,10 +29,10 @@ export function ticketInputRel(label) {
  */
 export function proveTicketLine(mcp, deps = {}, kind = 'issue') {
   const { file, remote } = configForServer(mcp.server, deps.configPath);
-  if (!discoverServers([file]).has(mcp.server)) return { ok: false, error: `${mcp.server} is not in ~/.mcp.json` };
+  if (!discoverServers([file]).has(mcp.server)) return { ok: false, error: refusalWords('ticket-line', 'not-in-config', { server: mcp.server }) };
   if (remote) return { ok: false, error: remoteRefusal(mcp.server) };
   const { tool, what } = readCall(kind, '', '', 1);
-  if (!mcp.tools.includes(tool)) return { ok: false, error: `${tool}, the tool that reads ${what}, is not among the tools this job signed` };
+  if (!mcp.tools.includes(tool)) return { ok: false, error: refusalWords('ticket-line', 'tool-not-signed', { tool, what }) };
   return { ok: true };
 }
 
@@ -42,8 +43,8 @@ export function proveTicketLine(mcp, deps = {}, kind = 'issue') {
  */
 export function repoTicketLine(inputs) {
   const lines = inputs.slice(1).filter((l) => parseTicketList(l.value).ok);
-  if (lines.length === 0) return { ok: false, error: 'This job reads a ticket, but none of its Inputs (after the repo) is the issues or pulls page of a GitHub repository (owner/repo/issues or owner/repo/pulls).' };
-  if (lines.length > 1) return { ok: false, error: 'This job reads one ticket, but more than one of its Inputs is a GitHub issues or pulls address.' };
+  if (lines.length === 0) return { ok: false, error: refusalWords('run-start-input', 'no-ticket-list', {}) };
+  if (lines.length > 1) return { ok: false, error: refusalWords('run-start-input', 'many-ticket-lists', {}) };
   return { ok: true, line: lines[0] };
 }
 
@@ -59,26 +60,25 @@ export function repoTicketLine(inputs) {
  * RUN START for a repo job that reads a ticket: read the ticket through the MCP, MASK it (before the sha), and write it to `<workdir>/.bareloop-input/<label>.txt`.
  * The folder is hidden through git's private exclude BEFORE the file exists, so the ticket is never a worker write and never in the final commit; it sits inside the
  * worker's readScope, and no write fence can contain it (a signed writeScope is a subfolder of the tracked listing). Nothing is committed and the seed does not move.
- * A refusal is plain words at $0 ("The run did not start. Nothing spent.") and writes nothing.
+ * A refusal is plain words at $0 (the owner's run-start words, src/refusalwords.js) and writes nothing.
  * @param {{workdir: string, inputs: {n: number, label: string, value: string}[], ticket: {number: number, mcp: {server: string, tools: string[]}}}} o
  * A PULLS address reads the pull request the same way (`pull_request_read`) and also returns `pr` = `{url, record, reread}` for piece 12's run-start checkout: `record` is the
  * parsed MASKED reply (its `head.sha` is what the worktree is checked out at), `reread` reads it once more if the PR moved while the run was starting.
  * @returns {Promise<{ok: true, ticketText: string, record: RepoTicketRecord, pr?: {url: string, record: any, reread: () => Promise<any>}}|{ok: false, error: string}>}
  */
 export async function freezeRepoTicket({ workdir, inputs, ticket }) {
-  const tail = 'The run did not start. Nothing spent.';
   const found = repoTicketLine(inputs);
-  if (!found.ok) return { ok: false, error: `${found.error} ${tail}` };
+  if (!found.ok) return { ok: false, error: found.error };
   const { line } = found;
-  const fail = (/** @type {string} */ m) => ({ ok: /** @type {const} */ (false), error: `Input "${line.label}": ${m}. ${tail}` });
+  const fail = (/** @type {string} */ m) => ({ ok: /** @type {const} */ (false), error: refusalWords('run-start-input', 'failed', { label: line.label, error: m }) });
   const rel = ticketInputRel(line.label);
   // the folder name must be ours: a repo that tracks it (or links it out of the tree) would carry the write elsewhere
   let tracked = '';
-  try { tracked = execFileSync('git', ['-C', workdir, 'ls-files', '--', TICKET_INPUT_DIR], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch (e) { return fail(`git could not be read in ${workdir}: ${String(/** @type {any} */ (e)?.message ?? e).split('\n')[0]}`); }
+  try { tracked = execFileSync('git', ['-C', workdir, 'ls-files', '--', TICKET_INPUT_DIR], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch (e) { return fail(refusalWords('ticket-freeze', 'git-unread', { dir: workdir, why: String(/** @type {any} */ (e)?.message ?? e).split('\n')[0] })); }
   const dir = join(workdir, TICKET_INPUT_DIR);
   let st = null;
   try { st = lstatSync(dir); } catch { st = null; }
-  if (tracked !== '' || (st !== null && !st.isDirectory())) return fail(`${TICKET_INPUT_DIR} is already in this repository, and bareloop keeps the ticket there - rename it, then start the run again`);
+  if (tracked !== '' || (st !== null && !st.isDirectory())) return fail(refusalWords('ticket-freeze', 'dir-taken', { dir: TICKET_INPUT_DIR }));
   const kind = /** @type {{kind: 'issue'|'pull'}} */ (parseTicketList(line.value)).kind;
   const proof = proveTicketLine(ticket.mcp, {}, kind);
   if (!proof.ok) return fail(proof.error);
@@ -90,7 +90,7 @@ export async function freezeRepoTicket({ workdir, inputs, ticket }) {
     const file = join(workdir, rel);
     rmSync(file, { force: true }); // a leftover link or file from an earlier run of this worktree is replaced, never written through
     writeFileSync(file, t.ticket.text);
-  } catch (e) { return fail(`the ticket could not be written (${String(/** @type {any} */ (e)?.message ?? e).split('\n')[0]})`); }
+  } catch (e) { return fail(refusalWords('ticket-freeze', 'write-failed', { why: String(/** @type {any} */ (e)?.message ?? e).split('\n')[0] })); }
   const k = t.ticket;
   /** @type {{url: string, record: any, reread: () => Promise<any>}|undefined} */
   const pr = kind === 'pull' ? { url: k.url, record: prRecordOfTicket(k) ?? {}, reread: async () => { const again = await readTicket({ mcp: ticket.mcp, listUrl: line.value, number: ticket.number }); return again.ok ? prRecordOfTicket(again.ticket) : null; } } : undefined;

@@ -187,7 +187,7 @@ export const REFUSAL_WORDS = {
   'input-not-utf8': (f) => rubricAt(f, WORDS.notText(f.path)),
   'input-not-text': (f) => rubricAt(f, WORDS.notText(f.path)),
   // the run start's fresh copy of the web inputs (src/source.js refreezeUrlInputs) and of the files the run wrote (commitFrozenFiles)
-  'run-start-input/no-ticket-list': () => `This job reads a ticket, but none of its Inputs is the issues or pulls page of a GitHub repository (owner/repo/issues or owner/repo/pulls). ${NOT_STARTED}`,
+  'run-start-input/no-ticket-list': () => `This job reads a ticket, but none of its Inputs (after the repo) is the issues or pulls page of a GitHub repository (owner/repo/issues or owner/repo/pulls). ${NOT_STARTED}`,
   'run-start-input/many-ticket-lists': () => `This job reads one ticket, but more than one of its Inputs is a GitHub issues or pulls address. ${NOT_STARTED}`,
   'run-start-input/failed': (f) => `Input "${f.label}": ${f.error}. ${NOT_STARTED}`,
   'run-start-input/secret': (f) => `Input "${f.label}": ${WORDS.pageSecret(f.url, f.names)} ${NOT_STARTED}`,
@@ -393,6 +393,12 @@ export const REFUSAL_WORDS = {
   'pr-checkout/remote-login': (f) => `The remote ${f.remote} (${f.url}) has a login in its address, which bareloop will not use; use an ssh address or a git credential helper. ${NOTHING_SPENT}`,
   'pr-checkout/timeout': (f) => `Fetching pull request #${f.number} took longer than ${f.seconds} seconds. ${NOTHING_SPENT}`,
   'pr-checkout/moved': () => `The pull request changed while the run was starting. Run it again. ${NOTHING_SPENT}`,
+  // the $0 proof of a repo job's ticket line and its freeze at the run's start (src/ticketrepo.js); the freeze ends with the "Input ...: ..." row `run-start-input/failed`
+  'ticket-line/not-in-config': (f) => `${f.server} is not in ~/.mcp.json`,
+  'ticket-line/tool-not-signed': (f) => `${f.tool}, the tool that reads ${f.what}, is not among the tools this job signed`,
+  'ticket-freeze/git-unread': (f) => `git could not be read in ${f.dir}: ${f.why}`,
+  'ticket-freeze/dir-taken': (f) => `${f.dir} is already in this repository, and bareloop keeps the ticket there - rename it, then start the run again`,
+  'ticket-freeze/write-failed': (f) => `the ticket could not be written (${f.why})`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
