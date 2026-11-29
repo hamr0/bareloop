@@ -14,6 +14,20 @@ const SPEND_CAP = 'the spend cap was reached';
 /** the last sentence of every refusal at a run's start */
 const NOT_STARTED = 'The run did not start. Nothing spent.';
 
+/** the sentences said by more than one place (a source file, a repo input line, a rubric input line): one wording each, the rows only add where the sentence is said */
+const WORDS = {
+  symlink: (/** @type {unknown} */ p) => `${p} is a link to another file or folder. bareloop won't follow links. Use the real path instead.`,
+  envFile: (/** @type {unknown} */ p) => `${p} is an environment file (it can hold secrets). bareloop never reads those, whatever is in them. Use a different file.`,
+  tooBig: (/** @type {unknown} */ p, /** @type {unknown} */ size, /** @type {unknown} */ max) => `${p} is ${size} MB, more than the ${max} MB a run can read in full. Use a smaller file.`,
+  notText: (/** @type {unknown} */ p) => `${p} is not a plain text file. bareloop reads text files only for now (not PDF or Word). Convert it to text, then try again.`,
+  missing: (/** @type {unknown} */ p) => `${p} does not exist or cannot be read. Check the path and try again.`,
+  pageSecret: (/** @type {unknown} */ url, /** @type {unknown} */ names) => `the page at ${url} carries a known secret shape (${names}) - refused, secrets never enter a job.`,
+  readNewCommit: (/** @type {unknown} */ dir) => `bareloop could not read the commit it just made in ${dir}. Check that git works there and try again.`,
+};
+/** the start of a repo-job Inputs refusal, and the frame of a rubric-job Inputs refusal */
+const inputsAt = (/** @type {Facts} */ f) => `Inputs, line ${f.line}: `;
+const rubricAt = (/** @type {Facts} */ f, /** @type {string} */ s) => `line ${f.line}: ${s} Nothing spent.`;
+
 /** the answer words a Destination question ends with (said once, here; the panel's question box cuts them off and has the buttons instead) */
 export const DEST_ANSWER = ' Type yes to set it, or no to keep it as it is.';
 /** the answer words of the closed question about a line that names no file (the panel's box shows the question without them and has the button and the box instead) */
@@ -84,13 +98,13 @@ export const REFUSAL_WORDS = {
   'source-unreadable/secret-in-link': (f) => `The link contains something that looks like a secret key. bareloop never copies secrets. Remove it from the link, then try again.`,
   'source-unreadable/secret-in-redirect': (f) => `The page sent bareloop on to a link that contains something that looks like a secret key. bareloop never copies secrets, so it stopped. Use a link without it.`,
   'source-env-file/page': (f) => `${f.url} is an environment file (it can hold secrets). bareloop never reads those. Use a different page.`,
-  'source-unreadable/missing': (f) => `${f.source} does not exist or cannot be read. Check the path and try again.`,
-  'source-symlink/source': (f) => `${f.source} is a link to another file or folder. bareloop won't follow links. Use the real path instead.`,
+  'source-unreadable/missing': (f) => WORDS.missing(f.source),
+  'source-symlink/source': (f) => WORDS.symlink(f.source),
   'source-is-linked-worktree': (f) => `${f.dir}/.git is a file, not a folder, so this is a linked git worktree or a submodule. bareloop can't work from it safely. Point Source at the main copy of the repo instead.`,
   'source-untracked-in-repo': (f) => `${f.source} is inside the git repo at ${f.repo}, but git does not track anything in it, so a repo job would not see its files — commit the files, or point Source at a folder outside the repo`,
-  'source-env-file/file': (f) => `${f.source} is an environment file (it can hold secrets). bareloop never reads those, whatever is in them. Use a different file.`,
-  'source-file-oversize/file': (f) => `${f.source} is ${f.sizeMb} MB, more than the ${f.maxMb} MB a run can read in full. Use a smaller file.`,
-  'source-not-text/file': (f) => `${f.source} is not a plain text file. bareloop reads text files only for now (not PDF or Word). Convert it to text, then try again.`,
+  'source-env-file/file': (f) => WORDS.envFile(f.source),
+  'source-file-oversize/file': (f) => WORDS.tooBig(f.source, f.sizeMb, f.maxMb),
+  'source-not-text/file': (f) => WORDS.notText(f.source),
   'source-unreadable/unknown-kind': (f) => `${f.source} is not a file, a folder or a web address (http or https). Check what you typed.`,
   'source-carries-secret': (f) => `${f.count} file(s) contain something that looks like a secret key, so bareloop copied nothing: ${f.list}. Remove the secret from those files, then try again.`,
   'source-worktree-failed': (f) => `bareloop could not make a separate working copy of the repo in ${f.repo}. The repo needs at least one commit. Check that and try again.`,
@@ -99,7 +113,7 @@ export const REFUSAL_WORDS = {
   'source-git-failed/start': (f) => `bareloop could not start its private copy in ${f.dir}. Check that git works there and try again.`,
   'source-git-failed/add': (f) => `bareloop could not add the files to its private copy in ${f.dir}. Check that git works there and try again.`,
   'source-git-failed/save': (f) => `bareloop could not save its private copy in ${f.dir}. Check that git works there and try again.`,
-  'source-git-failed/read-new-commit': (f) => `bareloop could not read the commit it just made in ${f.dir}. Check that git works there and try again.`,
+  'source-git-failed/read-new-commit': (f) => WORDS.readNewCommit(f.dir),
   'source-git-failed/list-copy': (f) => `bareloop could not list the files in its private copy in ${f.dir}. Check that git works there and try again.`,
   'source-seed-incomplete': (f) => `${f.count} file(s) did not make it into bareloop's private copy of the source: ${f.list}. Nothing was run. Try again; if it repeats, check that git works.`,
   'destination-exists/every-name': (f) => `${f.destination} already has a file for every name bareloop tries today (up to -${f.maxSameDay}). bareloop never overwrites your files. Move or rename some of them, then try again.`,
@@ -125,6 +139,50 @@ export const REFUSAL_WORDS = {
   'source-manifest-unreadable': (f) => `bareloop could not read its saved source record ${f.path}. Check that the file can be read, then try again.`,
   'source-manifest-invalid/not-json': (f) => `bareloop's saved source record ${f.path} is damaged (it is not valid JSON). Start the job again.`,
   'source-manifest-invalid/not-object': (f) => `bareloop's saved source record ${f.path} is damaged (it is not a JSON object). Start the job again.`,
+  // the repo-job Inputs lines (src/source.js proveInputFiles): each refusal names the line
+  'inputs-check/repo-required': () => 'Inputs, line 1: the repo is required',
+  'inputs-check/repo-relative': (f) => `${inputsAt(f)}the repo must be an absolute path, like /home/me/myrepo`,
+  'inputs-check/repo-missing': (f) => `${inputsAt(f)}${f.repo} does not exist`,
+  'inputs-check/repo-not-folder': (f) => `${inputsAt(f)}${f.repo} is not a folder \u2014 line 1 is the repo`,
+  'inputs-check/repo-not-in-git': (f) => `${inputsAt(f)}${f.repo} is not inside a git repo, so the other inputs cannot be checked`,
+  'inputs-check/second-ticket': (f) => `${inputsAt(f)}only one ticket address per job - a second issues or pulls address is not read`,
+  'inputs-check/ticket': (f) => `${inputsAt(f)}${f.error}`,
+  'inputs-check/outside-repo': (f) => `${inputsAt(f)}only files inside the repo for now`,
+  'inputs-check/not-in-repo': (f) => `${inputsAt(f)}${f.value} does not exist in the repo`,
+  'inputs-check/symlink': (f) => `${inputsAt(f)}${WORDS.symlink(f.value)}`,
+  'inputs-check/untracked': (f) => `${inputsAt(f)}${f.value} is not tracked by git \u2014 a repo job only sees tracked files; commit it first`,
+  'inputs-check/env-file': (f) => `${inputsAt(f)}${WORDS.envFile(f.value)}`,
+  'inputs-check/oversize': (f) => `${inputsAt(f)}${WORDS.tooBig(f.value, f.sizeMb, f.maxMb)}`,
+  'inputs-check/not-text': (f) => `${inputsAt(f)}${WORDS.notText(f.value)}`,
+  // the rubric-job Inputs lines (src/source.js proveRubricInputs): the code is the row's own, every one ends "Nothing spent."
+  'inputs-missing': () => 'Inputs is required. Nothing spent.',
+  'web-input': (f) => rubricAt(f, 'a search, or an address that is not http or https, is not an input yet.'),
+  'label-repeat': (f) => rubricAt(f, `the label "${f.label}" is already used by an earlier line.`),
+  'input-url-unreadable': (f) => rubricAt(f, `${f.error}.`),
+  'input-url-secret': (f) => rubricAt(f, WORDS.pageSecret(f.url, f.names)),
+  'input-not-absolute': (f) => rubricAt(f, `${f.value} must be the full path of a file, like /home/me/notes.md.`),
+  'input-missing': (f) => rubricAt(f, WORDS.missing(f.path)),
+  'input-symlink': (f) => rubricAt(f, WORDS.symlink(f.path)),
+  'input-not-file': (f) => rubricAt(f, `${f.path} is not a file \u2014 each input line is one file.`),
+  'input-env-file': (f) => rubricAt(f, WORDS.envFile(f.path)),
+  'input-oversize': (f) => rubricAt(f, WORDS.tooBig(f.path, f.sizeMb, f.maxMb)),
+  'input-not-utf8': (f) => rubricAt(f, WORDS.notText(f.path)),
+  'input-not-text': (f) => rubricAt(f, WORDS.notText(f.path)),
+  // the run start's fresh copy of the web inputs (src/source.js refreezeUrlInputs) and of the files the run wrote (commitFrozenFiles)
+  'run-start-input/no-ticket-list': () => `This job reads a ticket, but none of its Inputs is the issues or pulls page of a GitHub repository (owner/repo/issues or owner/repo/pulls). ${NOT_STARTED}`,
+  'run-start-input/many-ticket-lists': () => `This job reads one ticket, but more than one of its Inputs is a GitHub issues or pulls address. ${NOT_STARTED}`,
+  'run-start-input/failed': (f) => `Input "${f.label}": ${f.error}. ${NOT_STARTED}`,
+  'run-start-input/secret': (f) => `Input "${f.label}": ${WORDS.pageSecret(f.url, f.names)} ${NOT_STARTED}`,
+  'run-start-input/stage': (f) => `the fresh page copy could not be staged: ${f.err}. ${NOT_STARTED}`,
+  'run-start-input/commit': (f) => `the fresh page copy could not be committed: ${f.err}. ${NOT_STARTED}`,
+  'run-start-input/read-commit': (f) => `${WORDS.readNewCommit(f.dir)} (details: ${f.err}) ${NOT_STARTED}`,
+  'run-start-files/stage': (f) => `the files written at the run's start could not be staged: ${f.err}`,
+  'run-start-files/commit': (f) => `the files written at the run's start could not be committed: ${f.err}`,
+  // the copy has no installed packages (src/source.js missingDependencies), and the stop for a job on a source that is not a code project
+  'deps-missing': (f) => `${f.rel === '' ? 'package.json' : `${f.rel}/package.json`} lists dependencies but the copy has no node_modules`,
+  'not-a-repo/file': () => 'This file is inside a git repo, and Deterministic is picked: that needs the repo folder as Source. If you meant Rubric, pick Rubric and Revise. Nothing spent.',
+  'not-a-repo/folder': () => "Source is a plain folder, not a code project (no git repo found). bareloop can't check this kind of job yet. Nothing spent.",
+  'not-a-repo/other': () => "Source is not a code project (no git repo found). bareloop can't check this kind of job yet. Nothing spent.",
   // a sheet check in a run (src/sheetrun.js); the last sentence of a run-start refusal is NOT_STARTED
   'sheet-run/not-started': () => NOT_STARTED,
   'sheet-run/commit-failed': (f) => `${f.error}. ${NOT_STARTED}`,

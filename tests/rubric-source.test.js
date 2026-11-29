@@ -78,11 +78,11 @@ test('refusals: relative path, missing, folder, symlink, env file, oversize, non
     [{ label: 'X', value: 'notes.md' }, /must be the full path of a file/],
     [{ label: 'X', value: join(dir, 'nope.md') }, /does not exist/],
     [{ label: 'X', value: dir }, /is not a file/],
-    [{ label: 'X', value: link }, /symlink/],
+    [{ label: 'X', value: link }, /is a link to another file or folder/],
     [{ label: 'X', value: env }, /environment file/],
-    [{ label: 'X', value: big }, /MiB limit/],
-    [{ label: 'X', value: latin }, /not UTF-8 text/],
-    [{ label: 'X', value: nul }, /not a text file/],
+    [{ label: 'X', value: big }, /MB a run can read in full/],
+    [{ label: 'X', value: latin }, /not a plain text file/],
+    [{ label: 'X', value: nul }, /not a plain text file/],
     [{ label: 'changelog', value: file, dup: true }, /already used by an earlier line/],
   ];
   for (const [bad, re] of cases) {

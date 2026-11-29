@@ -984,7 +984,7 @@ export function missingDependencies(treeDir, sourceSubdir = '') {
       lockFile: lock ? lock.file : null,
       manager: installCmd.split(' ')[0],
       command: rel === '' ? installCmd : `cd ${rel} && ${installCmd}`,
-      reason: `${rel === '' ? 'package.json' : `${rel}/package.json`} lists dependencies but the copy has no node_modules`,
+      reason: refuse('deps-missing', { rel }).stop,
     };
   }
   return null;
@@ -1354,9 +1354,9 @@ export function frontDoorFromManifest(read) {
  * @returns {string}
  */
 export function nonRepoSourceMessage(kind) {
-  if (kind === 'file') return 'This file is inside a git repo, and Deterministic is picked: that needs the repo folder as Source. If you meant Rubric, pick Rubric and Revise. Nothing spent.';
-  if (kind === 'folder') return "Source is a plain folder, not a code project (no git repo found). bareloop can't check this kind of job yet. Nothing spent.";
-  return "Source is not a code project (no git repo found). bareloop can't check this kind of job yet. Nothing spent.";
+  if (kind === 'file') return refuse('not-a-repo', 'file', {}).stop;
+  if (kind === 'folder') return refuse('not-a-repo', 'folder', {}).stop;
+  return refuse('not-a-repo', 'other', {}).stop;
 }
 
 /**
@@ -1379,19 +1379,19 @@ export function nonRepoSourceMessage(kind) {
  */
 export async function proveInputFiles(inputs, opts = {}) {
   const first = inputs[0];
-  if (!first) return { ok: false, error: 'Inputs, line 1: the repo is required' };
-  /** @param {number} n @param {string} msg @returns {{ok: false, error: string}} */
-  const bad = (n, msg) => ({ ok: false, error: `Inputs, line ${n}: ${msg}` });
-  if (/^https?:\/\//i.test(first.value) || !isAbsolute(first.value)) return bad(1, 'the repo must be an absolute path, like /home/me/myrepo');
+  /** @param {SourceRefusal} r @returns {{ok: false, error: string}} */
+  const bad = (r) => ({ ok: false, error: r.stop });
+  if (!first) return bad(refuse('inputs-check', 'repo-required', {}));
+  if (/^https?:\/\//i.test(first.value) || !isAbsolute(first.value)) return bad(refuse('inputs-check', 'repo-relative', { line: 1 }));
   const repo = resolve(first.value);
   let st;
-  try { st = lstatSync(repo); } catch { return bad(1, `${repo} does not exist`); }
+  try { st = lstatSync(repo); } catch { return bad(refuse('inputs-check', 'repo-missing', { line: 1, repo })); }
   // line 1 alone is the repo the job works on; whether it IS a code repo is the source door's own refusal (and
   // `nonRepoSourceMessage`) downstream — only lines 2+ need a git tree to be proven against
   const found = st.isDirectory() ? nearestGitAncestor(repo) : null;
   if (inputs.length === 1) return { ok: true, repo, root: found && !found.isFile ? found.dir : null };
-  if (!st.isDirectory()) return bad(1, `${repo} is not a folder — line 1 is the repo`);
-  if (found === null || found.isFile) return bad(1, `${repo} is not inside a git repo, so the other inputs cannot be checked`);
+  if (!st.isDirectory()) return bad(refuse('inputs-check', 'repo-not-folder', { line: 1, repo }));
+  if (found === null || found.isFile) return bad(refuse('inputs-check', 'repo-not-in-git', { line: 1, repo }));
   const root = found.dir;
   const rootReal = await realpath(root);
   const repoReal = await realpath(repo);
@@ -1399,34 +1399,34 @@ export async function proveInputFiles(inputs, opts = {}) {
   for (const inp of inputs.slice(1)) {
     const { n, label, value } = inp;
     if (opts.mcp !== undefined && parseTicketList(value).ok) {
-      if (++ticketLines > 1) return bad(n, 'only one ticket address per job - a second issues or pulls address is not read');
+      if (++ticketLines > 1) return bad(refuse('inputs-check', 'second-ticket', { line: n }));
       const listed = parseTicketList(value);
       const proof = proveTicketLine(opts.mcp, opts.configPath === undefined ? {} : { configPath: opts.configPath }, listed.ok ? listed.kind : 'issue');
-      if (!proof.ok) return bad(n, proof.error);
+      if (!proof.ok) return bad(refuse('inputs-check', 'ticket', { line: n, error: proof.error }));
       continue;
     }
-    if (/^search$/i.test(label) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return bad(n, 'only files inside the repo for now');
+    if (/^search$/i.test(label) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return bad(refuse('inputs-check', 'outside-repo', { line: n }));
     // like-for-like: resolve against the repo as the REAL filesystem sees it, so a repo reached through a symlinked parent
     // compares against `rootReal` in the same spelling (a symlinked INPUT FILE is still refused below, by lstat)
     const abs = resolve(repoReal, value);
     const outside = (/** @type {string} */ p) => !(p === rootReal || p.startsWith(`${rootReal}${sep}`));
-    if (outside(abs)) return bad(n, 'only files inside the repo for now');
+    if (outside(abs)) return bad(refuse('inputs-check', 'outside-repo', { line: n }));
     let ls;
-    try { ls = await lstat(abs); } catch { return bad(n, `${value} does not exist in the repo`); }
-    if (ls.isSymbolicLink()) return bad(n, `${value} is a symlink — refused, never followed`);
+    try { ls = await lstat(abs); } catch { return bad(refuse('inputs-check', 'not-in-repo', { line: n, value })); }
+    if (ls.isSymbolicLink()) return bad(refuse('inputs-check', 'symlink', { line: n, value }));
     let real;
-    try { real = await realpath(abs); } catch { return bad(n, `${value} does not exist in the repo`); }
-    if (outside(real)) return bad(n, 'only files inside the repo for now');
+    try { real = await realpath(abs); } catch { return bad(refuse('inputs-check', 'not-in-repo', { line: n, value })); }
+    if (outside(real)) return bad(refuse('inputs-check', 'outside-repo', { line: n }));
     const rel = relative(rootReal, abs).split(sep).join('/');
     const tracked = await git(root, ['ls-files', '-z', '--', rel === '' ? '.' : rel]);
     if (!tracked.ok || tracked.out.split('\0').filter(Boolean).length === 0) {
-      return bad(n, `${value} is not tracked by git — a repo job only sees tracked files; commit it first`);
+      return bad(refuse('inputs-check', 'untracked', { line: n, value }));
     }
     if (ls.isDirectory()) continue;
-    if (ENV_FILE.test(basename(abs))) return bad(n, `${value} is an environment file — refused by NAME, whatever it contains (secrets never enter a job)`);
-    if (ls.size > MAX_BUFFER) return bad(n, `${value} is over the ${MAX_BUFFER}B per-file ceiling`);
+    if (ENV_FILE.test(basename(abs))) return bad(refuse('inputs-check', 'env-file', { line: n, value }));
+    if (ls.size > MAX_BUFFER) return bad(refuse('inputs-check', 'oversize', { line: n, value, sizeMb: overLimitMb(ls.size), maxMb: MAX_BUFFER / 1048576 }));
     const buf = await readFile(abs);
-    if (hasNulByte(buf.subarray(0, 8192))) return bad(n, `${value} is not a text file — text only for now`);
+    if (hasNulByte(buf.subarray(0, 8192))) return bad(refuse('inputs-check', 'not-text', { line: n, value }));
     // a secret-shaped CONTENT is not refused (P6 worktree repo door, hamr 2026-10-05 Q2=A, same ruling for inputs): the file is
     // the person's own, left in place; bareloop masks a secret wherever IT records one (`redactSecrets`, the one inventory) and
     // never copies this file's text into a record — only its path travels. `.env` by name and symlinks stay refused above.
@@ -1462,9 +1462,9 @@ export function isRubricFilesManifest(manifest) {
  * @returns {Promise<{ok: true, prep: {stop: null, into: string, tree: string, manifestPath: string, manifest: Record<string, any>}}|{ok: false, error: string, code: string, attempts?: {chars: number, ms: number, head: string}[]}>}
  */
 export async function proveRubricInputs({ inputs, into, destination, fetchUrl = (u) => fetchPageText(u) }) {
-  /** @param {string} code @param {number} n @param {string} msg @returns {{ok: false, error: string, code: string}} */
-  const bad = (code, n, msg) => ({ ok: false, code, error: `line ${n}: ${msg} Nothing spent.` });
-  if (!Array.isArray(inputs) || inputs.length === 0) return { ok: false, code: 'inputs-missing', error: 'Inputs is required. Nothing spent.' };
+  /** @param {SourceRefusal} r @returns {{ok: false, error: string, code: string}} */
+  const bad = (r) => ({ ok: false, code: r.code, error: r.stop });
+  if (!Array.isArray(inputs) || inputs.length === 0) return bad(refuse('inputs-missing', {}));
   /** @type {Set<string>} */
   const labels = new Set();
   /** @type {{label: string, name: string, buf: Buffer, url?: string}[]} */
@@ -1475,34 +1475,34 @@ export async function proveRubricInputs({ inputs, into, destination, fetchUrl = 
   for (const inp of inputs) {
     const { n, label, value } = inp;
     if (/^search$/i.test(label) || (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) && !isWebUrl(value))) {
-      return bad('web-input', n, 'a search, or an address that is not http or https, is not an input yet.');
+      return bad(refuse('web-input', { line: n }));
     }
-    if (labels.has(label.toLowerCase())) return bad('label-repeat', n, `the label "${label}" is already used by an earlier line.`);
+    if (labels.has(label.toLowerCase())) return bad(refuse('label-repeat', { line: n, label }));
     labels.add(label.toLowerCase());
     if (isWebUrl(value)) {
       const got = await fetchUrl(value.trim());
-      if (!got.ok) return { ...bad('input-url-unreadable', n, `${got.error.replace(/(?<![.\s])[.\s]+$/, '')}.`), ...(got.attempts?.length ? { attempts: got.attempts } : {}) };
+      if (!got.ok) return { ...bad(refuse('input-url-unreadable', { line: n, error: got.error.replace(/(?<![.\s])[.\s]+$/, '') })), ...(got.attempts?.length ? { attempts: got.attempts } : {}) };
       const pageBuf = Buffer.from(got.text, 'utf8');
       const leak = secretPatternNames(got.text);
-      if (leak.length) return bad('input-url-secret', n, `the page at ${got.url} carries a known secret shape (${leak.join(', ')}) - refused, secrets never enter a job.`);
+      if (leak.length) return bad(refuse('input-url-secret', { line: n, url: got.url, names: leak.join(', ') }));
       const stem = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'page';
       const pageName = names.has(`${stem}.txt`) ? `${n}-${stem}.txt` : `${stem}.txt`;
       names.add(pageName);
       staged.push({ label, name: pageName, buf: pageBuf, url: got.url });
       continue;
     }
-    if (!isAbsolute(value)) return bad('input-not-absolute', n, `${value} must be the full path of a file, like /home/me/notes.md.`);
+    if (!isAbsolute(value)) return bad(refuse('input-not-absolute', { line: n, value }));
     const abs = resolve(value);
     let ls;
-    try { ls = await lstat(abs); } catch { return bad('input-missing', n, `${abs} does not exist.`); }
-    if (ls.isSymbolicLink()) return bad('input-symlink', n, `${abs} is a symlink — refused, never followed.`);
-    if (!ls.isFile()) return bad('input-not-file', n, `${abs} is not a file — each input line is one file.`);
+    try { ls = await lstat(abs); } catch { return bad(refuse('input-missing', { line: n, path: abs })); }
+    if (ls.isSymbolicLink()) return bad(refuse('input-symlink', { line: n, path: abs }));
+    if (!ls.isFile()) return bad(refuse('input-not-file', { line: n, path: abs }));
     const base = basename(abs);
-    if (ENV_FILE.test(base)) return bad('input-env-file', n, `${abs} is an environment file — refused by name, whatever it contains.`);
-    if (ls.size > RUBRIC_INPUT_MAX_BYTES) return bad('input-oversize', n, `${abs} is over the ${RUBRIC_INPUT_MAX_BYTES / (1024 * 1024)} MiB limit for a quoted input.`);
+    if (ENV_FILE.test(base)) return bad(refuse('input-env-file', { line: n, path: abs }));
+    if (ls.size > RUBRIC_INPUT_MAX_BYTES) return bad(refuse('input-oversize', { line: n, path: abs, sizeMb: overLimitMb(ls.size), maxMb: RUBRIC_INPUT_MAX_BYTES / 1048576 }));
     const buf = await readFile(abs);
-    try { utf8.decode(buf); } catch { return bad('input-not-utf8', n, `${abs} is not UTF-8 text — text files only for now.`); }
-    if (hasNulByte(buf)) return bad('input-not-text', n, `${abs} is not a text file — text files only for now.`);
+    try { utf8.decode(buf); } catch { return bad(refuse('input-not-utf8', { line: n, path: abs })); }
+    if (hasNulByte(buf)) return bad(refuse('input-not-text', { line: n, path: abs }));
     // two files with one name keep the line number in front, so neither overwrites the other under input/
     const name = names.has(base) ? `${n}-${base}` : base;
     names.add(name);
@@ -1575,29 +1575,29 @@ export async function refreezeUrlInputs({ into, fetchUrl = (u) => fetchPageText(
   const listRows = ticket === undefined ? [] : rows.filter((/** @type {any} */ r) => parseTicketList(r.url).ok);
   if (ticket !== undefined && listRows.length !== 1) {
     return { ok: false, error: listRows.length === 0
-      ? 'This job reads a ticket, but none of its Inputs is the issues or pulls page of a GitHub repository (owner/repo/issues or owner/repo/pulls). The run did not start. Nothing spent.'
-      : 'This job reads one ticket, but more than one of its Inputs is a GitHub issues or pulls address. The run did not start. Nothing spent.' };
+      ? refuse('run-start-input', 'no-ticket-list', {}).stop
+      : refuse('run-start-input', 'many-ticket-lists', {}).stop };
   }
   for (const row of rows) {
     if (ticket !== undefined && listRows[0] === row) {
       const t = await readTicket({ mcp: ticket.mcp, listUrl: row.url, number: ticket.number });
-      if (!t.ok) return { ok: false, error: `Input "${row.label}": ${t.error}. The run did not start. Nothing spent.` };
+      if (!t.ok) return { ok: false, error: refuse('run-start-input', 'failed', { label: row.label, error: t.error }).stop };
       fresh.push({ row, buf: Buffer.from(t.ticket.text, 'utf8'), ticket: t.ticket });
       continue;
     }
     const got = await fetchUrl(row.url);
-    if (!got.ok) return { ok: false, error: `Input "${row.label}": ${got.error}. The run did not start. Nothing spent.` };
+    if (!got.ok) return { ok: false, error: refuse('run-start-input', 'failed', { label: row.label, error: got.error }).stop };
     const leak = secretPatternNames(got.text);
-    if (leak.length) return { ok: false, error: `Input "${row.label}": the page at ${got.url} carries a known secret shape (${leak.join(', ')}) - refused, secrets never enter a job. The run did not start. Nothing spent.` };
+    if (leak.length) return { ok: false, error: refuse('run-start-input', 'secret', { label: row.label, url: got.url, names: leak.join(', ') }).stop };
     fresh.push({ row, buf: Buffer.from(got.text, 'utf8') });
   }
   for (const f of fresh) await writeFile(join(tree, f.row.rel), f.buf);
   const add = await git(tree, [...NO_HOOKS, 'add', '-A', '-f']);
-  if (!add.ok) return { ok: false, error: `the fresh page copy could not be staged: ${add.err}. The run did not start. Nothing spent.` };
+  if (!add.ok) return { ok: false, error: refuse('run-start-input', 'stage', { err: add.err }).stop };
   const commit = await git(tree, [...GIT_IDENTITY, ...NO_HOOKS, 'commit', '-q', '--allow-empty', '-m', 'bareloop: run start - fresh copy of the web inputs']);
-  if (!commit.ok) return { ok: false, error: `the fresh page copy could not be committed: ${commit.err}. The run did not start. Nothing spent.` };
+  if (!commit.ok) return { ok: false, error: refuse('run-start-input', 'commit', { err: commit.err }).stop };
   const head = await git(tree, ['rev-parse', 'HEAD']);
-  if (!head.ok) return { ok: false, error: `git rev-parse HEAD failed in ${tree}: ${head.err}. The run did not start. Nothing spent.` };
+  if (!head.ok) return { ok: false, error: refuse('run-start-input', 'read-commit', { dir: tree, err: head.err }).stop };
   const seed = head.out.trim();
   const byLabel = new Map(fresh.map((f) => [f.row.label, f.buf]));
   const ticketByLabel = new Map(fresh.filter((f) => f.ticket !== undefined).map((f) => [f.row.label, /** @type {import('./ticket.js').Ticket} */ (f.ticket)]));
@@ -1629,11 +1629,11 @@ export async function refreezeUrlInputs({ into, fetchUrl = (u) => fetchPageText(
  */
 export async function commitFrozenFiles(tree, message) {
   const add = await git(tree, [...NO_HOOKS, 'add', '-A', '-f']);
-  if (!add.ok) return { ok: false, error: `the files written at the run's start could not be staged: ${add.err}` };
+  if (!add.ok) return { ok: false, error: refuse('run-start-files', 'stage', { err: add.err }).stop };
   const commit = await git(tree, [...GIT_IDENTITY, ...NO_HOOKS, 'commit', '-q', '--allow-empty', '-m', message]);
-  if (!commit.ok) return { ok: false, error: `the files written at the run's start could not be committed: ${commit.err}` };
+  if (!commit.ok) return { ok: false, error: refuse('run-start-files', 'commit', { err: commit.err }).stop };
   const head = await git(tree, ['rev-parse', 'HEAD']);
-  if (!head.ok) return { ok: false, error: `git rev-parse HEAD failed in ${tree}: ${head.err}` };
+  if (!head.ok) return { ok: false, error: refuse('source-git-failed', 'read-new-commit', { dir: tree, details: head.err }).stop };
   return { ok: true, seed: head.out.trim() };
 }
 

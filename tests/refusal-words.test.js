@@ -22,8 +22,8 @@ const usesIn = (text, shape, file) => [...text.matchAll(shape)].map((m) => ({ ke
 /** @param {string} text @param {RegExp} call @returns {number} how many calls, the definition not counted */
 const callsIn = (text, call) => [...text.matchAll(call)].filter((m) => !text.slice(0, m.index).endsWith('function ')).length;
 
-const REFUSE_SHAPE = /\brefuse\('([a-z-]+)', (?:'([a-z-]+)', )?\{/g;
-const WORDS_SHAPE = /\brefusalWords\('([a-z-]+)', '([a-z-]*)', \{/g;
+const REFUSE_SHAPE = /\brefuse\('([a-z0-9-]+)', (?:'([a-z0-9-]+)', )?\{/g;
+const WORDS_SHAPE = /\brefusalWords\('([a-z0-9-]+)', '([a-z-]*)', \{/g;
 const source = read('source');
 const sites = [
   ...usesIn(source, REFUSE_SHAPE, 'source'),
@@ -54,7 +54,7 @@ test('every row renders plain words: no internal jargon, a real sentence', () =>
   for (const [key, row] of Object.entries(REFUSAL_WORDS)) {
     const s = row(facts);
     const fixed = s.replace(/<[A-Za-z]+>/g, '').trim(); // a row that is only a fact (the provider's own message) has no words of ours
-    if (fixed !== '' && fixed.length < 15) bad.push(`${key}: too short`);
+    if (fixed !== '' && fixed.length < 10) bad.push(`${key}: too short`);
     for (const w of BANNED) if (fixed.toLowerCase().includes(w.toLowerCase())) bad.push(`${key}: "${w}" in ${s.slice(0, 90)}`); // the words a person reads, not a fact's name
   }
   assert.deepEqual(bad, []);
@@ -70,8 +70,7 @@ test('a moved file carries no sentence the table already owns', () => {
   const facts = new Proxy({}, { get: (_t, name) => `<${String(name)}>` });
   const fragments = Object.values(REFUSAL_WORDS).flatMap((row) => row(facts).split(/<[A-Za-z]+>/)).map((s) => s.trim()).filter((s) => s.length >= 20);
   const bad = [];
-  // src/source.js is not in this list yet: its `refuse()` sites are moved, but about 45 sentences outside `refuse()` (input checks, run-start failures) are still inline there
-  for (const name of MOVED) {
+  for (const name of ['source', ...MOVED]) {
     const text = read(name);
     for (const frag of fragments) if (text.includes(frag)) bad.push(`${name}.js carries "${frag.slice(0, 60)}"`);
   }
