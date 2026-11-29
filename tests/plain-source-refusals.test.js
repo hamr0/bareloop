@@ -1,91 +1,325 @@
-// Person-facing text must be plain words: no internal jargon. The words of src/source.js live in
-// src/refusalwords.js and are checked by tests/refusal-words.test.js (a list test, not a scan); the files
-// below are scanned until each one moves to that owner, and a file leaves this scan when it does.
+// Person-facing sentences live in src/refusalwords.js (one owner), not at the site that raises them. This guard reads EVERY file of src/ and bin/
+// (the TypeScript parser, so a string split over lines or joined with + is read whole, and a comment or a regex is never read as text) and fails on:
+//   A. a banned word of jargon in any sentence of any file but the developer CLIs, unless that exact sentence is listed in NOT_SHOWN;
+//   B. a sentence of two or more words written at its site in a file that is not listed in EXEMPT_FILES (a file that holds only prompts, descriptors, a
+//      words table, records or display lines), unless the sentence sits in a developer context (a throw or new Error, a red() descriptor, a tool description,
+//      a frozen table, a spine record) or that exact sentence is listed in SENTENCE_EXEMPT with a class.
+// Exemptions are whole sentences, never a piece of one. The list test (tests/refusal-words.test.js) checks the other direction: every site passes the table's code.
+// BARELOOP_OLD_SRC_DIR points the scan at a folder of older copies (used to show the test goes red).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { join, relative } from 'node:path';
+import ts from 'typescript';
 
 const BANNED = ['source door', 'frozen', 'seed commit', 'manifest', 'hard line', 'H7', 'writeScope', 'milestone', 'worktree rule', 'ceiling'];
-
-/** @param {string} s @param {number} start index of the opening quote @returns {number} index after the closing quote */
-function endOfString(s, start) {
-  const q = s[start];
-  let i = start + 1;
-  while (i < s.length) {
-    if (s[i] === '\\') { i += 2; continue; }
-    if (q === '`' && s.startsWith('${', i)) {
-      let depth = 1;
-      i += 2;
-      while (depth > 0 && i < s.length) { if (s[i] === '{') depth++; else if (s[i] === '}') depth--; i++; }
-      continue;
-    }
-    if (s[i] === q) return i + 1;
-    i++;
-  }
-  return i;
-}
-
-// These files mix person-facing text with code, so the scan
-// reads every quoted string on every non-comment line (the `${...}` parts removed) and checks the same banned words.
-// A string that is NOT shown to a person (a model prompt, a developer-only error) is listed in NOT_SHOWN by file and
-// a piece of its own words, so a new person-facing string with jargon fails here and has to be reworded.
-// BARELOOP_OLD_SRC_DIR points the scan at a folder of older copies (used to show the test goes red).
-// The developer-only command lines (authorrun, interviewrun) speak to an operator, not to the panel's person, so they are not scanned.
-const SCANNED = ['userrun', 'planrun', 'authorflow',
-  'authorscout', 'authoring'];
-// ('class-ceiling' is a red's code, not shown text.)
-const NOT_SHOWN = {
-  authorflow: ['frozen beside CONFIRM_MENU', 'the frozen instruction', 'needs a non-empty writeScope', 'writeScope'],
-  authoring: ['class-ceiling'],
-  authorscout: ['at the seed commit'],
-  planrun: ['readShim: this arm'],
-  userrun: ['--draft-spent-usd', 'SOURCE-MANIFEST-RED', 'WATCHDOG FAILED', 'SPINE LEAK', 'source manifest for the workdir'],
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const SRC = process.env.BARELOOP_OLD_SRC_DIR ?? join(ROOT, 'src');
+const BIN = process.env.BARELOOP_OLD_SRC_DIR ? null : join(ROOT, 'bin');
+/** the developer command lines speak to an operator, not to the panel's person: out of scope by ruling, both checks */
+const DEV_CLIS = ['src/authorrun.js', 'src/interviewrun.js', 'src/replay.js', 'src/u-watchdog.mjs', 'bin/bareloop.mjs'];
+/** files that hold only prompts a model reads, descriptors, one words table, records, or display and screen lines: the class that most of their sentences are */
+const EXEMPT_FILES = {
+  'src/ladder.js': 'prompt',
+  'src/ask.js': 'prompt',
+  'src/authorflow.js': 'prompt',
+  'src/authoring.js': 'descriptor',
+  'src/authorjob.js': 'dev throw',
+  'src/authorreadout.js': 'label',
+  'src/authorrun.js': 'dev CLI',
+  'src/authorscout.js': 'prompt',
+  'src/bridges.js': 'descriptor',
+  'src/bundle.js': 'other',
+  'src/bundlerun.js': 'label',
+  'src/carrynote.js': 'prompt',
+  'src/carrystore.js': 'prompt',
+  'src/checkblock.js': 'label',
+  'src/checklist.js': 'label',
+  'src/checkpick.js': 'prompt',
+  'src/checkwords.js': 'words owner',
+  'src/cli.js': 'label',
+  'src/config.js': 'descriptor',
+  'src/declaredclose.js': 'descriptor',
+  'src/destpoint.js': 'prompt',
+  'src/facts.js': 'descriptor',
+  'src/fencepointcall.js': 'prompt',
+  'src/guarddescriptions.js': 'descriptor',
+  'src/inputlook.js': 'prompt',
+  'src/interviewrun.js': 'dev CLI',
+  'src/invoke.js': 'dev CLI',
+  'src/job.js': 'descriptor',
+  'src/labelscan.js': 'prompt',
+  'src/launcher.js': 'label',
+  'src/learn.js': 'prompt',
+  'src/ledger.js': 'spine record',
+  'src/legs.js': 'descriptor',
+  'src/noteask.js': 'prompt',
+  'src/pagedropwords.js': 'words owner',
+  'src/pagemap.js': 'prompt',
+  'src/panel/authorroutes.js': 'label',
+  'src/panel/authorsession.js': 'label',
+  'src/panel/importroutes.js': 'label',
+  'src/panel/runroutes.js': 'label',
+  'src/panel/schedulestart.js': 'spine record',
+  'src/panel/server.js': 'label',
+  'src/panel/settingsroutes.js': 'label',
+  'src/panel/tickets.js': 'descriptor',
+  'src/planrun.js': 'prompt',
+  'src/promptregisters.js': 'descriptor',
+  'src/providers.js': 'other',
+  'src/questionbox.js': 'label',
+  'src/ralph.js': 'spine record',
+  'src/rangereview.js': 'prompt',
+  'src/readshim.js': 'prompt',
+  'src/replay.js': 'dev CLI',
+  'src/reviewdoor.js': 'spine record',
+  'src/reviewpick.js': 'prompt',
+  'src/root.js': 'prompt',
+  'src/rowedit.js': 'prompt',
+  'src/rubricstep.js': 'prompt',
+  'src/run.js': 'spine record',
+  'src/schedulewords.js': 'words owner',
+  'src/seednote.js': 'prompt',
+  'src/selection.js': 'prompt',
+  'src/shapelook.js': 'prompt',
+  'src/shaperows.js': 'label',
+  'src/sheetchecks.js': 'label',
+  'src/sheetclaims.js': 'descriptor',
+  'src/sheetlook.js': 'prompt',
+  'src/sheetoffer.js': 'prompt',
+  'src/sheetrows.js': 'descriptor',
+  'src/stagewords.js': 'words owner',
+  'src/thinking.js': 'label',
+  'src/ticketfilter.js': 'prompt',
+  'src/ticketshape.js': 'descriptor',
+  'src/tools.js': 'prompt',
+  'src/u-watchdog.mjs': 'dev CLI',
+  'src/userrun.js': 'label',
+  'src/validate.js': 'descriptor',
 };
 
-/** @param {string} s @returns {string} the text with every `${...}` (nested braces too) taken out */
-function withoutInterpolations(s) {
-  let out = '';
-  for (let i = 0; i < s.length; i++) {
-    if (s.startsWith('${', i)) {
-      let depth = 1;
-      i += 2;
-      while (depth > 0 && i < s.length) { if (s[i] === '{') depth++; else if (s[i] === '}') depth--; i++; }
-      i--;
-    } else out += s[i];
+/** @param {string} dir @param {string[]} out @returns {string[]} the .js and .mjs files below dir */
+function walk(dir, out = []) {
+  for (const n of readdirSync(dir)) {
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) walk(p, out); else if (/\.(js|mjs)$/.test(n)) out.push(p);
   }
   return out;
 }
 
-/** @param {string} line @returns {string[]} the words inside each quoted string on one line */
-function stringsOf(line) {
+/** where a literal sits: the nearest call, new, throw, property or variable that holds it, as a short key */
+function contextOf(/** @type {any} */ node) {
+  const parts = [];
+  let n = node.parent;
+  for (let depth = 0; n && depth < 12; depth++, n = n.parent) {
+    if (ts.isNewExpression(n) && ts.isIdentifier(n.expression)) { parts.push(`new:${n.expression.text}`); break; }
+    if (ts.isCallExpression(n)) { const e = n.expression; parts.push(`call:${ts.isIdentifier(e) ? e.text : ts.isPropertyAccessExpression(e) ? e.name.text : '?'}`); break; }
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) { parts.push(`var:${n.name.text}`); break; }
+    if (ts.isPropertyAssignment(n)) parts.push(`prop:${ts.isIdentifier(n.name) || ts.isStringLiteral(n.name) ? n.name.text : '?'}`);
+    if (ts.isThrowStatement(n)) { parts.push('throw'); break; }
+  }
+  return parts.join('>');
+}
+
+/** a sentence in a developer context: a thrown error, a red() descriptor, a tool or field description, a frozen table, a spine record, a programmer-error marker */
+const isDevContext = (/** @type {string} */ ctx, /** @type {string} */ text) => /new:\w*Error|throw|call:red\b|call:freeze|prop:description|prop:instruction|prop:meaning>call:emit|prop:options>call:emit|prop:detail>call:emit/.test(ctx) || /^\[[a-z-]+\]/.test(text) || text.startsWith('unreachable:');
+
+/** @param {string} file absolute @param {string} rel @returns {{rel: string, line: number, ctx: string, text: string}[]} every literal of two or more words, a `+` chain and a template read whole (`${}` for a hole) */
+function sentencesOf(file, rel) {
+  const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  /** @type {{rel: string, line: number, ctx: string, text: string}[]} */
   const out = [];
-  let i = 0;
-  while (i < line.length) {
-    if ("'\"`".includes(line[i])) {
-      const end = endOfString(line, i);
-      out.push(withoutInterpolations(line.slice(i + 1, end - 1)));
-      i = end;
-    } else i++;
-  }
+  /** @param {any} node @returns {string|null} the text of a string, a template, or a `+` chain of them */
+  const textOf = (node) => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+    if (ts.isTemplateExpression(node)) return node.head.text + node.templateSpans.map((s) => `\${}${s.literal.text}`).join('');
+    if (ts.isParenthesizedExpression(node)) return textOf(node.expression);
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      const a = textOf(node.left); const b = textOf(node.right);
+      return a !== null && b !== null ? a + b : null;
+    }
+    return null;
+  };
+  /** @param {any} node */
+  const visit = (node) => {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
+    const t = textOf(node);
+    if (t !== null) {
+      if (/[A-Za-z]+ [A-Za-z]+/.test(t)) out.push({ rel, line: sf.getLineAndCharacterOfPosition(node.getStart()).line + 1, ctx: contextOf(node), text: t });
+      if (ts.isTemplateExpression(node)) node.templateSpans.forEach((s) => ts.forEachChild(s.expression, visit));
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
   return out;
 }
 
-test('person-facing text not yet on the refusal-words owner carries no internal jargon', () => {
-  const dir = process.env.BARELOOP_OLD_SRC_DIR ?? fileURLToPath(new URL('../src/', import.meta.url));
+const files = [...walk(SRC), ...(BIN === null ? [] : walk(BIN))].filter((f) => !f.endsWith('src/refusalwords.js'));
+const all = files.flatMap((f) => sentencesOf(f, relative(ROOT, f).startsWith('..') ? `src/${relative(SRC, f)}` : relative(ROOT, f)));
+
+// A. a sentence that is not shown to a person (a model prompt, a developer-only line) and holds a banned word: the WHOLE sentence is listed, with why
+const NOT_SHOWN = new Map([
+  ["src/authoring.js", "1. The STRICT form of the language's type checker is used only when a confirmed check — or,\n   absent a confirm turn, the goal and interview answers — asks for strict typing; otherwise the\n   checker runs at whatever strictness the repo's own scripts already use.\n2. Tools are invoked so their binaries actually resolve — through the project's own package\n   runner or language module runner, never a bare binary name.\n3. The WORK stages — typecheck (error count IN the target scope, baseline 0, lower-is-better),\n   typecheck-outside (error count OUTSIDE the target scope, baseline measured at seed, a\n   ceiling — required whenever a typecheck stage is scoped to a subset of the tree), tests-kept\n   (a floor on tests that actually EXECUTED, baseline at seed, higher-is-better; a skipped or\n   deselected test did not run and must not count), and suite-green (the suite exits clean AND\n   reports zero failing tests — two assertions) — are composed ONLY for the checks a confirmed\n   plan asked for (or, absent a confirm turn, the goal and interview answers). The GUARDS —\n   changed-from-seed and no-suppressions — are composed always, first-red-wins:\n   changed-from-seed before every WORK stage, no-suppressions last.\n4. One population per stage — two structurally different counts never share a stage.\n5. The checker must judge the PATIENT's own tree: if imports could resolve to an installed or\n   editable copy elsewhere, the environment is set so they resolve inside the patient.\n6. A number the tool did not report is unknown, never zero.", "model prompt"],
+  ["src/authorreadout.js", "--budget ${} is not a positive number of dollars — omit the flag entirely to run UNBOUNDED, which is stated on stdout; there is no way to ask for a ceiling and get none by accident", "developer CLI readout (phaseLine and the --budget flag of authorrun)"],
+  ["src/authorreadout.js", "budget   $${} ceiling — the pipeline stops BETWEEN metered calls once the spend reaches it", "developer CLI readout (phaseLine and the --budget flag of authorrun)"],
+  ["src/authorreadout.js", "· reading the seed commit…", "developer CLI readout (phaseLine and the --budget flag of authorrun)"],
+  ["src/authorscout.js", "itself (git ls-tree at the seed commit), not by the surveyor. A source or test path not", "model prompt"],
+  ["src/bundle.js", "   Lowering the signed ceiling${} (budgetUsd ${}${}) needs nothing; raising either shows the raise and needs you to type yes", "the bundle README"],
+  ["src/planrun.js", "\n  Check(s) RED at seed right now: ${}. A failing check\n  is the goal itself, not a milestone: it may ONLY appear on your plan's FINAL write step.\n  Make that step wide — its action covers the whole goal, free to edit any file it reports,\n  iterating until the check passes. A failing check on any earlier step is rejected.", "model prompt"],
+  ["src/ticketfilter.js", "A step that reads the ticket input still lists \"read\" in its tools: the ticket is already frozen at run start, but reading it is a grant, so a step without \"read\" cannot see it.", "model prompt"],
+  ["src/userrun.js", "--draft-spent-usd \"${}\" is not a finite number >= 0 — refusing rather than coercing it into $0 (which would widen the ceiling) or letting a NaN poison the ceiling arithmetic", "run-u operator screen"],
+  ["src/userrun.js", "\nWATCHDOG FAILED TO START (${}) — this run is UNGUARDED from outside: a frozen event loop will NOT be reaped (F67). The run continues under its own fuses, wall clock and money cap.", "run-u operator screen"],
+  ["src/userrun.js", "\nSPINE LEAK: ${} secret-shaped strings in ${} — the hard line is broken; BRIDGE NOT WRITTEN", "run-u operator screen"],
+  ["src/userrun.js", "--job ${} and --spec ${} name a job two different ways — give one. --job picks a row from this script's own table; --spec points at an authored resolved-spec.json and reads its prepared copy's own source manifest for the workdir and seed (F185).", "run-u operator screen"],
+].map(([f, t, why]) => [`${f}\u0000${t}`, why]));
+// B. a sentence a person could read, written at its site and not a developer context: the WHOLE sentence is listed, with its class
+const SENTENCE_EXEMPT = new Map([
+  ["src/behaviour.js", "unknown (no gate-audit sidecar found for this run)", "label"],
+  ["src/behaviour.js", "0 tool calls", "label"],
+  ["src/behaviour.js", "${} tool call${} · ${}", "label"],
+  ["src/behaviour.js", "${} exact repeat${} (~${}%)", "label"],
+  ["src/blockasks.js", "Line ${}, guardrail \"${}\": I propose ${}.", "label"],
+  ["src/bundleref.js", "Bundles (the last ${} of ${}; older ones by run name or folder):", "label"],
+  ["src/bundleref.js", "Bundle (a number above, a run name, or a folder): ", "label"],
+  ["src/closetimeout.js", "check limit: ${} minutes per command (the AI-drafted checks' one limit)", "label"],
+  ["src/closetimeout.js", "close timeout: ${}s per stage (signed override)", "label"],
+  ["src/closetimeout.js", "close timeout: ${}s per stage (explicit runner override)", "label"],
+  ["src/closetimeout.js", "close timeout: ${}s per stage (estimated from seed timing: slowest ${} ${}ms × ${}, floor ${}s)", "label"],
+  ["src/draftspend.js", "you wrote — ${}", "label"],
+  ["src/draftspend.js", "dropped — Not checked", "label"],
+  ["src/draftspend.js", "you were asked: ${}", "label"],
+  ["src/draftspend.js", "you said: ${}", "label"],
+  ["src/draftspend.js", "${} so far", "label"],
+  ["src/draftspend.js", "Drafting so far: ${}", "label"],
+  ["src/draftspend.js", "Drafted in ${} · ${}${}", "label"],
+  ["src/draftspend.js", "at least ", "label"],
+  ["src/factwords.js", "text value", "label"],
+  ["src/factwords.js", "closing label", "label"],
+  ["src/jobblock.js", "the person pointed at these inputs: ${}", "label"],
+  ["src/keysfile.js", "# bareloop keys — type NAME=value by hand; this file is never shown or written by bareloop.\n# One line per provider key, e.g. MY_PROVIDER_API_KEY=... ; each key becomes a row in Settings > Providers.\n", "label"],
+  ["src/kinds.js", "gap trimmed:", "label"],
+  ["src/kinds.js", "the current tree", "label"],
+  ["src/kinds.js", "measured IN PLACE — the working tree is verifiably identical to the seed", "label"],
+  ["src/kinds.js", "the seed tree at ${}", "label"],
+  ["src/kinds.js", "measured in a detached worktree at ${}", "label"],
+  ["src/kinds.js", "  failing tests in the output:", "label"],
+  ["src/learnstore.js", "parse error", "label"],
+  ["src/monthly.js", "not recorded (model ${})", "label"],
+  ["src/monthly.js", "not recorded", "label"],
+  ["src/monthly.js", "${} (monthly limit)", "label"],
+  ["src/monthly.js", "${} (monthly limit, $${} held by ${} in progress)", "label"],
+  ["src/monthly.js", "a run", "label"],
+  ["src/monthly.js", "process gone", "label"],
+  ["src/npminstall.js", "the build step (npm rebuild) of the packages ", "label"],
+  ["src/npminstall.js", "killed by ${}", "label"],
+  ["src/npminstall.js", "a signal", "label"],
+  ["src/pagedry.js", "dry read", "label"],
+  ["src/panel/importrun.js", "not recorded", "label"],
+  ["src/panel/jobgrid.js", "at least ", "label"],
+  ["src/panel/jobplan.js", "you judge it at Accept", "label"],
+  ["src/panel/jobplan.js", "machine check", "label"],
+  ["src/panel/jobplan.js", "(no goal recorded)", "label"],
+  ["src/panel/jobplan.js", "no result recorded", "label"],
+  ["src/panel/jobplan.js", "the gate's record for this run is missing", "label"],
+  ["src/panel/jobplan.js", "write fence", "label"],
+  ["src/panel/schedules.js", "next: not armed yet", "label"],
+  ["src/panel/schedules.js", "next: waiting for a new ticket", "label"],
+  ["src/panel/schedules.js", "next: waiting for a new file", "label"],
+  ["src/panel/schedules.js", "next: waiting for the file to change", "label"],
+  ["src/panel/schedules.js", "last look ${} · ${}", "label"],
+  ["src/panel/status.js", "goal met", "label"],
+  ["src/pickrecord.js", "kept from last draft", "label"],
+  ["src/placerule.js", "place rule", "label"],
+  ["src/plan.js", "Legal exit examples: a read-only look-around step (tools read, grep) uses [{\"type\":\"artifact-written\",\"path\":\"<an existing file the step reads>\"}]; a step that changes files and has no check uses [{\"type\":\"artifact-written\",\"path\":\"<its target>\"},{\"type\":\"tree-changed\",\"scope\":\"<an offered scope>\"}]; a step with a check uses [{\"type\":\"tree-changed\",\"scope\":\"<an offered scope>\"},{\"type\":\"check-passes\",\"name\":\"<a check name>\"}].", "label"],
+  ["src/prcheckout.js", "no reason given", "label"],
+  ["src/prcheckout.js", "this folder is not a git repository", "label"],
+  ["src/prcheckout.js", "the fetched ref could not be read", "label"],
+  ["src/prcheckout.js", "it could not be checked out: ${}", "label"],
+  ["src/providerrows.js", " — WARNING: this price is $0, so spend and limits read $0", "label"],
+  ["src/providerrows.js", "yours: in ${} / out ${} per 1M tokens (${} row)${}", "label"],
+  ["src/refguess.js", "Did you mean ${}?", "label"],
+  ["src/resultmd.js", " (computed by code from the rows named)", "label"],
+  ["src/resultmd.js", "from the page: \"${}\"", "label"],
+  ["src/resultmd.js", "Count of", "label"],
+  ["src/resultmd.js", "### Checked by code", "label"],
+  ["src/resultmd.js", "### The AI's answer (not checked — you judge it at Accept)", "label"],
+  ["src/resultmd.js", "### The answer", "label"],
+  ["src/revises.js", "start over", "label"],
+  ["src/runexport.js", "none recorded", "label"],
+  ["src/runexport.js", "no ending recorded", "label"],
+  ["src/runexport.js", "no class recorded", "label"],
+  ["src/runlist.js", "(unknown job)", "label"],
+  ["src/runlist.js", "(unknown date)", "label"],
+  ["src/runlist.js", " — file missing", "label"],
+  ["src/shaperesult.js", "Not checked: ${} (${})", "label"],
+  ["src/shaperesult.js", "Checked by code: each quote below is found word for word in the file its item names (${} item${}).", "label"],
+  ["src/sheetfind.js", "no column '${}'; '${}' has numbers in ${} of ${} rows. Use it?${}", "label"],
+  ["src/sheetfind.js", " (your answer replaces that ~ rule on line ${}).", "label"],
+  ["src/sheetfind.js", " (your answer becomes the agent's check on line ${}).", "label"],
+  ["src/sheetfind.js", "I found ${} columns matching '${}': ${}. Choose one.${}", "label"],
+  ["src/sheetrun.js", "bareloop: run start - the numbered view of each sheet", "other"],
+  ["src/source.js", "bareloop: source front door seed", "other"],
+  ["src/source.js", "npm install", "other"],
+  ["src/source.js", "bareloop: run start - fresh copy of the web inputs", "other"],
+  ["src/sourcedefaults.js", "Job type", "label"],
+  ["src/sourcedefaults.js", "Change code", "label"],
+  ["src/text.js", "empty fenced block", "other"],
+  ["src/text.js", "empty response", "other"],
+  ["src/text.js", "raw trimmed:", "other"],
+  ["src/text.js", "${}\n[${} ${} of ${} bytes withheld — the cap is ${} per raw]", "label"],
+  ["src/ticket.js", "A ticket read from a page may lack its body, and its labels and state may be missing.", "label"],
+  ["src/ticketlabels.js", "the filter was unsure about this ticket", "label"],
+  ["src/ticketlabels.js", "the ticket text is not readable as fields, so no label could be checked", "label"],
+  ["src/ticketlabels.js", "a priority label is not on the P0-P3 scale, or two priorities are present", "label"],
+  ["src/ticketmcp.js", "no message", "label"],
+  ["src/ticketmcp.js", "a pull request", "label"],
+  ["src/ticketmcp.js", "a ticket", "label"],
+  ["src/trigger.js", "a trigger is an object like {kind, hour, minute}, not text", "API input validation message (the card sends fixed values)"],
+  ["src/trigger.js", "trigger kind \"${}\" is not one of ${}", "API input validation message (the card sends fixed values)"],
+  ["src/trigger.js", "trigger field \"${}\" is not allowed on a ${} trigger", "API input validation message (the card sends fixed values)"],
+  ["src/trigger.js", "trigger field \"${}\" is not allowed on a new-ticket trigger (it takes an input)", "API input validation message (the card sends fixed values)"],
+  ["src/trigger.js", "the input must be the name of a ticket list in the job's Inputs, on one line, like issues", "API input validation message (the card sends fixed values)"],
+  ["src/trigger.js", "trigger field \"${}\" is not allowed on a ${} trigger (it takes a ${})", "API input validation message (the card sends fixed values)"],
+  ["src/trigger.js", "the ${} must be a full path on one line, like /home/you/inbox", "API input validation message (the card sends fixed values)"],
+  ["src/u-readout.js", "${}min of ${}", "label"],
+  ["src/u-readout.js", "${}min of ${} (this leg ${}min)", "label"],
+  ["src/workbranch.js", "not a git repository", "label"],
+].map(([f, t, cls]) => [`${f}\u0000${t}`, cls]));
+
+test('the scan reads the whole tree: a hundred and more files, thousands of sentences (a scan that finds nothing is broken)', () => {
+  assert.ok(files.some((f) => f.endsWith('bareloop.mjs')) || process.env.BARELOOP_OLD_SRC_DIR, 'bin/ is scanned');
+  assert.ok(files.length >= 100, `only ${files.length} files`);
+  assert.ok(all.length >= 2000, `only ${all.length} sentences`);
+  assert.ok(all.some((s) => s.rel === 'src/authorflow.js') && all.some((s) => s.rel === 'src/panel/server.js'));
+});
+
+test('no sentence of any file but the developer CLIs carries internal jargon, unless the whole sentence is listed as not shown', () => {
   const bad = [];
-  for (const name of SCANNED) {
-    let inBlock = false;
-    readFileSync(`${dir}/${name}.js`, 'utf8').split('\n').forEach((line, i) => {
-      const t = line.trim();
-      if (inBlock) { if (t.includes('*/')) inBlock = false; return; }
-      if (t.startsWith('/*')) { if (!t.includes('*/')) inBlock = true; return; }
-      if (t.startsWith('//') || t.startsWith('*')) return;
-      for (const s of stringsOf(line.replace(/\s\/\/ .*$/, ''))) {
-        if ((NOT_SHOWN[/** @type {keyof typeof NOT_SHOWN} */ (name)] ?? []).some((own) => s.includes(own))) continue;
-        for (const w of BANNED) if (s.toLowerCase().includes(w.toLowerCase())) bad.push(`${name}.js:${i + 1} "${w}" in ${s.slice(0, 80)}`);
-      }
-    });
+  for (const s of all) {
+    if (DEV_CLIS.includes(s.rel)) continue;
+    const words = s.text.replace(/\$\{\}/g, '');
+    const hit = BANNED.find((w) => words.toLowerCase().includes(w.toLowerCase()));
+    if (hit && !NOT_SHOWN.has(`${s.rel}\u0000${s.text}`) && !isDevContext(s.ctx, s.text)) bad.push(`${s.rel}:${s.line} "${hit}" in ${s.text.slice(0, 80)}`);
   }
   assert.deepEqual(bad, []);
+});
+
+test('no person-facing sentence is written at its site: it comes from src/refusalwords.js, or it is a listed whole sentence of a developer context or a label', () => {
+  const bad = [];
+  for (const s of all) {
+    if (DEV_CLIS.includes(s.rel) || Object.hasOwn(EXEMPT_FILES, s.rel)) continue;
+    if (isDevContext(s.ctx, s.text) || SENTENCE_EXEMPT.has(`${s.rel}\u0000${s.text}`)) continue;
+    bad.push(`${s.rel}:${s.line} ${s.text.slice(0, 90)}`);
+  }
+  assert.deepEqual(bad, [], 'a sentence written at its site: move it to src/refusalwords.js (a row and a refusalWords call), or list the whole sentence in SENTENCE_EXEMPT with its class');
+});
+
+test('every exemption still names a sentence that exists (a stale entry would hide a new one)', () => {
+  const have = new Set(all.map((s) => `${s.rel}\u0000${s.text}`));
+  const stale = [...NOT_SHOWN.keys(), ...SENTENCE_EXEMPT.keys()].filter((k) => !have.has(k)).map((k) => k.replace('\u0000', ' :: ').slice(0, 100));
+  assert.deepEqual(stale, []);
+  const present = new Set(all.map((s) => s.rel));
+  assert.deepEqual(Object.keys(EXEMPT_FILES).filter((f) => !present.has(f)), [], 'an exempt file that no longer holds a sentence');
 });
