@@ -1331,6 +1331,28 @@ export const REFUSAL_WORDS = {
   'schedule-set/folder-missing': (f) => `the folder of ${f.path} does not exist`,
   'schedule-set/monthly-note': (f) => `${f.refusal}. Each run is checked against the monthly limit when it starts.`,
   'schedule-queue/dropped': (f) => `${f.name} was waiting to run and did not: ${f.why === 'schedule-changed' ? 'the schedule was changed to watch something else' : 'the schedule was cancelled'}.`,
+  // a start that refused (src/panel/schedulestart.js): a scheduled fire, a file's turn or a ticket's, said with nothing started
+  'start-refused/file-name': (f) => endNothingStarted(`The file name ${JSON.stringify(f.path)} has a line break or a space at its end, which the job form cannot carry. Rename the file.`),
+  'start-refused/no-file-input': () => endNothingStarted('The saved schedule has no input for the file to replace.'),
+  'start-refused/differs': () => endNothingStarted('This run would differ from what you signed by more than its input.'),
+  'start-refused/copy-changed': () => endNothingStarted(COPY_CHANGED),
+  'start-refused/origin-gone': () => endNothingStarted('The good run this schedule was made from is gone from the list, so its saved job cannot be read.'),
+  'start-refused/destination': (f) => endNothingStarted(withoutNotSpent(String(f.problem))),
+  'start-refused/file-gone': (f) => endNothingStarted(`The file ${f.path} is not there (${f.say}).`),
+  'start-refused/file-changed': (f) => endNothingStarted(`The file ${f.path} changed before its turn.`),
+  'start-refused/input-gone': (f) => endNothingStarted(`The input "${f.label}" is not there (${f.value}).`),
+  'start-refused/key-not-set': () => endNothingStarted("The key for this job's model is not set up. Put it in your keys file and tick the model in Settings > Providers."),
+  'start-refused/model-pick': (f) => endNothingStarted(`${withoutNotSpent(String(f.say))}.`).replace(/\.\./g, '.'),
+  'start-refused/key-missing': (f) => endNothingStarted(`${f.env} is not set up: put its key in your keys file.`),
+  'start-refused/inputs-unreadable': (f) => endNothingStarted(`${f.error}.`),
+  'start-refused/session-refused': (f) => endNothingStarted(withoutNotSpent(String(f.error))).replace(/\.\. /g, '. '),
+  'start-refused/packages-missing': () => endNothingStarted("Packages are missing in the job's copy."),
+  'start-refused/prepare-slow': () => endNothingStarted('Getting the job ready took too long.'),
+  'start-refused/prepare-failed': (f) => endNothingStarted(`The job could not be made ready: ${f.reason}.`),
+  'start-refused/sign-failed': (f) => endNothingStarted(`${f.error ?? 'The run did not start'}.`).replace(/\.\./g, '.'),
+  'start-refused/launch-failed': (f) => endNothingStarted(`The run could not be launched (${f.message}).`),
+  'start-refused/refused-at-once': (f) => endNothingStarted(`The run was refused as it started${f.line}.`),
+  'start-refused/could-not-start': (f) => endNothingStarted(`The run could not start (${f.message}).`),
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */

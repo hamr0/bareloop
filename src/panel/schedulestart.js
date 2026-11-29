@@ -17,7 +17,7 @@ import { parseInputs } from '../jobblock.js';
 import { judgePick, keyValueOf } from '../providerrows.js';
 import { recheck } from '../triggerfiles.js';
 import { scheduledWords } from '../schedulewords.js';
-import { withoutNotSpent } from '../refusalwords.js';
+import { refusalWords } from '../refusalwords.js';
 import { signRun } from './authorroutes.js';
 import { startDestinationProblem } from './authorsession.js';
 import { removePrRef } from '../worktree.js';
@@ -48,22 +48,22 @@ function destinationOf(schedule, spec, fallback) {
  * @returns {{ok: true, spec: any, hash: string}|{ok: false, why: string}}
  */
 export function perFireSpec(schedule, cause) {
-  if (jobSpecHash(schedule.spec) !== schedule.specHash) return { ok: false, why: 'The saved schedule no longer matches what you signed. Nothing started.' };
+  if (jobSpecHash(schedule.spec) !== schedule.specHash) return { ok: false, why: refusalWords('start-refused', 'copy-changed', {}) };
   const spec = JSON.parse(JSON.stringify(schedule.spec));
   if (cause.kind === 'file') {
     // the card text is `label: value` lines: a name holding a line break would read back as ANOTHER Inputs line, and edge whitespace
     // is trimmed to a path that does not exist (a leading space in the file name sits mid-path and is harmless). Refused with its reason, never rewritten.
     if (/[\r\n]/.test(cause.path) || cause.path !== cause.path.trim()) {
-      return { ok: false, why: `The file name ${JSON.stringify(cause.path)} has a line break or a space at its end, which the job form cannot carry. Rename the file. Nothing started.` };
+      return { ok: false, why: refusalWords('start-refused', 'file-name', { path: cause.path }) };
     }
     const first = Array.isArray(spec.inputs) ? spec.inputs[0] : null;
-    if (!first) return { ok: false, why: 'The saved schedule has no input for the file to replace. Nothing started.' };
+    if (!first) return { ok: false, why: refusalWords('start-refused', 'no-file-input', {}) };
     spec.inputs = [{ ...first, value: cause.path }, ...spec.inputs.slice(1)];
   }
   const { inputs: _a, ...restA } = spec;
   const { inputs: _b, ...restB } = schedule.spec;
   if (JSON.stringify(restA) !== JSON.stringify(restB) || workflowKey(spec) !== schedule.workflowKey) {
-    return { ok: false, why: 'This run would differ from what you signed by more than its input. Nothing started.' };
+    return { ok: false, why: refusalWords('start-refused', 'differs', {}) };
   }
   return { ok: true, spec, hash: jobSpecHash(spec) };
 }
@@ -100,7 +100,7 @@ export function createStarter(deps) {
       const spec = JSON.parse(readFileSync(session.state.resolvedSpecPath, 'utf8'));
       if (jobSpecHash(spec) === session.state.specHash) return null;
     } catch { /* unreadable: the same words */ }
-    return "The saved copy of this job no longer matches what was signed. Nothing started.";
+    return refusalWords('start-refused', 'copy-changed', {});
   }
 
   /** The child's own refusal line from its log, only when it says REFUSED (the log is never quoted otherwise). @param {string} outDir */
@@ -147,13 +147,13 @@ export function createStarter(deps) {
      */
     wouldAccept(job, cause) {
       const schedule = scheduleOf(job, cause);
-      if (!schedule) return { ok: false, why: 'This job has no schedule any more. Nothing started.' };
+      if (!schedule) return { ok: false, why: refusalWords('schedule-fire', 'no-schedule', {}) };
       const fire = resolveFire(schedule, cause);
       if (!fire.ok) return fire;
       // the origin run's saved job is still readable (the start reads it). A by-hand start (R7, am3) runs the signed schedule's own spec: there is no good run yet
       const byHand = cause.kind === 'ticket' && cause.byHand === true;
       const pre = byHand ? { ok: true, card: { destination: recordDestinationOf(schedule) } } : deps.startFrom(schedule.originRunid);
-      if (!pre || !pre.ok) return { ok: false, why: "The good run this schedule was made from is gone from the list, so its saved job cannot be read. Nothing started." };
+      if (!pre || !pre.ok) return { ok: false, why: refusalWords('start-refused', 'origin-gone', {}) };
       // THE session start's Destination check (authorsession.js), on the card the start would build: before any session exists
       const inputsText = cause.kind === 'file'
         ? fire.spec.inputs.map((/** @type {any} */ i) => `${i.label}: ${i.value}`).join('\n')
@@ -161,27 +161,27 @@ export function createStarter(deps) {
       const destProblem = startDestinationProblem({
         inputs: inputsText, destination: destinationOf(schedule, fire.spec, pre.card.destination), checkType: fire.spec.verdictType === 'soft-green' ? 'rubric' : 'deterministic',
       });
-      if (destProblem !== null) return { ok: false, why: `${withoutNotSpent(destProblem)} Nothing started.` };
+      if (destProblem !== null) return { ok: false, why: refusalWords('start-refused', 'destination', { problem: destProblem }) };
       // the inputs are there: the arriving file, looked at again at use time; a clock fire's first input, when it is a local path
       if (cause.kind === 'file') {
         const r = recheck({ path: cause.path, sha: cause.sha });
-        if (r.state === 'deleted') return { ok: false, why: `The file ${cause.path} is not there (${r.say}). Nothing started.` };
-        if (r.state === 'changed') return { ok: false, why: `The file ${cause.path} changed before its turn. Nothing started.` };
+        if (r.state === 'deleted') return { ok: false, why: refusalWords('start-refused', 'file-gone', { path: cause.path, say: r.say }) };
+        if (r.state === 'changed') return { ok: false, why: refusalWords('start-refused', 'file-changed', { path: cause.path }) };
       } else if (cause.kind === 'clock') {
         for (const inp of fire.spec.inputs ?? []) {
           const v = String(inp.value);
           if (/^https?:\/\//i.test(v)) continue;
-          if (!existsSync(v)) return { ok: false, why: `The input "${inp.label}" is not there (${v}). Nothing started.` };
+          if (!existsSync(v)) return { ok: false, why: refusalWords('start-refused', 'input-gone', { label: inp.label, value: v }) };
         }
       }
       // the keys load, and the model line is still ticked, priced and keyed
       const rows = deps.rowsFor();
       const row = rows.find((r) => r.provider === fire.spec.provider && r.models.some((l) => l.model === fire.spec.model));
-      if (!row) return { ok: false, why: "The key for this job's model is not set up. Put it in your keys file and tick the model in Settings > Providers. Nothing started." };
+      if (!row) return { ok: false, why: refusalWords('start-refused', 'key-not-set', {}) };
       const pick = judgePick(rows, { provider: row.envName, model: fire.spec.model });
-      if (!pick.ok) return { ok: false, why: `${withoutNotSpent(pick.say)}. Nothing started.`.replace(/\.\./g, '.') };
+      if (!pick.ok) return { ok: false, why: refusalWords('start-refused', 'model-pick', { say: pick.say }) };
       const key = keyValueOf(deps.envNow(), pick.choice.envName);
-      if (!key) return { ok: false, why: `${pick.choice.envName} is not set up: put its key in your keys file. Nothing started.` };
+      if (!key) return { ok: false, why: refusalWords('start-refused', 'key-missing', { env: pick.choice.envName }) };
       return { ok: true };
     },
 
@@ -197,13 +197,13 @@ export function createStarter(deps) {
       let consumed = false;
       try {
         const schedule = scheduleOf(job, cause);
-        if (!schedule) return { ok: false, why: 'This job has no schedule any more. Nothing started.', consumed };
+        if (!schedule) return { ok: false, why: refusalWords('schedule-fire', 'no-schedule', {}), consumed };
         const fire = resolveFire(schedule, cause);
         if (!fire.ok) return { ok: false, why: fire.why, consumed };
         const byHand = cause.kind === 'ticket' && cause.byHand === true;
         // a by-hand start (R7, am3) has no good run to read the saved job from yet: the card is made from the signed spec itself
         const pre = byHand ? { ok: true, card: { jobName: String(fire.spec.job), checkType: fire.spec.verdictType === 'soft-green' ? 'rubric' : 'deterministic', thinking: fire.spec.thinking === true, jobText: '', destination: recordDestinationOf(schedule) } } : deps.startFrom(schedule.originRunid);
-        if (!pre || !pre.ok) return { ok: false, why: "The good run this schedule was made from is gone from the list, so its saved job cannot be read. Nothing started.", consumed };
+        if (!pre || !pre.ok) return { ok: false, why: refusalWords('start-refused', 'origin-gone', {}), consumed };
         const spec = fire.spec;
         const rows = deps.rowsFor();
         const row = rows.find((r) => r.provider === spec.provider && r.models.some((l) => l.model === spec.model));
@@ -222,9 +222,9 @@ export function createStarter(deps) {
           ...(row ? { provider: row.envName } : {}),
         };
         const ip = parseInputs(card.inputs);
-        if (!ip.ok) return { ok: false, why: `${ip.error}. Nothing started.`, consumed };
+        if (!ip.ok) return { ok: false, why: refusalWords('start-refused', 'inputs-unreadable', { error: ip.error }), consumed };
         const made = await deps.startSession(card, { spec, workflowKey: schedule.workflowKey }, ip.inputs, { headless: true });
-        if (!made.ok) return { ok: false, why: `${withoutNotSpent(made.error)} Nothing started.`.replace(/\.\. /g, '. '), consumed };
+        if (!made.ok) return { ok: false, why: refusalWords('start-refused', 'session-refused', { error: made.error }), consumed };
         const { session } = made;
         const t0 = Date.now();
         const settled = new Set(['prepared', 'refused', 'error', 'abandoned', 'signing-failed', 'install-needed']);
@@ -233,8 +233,8 @@ export function createStarter(deps) {
           const phase = session.state.phase;
           const finished = settled.has(phase);
           if (!finished || phase === 'install-needed') session.abandon();
-          const why = phase === 'install-needed' ? "Packages are missing in the job's copy. Nothing started."
-            : (!finished ? 'Getting the job ready took too long. Nothing started.' : `The job could not be made ready: ${String(session.state.error ?? phase)}. Nothing started.`);
+          const why = phase === 'install-needed' ? refusalWords('start-refused', 'packages-missing', {})
+            : (!finished ? refusalWords('start-refused', 'prepare-slow', {}) : refusalWords('start-refused', 'prepare-failed', { reason: String(session.state.error ?? phase) }));
           // a start that is refused leaves nothing behind. (A session still running when the time ran out is only abandoned: its pipeline may still be writing.)
           if (finished) discard(session);
           // an install-needed refusal tells the caller (the door owns the wait schedule and the give-up); every other refusal is tried again at once
@@ -268,20 +268,20 @@ export function createStarter(deps) {
         });
         // a spawn failure is reported on the next turn of the event loop; give it that turn before calling this started
         await new Promise((r) => { setImmediate(r); });
-        if (!signed.ok) { discard(session); return { ok: false, why: `${signed.error ?? 'The run did not start'}. Nothing started.`.replace(/\.\./g, '.'), consumed }; }
-        if (spawnError) { discard(session); return { ok: false, why: `The run could not be launched (${/** @type {Error} */ (spawnError).message}). Nothing started.`, consumed }; }
+        if (!signed.ok) { discard(session); return { ok: false, why: refusalWords('start-refused', 'sign-failed', { error: signed.error }), consumed }; }
+        if (spawnError) { discard(session); return { ok: false, why: refusalWords('start-refused', 'launch-failed', { message: /** @type {Error} */ (spawnError).message }), consumed }; }
         // a child that refuses at once (run-u checks its spec, approve hash and prechecks first thing) exits non-zero within moments: listen
         // for that short while. The real launcher forks (`setsid`), so there it reports 0 and the run goes on; only a child that is
         // gone with a non-zero code, and wrote no row to the run list, is a refusal.
         while (exitCode === null && Date.now() - spawnedAt < childGraceMs) await new Promise((r) => { setTimeout(r, Math.min(pollMs, 10)); });
         if (exitCode !== null && exitCode !== 0 && !(deps.ranSince?.(job, spawnedAt) ?? false)) {
-          const why = `The run was refused as it started${refusalLine(outDir)}. Nothing started.`;
+          const why = refusalWords('start-refused', 'refused-at-once', { line: refusalLine(outDir) });
           discard(session);
           return { ok: false, why, consumed };
         }
         return { ok: true, sessionId: session.state.id, specHash: session.state.specHash, consumed: true };
       } catch (e) {
-        return { ok: false, why: `The run could not start (${/** @type {Error} */ (e).message}). Nothing started.`, consumed };
+        return { ok: false, why: refusalWords('start-refused', 'could-not-start', { message: /** @type {Error} */ (e).message }), consumed };
       }
     },
   };
