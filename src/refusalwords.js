@@ -120,6 +120,42 @@ const CANT_CHECK = (/** @type {unknown} */ where) => `I can't check this${where}
 const notAChoice = (choice) => `${JSON.stringify(choice)} is not one of the choices.`;
 /** what a refusal of a remote MCP server says (a Settings check and every run reader say it the same way) @param {unknown} server @returns {string} */
 const remoteServer = (server) => `${server} is a remote server, not supported yet`;
+/** what the panel answers (403) when a call fails its guard: the reason with "refused \u2014" before it (the page reads the same line to know its token is dead)
+ * @param {string} reason one of the `guard` rows @returns {string} */
+export const guardRefusedLine = (reason) => `refused \u2014 ${reason}`;
+/** what the page says after "Could not reach the panel", by what was or was not done: the panel answered nothing */
+const NOTHING_SENT = 'Nothing was sent.';
+const NOTHING_CONFIRMED = 'Nothing is confirmed.';
+/**
+ * The panel page's own sentences as one JSON object the server writes into the page where it reads `__BARELOOP_PAGE_WORDS__` (the same way it writes the port): no sentence is typed in the page.
+ * @returns {string} JSON (`<` escaped so it can sit in a script)
+ */
+export function pageWordsJson() {
+  const noReply = refusalWords('page', 'no-reply', {});
+  const words = {
+    noReply,
+    noReplySigned: endNothingSigned(noReply),
+    noReplyChanged: endNothingChanged(noReply),
+    noReplySent: `${noReply} ${NOTHING_SENT}`,
+    noReplyStarted: endNothingStarted(noReply),
+    noReplyUnsure: `${noReply} ${NOTHING_CONFIRMED}`,
+    refusedNoReason: refusalWords('page', 'refused-no-reason', {}),
+    restarted: refusalWords('page', 'restarted', {}),
+    staleTokenRefusal: guardRefusedLine(refusalWords('guard', 'token', {})),
+    readProviders: refusalWords('page', 'could-not-read', { what: 'providers' }),
+    readMcp: refusalWords('page', 'could-not-read', { what: 'MCP list' }),
+    readModels: refusalWords('page', 'could-not-read', { what: 'models' }),
+    readJobs: refusalWords('page', 'could-not-read', { what: 'job list' }),
+    readSpend: refusalWords('page', 'could-not-read', { what: 'spend' }),
+    readModelsRetry: refusalWords('page', 'models-retry', {}),
+    couldNotOpenFolder: refusalWords('page', 'could-not-open-folder', {}),
+    clearCardFirst: refusalWords('page', 'clear-card-first', {}),
+    notDrafted: refusalWords('page', 'not-drafted', {}),
+    rerunNeedsWords: refusalWords('run-route', 'rerun-words', {}),
+    settingsCannot: refusalWords('settings-refused', 'no-such-route', {}),
+  };
+  return JSON.stringify(words).replace(/</g, '\\u003c');
+}
 /** a list fact said as words: the items joined by `sep` (a single value says itself) */
 const joined = (/** @type {unknown} */ list, /** @type {string} */ sep) => (Array.isArray(list) ? list.join(sep) : String(list));
 /** the end of the red for an item whose `file` is not a tracked file */
@@ -1908,6 +1944,20 @@ export const REFUSAL_WORDS = {
 
   // a column of a sheet check that is not real (src/sheetchecks.js)
   'sheet-column/not-real': (f) => `${f.at} '${f.name}' is not a real column of "${f.table}" (its columns: ${f.columns}). Copy a column name exactly.`,
+
+  // the panel page's own sentences (src/panel/index.html reads them through `pageWords`): the panel gave no reply, or a refusal had no words, or a read failed
+  'page/no-reply': () => 'Could not reach the panel. Check it is still running.',
+  'page/refused-no-reason': () => 'The panel refused that and gave no reason.',
+  'page/restarted': () => 'The panel was restarted \u2014 reload this page. A drafting session that was open is gone (nothing more is spent).',
+  'page/could-not-read': (f) => `Could not read your ${f.what}. Reload the page.`,
+  'page/models-retry': () => 'Could not read your models. Trying again\u2026',
+  'page/could-not-open-folder': () => 'Could not open that folder.',
+  'page/clear-card-first': () => 'Finish or clear what is on the card first, then try again.',
+  'page/not-drafted': () => 'Not drafted: fix the red line above.',
+  // why the panel refuses a call that carries no valid token or comes from another address (src/panel/authorroutes.js checkHumanGuard); {@link guardRefusedLine} says it as the 403's `error`
+  'guard/token': () => 'missing or wrong token',
+  'guard/origin': () => 'wrong Origin',
+  'guard/host': () => 'wrong Host (and no Origin header)',
 
   // the learnings file cannot be read (src/learn.js hintsErrorLine)
   'learn-hints/unreadable': (f) => `The learnings file could not be read, so no lessons were given: ${f.reason}`,

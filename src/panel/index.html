@@ -1343,6 +1343,8 @@
   "use strict";
 
   var PORT = "__BARELOOP_PANEL_PORT__";
+  // the plain sentences this page shows by itself (no reply, a refusal with no words, a failed read): written by src/refusalwords.js, filled in by the server like the port
+  var PW = __BARELOOP_PAGE_WORDS__;
   // P3 human-click guard: minted once per server start, sent on every POST
   // this page ever makes (`x-bareloop-token`) — never logged, never put in
   // a URL, and it never signs anything on its own (the sign route also
@@ -1353,8 +1355,8 @@
   // After a panel restart this page's token is dead: the server refuses EVERY call with 403 and the exact reason
   // below (checkHumanGuard, src/panel/authorroutes.js). The ONE place the page makes calls swaps that raw text for
   // one clear line and tells the Chat poll to stop (staleTokenHook, set by the Chat code). No auto-reload.
-  var STALE_TOKEN_REFUSAL = "refused \u2014 missing or wrong token";
-  var STALE_TOKEN_LINE = "The panel was restarted \u2014 reload this page. A drafting session that was open is gone (nothing more is spent).";
+  var STALE_TOKEN_REFUSAL = PW.staleTokenRefusal;
+  var STALE_TOKEN_LINE = PW.restarted;
   var staleTokenHook = function(){};
   function staleTokenCheck(j, status){
     if(j && j.ok === false && j.error === STALE_TOKEN_REFUSAL && (status === undefined || status === 403)){
@@ -2260,7 +2262,7 @@
         // a refused path leaves ONLY the error: no stale "showing <folder>" line, no stale list
         document.getElementById("import-resolved").textContent = "";
         document.getElementById("import-entries").innerHTML = "";
-        importShowErr((r && r.error) || "could not open that folder");
+        importShowErr((r && r.error) || PW.couldNotOpenFolder);
         return false;
       }
       rememberImportDir(r.path);
@@ -2292,7 +2294,7 @@
       if(r.stopped) el.insertAdjacentHTML("beforeend", '<div class="hint" data-testid="import-capped">stopped after ' + r.visited + ' folders \u2014 go into a narrower folder</div>');
       else if(r.truncated) el.insertAdjacentHTML("beforeend", '<div class="hint" data-testid="import-capped">stopped after ' + r.entries.length + ' job bundles \u2014 go into a narrower folder</div>');
       return true;
-    }).catch(function(x){ importShowErr("could not reach the panel: " + x.message); });
+    }).catch(function(x){ importShowErr(PW.noReply); });
   }
   document.getElementById("wf-import").addEventListener("click", function(){
     importBox.hidden = !importBox.hidden;
@@ -2306,10 +2308,10 @@
   document.getElementById("import-go").addEventListener("click", function(){
     importShowErr("");
     authorPost("/api/imports", {path: importPathEl.value}).then(function(res){
-      if(!res.body || !res.body.ok){ importShowErr((res.body && res.body.error) || ("refused (" + res.status + ")")); return; }
+      if(!res.body || !res.body.ok){ importShowErr((res.body && res.body.error) || PW.refusedNoReason); return; }
       importBox.hidden = true;
       return loadImports().then(function(){ return selectImport(res.body.id); }).then(function(){ revealImportRow(res.body.id); scrollRunIntoViewMobile(); });
-    }).catch(function(x){ importShowErr("could not reach the panel: " + x.message); });
+    }).catch(function(x){ importShowErr(PW.noReply); });
   });
 
   // after [Import] the box above the list closes and the left pane shrinks: bring the job just opened into view
@@ -2488,7 +2490,7 @@
       if(!r || !r.ok){ window.alert((r && r.error) || "nothing to start from"); return; }
       document.getElementById("tab-chat").click();
       document.dispatchEvent(new CustomEvent("bareloop-reuse", {detail: {runid: null, importId: id, prefill: r}}));
-    }).catch(function(x){ window.alert("could not reach the panel: " + x.message); });
+    }).catch(function(x){ window.alert(PW.noReply); });
   }
   loadImports();
   document.getElementById("tab-runs").addEventListener("click", function(){ loadImports(); });
@@ -2811,7 +2813,7 @@
       if(!r || !r.ok){ window.alert((r && r.error) || "nothing to start from"); return; }
       document.getElementById("tab-chat").click();
       document.dispatchEvent(new CustomEvent("bareloop-reuse", {detail: {runid: runid, prefill: r, label: label || ""}}));
-    }).catch(function(x){ window.alert("could not reach the panel: " + x.message); });
+    }).catch(function(x){ window.alert(PW.noReply); });
   }
   // Schedule run / Cancel / modify schedule (T Part 7): starts nothing and signs nothing. It opens the SAME Chat card as the neighbouring Reuse
   // workflow button, in schedule mode (the When field showing the current schedule). The run it copies from is the server's answer
@@ -2823,7 +2825,7 @@
       document.dispatchEvent(new CustomEvent("bareloop-schedule", {detail: (r && r.ok) ? {runid: from, prefill: r, job: detail.job} : {error: (r && r.error) || "nothing to schedule"}}));
     }).catch(function(x){
       document.getElementById("tab-chat").click();
-      document.dispatchEvent(new CustomEvent("bareloop-schedule", {detail: {error: "could not reach the panel: " + x.message}}));
+      document.dispatchEvent(new CustomEvent("bareloop-schedule", {detail: {error: PW.noReply}}));
     });
   }
   // Resume (hamr 2026-10-07, option B — moved from the run's Job tab): the Chat card opens in RESUME mode, filled from the
@@ -2835,7 +2837,7 @@
       document.dispatchEvent(new CustomEvent("bareloop-resume", {detail: (r && r.ok) ? {runid: detail.runid, prefill: r, resume: detail.resume || {}, title: detail.job + " (" + runLabel(detail.runNo, detail.runid) + ")"} : {error: (r && r.error) || "nothing to resume"}}));
     }).catch(function(x){
       document.getElementById("tab-chat").click();
-      document.dispatchEvent(new CustomEvent("bareloop-resume", {detail: {error: "could not reach the panel: " + x.message}}));
+      document.dispatchEvent(new CustomEvent("bareloop-resume", {detail: {error: PW.noReply}}));
     });
   }
   // ONE Accept handler for the Run tab's action bar and the Result tab's door (PRD v1.107 Part 6): same route, same words. `host` is where a refusal is written.
@@ -2848,8 +2850,8 @@
         return;
       }
       accBtn.disabled = false;
-      host.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="accept-err">' + escapeXml((res.body && res.body.error) || ("refused (" + res.status + ")")) + '</span>');
-    }).catch(function(x){ accBtn.disabled = false; host.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="accept-err">could not reach the panel: ' + escapeXml(x.message) + '</span>'); });
+      host.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="accept-err">' + escapeXml((res.body && res.body.error) || PW.refusedNoReason) + '</span>');
+    }).catch(function(x){ accBtn.disabled = false; host.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="accept-err">' + escapeXml(PW.noReply) + '</span>'); });
   }
   function renderRunActions(detail){
     var bar = document.getElementById("run-actions");
@@ -2899,8 +2901,8 @@
         authorPost("/api/runs/" + encodeURIComponent(detail.runid) + "/needs-remove", {}).then(function(res){
           if(res.status === 200 && res.body && res.body.ok){ refreshRunsList(true); selectRun(detail.runid); return; }
           needsBtn.disabled = false;
-          bar.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="needs-remove-err">' + escapeXml((res.body && res.body.error) || ("refused (" + res.status + ")")) + '</span>');
-        }).catch(function(x){ needsBtn.disabled = false; bar.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="needs-remove-err">could not reach the panel: ' + escapeXml(x.message) + '</span>'); });
+          bar.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="needs-remove-err">' + escapeXml((res.body && res.body.error) || PW.refusedNoReason) + '</span>');
+        }).catch(function(x){ needsBtn.disabled = false; bar.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="needs-remove-err">' + escapeXml(PW.noReply) + '</span>'); });
       });
     }
     var schedBtn = bar.querySelector('[data-testid="run-schedule"], [data-testid="run-cancel-schedule"]');
@@ -2913,8 +2915,8 @@
         stopBtn.disabled = true;
         authorPost("/api/runs/" + encodeURIComponent(detail.runid) + "/stop", {}).then(function(res){
           if(res.body && res.body.ok){ stopAsked[detail.runid] = true; renderRunActions(detail); }
-          else { stopBtn.disabled = false; bar.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="stop-err">' + escapeXml((res.body && res.body.error) || ("refused (" + res.status + ")")) + '</span>'); }
-        }).catch(function(x){ stopBtn.disabled = false; bar.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="stop-err">could not reach the panel: ' + escapeXml(x.message) + '</span>'); });
+          else { stopBtn.disabled = false; bar.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="stop-err">' + escapeXml((res.body && res.body.error) || PW.refusedNoReason) + '</span>'); }
+        }).catch(function(x){ stopBtn.disabled = false; bar.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="stop-err">' + escapeXml(PW.noReply) + '</span>'); });
       });
     }
     var accBtn = bar.querySelector('[data-testid="btn-accept-run"]');
@@ -4628,13 +4630,13 @@
     txt.addEventListener("input", function(){ go.disabled = txt.value.trim() === ""; });
     go.addEventListener("click", function(){
       var words = txt.value.trim();
-      if(words === ""){ say("resume-err", "Write what you want done differently, then press Rerun.", "result-door-err"); return; }
+      if(words === ""){ say("resume-err", PW.rerunNeedsWords, "result-door-err"); return; }
       go.disabled = true;
       authorPost("/api/runs/" + encodeURIComponent(detail.runid) + "/rerun", {text: words}).then(function(res){
         if(res.status === 200 && res.body && res.body.ok){ refreshRunsList(true); selectRun(detail.runid); afterResumeRefresh(detail.runid, 6); return; }
         go.disabled = false;
-        say("resume-err", (res.body && res.body.error) || ("refused (" + res.status + ")"), "result-door-err");
-      }).catch(function(x){ go.disabled = false; say("resume-err", "could not reach the panel: " + x.message, "result-door-err"); });
+        say("resume-err", (res.body && res.body.error) || PW.refusedNoReason, "result-door-err");
+      }).catch(function(x){ go.disabled = false; say("resume-err", PW.noReply, "result-door-err"); });
     });
     var pause = body.querySelector('[data-testid="result-pause"]');
     pause.addEventListener("click", function(){
@@ -4643,8 +4645,8 @@
         pause.disabled = false;
         if(res.status === 200 && res.body && res.body.ok){ say("stopping", res.body.words || "", "result-door-paused"); return; }
         if(res.status === 202 && res.body && res.body.pending){ say("stopping", res.body.words || "", "result-door-paused"); return; }
-        say("resume-err", (res.body && res.body.error) || ("refused (" + res.status + ")"), "result-door-err");
-      }).catch(function(x){ pause.disabled = false; say("resume-err", "could not reach the panel: " + x.message, "result-door-err"); });
+        say("resume-err", (res.body && res.body.error) || PW.refusedNoReason, "result-door-err");
+      }).catch(function(x){ pause.disabled = false; say("resume-err", PW.noReply, "result-door-err"); });
     });
   }
   // ---- R8 (piece 10): a TICKET job's Result tab is ONE grid instead of the five generic boxes. borrowed-from: fwdloop src/panel/index.html@v0.29.0 (the grid markup and its wiring), drawn as the signed
@@ -4785,7 +4787,7 @@
         gridUi.msg = (r.body && (r.body.say || r.body.error)) || (ok ? "Queued." : "Not queued. Nothing started.");
         if(ok){ gridUi.anyway = null; refreshRunsList(true); setTimeout(function(){ if(currentRunid === anchor) loadResult(anchor); }, 1500); }
         gridRepaint();
-      }).catch(function(){ gridUi.msg = "Could not reach the panel. Nothing started."; document.getElementById("ticket-msg").textContent = gridUi.msg; t.disabled = false; });
+      }).catch(function(){ gridUi.msg = PW.noReplyStarted; document.getElementById("ticket-msg").textContent = gridUi.msg; t.disabled = false; });
     }
   }
   function gridWire(body){
@@ -5144,7 +5146,7 @@
     var keepNote = false;
     function loadMoney(){
       authorGet("/api/settings/money").then(function(r){
-        if(!r || !r.ok){ noteEl.textContent = "could not read your spend"; return; }
+        if(!r || !r.ok){ noteEl.textContent = PW.readSpend; return; }
         document.getElementById("ml-usd").textContent = moneyCell(r.monthUsd, r.monthAtLeast) + " / " + moneyCell(r.totalUsd, r.totalAtLeast);
         document.getElementById("ml-tokens").textContent = tokensText(r.monthTokens) + " / " + tokensText(r.totalTokens);
         if(document.activeElement !== limitInput){
@@ -5159,7 +5161,7 @@
         document.getElementById("ml-breakdown").innerHTML = rows || '<tr><td colspan="4" class="hint">no runs yet</td></tr>';
         if(keepNote){ keepNote = false; return; }
         noteEl.textContent = r.configProblem ? r.configProblem : NOTE_DEFAULT;
-      }).catch(function(){ noteEl.textContent = "could not read your spend"; });
+      }).catch(function(){ noteEl.textContent = PW.readSpend; });
     }
     document.getElementById("btn-settings").addEventListener("click", function(){
       mainView.hidden = true;
@@ -5193,13 +5195,13 @@
     function settingsRefusal(r){
       var b = r && r.body;
       if(b && typeof b.say === "string" && b.say) return b.say;
-      return "Settings cannot do that. Keys are typed into your keys file by hand.";
+      return PW.settingsCannot;
     }
-    function networkText(){ return "Could not reach the panel, so nothing is confirmed. Check it is still running."; }
+    function networkText(){ return PW.noReplyUnsure; }
     // `list` true = also ask each provider for its model list (free): on page open and on Reload keys. A save repaints without asking again.
     function loadProviders(list){
       return authorGet("/api/settings/providers").then(function(d){
-        if(!d || !d.ok){ setNote(document.getElementById("keys-refusal"), true, "Could not read your providers. Reload the page."); return; }
+        if(!d || !d.ok){ setNote(document.getElementById("keys-refusal"), true, PW.readProviders); return; }
         paintProviders(d, list === true);
         document.dispatchEvent(new CustomEvent("bareloop-providers-changed"));
       }, function(){ setNote(document.getElementById("keys-refusal"), true, networkText()); });
@@ -5507,7 +5509,7 @@
     var MCP_TOOLS_SHOWN = 5;
     function loadMcp(){
       return authorGet("/api/settings/mcp").then(function(d){
-        if(!d || !d.ok){ setNote(document.getElementById("mcp-problem"), true, "Could not read your MCP list. Reload the page."); return; }
+        if(!d || !d.ok){ setNote(document.getElementById("mcp-problem"), true, PW.readMcp); return; }
         mcpData = d; setNote(document.getElementById("mcp-problem"), true, d.problem || ""); paintMcp();
       }, function(){ setNote(document.getElementById("mcp-problem"), true, networkText()); });
     }
@@ -5677,7 +5679,7 @@
     var errEl = document.getElementById("chat-card-error");
     // fwd v0.38.0 (M19 am14b, F400): the ONE writer of a draft refusal's lines. A refusal with a box paints its words in a red line under that box plus one pointer
     // under the Draft button; a refusal with no box paints its words under the button. Painted once per refusal (a poll never brings back a line the person cleared by pressing Draft).
-    var REFUSAL_POINTER = "Not drafted: fix the red line above.";
+    var REFUSAL_POINTER = PW.notDrafted;
     var REFUSAL_ERR_IDS = {job: "jf-err-job", inputs: "jf-err-inputs", capUsd: "jf-err-capUsd", model: "jf-err-model", dest: "jf-err-dest", name: "jf-err-name"};
     var refusalKey = "";      // which refusal is painted ("" = none)
     var dismissedRefusalId = null; // the session whose refusal the person answered by pressing Draft
@@ -5912,7 +5914,7 @@
           return '<li data-i="' + i + '" data-testid="rw-item" class="' + (i === rwHl ? "hl" : "") + '"><div class="rw-name">' + rwMark(j.job, q) + '</div><div class="rw-meta">' + escapeXml(rwMeta(j)) + "</div></li>";
         }).join("");
       } else {
-        rwList.innerHTML = '<div class="rw-empty" data-testid="rw-empty">' + (rwFailed ? "Could not load the job list."
+        rwList.innerHTML = '<div class="rw-empty" data-testid="rw-empty">' + (rwFailed ? PW.readJobs
           : loading ? "Loading\u2026" : (all.length === 0 ? "No green jobs yet." : 'No green job matches "' + escapeXml(q) + '".')) + "</div>";
       }
     }
@@ -6019,7 +6021,7 @@
           var o = chatPostOutcome(r);
           if(!o.ok){ chatActionFailed(o.error); return; }
           resetCard();
-        }).catch(function(){ chatActionFailed("network error — could not reach the panel server, not abandoned"); });
+        }).catch(function(){ chatActionFailed(PW.noReplyChanged); });
         return;
       }
       resetCard();
@@ -6260,10 +6262,10 @@
       }).catch(function(){
         modelReads += 1;
         if(modelReads <= 5){
-          modelSelect.innerHTML = '<option value="">Could not read your models. Trying again\u2026</option>';
+          modelSelect.innerHTML = '<option value="">' + PW.readModelsRetry + "</option>";
           setTimeout(loadModels, 1500);
         } else {
-          modelSelect.innerHTML = '<option value="">Could not read your models. Reload the page.</option>';
+          modelSelect.innerHTML = '<option value="">' + PW.readModels + "</option>";
         }
         refreshModelStatus();
       });
@@ -6602,7 +6604,7 @@
             var o = chatPostOutcome(r);
             if(o.ok){ chatActionOk(); } else { autoSigned = false; chatActionFailed(o.error); }
             poll();
-          }).catch(function(){ autoSigned = false; chatActionFailed("network error — could not reach the panel server, not signed"); });
+          }).catch(function(){ autoSigned = false; chatActionFailed(PW.noReplySigned); });
         }
         if(j.state.phase === "signed"){
           clearInterval(pollTimer);
@@ -6831,10 +6833,10 @@
           document.getElementById("tab-run").click();
           afterResumeRefresh(run.runid, 8);
         } else {
-          err.textContent = (res.body && res.body.error) || ("refused (" + res.status + ")");
+          err.textContent = (res.body && res.body.error) || PW.refusedNoReason;
           err.hidden = false;
         }
-      }).catch(function(x){ resumeSignBtn.disabled = resumeSignBlocked(); err.textContent = "could not reach the panel: " + x.message; err.hidden = false; });
+      }).catch(function(x){ resumeSignBtn.disabled = resumeSignBlocked(); err.textContent = PW.noReply; err.hidden = false; });
     }
     resumeSignBtn.addEventListener("click", signResume);
 
@@ -6866,7 +6868,7 @@
       return { ok: ok, error: ok ? "" : ((r && r.body && r.body.error) || "the request failed — nothing was sent") };
     }
     function chatActionFailed(message){
-      actionErrEl.textContent = message || "the request failed — nothing was sent";
+      actionErrEl.textContent = message || PW.noReplySent;
     }
     function chatActionOk(){
       actionErrEl.textContent = "";
@@ -6884,7 +6886,7 @@
         var o = chatPostOutcome(r);
         if(o.ok) chatActionOk(); else chatActionFailed(o.error);
         poll();
-      }).catch(function(){ chatActionFailed("network error — could not reach the panel server, nothing was sent"); });
+      }).catch(function(){ chatActionFailed(PW.noReplySent); });
     }
 
     // the box's own Send and choice buttons: a choice button posts its choice and nothing else; the box's Send posts the box's words (as a new rule where the question has choices)
@@ -6903,7 +6905,7 @@
         if(!o.ok){ qError.textContent = o.error; return; }
         qAnswer.value = "";
         poll();
-      }).catch(function(){ qBusy = false; qSend.disabled = false; qC1.disabled = false; qC2.disabled = false; qError.textContent = "network error \u2014 could not reach the panel server, your answer was NOT sent"; });
+      }).catch(function(){ qBusy = false; qSend.disabled = false; qC1.disabled = false; qC2.disabled = false; qError.textContent = PW.noReplySent; });
     }
     qSend.addEventListener("click", function(){ doQuestion(qSendChoice); });
     qC1.addEventListener("click", function(){ doQuestion(qC1.getAttribute("data-choice")); });
@@ -6921,7 +6923,7 @@
         var o = chatPostOutcome(r);
         if(o.ok) chatActionOk(); else { b.disabled = false; chatActionFailed(o.error); }
         poll();
-      }).catch(function(){ b.disabled = false; chatActionFailed("network error \u2014 could not reach the panel server, nothing was changed"); });
+      }).catch(function(){ b.disabled = false; chatActionFailed(PW.noReplyChanged); });
     });
 
     function doSend(){
@@ -6939,7 +6941,7 @@
           chatActionFailed(o.error);
         }
         poll();
-      }).catch(function(){ chatActionFailed("network error — could not reach the panel server, your text was NOT sent"); });
+      }).catch(function(){ chatActionFailed(PW.noReplySent); });
     }
 
     // hamr 2026-10-09 (as fwdloop's Revise): the draft is ended and the New job card opens with the SAME values in every
@@ -6964,7 +6966,7 @@
           lastMsgSig = null;
           thread.innerHTML = '<div class="msg system">' + escapeXml("The boxes are open as you drafted them. Edit what you want, then Start drafting. The first draft's cost stays counted.") + "</div>";
         });
-      }).catch(function(){ chatActionFailed("network error — could not reach the panel server, not revised"); });
+      }).catch(function(){ chatActionFailed(PW.noReplyChanged); });
     }
     reopenBtn.addEventListener("click", function(){ doReopen(reviseButtonFor(lastState && lastState.revisesLeft).kind); });
 
@@ -6979,7 +6981,7 @@
           signBusy = false;
           if(o.ok){ chatActionOk(); signClickedOnce = true; } else chatActionFailed(o.error);
           poll();
-        }).catch(function(){ chatActionFailed("network error — could not reach the panel server"); signBusy = false; renderMain(); });
+        }).catch(function(){ chatActionFailed(PW.noReply); signBusy = false; renderMain(); });
         return;
       }
       // click 2 — the ONLY route that signs. Carries the hash shown on the
@@ -6992,7 +6994,7 @@
           var o = chatPostOutcome(r);
           if(o.ok){ chatActionOk(); } else { chatActionFailed(o.error); return; }
           poll();
-        }).catch(function(){ chatActionFailed("network error — could not reach the panel server, not signed"); });
+        }).catch(function(){ chatActionFailed(PW.noReplySigned); });
       });
     }
 
@@ -7104,7 +7106,7 @@
         whenBusy = false;
         if(!(r.status >= 200 && r.status < 300 && r.body && r.body.ok === true)){
           whenHash = null; whenConfirm = null;
-          byId("jf-err-when").textContent = (r.body && (r.body.say || r.body.error)) || ("refused (" + r.status + ")");
+          byId("jf-err-when").textContent = (r.body && (r.body.say || r.body.error)) || PW.refusedNoReason;
           renderMain(); return;
         }
         var words = typeof r.body.words === "string" ? r.body.words : "";
@@ -7125,14 +7127,14 @@
         if(currentRunid) selectRun(currentRunid);
       }).catch(function(){
         whenBusy = false; whenHash = null; whenConfirm = null;
-        byId("jf-err-when").textContent = "network error — could not reach the panel server, nothing was signed";
+        byId("jf-err-when").textContent = PW.noReplySigned;
         renderMain();
       });
     }
     // the card opened by Schedule run / Cancel-modify schedule: the SAME Reuse fill (applyReuse), then the When field
     function applyScheduleCard(d){
       if(d.error){ errEl.textContent = d.error; return; }
-      if(sessionLive || resumeRun !== null){ errEl.textContent = "Finish or clear what is on the card first, then try again."; return; }
+      if(sessionLive || resumeRun !== null){ errEl.textContent = PW.clearCardFirst; return; }
       applyReuse({runid: d.runid, prefill: d.prefill, lock: true});
       var sc = (d.prefill || {}).scheduleCard || {};
       sched = {job: d.job, runid: d.runid, words: sc.words || {}, ticketInputs: sc.ticketInputs || [], cur: sc.trigger || null, scheduled: sc.scheduled === true, refusal: sc.refusal || null, now: sc.now || null,

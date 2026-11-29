@@ -51,6 +51,8 @@ test('the SERVED card has the Schedule row with fwd\'s ids and the table\'s word
   assert.equal(hint('jf-sched-hint-rubric'), W.rubricHint);
   assert.equal(hint('jf-sched-ticket-hint'), W.ticketHint);
   assert.doesNotMatch(PAGE, /__BARELOOP_SCHED_/, 'every token was filled');
+  assert.doesNotMatch(PAGE, /__BARELOOP_PAGE_WORDS__/, 'the page words were filled in by the server');
+  assert.match(PAGE, /var PW = \{"noReply":"Could not reach the panel\. Check it is still running\."/, 'the server wrote the page\'s own sentences from the table');
   assert.match(PAGE, /<div class="when-sub" id="jf-sched-clock" hidden>\s*<input id="jf-sched-time" type="time" value="09:00"/);
   const row = PAGE.slice(PAGE.indexOf('id="jf-sched-field"'), PAGE.indexOf('<label for="jf-dest">'));
   assert.doesNotMatch(row, /style=/, 'the card\'s own classes only: .field, select, .when-sub, .hint');

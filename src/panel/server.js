@@ -45,7 +45,7 @@ import { jobTypeLine, sourceOf } from '../sourcedefaults.js';
 import { rangeTokens } from '../rangereview.js';
 import { draftingPartFor, sessionDirForRow, readDraftSteps, readDraftLedger, mmss, stepped } from '../draftspend.js';
 import { isAgree } from '../pagemap.js';
-import { readingOfQuestion, refusalWords } from '../refusalwords.js';
+import { readingOfQuestion, refusalWords, pageWordsJson } from '../refusalwords.js';
 import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
 } from '../replayio.js';
@@ -4485,6 +4485,8 @@ export function handleRequest(req, res, opts) {
     // caller (no `opts.token`), which is fine: the page's own JS only reads
     // it to send on a POST, and there are none to send without P3's routes.
     html = html.replace(/__BARELOOP_PANEL_TOKEN__/g, String(opts.token ?? ''));
+    // the page's own plain sentences: written by the words table, never by the page
+    html = html.split('__BARELOOP_PAGE_WORDS__').join(pageWordsJson());
     // the New job card's Schedule row (R7): its words come from the schedule words table, never from the page
     for (const [token, words] of Object.entries(scheduleCardFill())) html = html.split(token).join(words);
     if (method === 'HEAD') {

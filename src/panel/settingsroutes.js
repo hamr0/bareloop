@@ -35,7 +35,7 @@ import { appendMcpCheck, newestMcpChecks } from '../mcpchecks.js';
 import { countMcpUse } from '../mcpuse.js';
 import { MCP_PASS_ENV } from '../ticketmcp.js';
 import { readRunList } from '../runlist.js';
-import { refusalWords } from '../refusalwords.js';
+import { refusalWords, guardRefusedLine } from '../refusalwords.js';
 
 const MCP_CHECK_MS = 15000;
 
@@ -372,7 +372,7 @@ export function createSettingsRoutes(opts) {
       res.end(text);
     };
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
-    if (!guard.ok) { send(403, { ok: false, error: `refused — ${guard.reason}` }); return true; }
+    if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
 
     if (pathname === '/api/settings/money') {
       if (req.method === 'GET') {

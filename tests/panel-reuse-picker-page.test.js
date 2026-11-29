@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { pageWordsJson } from '../src/refusalwords.js';
 import { fileURLToPath } from 'node:url';
 
 const PAGE = readFileSync(fileURLToPath(new URL('../src/panel/index.html', import.meta.url)), 'utf8');
@@ -23,7 +24,7 @@ function fnSrc(name) {
 function build(fnNames, scope = {}, vars = '', ret = '') {
   const keys = Object.keys(scope);
   // eslint-disable-next-line no-new-func
-  return new Function(...keys, `var sched = null; function scheduleOff() { sched = null; } // T Part 7: the schedule card's state, off in these tests\n${vars}\n${fnNames.map(fnSrc).join('\n')}\nreturn {${[...fnNames, ret].filter(Boolean).join(',')}};`)(...keys.map((k) => scope[k]));
+  return new Function(...keys, `var PW = ${pageWordsJson()}; var sched = null; function scheduleOff() { sched = null; } // T Part 7: the schedule card's state, off in these tests\n${vars}\n${fnNames.map(fnSrc).join('\n')}\nreturn {${[...fnNames, ret].filter(Boolean).join(',')}};`)(...keys.map((k) => scope[k]));
 }
 const escapeXml = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const JOBS = [
@@ -68,7 +69,7 @@ test('list: empty states — no match says so with the query; no green jobs at a
   mk([], false)();
   assert.match(list.innerHTML, /No green jobs yet\./);
   mk(null, true)();
-  assert.match(list.innerHTML, /Could not load the job list\./);
+  assert.match(list.innerHTML, /Could not read your job list\. Reload the page\./);
 });
 
 test('pick: a job hands its newest-green runid and the card Model to the EXISTING reuse door (reuseWorkflow -> start-from?runid=&model=) — no second fill path', async () => {

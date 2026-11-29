@@ -2496,3 +2496,18 @@ test('fix: modelStatusLine — a blank Base URL (status no-base-url) reads the s
   assert.equal(line.text, '[✗] Type a Base URL.');
   assert.equal(line.keyOk, true);
 });
+
+test('the page writes none of its own failure sentences: the words come from the table through __BARELOOP_PAGE_WORDS__ (no reply, a refusal with no words, a failed read)', async () => {
+  const { pageWordsJson } = await import('../src/refusalwords.js');
+  const html = readFileSync(PAGE_PATH, 'utf8');
+  assert.equal(html.split('__BARELOOP_PAGE_WORDS__').length - 1, 1, 'one placeholder, filled once by the server');
+  for (const sentence of [/could not reach the panel/i, /"network error/i, /refused \(/, /Could not read your/, /Could not load the job list/, /could not read your spend/, /could not open that folder/, /Settings cannot do that/, /Finish or clear what is on the card/, /Write what you want done differently/, /Not drafted: fix/, /missing or wrong token/, /The panel was restarted/]) {
+    assert.doesNotMatch(html, sentence, `the page still writes ${sentence}`);
+  }
+  const words = JSON.parse(pageWordsJson());
+  assert.equal(words.noReply, 'Could not reach the panel. Check it is still running.');
+  assert.equal(words.noReplySigned, 'Could not reach the panel. Check it is still running. Nothing was signed.');
+  assert.equal(words.staleTokenRefusal, 'refused — missing or wrong token');
+  assert.ok(!/refused \(\d/.test(words.refusedNoReason) && words.refusedNoReason.length > 10);
+  for (const key of Object.keys(words)) assert.ok(html.includes(`PW.${key}`), `PW.${key} is read by the page`);
+});

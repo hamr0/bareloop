@@ -26,7 +26,7 @@ import {
 } from 'node:fs';
 import { dirname, join, isAbsolute, resolve } from 'node:path';
 import { checkHumanGuard } from './authorroutes.js';
-import { refusalWords } from '../refusalwords.js';
+import { refusalWords, guardRefusedLine } from '../refusalwords.js';
 import { readBundle, verifyBlessing } from '../bundle.js';
 import { runlistHome } from '../runlist.js';
 import { statusFor, GOAL_MET_LINE } from './status.js';
@@ -291,7 +291,7 @@ export function createImportRoutes(opts) {
       res.end(text);
     };
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
-    if (!guard.ok) { send(403, { ok: false, error: `refused — ${guard.reason}` }); return true; }
+    if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
 
     if (pathname === '/api/fs/list') {
       if (req.method !== 'GET') { send(405, { ok: false, error: 'GET only' }); return true; }

@@ -26,7 +26,7 @@ import { jobSpecHash, validateJob } from '../job.js';
 import { stopFilePath } from '../legs.js';
 import { panelMoney2 } from '../panelmoney.js';
 import { appendNeedsRemoved } from '../runlist.js';
-import { refusalWords, isPlainRefusalLine, doorRedStagesOf, outsideGapOf } from '../refusalwords.js';
+import { refusalWords, guardRefusedLine, isPlainRefusalLine, doorRedStagesOf, outsideGapOf } from '../refusalwords.js';
 
 /** the tail of an engine log shown to the person when the engine refuses at start (bytes) */
 const LOG_TAIL_BYTES = 4000;
@@ -158,7 +158,7 @@ export function createRunRoutes(opts) {
    */
   function handleStop(req, send, runid) {
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
-    if (!guard.ok) { send(403, { ok: false, error: `refused — ${guard.reason}` }); return true; }
+    if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
     if (req.method !== 'POST') { send(405, { ok: false, error: 'POST only' }); return true; }
     const ctx = opts.getStopContext ? opts.getStopContext(runid) : null;
     if (!ctx) { send(404, { ok: false, error: refusalWords('run-route', 'no-such-run', {}) }); return true; }
@@ -189,7 +189,7 @@ export function createRunRoutes(opts) {
    */
   function handleDoor(req, send, runid, decide, body) {
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
-    if (!guard.ok) { send(403, { ok: false, error: `refused — ${guard.reason}` }); return true; }
+    if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
     if (req.method !== 'POST') { send(405, { ok: false, error: 'POST only' }); return true; }
     const ctx = opts.getAcceptContext ? opts.getAcceptContext(runid) : null;
     if (!ctx) { send(404, { ok: false, error: refusalWords('run-route', 'no-such-run', {}) }); return true; }
@@ -264,7 +264,7 @@ export function createRunRoutes(opts) {
    */
   function handleNeedsRemove(req, send, runid) {
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
-    if (!guard.ok) { send(403, { ok: false, error: `refused — ${guard.reason}` }); return true; }
+    if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
     if (req.method !== 'POST') { send(405, { ok: false, error: 'POST only' }); return true; }
     const ctx = opts.getNeedsContext ? opts.getNeedsContext(runid) : null;
     if (!ctx) { send(404, { ok: false, error: refusalWords('run-route', 'no-such-run', {}) }); return true; }
@@ -305,7 +305,7 @@ export function createRunRoutes(opts) {
     if (needsM) return handleNeedsRemove(req, send, needsM[1]);
     if (!m) return false;
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
-    if (!guard.ok) { send(403, { ok: false, error: `refused — ${guard.reason}` }); return true; }
+    if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
     if (req.method !== 'POST') { send(405, { ok: false, error: 'POST only' }); return true; }
 
     const ctx = opts.getResumeContext(m[1]);

@@ -35,7 +35,7 @@ import { proveInputFiles, looksLikeRubricInput, webFetchState } from '../source.
 import { validateJob, flowTypeOf, oldJobWords } from '../job.js';
 import { ticketAnyway } from './tickets.js';
 import { cardScheduleOf } from '../cardschedule.js';
-import { refusalWords } from '../refusalwords.js';
+import { refusalWords, guardRefusedLine } from '../refusalwords.js';
 
 /** plain words for a run whose saved job no longer passes today's `validateJob` (RULED 2026-10-15): never the raw red codes */
 export const OLD_JOB_REUSE_WORDS = refusalWords('old-run', 'reuse', {});
@@ -87,13 +87,13 @@ export function checkHostGuard(req, { port }) {
  */
 export function checkHumanGuard(req, { token, port }) {
   const got = req.headers['x-bareloop-token'];
-  if (got !== token) return { ok: false, reason: 'missing or wrong token' };
+  if (got !== token) return { ok: false, reason: refusalWords('guard', 'token', {}) };
   const want = bindAddress(port);
   const origin = req.headers.origin;
   if (typeof origin === 'string' && origin.length > 0) {
-    if (origin !== `http://${want}` && origin !== `https://${want}`) return { ok: false, reason: 'wrong Origin' };
+    if (origin !== `http://${want}` && origin !== `https://${want}`) return { ok: false, reason: refusalWords('guard', 'origin', {}) };
   } else if (!checkHostGuard(req, { port }).ok) {
-    return { ok: false, reason: 'wrong Host (and no Origin header)' };
+    return { ok: false, reason: refusalWords('guard', 'host', {}) };
   }
   return { ok: true };
 }
@@ -238,7 +238,7 @@ export function createAuthorRoutes(opts) {
     };
 
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
-    if (!guard.ok) { send(403, { ok: false, error: `refused — ${guard.reason}` }); return true; }
+    if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
 
     // ── build item 7: model readiness, BEFORE drafting, $0/no tokens ──────
     // ONE server-side function (`checkProviderReachable`, src/providers.js)
