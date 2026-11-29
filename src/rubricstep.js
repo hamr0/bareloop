@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { refusalWords, claimCountText, OFFERED, plainWords } from './refusalwords.js';
+import { refusalWords, claimCountText, OFFERED, plainWords, stageQuestionsByName, guardQuestionText, fenceQuestionText, fencePlace } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 import { repoListingText } from './repocite.js';
 import { readFile, lstat } from 'node:fs/promises';
@@ -8,7 +8,6 @@ import { createRubric, checkStep, renderGaps, numbersInQuote, tableSha } from 'b
 import { dropRows, dropLine } from './pagedropwords.js';
 import { signedReasonWords } from './checklist.js';
 import { GUARD_DESCRIPTIONS } from './guarddescriptions.js';
-import { stageQuestionsByName, guardQuestionText, fenceQuestionText, fencePlace } from './stagewords.js';
 import { factPartOf, factShapeReds, factDecides, factClaims, factRows, plainFactItem, factBrief, writtenSpans } from './facts.js';
 import { sheetPartOf, sheetChecksOf, sheetRolesOfParams, sheetShapeReds, sheetBrief, sheetViewRel, gradedChecks } from './sheetclaims.js';
 import { sheetRowsOf } from './sheetrows.js';
@@ -1158,7 +1157,7 @@ export const stageNameOfKey = (/** @type {unknown} */ key) => (typeof key === 's
 export const PROSE_WORDS = refusalWords('not-checked', 'prose', {});
 /** the key of the job-level write fence row (the one list, hamr 2026-11-15: the fence is a `$` row like every other rule) */
 export const FENCE_KEY = 'J.$fence';
-/** the words of the fence row: its plain question (src/stagewords.js, the one owner) @param {string[]} scope @returns {string} */
+/** the words of the fence row: its plain question (src/refusalwords.js, the one owner) @param {string[]} scope @returns {string} */
 export const fenceRowText = (scope) => fenceQuestionText(scope);
 /** the fence a close's row names: `closeDecl.fence` (the confirm card's view of it) or the allowed prefixes its own `changed-from-seed` guard stage signs @param {any} closeDecl @returns {string[]|null} */
 export function fenceOfClose(closeDecl) {
@@ -1167,7 +1166,7 @@ export function fenceOfClose(closeDecl) {
   const g = (Array.isArray(closeDecl.stages) ? closeDecl.stages : []).find((/** @type {any} */ st) => isRec(st) && st.name === 'changed-from-seed' && isRec(st.params));
   return g && Array.isArray(g.params.allowPrefixes) && g.params.allowPrefixes.length ? g.params.allowPrefixes.map(String) : null;
 }
-/** the words of a guard row: its plain question (src/stagewords.js, the one owner); a guard with none keeps its name and its one frozen line (GUARD_DESCRIPTIONS) @param {string} name @returns {string} */
+/** the words of a guard row: its plain question (src/refusalwords.js, the one owner); a guard with none keeps its name and its one frozen line (GUARD_DESCRIPTIONS) @param {string} name @returns {string} */
 export const guardRowText = (name) => guardQuestionText(name) ?? `${name} — ${GUARD_DESCRIPTIONS[name] ?? name}`;
 
 /**
@@ -1214,7 +1213,7 @@ export function checksOfClose(closeDecl, jobLines = null) {
     return r ? [{ line: st.params.step, text: floorText(closeDecl, st.params.step), by: /** @type {'default'} */ ('default'), key: String(r.key) }] : [];
   };
   // a repo job's own row kinds (the list is built by the one CheckBlock, src/checkblock.js `repo` type): the `!` work stages in the order the close runs them, then the `~` rules the write fence keeps, each on its line
-  // an `!` stage row reads the stage's plain question (src/stagewords.js, the one owner the Audit and the Result tab read), the stage's own name only when no honest question exists
+  // an `!` stage row reads the stage's plain question (src/refusalwords.js, the one owner the Audit and the Result tab read), the stage's own name only when no honest question exists
   const questions = stageQuestionsByName({ closeDecl });
   const repoRows = [
     ...list.filter((/** @type {any} */ x) => x.kind === 'stage' && stageNameOfKey(x.key) !== '').map((/** @type {any} */ x) => ({ line: Number(x.line), text: questions.get(stageNameOfKey(x.key)) ?? stageNameOfKey(x.key), by: /** @type {'agent'} */ ('agent'), key: String(x.key) })),

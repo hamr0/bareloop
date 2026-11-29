@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { makeResultWorld, makeRepoWithBranch, git } from './result-tab-world.mjs';
 import { makePart5World } from './part5-world.mjs';
 import { getRunResult, getRunDetail } from '../src/panel/server.js';
-import { stageQuestionsByName } from '../src/stagewords.js';
+import { stageQuestionsByName } from '../src/refusalwords.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FX = join(HERE, 'fixtures', 'result-tab');

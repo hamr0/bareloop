@@ -88,7 +88,6 @@ const EXEMPT_FILES = {
   'src/sheetlook.js': 'prompt',
   'src/sheetoffer.js': 'prompt',
   'src/sheetrows.js': 'descriptor',
-  'src/stagewords.js': 'words owner',
   'src/thinking.js': 'label',
   'src/ticketfilter.js': 'prompt',
   'src/ticketshape.js': 'descriptor',

@@ -284,7 +284,7 @@ const NOISE_CATEGORIES = new Set(['provider-red', 'close-crashed']);
  * fence) and the REAL gate audit's allow write/edit rows relative to `workdir` — never `git status`, and never a
  * reader that drops a path it cannot place under a known patient prefix (the POC defect: a rubric job's writes read
  * as none).
- * `questions` is the check catalogue (stage name -> plain question, src/stagewords.js) the caller resolved from the signed
+ * `questions` is the check catalogue (stage name -> plain question, src/refusalwords.js) the caller resolved from the signed
  * spec; a check with none reads `(not in the record)`.
  * @param {{runid: string, events: any[], audit?: any[]|null, workdir?: string|null, spec?: any, model?: string|null, questions?: Map<string, string|null>}} o
  * @returns {CardBuild}

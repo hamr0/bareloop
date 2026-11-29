@@ -2135,7 +2135,7 @@ test('plain-checks: stageQuestionText — count-not-worse\'s three TYPES-genre s
 });
 
 test('plain-checks (F256): two command-exit stages with different commands read DIFFERENT questions, each quoting its own command; a missing cmd returns null', async () => {
-  const { stageQuestionText } = await import('../src/stagewords.js');
+  const { stageQuestionText } = await import('../src/refusalwords.js');
   const ask = (params) => stageQuestionText({ kind: 'command-exit', params, genre: 'types', suiteCmdKeys: new Set() });
   const suite = ask({ cmd: 'npm', args: ['test'], expectExit: 0 });
   const tsc = ask({ cmd: 'npx', args: ['tsc', '--noEmit', '--strict'], expectExit: 0 });

@@ -79,10 +79,10 @@ function closure(/** @type {string} */ entry) {
 const FORBIDDEN = /^(providers|transport|planrun|run|userrun|ralph|authoring|authorflow|authorrun|authorjob|interviewrun|judged|cardauthor|pagemap|authorscout|thinking|modellist)\.js$/;
 
 test('MUST-FAIL 2: no model call anywhere in learnings — the import closure reaches no provider, and a thrown fetch is never touched', async (t) => {
-  for (const entry of ['learn.js', 'learnstore.js', 'stagewords.js']) {
+  for (const entry of ['learn.js', 'learnstore.js', 'refusalwords.js']) {
     const c = closure(join(SRC, entry));
     assert.deepEqual(c.files.filter((f) => FORBIDDEN.test(f)), [], `${entry} must not reach a provider module`);
-    assert.deepEqual(c.external, entry === 'stagewords.js' ? [] : ['bareguard'], `${entry}: the only package is bareguard's redact`);
+    assert.deepEqual(c.external, entry === 'refusalwords.js' ? [] : ['bareguard'], `${entry}: the only package is bareguard's redact`);
   }
   // the detector itself can fail: a file that imports bare-agent shows up
   const bad = mkdtempSync(join(tmpdir(), 'closure-'));

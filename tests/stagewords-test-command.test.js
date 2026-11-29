@@ -2,7 +2,7 @@
 // `command-exit` stage, only the genre's tests-kept floor sharing the suite command.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stageQuestionsByName } from '../src/stagewords.js';
+import { stageQuestionsByName } from '../src/refusalwords.js';
 
 const count = (name, cmd, args, scope, direction, baseline) => ({
   name, kind: 'count-not-worse', params: { cmd, args, parser: { terms: [] }, scope, direction, baseline },

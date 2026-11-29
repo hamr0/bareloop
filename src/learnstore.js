@@ -11,8 +11,7 @@ import { keysHome } from './keysfile.js';
 import { readConfig } from './config.js';
 import { redactSecrets } from './validate.js';
 import { emptyLedger, redactDeep, countLedger, releasePending, recordHealth, buildCards, placeOf, renderHints } from './learn.js';
-import { stageQuestionsByName } from './stagewords.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, stageQuestionsByName } from './refusalwords.js';
 
 /**
  * `<home>/learn/ledger.json`.

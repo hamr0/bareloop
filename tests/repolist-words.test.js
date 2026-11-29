@@ -1,4 +1,4 @@
-// A repo job's `! [agent]` stage row reads as the code-owned plain question of its stage kind (src/stagewords.js, the one owner the Audit and the Result tab already use), never as a bare stage name. REAL signed spec of live
+// A repo job's `! [agent]` stage row reads as the code-owned plain question of its stage kind (src/refusalwords.js, the one owner the Audit and the Result tab already use), never as a bare stage name. REAL signed spec of live
 // session smwhvmfsxd5t8 (tests/fixtures/repo-list/smwhvmfsxd5t8-spec.json): suite-green, no-failing-tests, tests-kept.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildCards, ALLOWED_KINDS, errorKinds, flaggedTokens, quoteLines, cardKey, cleanText } from '../src/learn.js';
-import { stageQuestionsByName } from '../src/stagewords.js';
+import { stageQuestionsByName } from '../src/refusalwords.js';
 import { TYPES_GENRE } from '../src/authoring.js';
 import { FIX, loadRun, cardsOf } from './learn-fixtures.js';
 
