@@ -1755,6 +1755,22 @@ export const REFUSAL_WORDS = {
   'bridge-red/no-verbs': () => 'the bridge does not record the verbs it used, so they cannot be judged against the signed menu',
   'bridge-red/verbs-outside': (f) => `${f.outside} outside this job's signed menu [${f.menu}] — the agent never widens its own grant`,
   'bridge-red/registry-missing': () => 'the registry path is operator-supplied and is never conjured — create it, or point at the right one',
+
+  // the stops of the launcher (`bareloop install`, `update`, `start`, `stop`, the menu: src/launcher.js); a person runs these on the command line
+  'launcher/node-too-old': (f) => `bareloop needs node ${f.min} or newer; this is node ${f.version}.`,
+  'launcher/left-alone': (f) => `${f.problem}. Install did not touch it.`,
+  'launcher/npm-unreachable': () => 'Could not reach npm to check. Try again later.',
+  'launcher/update-failed': (f) => `The update did not finish. Run it yourself: ${f.manual}`,
+  'launcher/port-silent': (f) => `Port ${f.port} is taken and not answering. To see what holds it: lsof -i :${f.port}. If it is a stuck bareloop, end it: kill <pid>`,
+  'launcher/no-free-port': (f) => `Every port from ${f.first} to ${f.last} is taken by something else, so the panel was not started.`,
+  'launcher/start-failed': (f) => `Could not start the panel: ${f.message}`,
+  'launcher/no-answer': (f) => `The panel did not answer within ${f.seconds} seconds. See ${f.logFile}.`,
+  'launcher/stop-option': (f) => `Unknown option ${JSON.stringify(f.option)} — bareloop stop takes only --yes. It stops every panel it finds.`,
+  'launcher/no-pid': (f) => `The panel at ${f.url} reported no usable pid, so it was not stopped.`,
+  'launcher/stop-failed': (f) => `Could not stop the panel at ${f.url} (pid ${f.pid}): ${f.message}`,
+  'launcher/did-not-stop': (f) => `The panel at ${f.url} (pid ${f.pid}) did not stop.`,
+  'launcher/still-answers': (f) => `The panel at ${f.url} still answers after ${f.seconds} seconds (pid ${f.pid}).`,
+  'launcher/unknown-choice': (f) => `unknown choice ${JSON.stringify(f.choice)} — one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, q`,
 };
 
 /**

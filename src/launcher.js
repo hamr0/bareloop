@@ -20,7 +20,7 @@ import { openInOs } from './opener.js';
 import { PLAIN } from './tty-colour.js';
 import { runsListForCount, packageVersion, panelUrl } from './panel/server.js';
 import { dateTimeWords } from './schedulewords.js';
-import { endNothingChanged } from './refusalwords.js';
+import { endNothingChanged, refusalWords } from './refusalwords.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** the first port tried, and how many in a row (4700..4709) */
@@ -249,7 +249,7 @@ export async function installCmd(io, d, shown) {
   await headerOnce(io, d, shown);
   const major = Number((d.nodeVersion ?? process.versions.node).split('.')[0]);
   if (!(major >= MIN_NODE_MAJOR)) {
-    fail(io, d, endNothingChanged(`bareloop needs node ${MIN_NODE_MAJOR} or newer; this is node ${d.nodeVersion ?? process.versions.node}.`));
+    fail(io, d, endNothingChanged(refusalWords('launcher', 'node-too-old', { min: MIN_NODE_MAJOR, version: d.nodeVersion ?? process.versions.node })));
     return 1;
   }
   const dir = keysHome(d.home);
@@ -265,13 +265,13 @@ export async function installCmd(io, d, shown) {
   }
   const cfg = readConfig({ home: d.home });
   if (cfg.problem) {
-    fail(io, d, `${cfg.problem}. Install did not touch it.`);
+    fail(io, d, refusalWords('launcher', 'left-alone', { problem: cfg.problem }));
     return 1;
   }
   if (!cfg.exists) {
     try { updateConfig({}, { home: d.home }); made.push(`${join(dir, 'config.json')} (your settings)`); } catch (e) {
       if (!(e instanceof ConfigError)) throw e;
-      fail(io, d, `${e.message}. Install did not touch it.`);
+      fail(io, d, refusalWords('launcher', 'left-alone', { problem: e.message }));
       return 1;
     }
   }
@@ -332,7 +332,7 @@ export async function updateCmd(io, d, shown) {
   } catch { /* offline, timeout, bad JSON: the one plain line below */ }
   const have = parseVersion(mine);
   if (!latest || !have) {
-    fail(io, d, 'Could not reach npm to check. Try again later.');
+    fail(io, d, refusalWords('launcher', 'npm-unreachable', {}));
     return 1;
   }
   if (!isNewer(latest, have)) { io.out(`You have the newest bareloop (${mine}).`); return 0; }
@@ -358,7 +358,7 @@ export async function updateCmd(io, d, shown) {
       child.once('close', (code) => end(code === 0));
     } catch { end(false); }
   });
-  if (!ok) { fail(io, d, `The update did not finish. Run it yourself: ${manual}`); return 1; }
+  if (!ok) { fail(io, d, refusalWords('launcher', 'update-failed', { manual })); return 1; }
   io.out(`Updated to ${latestText}. Then ${shown ? 'pick 3 restart' : 'run bareloop restart'}.`); // the menu door (shown) has the menu; the subcommand door has none
   return 0;
 }
@@ -434,12 +434,12 @@ export async function startCmd(io, d, shown) {
     const verdict = await askTakenPort(d, p);
     if (verdict.state === 'panel') return alreadyRunning(verdict.panel);
     if (verdict.state === 'silent') {
-      fail(io, d, `Port ${p} is taken and not answering. To see what holds it: lsof -i :${p}. If it is a stuck bareloop, end it: kill <pid>`);
+      fail(io, d, refusalWords('launcher', 'port-silent', { port: p }));
       return 1;
     }
   }
   if (chosen === null) {
-    fail(io, d, `Every port from ${ports[0]} to ${ports[ports.length - 1]} is taken by something else, so the panel was not started.`);
+    fail(io, d, refusalWords('launcher', 'no-free-port', { first: ports[0], last: ports[ports.length - 1] }));
     return 1;
   }
   if (chosen !== ports[0]) io.out(`${ports[0]} is taken, using ${chosen}.`);
@@ -459,13 +459,13 @@ export async function startCmd(io, d, shown) {
     if (child && typeof child.once === 'function') child.once('error', () => { /* seen as "never answered" below */ });
     if (child && typeof child.unref === 'function') child.unref();
   } catch (e) {
-    fail(io, d, `Could not start the panel: ${/** @type {Error} */ (e).message}`);
+    fail(io, d, refusalWords('launcher', 'start-failed', { message: /** @type {Error} */ (e).message }));
     return 1;
   } finally {
     if (logFd !== null) { try { closeSync(logFd); } catch { /* the child holds its own copy */ } }
   }
   if (!(await waitFor(d, chosen, false))) {
-    fail(io, d, `The panel did not answer within ${(d.deadlineMs ?? WAIT_DEADLINE_MS) / 1000} seconds. See ${logFile}.`);
+    fail(io, d, refusalWords('launcher', 'no-answer', { seconds: (d.deadlineMs ?? WAIT_DEADLINE_MS) / 1000, logFile }));
     return 1;
   }
   return finish(panelUrl(chosen), `${P.green('Panel started')} at ${P.cyan(panelUrl(chosen))}`);
@@ -481,7 +481,7 @@ export async function startCmd(io, d, shown) {
 export async function stopCmd(args, io, d, shown) {
   const bad = args.find((a) => a !== '--yes');
   if (bad !== undefined) {
-    fail(io, d, `Unknown option ${JSON.stringify(bad)} — bareloop stop takes only --yes. It stops every panel it finds.`);
+    fail(io, d, refusalWords('launcher', 'stop-option', { option: bad }));
     return 1;
   }
   const h = await headerOnce(io, d, shown);
@@ -498,9 +498,9 @@ export async function stopCmd(args, io, d, shown) {
   }
   const kill = d.kill ?? ((/** @type {number} */ pid, /** @type {string} */ sig) => process.kill(pid, /** @type {NodeJS.Signals} */ (sig)));
   for (const p of panels) {
-    if (!Number.isInteger(p.pid) || p.pid <= 1) { fail(io, d, `The panel at ${p.url} reported no usable pid, so it was not stopped.`); return 1; }
+    if (!Number.isInteger(p.pid) || p.pid <= 1) { fail(io, d, refusalWords('launcher', 'no-pid', { url: p.url })); return 1; }
     try { kill(p.pid, 'SIGTERM'); } catch (e) {
-      fail(io, d, `Could not stop the panel at ${p.url} (pid ${p.pid}): ${/** @type {Error} */ (e).message}`);
+      fail(io, d, refusalWords('launcher', 'stop-failed', { url: p.url, pid: p.pid, message: /** @type {Error} */ (e).message }));
       return 1;
     }
   }
@@ -521,12 +521,12 @@ export async function stopCmd(args, io, d, shown) {
     for (const p of panels) {
       if (!pending.includes(p)) io.out(`The panel at ${p.url} (pid ${p.pid}) stopped.`);
     }
-    for (const p of pending) fail(io, d, `The panel at ${p.url} (pid ${p.pid}) did not stop.`);
+    for (const p of pending) fail(io, d, refusalWords('launcher', 'did-not-stop', { url: p.url, pid: p.pid }));
     return 1;
   }
   for (const p of panels) {
     if (!(await waitFor(d, p.port, true))) {
-      fail(io, d, `The panel at ${p.url} still answers after ${(d.deadlineMs ?? WAIT_DEADLINE_MS) / 1000} seconds (pid ${p.pid}).`);
+      fail(io, d, refusalWords('launcher', 'still-answers', { url: p.url, seconds: (d.deadlineMs ?? WAIT_DEADLINE_MS) / 1000, pid: p.pid }));
       return 1;
     }
   }
@@ -587,6 +587,6 @@ export async function menuCmd(io, d) {
   const job = Object.hasOwn(jobChoices, choice) ? jobChoices[choice] : undefined; // never `constructor` / `__proto__`
   if (job !== undefined && d.jobs) return d.jobs[/** @type {'export'|'run'|'resume'|'history'} */ (job)]();
   if (choice === '' || choice === 'q' || choice === 'quit') return 0;
-  fail(io, d, `unknown choice ${JSON.stringify(choice)} — one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, q`);
+  fail(io, d, refusalWords('launcher', 'unknown-choice', { choice }));
   return 1;
 }
