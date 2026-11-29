@@ -2114,6 +2114,21 @@ export const REFUSAL_WORDS = {
   // a bundle approval that was not needed, a worktree branch that could not be read (src/bundlerun.js)
   'bundle-run/approve-ignored': () => 'already blessed, --approve ignored',
   'bundle-run/branch-unknown': () => 'UNKNOWN (could not read the worktree branch)',
+  // what the run screen says when something failed, was refused or was not done (src/userrun.js)
+  'run-screen/draft-spent-bad': (f) => `--draft-spent-usd "${f.arg}" is not a finite number >= 0 — refusing rather than coercing it into $0 (which would widen the cap) or letting a NaN poison the cap arithmetic`,
+  'run-screen/tree-unreadable': (f) => `${f.wd} could not be read against the seed ${f.seed} (${f.reason})`,
+  'run-screen/report-commit-failed': (f) => `WORKTREE  the report commit failed (${f.reason}) — the report is in the worktree at ${f.path}`,
+  'run-screen/destination-not-written': (f) => `\nDESTINATION  NOT written - ${f.code}: ${f.stop}`,
+  'run-screen/credit-no-registry': () => 'not released: no --registry was named, so there is no entry to release (the answer is on the spine)',
+  'run-screen/credit-already-released': () => 'nothing left to release — this row was already released by an earlier accept (a repeat answer records nothing new)',
+  'run-screen/credit-never-held': () => 'nothing was held to release — a green-class row is minted born RELEASED: a machine proved it, so there was never a credit to quarantine',
+  'run-screen/watchdog-failed': (f) => `\nWATCHDOG FAILED TO START (${f.message}) — this run is UNGUARDED from outside: a stuck event loop will NOT be reaped (F67). The run continues under its own fuses, wall clock and money cap.`,
+  'run-screen/worktree-not-removed': (f) => `the worktree folder could not be removed — ${f.wd}`,
+  'run-screen/final-commit-failed': (f) => `\nWORKTREE  the final commit failed, so the folder is KEPT: ${f.wd} (${f.reason})`,
+  'run-screen/registry-not-written': (f) => `\nREGISTRY   NOT written — ${f.reds}`,
+  'run-screen/registry-no-row': (f) => `\nREGISTRY   no row — ${f.reason}`,
+  'run-screen/spine-leak': (f) => `\nSPINE LEAK: ${f.count} secret-shaped strings in ${f.spineFile} — a secret reached the run record; BRIDGE NOT WRITTEN`,
+  'run-screen/job-and-spec': (f) => `--job ${f.jobArg} and --spec ${f.specArg} name a job two different ways — give one. --job picks a row from this script's own table; --spec points at an authored resolved-spec.json and reads its prepared copy's own source record for the workdir and seed (F185).`,
 };
 
 /**

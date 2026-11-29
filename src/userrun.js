@@ -478,7 +478,7 @@ async function execute(ctx) {
   if (draftSpentArg !== null) {
     const v = Number(draftSpentArg);
     if (draftSpentArg.trim() === '' || !Number.isFinite(v) || v < 0) {
-      err(`--draft-spent-usd "${draftSpentArg}" is not a finite number >= 0 — refusing rather than coercing it into $0 (which would widen the ceiling) or letting a NaN poison the ceiling arithmetic`);
+      err(refusalWords('run-screen', 'draft-spent-bad', { arg: draftSpentArg }));
       throw new ExitSignal(2);
     }
     DRAFT_SPENT_USD = v;
@@ -913,7 +913,7 @@ async function execute(ctx) {
         lines: [],
         truncated: 0,
         untracked: [],
-        unavailable: `${wd} could not be read against the seed ${SEED.slice(0, 12)} (${redactSecrets(String(e?.message ?? e)).split('\n')[0]})`,
+        unavailable: refusalWords('run-screen', 'tree-unreadable', { wd, seed: SEED.slice(0, 12), reason: redactSecrets(String(e?.message ?? e)).split('\n')[0] }),
       };
     }
   };
@@ -1350,14 +1350,14 @@ async function execute(ctx) {
                 out(fin.committed ? `WORKTREE  report commit ${fin.sha} on the work branch` : 'WORKTREE  nothing left to commit');
                 // REPORT-ONLY (F399): the Accept's own commit; the door kept the folder
                 doorEmit('work-committed', { branch: (doorEvents ?? []).findLast((/** @type {any} */ e) => e?.type === 'work-branch' && typeof e.branch === 'string')?.branch ?? null, commit: fin.committed ? fin.sha : null, folderKept: true });
-              } catch (/** @type {any} */ e) { err(`WORKTREE  the report commit failed (${redactSecrets(String(e?.message ?? e)).split('\n')[0]}) — the report is in the worktree at ${land.file.path}`); }
+              } catch (/** @type {any} */ e) { err(refusalWords('run-screen', 'report-commit-failed', { reason: redactSecrets(String(e?.message ?? e)).split('\n')[0], path: land.file.path })); }
             } else {
               doorEmit('destination-refused', { code: land.code, detail: land.stop });
-              out(`\nDESTINATION  NOT written - ${land.code}: ${land.stop}`);
+              out(refusalWords('run-screen', 'destination-not-written', { code: land.code, stop: land.stop }));
             }
           }
         }
-        out(`  credit   ${ans.released ? 'RELEASED — this workflow is now eligible for reuse' : ((ctx.registry ?? null) === null ? 'not released: no --registry was named, so there is no entry to release (the answer is on the spine)' : (quarantinesCredit(spec.verdictType) ? 'nothing left to release — this row was already released by an earlier accept (a repeat answer records nothing new)' : 'nothing was held to release — a green-class row is minted born RELEASED (hamr, 2026-08-30): a machine proved it, so there was never a credit to quarantine'))}`);
+        out(`  credit   ${ans.released ? 'RELEASED — this workflow is now eligible for reuse' : ((ctx.registry ?? null) === null ? refusalWords('run-screen', 'credit-no-registry', {}) : (quarantinesCredit(spec.verdictType) ? refusalWords('run-screen', 'credit-already-released', {}) : refusalWords('run-screen', 'credit-never-held', {})))}`);
         if (ans.note) out(`  note     ${ans.note}`);
       } else {
         out(`  costs    nothing, in any state — no work, no money, no allowance moved`);
@@ -1973,7 +1973,7 @@ async function execute(ctx) {
   // never later mistake a missing watchdog marker for "the guard was watching and never
   // fired".
   watchdog.on('error', (e) => {
-    err(`\nWATCHDOG FAILED TO START (${e.message}) — this run is UNGUARDED from outside: a frozen event loop will NOT be reaped (F67). The run continues under its own fuses, wall clock and money cap.`);
+    err(refusalWords('run-screen', 'watchdog-failed', { message: e.message }));
   });
   watchdog.unref();
 
@@ -2216,7 +2216,7 @@ async function execute(ctx) {
       }
     } else {
       emit('destination-refused', { code: co.code, detail: co.stop });
-      out(`\nDESTINATION  NOT written - ${co.code}: ${co.stop}`);
+      out(refusalWords('run-screen', 'destination-not-written', { code: co.code, stop: co.stop }));
     }
   }
   if (typeof wtManifest?.worktree === 'string' && typeof wtManifest?.repo === 'string') {
@@ -2237,12 +2237,12 @@ async function execute(ctx) {
           const gone = removeWorktree(wtManifest.repo, wd);
           // piece 12 item 3: the PR's private ref goes with the worktree (the branch holds the code now)
           if (gone && Number.isSafeInteger(wtManifest.prNumber)) removePrRef(wtManifest.repo, wtManifest.prNumber);
-          worktreeLine = `\nWORKTREE  ${done}${wb || fin.committed ? ` on ${onBranch}` : ''}; ${gone ? 'the worktree folder is removed' : `the worktree folder could not be removed — ${wd}`}`;
+          worktreeLine = `\nWORKTREE  ${done}${wb || fin.committed ? ` on ${onBranch}` : ''}; ${gone ? 'the worktree folder is removed' : refusalWords('run-screen', 'worktree-not-removed', { wd })}`;
           emit('work-committed', { ...committedRec, folderKept: !gone });
         }
       } catch (e) {
         emit('work-committed', { branch: wb?.branch ?? null, commit: null, folderKept: true });
-        worktreeLine = `\nWORKTREE  the final commit failed, so the folder is KEPT: ${wd} (${redactSecrets(String(/** @type {Error} */ (e).message).split('\n')[0])})`;
+        worktreeLine = refusalWords('run-screen', 'final-commit-failed', { wd, reason: redactSecrets(String(/** @type {Error} */ (e).message).split('\n')[0]) });
       }
     }
   }
@@ -2416,7 +2416,7 @@ async function execute(ctx) {
       }
     } else {
       emit('destination-refused', { code: co.code, detail: co.stop });
-      out(`\nDESTINATION  NOT written — ${co.code}: ${co.stop}`);
+      out(refusalWords('run-screen', 'destination-not-written', { code: co.code, stop: co.stop }));
     }
   }
 
@@ -2477,13 +2477,13 @@ async function execute(ctx) {
   } else if (REGISTRY_ROW.write !== null) {
     // a REFUSED write is said out loud rather than swallowed — the door below is about to
     // offer a disposition this run has no row to record
-    out(`\nREGISTRY   NOT written — ${REGISTRY_ROW.write.reds.map((r) => `${r.code}:${r.path}`).join(', ')}`);
+    out(refusalWords('run-screen', 'registry-not-written', { reds: REGISTRY_ROW.write.reds.map((r) => `${r.code}:${r.path}`).join(', ') }));
   } else if ((ctx.registry ?? null) !== null) {
     // the operator NAMED a registry and no row was even attempted — silence here would
     // leave them guessing whether the flag was read at all. One line, the reason as-is
     // (green-predates-run / not-green / no-plan-executed / spine-leak);
     // no --registry stays silent, because nothing was asked for.
-    out(`\nREGISTRY   no row — ${REGISTRY_ROW.reason}`);
+    out(refusalWords('run-screen', 'registry-no-row', { reason: REGISTRY_ROW.reason }));
   }
 
   // ── THE REVIEW DOOR, where the person is actually standing (module 8). The run
@@ -2527,7 +2527,7 @@ async function execute(ctx) {
   // artifact that outlives the run. Count and PATH only, never the matched
   // content: echoing the secret to stdout/CI logs is the same leak, one hop on.
   if (leaks.length) {
-    out(`\nSPINE LEAK: ${leaks.length} secret-shaped strings in ${spineFile} — the hard line is broken; BRIDGE NOT WRITTEN`);
+    out(refusalWords('run-screen', 'spine-leak', { count: leaks.length, spineFile }));
     exitCode = 3; // distinct from 2 (operator/config) and 1 (stale --approve)
   }
 
@@ -2710,9 +2710,7 @@ export async function main(argv, deps = {}) {
     const jobArg = argFlag('job');
     const specArg = argFlag('spec');
     if (jobArg !== null && specArg !== null) {
-      die(`--job ${jobArg} and --spec ${specArg} name a job two different ways — give one. `
-        + '--job picks a row from this script\'s own table; --spec points at an authored resolved-spec.json '
-        + 'and reads its prepared copy\'s own source manifest for the workdir and seed (F185).');
+      die(refusalWords('run-screen', 'job-and-spec', { jobArg, specArg }));
     }
     if (jobArg === null && specArg === null) {
       die(refusalWords('cli-job', 'neither', { keys: Object.keys(JOBS).join(', ') }));
