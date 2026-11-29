@@ -1830,6 +1830,13 @@ export const REFUSAL_WORDS = {
 
   // why the added MCP paths are not used (src/mcpsources.js addedMcpPaths)
   'mcp-sources/config-unreadable': () => 'Your settings file (config.json) cannot be read, so added MCP paths are not used.',
+
+  // why the job box is refused at $0 (src/jobblock.js parseJobBlock, parseInputsBlock and the two words it exports)
+  'job-block/required': () => 'The job is required',
+  'job-block/orphan-rule': (f) => `The job, line ${f.line}: a "~" line belongs to the numbered line above it, and there is none yet`,
+  'job-block/input-shape': (f) => `Inputs, line ${f.line}: write it as "label: value"`,
+  'job-block/pass-fail-gone': () => 'PASS/FAIL examples are gone — write what you want as a ~ rule.',
+  'job-block/repo-rubric': () => 'A repo job uses a Deterministic check.',
 };
 
 /**

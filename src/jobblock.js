@@ -4,17 +4,19 @@
 //
 // Both are pure and $0: a malformed block is a named red `{ok: false, error}`, never a throw and never a guess.
 
+import { refusalWords } from './refusalwords.js';
+
 /** @typedef {{n: number, text: string, rule: string, rules: string[]}} JobLine one numbered job line; `rule` = its `~` lines joined with '; ' ('' when none), `rules` = those same `~` lines one by one */
 /** @typedef {{n: number, label: string, value: string}} JobInput one numbered `label: value` input line */
 
 /** hamr 2026-11-14: Rubric on a repo is allowed ONLY for a Tickets job; any other repo + rubric start is refused at $0 in these words */
-export const REPO_RUBRIC_WORDS = 'A repo job uses a Deterministic check.';
+export const REPO_RUBRIC_WORDS = refusalWords('job-block', 'repo-rubric', {});
 
 /** the joiner for consecutive `~` lines (fwd's joinGuardrails) */
 export const RULE_JOINER = '; ';
 
 /** hamr 2026-11-14: a `~ PASS:` / `~ FAIL:` line is refused at $0; the check list (`~` rules, Drop and Add) covers what the examples did */
-export const PASS_FAIL_GONE_WORDS = 'PASS/FAIL examples are gone \u2014 write what you want as a ~ rule.';
+export const PASS_FAIL_GONE_WORDS = refusalWords('job-block', 'pass-fail-gone', {});
 
 /**
  * The line's words without its own typed number. The box's gutter numbers each line by position and every renderer prefixes `n. ` to the text, so a person who also typed "1. " read "1. 1. ..." (the ONE owner is here, hamr: 4A): a typed leading
@@ -34,7 +36,7 @@ function ownMarkerOf(text, n) {
  * @returns {{ok: true, lines: JobLine[]}|{ok: false, error: string}}
  */
 export function parseJobBlock(text) {
-  if (typeof text !== 'string') return { ok: false, error: 'The job is required' };
+  if (typeof text !== 'string') return { ok: false, error: refusalWords('job-block', 'required', {}) };
   /** @type {JobLine[]} */
   const lines = [];
   /** @type {string[]} */
@@ -46,7 +48,7 @@ export function parseJobBlock(text) {
     if (t === '') continue;
     row += 1;
     if (t.startsWith('~')) {
-      if (lines.length === 0) return { ok: false, error: `The job, line ${row}: a "~" line belongs to the numbered line above it, and there is none yet` };
+      if (lines.length === 0) return { ok: false, error: refusalWords('job-block', 'orphan-rule', { line: row }) };
       const body = t.slice(1).trim();
       if (body === '') continue;
       if (/^(PASS|FAIL):/i.test(body)) return { ok: false, error: PASS_FAIL_GONE_WORDS };
@@ -58,7 +60,7 @@ export function parseJobBlock(text) {
     lines.push({ n, text: ownMarkerOf(t, n), rule: '', rules: [] });
   }
   flush();
-  if (lines.length === 0) return { ok: false, error: 'The job is required' };
+  if (lines.length === 0) return { ok: false, error: refusalWords('job-block', 'required', {}) };
   return { ok: true, lines };
 }
 
@@ -83,7 +85,7 @@ export function parseInputs(text) {
     const i = t.indexOf(':');
     const label = i < 0 ? '' : t.slice(0, i).trim();
     const value = i < 0 ? '' : t.slice(i + 1).trim();
-    if (!LABEL_RE.test(label) || value === '') return { ok: false, error: `Inputs, line ${n}: write it as "label: value"` };
+    if (!LABEL_RE.test(label) || value === '') return { ok: false, error: refusalWords('job-block', 'input-shape', { line: n }) };
     inputs.push({ n, label, value });
   }
   if (inputs.length === 0) return { ok: false, error: 'Inputs is required' };
