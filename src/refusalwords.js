@@ -43,6 +43,9 @@ export const REFUSAL_WORDS = {
   ...callStops('folder-check', 'the folder check', 'was not made'),
   // the note question (src/noteask.js)
   ...callStops('note-question', 'the note question', 'was not asked'),
+  // the review question (src/reviewpick.js), and the ask a new job with no ~ rule gets
+  ...callStops('review-question', 'the review question', 'was not asked'),
+  'needs-rule': () => 'Add at least one rule (~) for this job \u2014 for example what the result must include, or what must stay true.',
   'dest-fence-question': (f) => `No line of the job names a file, and Destination ${f.destination} holds none of the code or tests (${f.entries}). Set Destination to ${f.entries}, or type a folder.${DEST_ANSWER_APPROVE}`,
   'dest-point-question': (f) => `Line ${f.line} needs ${f.file} changed, but Destination is ${f.destination}, so the job could not change it. Set Destination to ${f.folder}?${DEST_ANSWER}`,
   'source-git-failed/setup': (f) => `bareloop could not set up git in ${f.dir}. Check that git works there and try again.`,

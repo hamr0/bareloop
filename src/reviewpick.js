@@ -9,6 +9,7 @@
 import { createRequire } from 'node:module';
 import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
 import { redactSecrets } from './validate.js';
+import { refusalWords } from './refusalwords.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
 import { AUTHOR_CALL_TIMEOUT_MS, AUTHOR_SCOUT_MAX_TOKENS } from './authorscout.js';
@@ -19,7 +20,7 @@ const require = createRequire(import.meta.url);
 const { Loop } = require('bare-agent');
 
 /** the one ask a NEW job (Change, Review or rubric) with no `~` rule gets, in plain words from code */
-export const NEEDS_RULE_WORDS = 'Add at least one rule (~) for this job \u2014 for example what the result must include, or what must stay true.';
+export const NEEDS_RULE_WORDS = refusalWords('needs-rule', '', {});
 
 /**
  * hamr 2026-11-23: EVERY new job needs at least one `~` rule. The ONE owner of the count, read at the start of both doors, $0, before any model call (the review pick included). CODE counts the `~` lines; no model judges them.
@@ -91,7 +92,7 @@ export async function runReviewPick({
   let transportRetried = false;
   let rateRetried = false;
   for (;;) {
-    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return absent('the review question was not asked: the spend cap was reached');
+    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return absent(refusalWords('review-question', 'spend-cap', {}));
     attempts += 1;
     const loop = createLoop({ system: REVIEW_PICK_SYSTEM, onLlmResult: undefined, provider, ...priced });
     /** @type {any} */
@@ -107,15 +108,15 @@ export async function runReviewPick({
       if (casualty === null) throw e;
       record({ error: casualty });
       if (!transportRetried) { transportRetried = true; continue; }
-      return absent(`the review question call failed: ${redactSecrets(casualty)}`);
+      return absent(refusalWords('review-question', 'call-failed', { error: redactSecrets(casualty) }));
     }
     record(r);
-    if (isOutputCutOff(r)) return absent('the review question answer was cut off');
-    if (r?.error) return absent(`the review question call failed: ${redactSecrets(String(r.error))}`);
+    if (isOutputCutOff(r)) return absent(refusalWords('review-question', 'cut-off', {}));
+    if (r?.error) return absent(refusalWords('review-question', 'call-failed', { error: redactSecrets(String(r.error)) }));
     const d = decideReviewPick(r?.text);
     if (d !== 'malformed') return { answer: d, reason: null, calls };
     malformed += 1;
-    if (malformed >= 2) return absent('the review question answer was not readable twice');
+    if (malformed >= 2) return absent(refusalWords('review-question', 'unreadable-twice', {}));
   }
 }
 
