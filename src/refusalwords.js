@@ -13,8 +13,10 @@
 const SPEND_CAP = 'the spend cap was reached';
 /** the mark that starts every stop of the close's own instrument; the words after it are the rows `instrument/*` */
 const INSTRUMENT = 'INSTRUMENT: ';
+/** what a $0 refusal says last: no money went out */
+const NOTHING_SPENT = 'Nothing spent.';
 /** the last sentence of every refusal at a run's start */
-const NOT_STARTED = 'The run did not start. Nothing spent.';
+const NOT_STARTED = `The run did not start. ${NOTHING_SPENT}`;
 /** @param {unknown} s a refusal sentence @returns {boolean} whether it already says the run did not start / nothing was spent (the reader of {@link NOT_STARTED}'s words) */
 export const isNotStarted = (s) => /did not start|Nothing spent\.$/.test(String(s));
 /** a refusal made at a run's start says, once, that the run did not start and nothing was spent: the sentence as it is when it says so already, else with {@link NOT_STARTED} after `sep`
@@ -373,6 +375,16 @@ export const REFUSAL_WORDS = {
   'rubric-run/facts-unreadable': (f) => `the checked facts of line ${f.line} (${f.path}) could not be read for the number tie: ${f.message}`,
   'rubric-run/stopped': (f) => `the rubric stopped: ${f.fault}`,
   'rubric-run/not-regular': (f) => `${f.stage}: line ${f.line}: ${f.path} is not a regular file`,
+  // a git range or a branch to review, and the checks git alone can make of it (src/rangereview.js): every one ends "Nothing spent."
+  'range-review/many': (f) => `A job can name one range or one branch, and this one names ${f.count} (${f.named}). Keep one. ${NOTHING_SPENT}`,
+  'range-review/change-job': (f) => `Line ${f.line} names a ${f.kind} to review, but this job changes code. A ${f.kind} can only be reviewed, not changed. Write it as a review, or take the ${f.kind} out. ${NOTHING_SPENT}`,
+  'range-review/not-a-commit': (f) => `"${f.name}" is not a commit, tag or branch of this repo, so the range cannot be reviewed. ${NOTHING_SPENT}`,
+  'range-review/no-branch': (f) => `This repo has no branch named "${f.name}". ${NOTHING_SPENT}`,
+  'range-review/no-main': (f) => `This repo has no branch named main, so branch "${f.name}" cannot be compared with it. Use a range (range: A..B) instead. ${NOTHING_SPENT}`,
+  'range-review/no-shared-history': (f) => `Branch "${f.name}" shares no history with main. ${NOTHING_SPENT}`,
+  'range-review/list-failed': (f) => `Git could not list the changed files (${f.reason}). ${NOTHING_SPENT}`,
+  'range-review/diff-failed': (f) => `Git could not diff ${f.file} (${f.reason}). ${NOTHING_SPENT}`,
+  'range-review/checkout-failed': (f) => `The code could not be checked out (${f.reason}). ${NOTHING_SPENT}`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */

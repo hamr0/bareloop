@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const srcDir = process.env.BARELOOP_REFUSAL_SRC_DIR ?? fileURLToPath(new URL('../src', import.meta.url));
 const { REFUSAL_WORDS, refusalKey, refusalWords, isNotStarted, endNotStarted, withoutNotSpent } = await import(pathToFileURL(`${srcDir}/refusalwords.js`).href);
 /** the files that use the owner (src/source.js is read by the `refuse` shape, the rest by `refusalWords`); a file only PARTLY moved (rubricstep, kinds) also stays in tests/plain-source-refusals.test.js until the rest of its sentences move */
-const MOVED = ['checksuggest', 'fencepointcall', 'checklist', 'destpoint', 'noteask', 'reviewpick', 'sheetrun', 'sheetlook', 'shapelook', 'rubricstep', 'kinds', 'pagemap', 'repocite', 'detectlang', 'shell', 'trend', 'u-readout', 'plan'];
+const MOVED = ['checksuggest', 'fencepointcall', 'checklist', 'destpoint', 'noteask', 'reviewpick', 'sheetrun', 'sheetlook', 'shapelook', 'rubricstep', 'kinds', 'pagemap', 'repocite', 'detectlang', 'shell', 'trend', 'u-readout', 'plan', 'rangereview'];
 const read = (/** @type {string} */ name) => readFileSync(`${srcDir}/${name}.js`, 'utf8');
 const BANNED = ['source door', 'frozen', 'seed commit', 'manifest', 'hard line', 'H7', 'writeScope', 'milestone', 'worktree rule', 'ceiling'];
 
@@ -68,7 +68,7 @@ test('an unknown code says honestly it has no plain wording yet, and the raw err
 
 test('a moved file carries no sentence the table already owns', () => {
   const facts = new Proxy({}, { get: (_t, name) => `<${String(name)}>` });
-  const fragments = Object.values(REFUSAL_WORDS).flatMap((row) => row(facts).split(/<[A-Za-z]+>/)).map((s) => s.trim()).filter((s) => s.length >= 20);
+  const fragments = Object.values(REFUSAL_WORDS).flatMap((row) => row(facts).split(/<[A-Za-z]+>/)).map((s) => s.replace(/\s*Nothing spent\.$/, '').trim()).filter((s) => s.length >= 20); // the shared closing "Nothing spent." is the owner's tail, not a sentence of the row
   const bad = [];
   for (const name of ['source', ...MOVED]) {
     const text = read(name);
