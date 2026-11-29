@@ -29,6 +29,9 @@ export const withoutNotSpent = (s) => s.replace(/\s*Nothing spent\.$/, '');
  * @param {string} s @returns {string} */
 export const endNothingSpent = (s) => (/Nothing spent\.$/.test(s) ? s : `${s} ${NOTHING_SPENT}`);
 
+/** the middle of the close's gap line for a files-changed stage that found files outside its allowed folders (row `files-changed/outside`); {@link outsideFilesOf} reads the same words back */
+const OUTSIDE_WORDS = ' changed file(s) lie outside ';
+
 /** the sentences said by more than one place (a source file, a repo input line, a rubric input line): one wording each, the rows only add where the sentence is said */
 const WORDS = {
   symlink: (/** @type {unknown} */ p) => `${p} is a link to another file or folder. bareloop won't follow links. Use the real path instead.`,
@@ -758,6 +761,48 @@ export const REFUSAL_WORDS = {
     + `stand in for it: ${f.file}`,
   'pause-record-missing/run-end': () => 'HUMAN REVIEW \u2014 the run paused for a person but wrote no `hitl-pause` record; read the spine and the patient\n'
     + 'yourself before answering. Nothing here can stand in for the evidence it did not write.',
+  'check-limit/running': (f) => `Tests are still running (${f.minutes} min so far).`,
+  'check-limit/timed-out': (f) => `Your tests did not finish inside ${f.span}, so bareloop could not see where they start. Nothing ran and no run money was spent.`,
+  'check-limit/run-tab': (f) => `Your tests did not finish inside ${f.span}, so nothing was judged. Resume runs them again.`,
+  'gap/trimmed': (f) => `[${f.marker} ${f.withheld} of ${f.total} lines withheld — the cap is ${f.cap}]`,
+  'close-scan/stat': (f) => `${f.rel}: could not stat (${f.code}) — NOT scanned`,
+  'close-scan/too-big': (f) => `${f.rel}: ${f.size}B exceeds the ${f.max}B scan cap — NOT scanned`,
+  'close-scan/binary': (f) => `${f.rel}: binary — NOT scanned`,
+  'parser-red/regex-string': (f) => 'a regular expression, as a string',
+  'parser-red/regex-invalid': (f) => `/${f.src}/ is not a valid regular expression: ${f.message}`,
+  'parser-red/object': (f) => 'a parser object: {terms:[...]} or the short form {lineMatch, capture?}',
+  'parser-red/both': (f) => 'a parser declares EITHER terms or the short form lineMatch — never both',
+  'parser-red/short-form': (f) => 'the short form takes lineMatch and capture only',
+  'parser-red/long-form': (f) => 'the long form takes terms only',
+  'parser-red/terms-array': (f) => 'a non-empty array of terms',
+  'parser-red/too-many-terms': (f) => `${f.count} terms exceeds the limit of ${f.max}`,
+  'parser-red/term-object': (f) => 'a term object',
+  'parser-red/term-keys': (f) => 'a term takes lineMatch, capture, sign, aggregate, region',
+  'parser-red/capture-index': (f) => 'a non-negative integer capture-group index',
+  'parser-red/group-missing': (f) => `group ${f.group} does not exist — /${f.pattern}/ has ${f.count} capture group(s)`,
+  'parser-red/region-capture-index': (f) => 'a non-negative integer capture-group index (0 = the whole anchor match)',
+  'parser-red/region-keys': (f) => 'a region takes anchor and capture only',
+  'parser-red/region': (f) => '"whole-output" or {anchor, capture}',
+  'close-scope/dropped': (f) => `term ${f.term}: ${f.count} matching line(s) dropped by the scope filter`,
+  'close-scope/unattributable': (f) => `term ${f.term}: ${f.count} matching line(s) named no path, so the scope filter could not judge them — they were KEPT`,
+  'close-worktree/remove-refused': (f) => `${f.root}: git worktree remove refused (${f.reason}) — the checkout is gone but its admin entry survives; \`git worktree prune\` in ${f.workdir} clears it`,
+  'close-env/dropped': (f) => `${f.stage}: declared env var ${f.name} was DROPPED — the close never hands worker code a credential`,
+  'close-trend/worse': (f) => `${f.stage}: ${f.value} against a baseline of ${f.baseline} (${f.direction}) — worse`,
+  'close-forbidden/found': (f) => `${f.stage}: ${f.count} forbidden pattern occurrence(s) in lines this run ADDED`,
+  'files-changed/empty': (f) => `${f.stage}: nothing changed against the seed — the changed set is empty`,
+  'files-changed/outside': (f) => `${f.stage}: ${f.count}${OUTSIDE_WORDS}${f.prefixes}`,
+  'ruling/not-object': (f) => `a decision is an object {decision, text?} — one of ${f.list}`,
+  'ruling/not-a-door': (f) => `"${f.decision}" is not one of the three doors (${f.list}). There is no fourth, and no `
+    + 'free-text-only variant: a red that is not one of these two is not a ruling the run can act on',
+  'ruling/rerun-needs-text': (f) => 'a "rerun" decision needs TEXT: the human is the gap author (ruling 3), and their words are the whole of '
+    + 'what the fix worker is given. An empty gap re-runs the worker as though nothing had been said',
+  'ruling/two-answers': (f) => `this checkpoint already holds a "${f.decision}" decision that no round was ever bought for, and a second answer `
+    + 'arrived with this invocation. Two answers to one question is ambiguity, not a merge: resume with no '
+    + 'decision to act on the held one, or start a fresh run against the tree as it stands.',
+  'gap/signer-asked-again': (f) => `${f.stage}: the signer reviewed the result and asked for another pass. Their words:`,
+  'close-seed/judged-skip': (f) => 'ruling 8 (2026-08-07): judged and human stages skip the seed-verdict read — a judged number at seed '
+    + 'is unstable and a person at seed is an interview, not a measurement. This stage has no seed baseline '
+    + 'and contributes none.',
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
@@ -855,4 +900,21 @@ export function doorRedStagesOf(tail) {
     if (row && row[2] !== 'satisfied') names.push(row[1]);
   }
   return [...new Set(names)];
+}
+
+/**
+ * The files a refused Accept says lie outside the allowed folders, read back from the files-changed stage's gap lines
+ * (`<n> changed file(s) lie outside <prefixes>` then one `close:   <path>` per file; the row `files-changed/outside` writes the first line), or null when the tail carries no such gap.
+ * No stage name is read: the gap's own words are the reason.
+ * @param {string} tail @returns {{n: number, prefixes: string, files: string[]}|null}
+ */
+export function outsideGapOf(tail) {
+  const words = OUTSIDE_WORDS.replace(/[().*+?^${}|[\]\\]/g, '\\$&');
+  const gap = new RegExp(`(\\d+)${words}(\\S+?(?:, \\S+?)*)(?= close:\\s)((?:\\s+close:\\s+\\S[^ ]*)*)`);
+  for (const line of String(tail ?? '').split('\n')) {
+    const m = gap.exec(line);
+    if (!m) continue;
+    return { n: Number(m[1]), prefixes: m[2], files: [...m[3].matchAll(/close:\s+(\S+)/g)].map((x) => x[1]) };
+  }
+  return null;
 }

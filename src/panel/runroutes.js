@@ -26,7 +26,7 @@ import { jobSpecHash, validateJob } from '../job.js';
 import { stopFilePath } from '../legs.js';
 import { panelMoney2 } from '../panelmoney.js';
 import { appendNeedsRemoved } from '../runlist.js';
-import { refusalWords, isPlainRefusalLine, doorRedStagesOf } from '../refusalwords.js';
+import { refusalWords, isPlainRefusalLine, doorRedStagesOf, outsideGapOf } from '../refusalwords.js';
 
 /** the tail of an engine log shown to the person when the engine refuses at start (bytes) */
 const LOG_TAIL_BYTES = 4000;
@@ -117,18 +117,13 @@ export function engineRefusalWords(tail, kind, logFile, questionOf = () => null)
 }
 
 /**
- * The real gap of a files-changed refusal, in plain words from the stage's own gap lines (`N changed file(s) lie outside <prefixes>` then one `close:   <path>` per file, src/kinds.js runFilesChanged), or null
+ * The real gap of a files-changed refusal, in plain words from the stage's own gap lines (the table's `files-changed/outside` line, then one `close:   <path>` per file, src/kinds.js runFilesChanged; read by `outsideGapOf` in the table), or null
  * when the refusal carries no such gap. No stage name is read: the gap's own words are the reason.
  * @param {string} tail @returns {string|null}
  */
 function outsideFilesOf(tail) {
-  for (const line of String(tail ?? '').split('\n')) {
-    const m = /(\d+) changed file\(s\) lie outside (\S+?(?:, \S+?)*)(?= close:\s)((?:\s+close:\s+\S[^ ]*)*)/.exec(line);
-    if (!m) continue;
-    const files = [...m[3].matchAll(/close:\s+(\S+)/g)].map((x) => x[1]);
-    return refusalWords('engine-refusal', 'outside', { n: Number(m[1]), prefixes: m[2], files });
-  }
-  return null;
+  const gap = outsideGapOf(tail);
+  return gap === null ? null : refusalWords('engine-refusal', 'outside', { n: gap.n, prefixes: gap.prefixes, files: gap.files });
 }
 
 /**

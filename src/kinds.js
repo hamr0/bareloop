@@ -105,7 +105,7 @@ export const GAP_TRIM_MARKER = 'gap trimmed:';
  * @returns {string}
  */
 export function checkRunningNote({ elapsedMs }) {
-  return `Tests are still running (${Math.floor(elapsedMs / 60_000)} min so far).`;
+  return refusalWords('check-limit', 'running', { minutes: Math.floor(elapsedMs / 60_000) });
 }
 /**
  * A check that hit the limit, in plain words (hamr, 2026-11-21). `limitMs` is the limit that really bound the check (the one limit, or the
@@ -113,7 +113,7 @@ export function checkRunningNote({ elapsedMs }) {
  * @param {number} limitMs @returns {string}
  */
 export function checkTimedOutText(limitMs) {
-  return `Your tests did not finish inside ${checkLimitSpan(limitMs)}, so bareloop could not see where they start. Nothing ran and no run money was spent.`;
+  return refusalWords('check-limit', 'timed-out', { span: checkLimitSpan(limitMs) });
 }
 /** a check limit as a span of words ("30 minutes", "45 seconds") @param {number} limitMs @returns {string} */
 export function checkLimitSpan(limitMs) {
@@ -127,7 +127,7 @@ export function checkLimitSpan(limitMs) {
  * @param {number} [limitMs]
  */
 export function checkTimeoutWords(limitMs) {
-  return `Your tests did not finish inside ${checkLimitSpan(typeof limitMs === 'number' ? limitMs : CHECK_LIMIT_MS)}, so nothing was judged. Resume runs them again.`;
+  return refusalWords('check-limit', 'run-tab', { span: checkLimitSpan(typeof limitMs === 'number' ? limitMs : CHECK_LIMIT_MS) });
 }
 
 /** an untracked file larger than this is not scanned line-by-line; the skip
@@ -299,7 +299,7 @@ class Gap {
     if (this.lines.length <= this.cap) return this.lines.map(p);
     const kept = this.lines.slice(0, this.cap - 1);
     const withheld = this.lines.length - kept.length;
-    return [...kept.map(p), p(`[${GAP_TRIM_MARKER} ${withheld} of ${this.lines.length} lines withheld — the cap is ${this.cap}]`)];
+    return [...kept.map(p), p(refusalWords('gap', 'trimmed', { marker: GAP_TRIM_MARKER, withheld, total: this.lines.length, cap: this.cap }))];
   }
 }
 
@@ -510,13 +510,13 @@ export async function addedLines(workdir, seedRef, rel, { untracked = false } = 
     // loud — returning note:null here made an unscannable file read as clean.
     try { st = await stat(abs); } catch (e) {
       const code = String(/** @type {any} */ (e)?.code ?? /** @type {any} */ (e)?.message ?? e);
-      return { stop: null, lines: [], note: `${rel}: could not stat (${code}) — NOT scanned` };
+      return { stop: null, lines: [], note: refusalWords('close-scan', 'stat', { rel, code }) };
     }
     if (!st.isFile()) return { stop: null, lines: [], note: null };
-    if (st.size > MAX_SCAN_BYTES) return { stop: null, lines: [], note: `${rel}: ${st.size}B exceeds the ${MAX_SCAN_BYTES}B scan cap — NOT scanned` };
+    if (st.size > MAX_SCAN_BYTES) return { stop: null, lines: [], note: refusalWords('close-scan', 'too-big', { rel, size: st.size, max: MAX_SCAN_BYTES }) };
     let buf;
     try { buf = await readFile(abs); } catch (e) { return { stop: refusalWords('instrument', 'file-unreadable', { rel, message: String(/** @type {any} */ (e)?.message ?? e) }), fault: STOP_FAULTS.CRASHED }; }
-    if (buf.includes(0)) return { stop: null, lines: [], note: `${rel}: binary — NOT scanned` };
+    if (buf.includes(0)) return { stop: null, lines: [], note: refusalWords('close-scan', 'binary', { rel }) };
     return { stop: null, lines: buf.toString('utf8').split('\n').map((text, i) => ({ n: i + 1, text })), note: null };
   }
   const d = await git(workdir, ['diff', '-U0', '--no-color', seedRef, '--', rel]);
@@ -563,7 +563,7 @@ function underPrefix(rel, prefix) {
  * ordinary python monorepo shape), mypy printed every error as
  * `src/aurora_spawner/...`, the declared scope said
  * `packages/spawner/src/aurora_spawner/`, and a lexical matcher dropped all 16
- * REAL error lines — 0 against a baseline of 0 is a fake green, and only the
+ * REAL error lines — 0 versus a baseline of 0 is a fake green, and only the
  * crash-stop caught it.
  *
  * `fs.realpathSync` and nothing else: lexical `..` resolution (and
@@ -680,12 +680,12 @@ function linePath(line, workdir) {
  * @returns {{count: number, red: string|null}}
  */
 export function regexGroups(src) {
-  if (typeof src !== 'string' || src === '') return { count: 0, red: 'a regular expression, as a string' };
+  if (typeof src !== 'string' || src === '') return { count: 0, red: refusalWords('parser-red', 'regex-string', {}) };
   try {
     const m = new RegExp(`${src}|`).exec('');
     return { count: (m?.length ?? 1) - 1, red: null };
   } catch (e) {
-    return { count: 0, red: `/${src}/ is not a valid regular expression: ${String(/** @type {any} */ (e)?.message ?? e)}` };
+    return { count: 0, red: refusalWords('parser-red', 'regex-invalid', { src, message: String(/** @type {any} */ (e)?.message ?? e) }) };
   }
 }
 
@@ -713,30 +713,30 @@ export function normalizeParser(parser, at = 'parser') {
   const reds = [];
   const red = (/** @type {string} */ path, /** @type {string} */ detail, code = 'invalid-value') => reds.push({ code, path, detail });
   if (parser === null || typeof parser !== 'object' || Array.isArray(parser)) {
-    red(at, 'a parser object: {terms:[...]} or the short form {lineMatch, capture?}', 'missing-field');
+    red(at, refusalWords('parser-red', 'object', {}), 'missing-field');
     return { ok: false, reds, terms: null };
   }
   const hasTerms = Object.hasOwn(parser, 'terms');
   const hasShort = Object.hasOwn(parser, 'lineMatch');
   if (hasTerms && hasShort) {
-    red(at, 'a parser declares EITHER terms or the short form lineMatch — never both');
+    red(at, refusalWords('parser-red', 'both', {}));
     return { ok: false, reds, terms: null };
   }
   /** @type {any[]} */
   let raw;
   if (hasShort) {
-    for (const k of Object.keys(parser)) if (!['lineMatch', 'capture'].includes(k)) red(`${at}.${k}`, 'the short form takes lineMatch and capture only');
+    for (const k of Object.keys(parser)) if (!['lineMatch', 'capture'].includes(k)) red(`${at}.${k}`, refusalWords('parser-red', 'short-form', {}));
     raw = [{ lineMatch: parser.lineMatch, ...(Object.hasOwn(parser, 'capture') ? { capture: parser.capture } : {}), sign: 1, aggregate: 'first', region: 'whole-output' }];
   } else if (hasTerms) {
-    for (const k of Object.keys(parser)) if (k !== 'terms') red(`${at}.${k}`, 'the long form takes terms only');
+    for (const k of Object.keys(parser)) if (k !== 'terms') red(`${at}.${k}`, refusalWords('parser-red', 'long-form', {}));
     if (!Array.isArray(parser.terms) || parser.terms.length === 0) {
-      red(`${at}.terms`, 'a non-empty array of terms');
+      red(`${at}.terms`, refusalWords('parser-red', 'terms-array', {}));
       return { ok: false, reds, terms: null };
     }
-    if (parser.terms.length > MAX_TERMS) red(`${at}.terms`, `${parser.terms.length} terms exceeds the limit of ${MAX_TERMS}`);
+    if (parser.terms.length > MAX_TERMS) red(`${at}.terms`, refusalWords('parser-red', 'too-many-terms', { count: parser.terms.length, max: MAX_TERMS }));
     raw = parser.terms;
   } else {
-    red(at, 'a parser object: {terms:[...]} or the short form {lineMatch, capture?}', 'missing-field');
+    red(at, refusalWords('parser-red', 'object', {}), 'missing-field');
     return { ok: false, reds, terms: null };
   }
 
@@ -744,8 +744,8 @@ export function normalizeParser(parser, at = 'parser') {
   const terms = [];
   raw.forEach((t, i) => {
     const p = `${at}${hasShort ? '' : `.terms[${i}]`}`;
-    if (t === null || typeof t !== 'object' || Array.isArray(t)) { red(p, 'a term object'); return; }
-    for (const k of Object.keys(t)) if (!['lineMatch', 'capture', 'sign', 'aggregate', 'region'].includes(k)) red(`${p}.${k}`, 'a term takes lineMatch, capture, sign, aggregate, region');
+    if (t === null || typeof t !== 'object' || Array.isArray(t)) { red(p, refusalWords('parser-red', 'term-object', {})); return; }
+    for (const k of Object.keys(t)) if (!['lineMatch', 'capture', 'sign', 'aggregate', 'region'].includes(k)) red(`${p}.${k}`, refusalWords('parser-red', 'term-keys', {}));
     const groups = regexGroups(t.lineMatch);
     if (groups.red) { red(`${p}.lineMatch`, groups.red); return; }
     // capture defaults to group 1; a pattern with NO group tallies 1 per match,
@@ -753,8 +753,8 @@ export function normalizeParser(parser, at = 'parser') {
     const capture = Object.hasOwn(t, 'capture') && t.capture !== null && t.capture !== undefined
       ? t.capture
       : (groups.count === 0 ? null : 1);
-    if (capture !== null && !(Number.isInteger(capture) && capture >= 0)) { red(`${p}.capture`, 'a non-negative integer capture-group index'); return; }
-    if (capture !== null && capture > groups.count) { red(`${p}.capture`, `group ${capture} does not exist — /${t.lineMatch}/ has ${groups.count} capture group(s)`); return; }
+    if (capture !== null && !(Number.isInteger(capture) && capture >= 0)) { red(`${p}.capture`, refusalWords('parser-red', 'capture-index', {})); return; }
+    if (capture !== null && capture > groups.count) { red(`${p}.capture`, refusalWords('parser-red', 'group-missing', { group: capture, pattern: t.lineMatch, count: groups.count })); return; }
     const sign = Object.hasOwn(t, 'sign') ? t.sign : undefined;
     if (!SIGNS.includes(sign)) { red(`${p}.sign`, `one of ${SIGNS.join(' | ')}`, Object.hasOwn(t, 'sign') ? 'invalid-value' : 'missing-field'); return; }
     const aggregate = Object.hasOwn(t, 'aggregate') ? t.aggregate : undefined;
@@ -767,11 +767,11 @@ export function normalizeParser(parser, at = 'parser') {
       const ag = regexGroups(rawRegion.anchor);
       if (ag.red) { red(`${p}.region.anchor`, ag.red); return; }
       const rc = Object.hasOwn(rawRegion, 'capture') && rawRegion.capture !== null ? rawRegion.capture : 0;
-      if (!(Number.isInteger(rc) && rc >= 0)) { red(`${p}.region.capture`, 'a non-negative integer capture-group index (0 = the whole anchor match)'); return; }
-      if (rc > ag.count) { red(`${p}.region.capture`, `group ${rc} does not exist — /${rawRegion.anchor}/ has ${ag.count} capture group(s)`); return; }
-      for (const k of Object.keys(rawRegion)) if (!['anchor', 'capture'].includes(k)) red(`${p}.region.${k}`, 'a region takes anchor and capture only');
+      if (!(Number.isInteger(rc) && rc >= 0)) { red(`${p}.region.capture`, refusalWords('parser-red', 'region-capture-index', {})); return; }
+      if (rc > ag.count) { red(`${p}.region.capture`, refusalWords('parser-red', 'group-missing', { group: rc, pattern: rawRegion.anchor, count: ag.count })); return; }
+      for (const k of Object.keys(rawRegion)) if (!['anchor', 'capture'].includes(k)) red(`${p}.region.${k}`, refusalWords('parser-red', 'region-keys', {}));
       region = { anchor: rawRegion.anchor, capture: rc };
-    } else { red(`${p}.region`, '"whole-output" or {anchor, capture}', Object.hasOwn(t, 'region') ? 'invalid-value' : 'missing-field'); return; }
+    } else { red(`${p}.region`, refusalWords('parser-red', 'region', {}), Object.hasOwn(t, 'region') ? 'invalid-value' : 'missing-field'); return; }
     terms.push({ lineMatch: t.lineMatch, capture, sign, aggregate, region });
   });
 
@@ -894,8 +894,8 @@ export function parseValue(output, terms, { scope = null, workdir = '' } = {}) {
       }
     }
     if (filtering) {
-      if (dropped) notes.push(`term ${i}: ${dropped} matching line(s) dropped by the scope filter`);
-      if (unattributable) notes.push(`term ${i}: ${unattributable} matching line(s) named no path, so the scope filter could not judge them — they were KEPT`);
+      if (dropped) notes.push(refusalWords('close-scope', 'dropped', { term: i, count: dropped }));
+      if (unattributable) notes.push(refusalWords('close-scope', 'unattributable', { term: i, count: unattributable }));
     }
 
     // 3. aggregate
@@ -1015,7 +1015,7 @@ export function makeSeedTrees() {
           await rm(root, { recursive: true, force: true });
           if (!wr.ok) {
             leaked.push(root);
-            details.push(`${root}: git worktree remove refused (${String(wr.err).trim()}) — the checkout is gone but its admin entry survives; \`git worktree prune\` in ${workdir} clears it`);
+            details.push(refusalWords('close-worktree', 'remove-refused', { root, reason: String(wr.err).trim(), workdir }));
           }
         } catch (e) {
           leaked.push(root);
@@ -1165,7 +1165,7 @@ async function runCommandExit(stage, ctx) {
   const r = await runCmd(p, ctx.workdir, ctx);
   if (r.stop !== null) return stopped(stage, ctx, r.stop, survivorsOf(r), r.fault);
   const gap = new Gap(ctx.gapKeep, ctx.gapCap);
-  for (const name of r.dropped) gap.push(`${stage.name}: declared env var ${name} was DROPPED — the close never hands worker code a credential`);
+  for (const name of r.dropped) gap.push(refusalWords('close-env', 'dropped', { stage: stage.name, name }));
   const green = r.code === p.expectExit;
   if (!green) {
     gap.push(`${stage.name}: "${p.cmd}${(p.args ?? []).length ? ` ${(p.args ?? []).join(' ')}` : ''}" exited ${r.code}, expected ${p.expectExit}`);
@@ -1206,7 +1206,7 @@ async function runCountNotWorse(stage, ctx) {
     // finished. `sum` over nothing is a COUNTED zero because the region was
     // searched, and that reading is only believable when the tool itself came
     // back clean: a checker that died before it ever looked at the tree also
-    // matches nothing, and 0 against a baseline of 0 reads GREEN. `first`
+    // matches nothing, and 0 versus a baseline of 0 reads GREEN. `first`
     // already stops on zero matches; `sum` did not, and the exit code the
     // measurement was already carrying was never consulted.
     //
@@ -1289,13 +1289,13 @@ async function runCountNotWorse(stage, ctx) {
   const value = /** @type {number} */ (now.value);
   const worse = p.direction === 'lower-is-better' ? value > baseline : value < baseline;
   const gap = new Gap(ctx.gapKeep, ctx.gapCap);
-  for (const name of /** @type {string[]} */ (now.dropped ?? [])) gap.push(`${stage.name}: declared env var ${name} was DROPPED — the close never hands worker code a credential`);
+  for (const name of /** @type {string[]} */ (now.dropped ?? [])) gap.push(refusalWords('close-env', 'dropped', { stage: stage.name, name }));
   // the scope filter's own arithmetic is announced whichever way the stage
   // lands: a green measured over a filtered population is still a filtered
   // number, and the operator reads why
   for (const n of /** @type {string[]} */ (now.notes)) gap.push(`${stage.name}: ${n}`);
   if (worse) {
-    gap.push(`${stage.name}: ${value} against a baseline of ${baseline} (${p.direction}) — worse`);
+    gap.push(refusalWords('close-trend', 'worse', { stage: stage.name, value, baseline, direction: p.direction }));
     gap.push(`  baseline ${baselineSource}`);
     // …each term stating itself, and THEN the lines that term's subtotal is made
     // of, nested under it. A count with no addresses is the semantic genre F38
@@ -1386,7 +1386,7 @@ async function runPatternAbsentInDiff(stage, ctx) {
   }
   for (const n of notes) gap.push(`${stage.name}: ${n}`);
   if (hits.length) {
-    gap.push(`${stage.name}: ${hits.length} forbidden pattern occurrence(s) in lines this run ADDED`);
+    gap.push(refusalWords('close-forbidden', 'found', { stage: stage.name, count: hits.length }));
     // the file is named because the SCAN itself reported it — contract (b)'s
     // limit bars naming a culprit the instrument did not name, not echoing
     // one it did
@@ -1418,9 +1418,9 @@ async function runFilesChanged(stage, ctx) {
   const outside = cs.paths.filter((rel) => !p.allowPrefixes.some((/** @type {string} */ pre) => underPrefixEither(rel, pre, phys)));
   const empty = p.requireNonEmpty === true && cs.paths.length === 0;
   const gap = new Gap(ctx.gapKeep, ctx.gapCap);
-  if (empty) gap.push(`${stage.name}: nothing changed against the seed — the changed set is empty`);
+  if (empty) gap.push(refusalWords('files-changed', 'empty', { stage: stage.name }));
   if (outside.length) {
-    gap.push(`${stage.name}: ${outside.length} changed file(s) lie outside ${p.allowPrefixes.join(', ')}`);
+    gap.push(refusalWords('files-changed', 'outside', { stage: stage.name, count: outside.length, prefixes: p.allowPrefixes.join(', ') }));
     for (const o of outside) gap.push(`  ${o}`);
   }
   const red = empty || outside.length > 0;
@@ -1561,15 +1561,14 @@ async function runRubricStep(stage, ctx) {
 export function normalizeHumanRuling(ruling) {
   if (ruling === null || ruling === undefined) return { ok: true, ruling: null, why: null };
   if (typeof ruling !== 'object' || Array.isArray(ruling)) {
-    return { ok: false, ruling: null, why: `a decision is an object {decision, text?} — one of ${HUMAN_DECISIONS.join(' | ')}` };
+    return { ok: false, ruling: null, why: refusalWords('ruling', 'not-object', { list: HUMAN_DECISIONS.join(' | ') }) };
   }
   const decision = String(/** @type {any} */ (ruling).decision);
   if (!HUMAN_DECISIONS.includes(decision)) {
     return {
       ok: false,
       ruling: null,
-      why: `"${decision}" is not one of the three doors (${HUMAN_DECISIONS.join(' | ')}). There is no fourth, and no `
-        + 'free-text-only variant: a red that is not one of these two is not a ruling the run can act on',
+      why: refusalWords('ruling', 'not-a-door', { decision, list: HUMAN_DECISIONS.join(' | ') }),
     };
   }
   const text = /** @type {any} */ (ruling).text;
@@ -1578,8 +1577,7 @@ export function normalizeHumanRuling(ruling) {
       return {
         ok: false,
         ruling: null,
-        why: 'a "rerun" decision needs TEXT: the human is the gap author (ruling 3), and their words are the whole of '
-          + 'what the fix worker is given. An empty gap re-runs the worker as though nothing had been said',
+        why: refusalWords('ruling', 'rerun-needs-text', {}),
       };
     }
     return { ok: true, ruling: { decision, text }, why: null };
@@ -1638,9 +1636,7 @@ export function resolveHumanRuling(fresh, held, doorRerun = null) {
     const d = typeof held === 'object' && !Array.isArray(held) ? String(/** @type {any} */ (held).decision) : String(held);
     return {
       ok: false,
-      why: `this checkpoint already holds a "${d}" decision that no round was ever bought for, and a second answer `
-        + 'arrived with this invocation. Two answers to one question is ambiguity, not a merge: resume with no '
-        + 'decision to act on the held one, or start a fresh run against the tree as it stands.',
+      why: refusalWords('ruling', 'two-answers', { decision: d }),
       ...none,
     };
   }
@@ -1704,7 +1700,7 @@ async function runHumanConfirms(stage, ctx) {
   }
   if (norm.ruling.decision === 'rerun') {
     const gap = new Gap(ctx.gapKeep, ctx.gapCap);
-    gap.push(`${stage.name}: the signer reviewed the result and asked for another pass. Their words:`);
+    gap.push(refusalWords('gap', 'signer-asked-again', { stage: stage.name }));
     gap.push(/** @type {string} */ (norm.ruling.text));
     return result(stage, {
       verdict: 'red',
@@ -1810,9 +1806,7 @@ export async function seedRead(declaration, ctx) {
           judged: false,
           detail: {
             skipped: true,
-            why: 'ruling 8 (2026-08-07): judged and human stages skip the seed-verdict read — a judged number at seed '
-              + 'is unstable and a person at seed is an interview, not a measurement. This stage has no seed baseline '
-              + 'and contributes none.',
+            why: refusalWords('close-seed', 'judged-skip', {}),
           },
         }), startedAt));
         continue;
