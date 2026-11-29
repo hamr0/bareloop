@@ -7,7 +7,7 @@
 // counts built into rubric-step parts; a repo job (`repo` option) holds `~` rule rows the write fence keeps (or that the person answers about), `!` rows for the drafter's catalogue work stages, and the same `$` rows.
 // The same rows store, the same asks, the same Drop/carry, the same signedRows and closeView serve both.
 import { globToPrefix } from './validate.js';
-import { refusalWords, withoutBuildPrefix } from './refusalwords.js';
+import { refusalWords, withoutBuildPrefix, withoutNothingSigned } from './refusalwords.js';
 import { countExact, countPhrase, checkFactWords, keptSetOf } from './factwords.js';
 import { isCountable, keepOrDrop, countCheck, obviousCheck, partOfPick, plainWords, sameRuleWords } from './checkpick.js';
 import { dropRows, dropSentence } from './pagedropwords.js';
@@ -1310,7 +1310,7 @@ export class CheckBlock {
   /** the suggestions code could not build, in one plain sentence each: the Audit's draft lines (never the card) */
   unbuiltSuggestions() {
     return this.rows.filter((r) => r.hidden === true).map((r) => ({
-      line: r.line, text: refusalWords('block-reason', 'suggestion-not-built', { what: `${r.kind} ${(r.words ?? []).length ? (r.words ?? []).map((/** @type {string} */ w) => `"${w}"`).join(', ') : `"${r.name ?? ''}"`}`, why: withoutBuildPrefix(String(r.reason ?? NOT_CHECKED)).replace(/\s*Nothing was signed\.\s*$/, '') }),
+      line: r.line, text: refusalWords('block-reason', 'suggestion-not-built', { what: `${r.kind} ${(r.words ?? []).length ? (r.words ?? []).map((/** @type {string} */ w) => `"${w}"`).join(', ') : `"${r.name ?? ''}"`}`, why: withoutNothingSigned(withoutBuildPrefix(String(r.reason ?? NOT_CHECKED))) }),
     }));
   }
 

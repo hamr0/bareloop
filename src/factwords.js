@@ -9,6 +9,7 @@
 import { labelOnList, normLabel, scanLabels, renderLabelList, renderKeptLabelList } from './labelscan.js';
 import { asList } from './facts.js';
 import { dropSentence } from './pagedropwords.js';
+import { endNothingSigned, endNothingSpent } from './refusalwords.js';
 
 const WS = /[\s   ]+/g;
 const escapeRe = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -115,7 +116,7 @@ export function checkFactWords({ part, text, line, scan = scanLabels(text), kept
   /** @type {{code: string, detail: string}[]} */
   const reds = [];
   const src = part.source;
-  const red = (/** @type {string} */ code, /** @type {string} */ msg) => reds.push({ code, detail: `line ${line}: ${msg} Nothing was signed.` });
+  const red = (/** @type {string} */ code, /** @type {string} */ msg) => reds.push({ code, detail: endNothingSigned(`line ${line}: ${msg}`) });
   for (const f of Array.isArray(part.facts) ? part.facts : []) {
     const who = `fact "${f.name}"`;
     // a word the page rules DROPPED (and no other fact kept) can never come back through the drafter (idea A core, spec 4.3)
@@ -160,7 +161,7 @@ export function checkFactWords({ part, text, line, scan = scanLabels(text), kept
       if (mine.length && !mine.some((k) => (k.lang === undefined || k.lang === f.lang) && (k.decimal === undefined || k.decimal === (f.decimal ?? '.')))) {
         const k = mine[0];
         const [field, value] = k.lang !== undefined && k.lang !== f.lang ? ['lang', k.lang] : ['decimal', k.decimal];
-        reds.push({ code: 'rubric-fact-form-unsigned', detail: `line ${line}: the fact ${JSON.stringify(f.name)} must sign ${field} ${JSON.stringify(value)}, as the page look found. Nothing spent.` });
+        reds.push({ code: 'rubric-fact-form-unsigned', detail: endNothingSpent(`line ${line}: the fact ${JSON.stringify(f.name)} must sign ${field} ${JSON.stringify(value)}, as the page look found.`) });
       }
     }
     if (f.until !== undefined) dropRed('closing label', f.until);
@@ -209,7 +210,7 @@ export function checkDeclarationWords(declaration, texts, look = null) {
       /** @param {string} code @param {string} detail */
       const red = (code, detail) => reds.push({ code, path: at, detail });
       if (typeof text !== 'string') {
-        red('rubric-fact-unread', `line ${st.params.step}: the input "${p.source}" could not be read here to prove the words against it. Nothing was signed.`);
+        red('rubric-fact-unread', endNothingSigned(`line ${st.params.step}: the input "${p.source}" could not be read here to prove the words against it.`));
         return;
       }
       if (!scans.has(p.source)) scans.set(p.source, scanLabels(text));

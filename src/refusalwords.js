@@ -15,6 +15,12 @@ const SPEND_CAP = 'the spend cap was reached';
 const INSTRUMENT = 'INSTRUMENT: ';
 /** what a $0 refusal says last: no money went out */
 const NOTHING_SPENT = 'Nothing spent.';
+/** what a refusal that stops before anything is signed says last: the one wording, written by {@link endNothingSigned} and read back by {@link withoutNothingSigned} */
+const NOTHING_SIGNED = 'Nothing was signed.';
+/** @param {string} s a refusal sentence @returns {string} the sentence with {@link NOTHING_SIGNED} after it */
+export const endNothingSigned = (s) => `${s} ${NOTHING_SIGNED}`;
+/** @param {string} s a refusal sentence @returns {string} the sentence without its closing "Nothing was signed." (a caller whose own words say what was or was not signed) */
+export const withoutNothingSigned = (s) => s.replace(/\s*Nothing was signed\.\s*$/, '');
 /** the last sentence of every refusal at a run's start */
 const NOT_STARTED = `The run did not start. ${NOTHING_SPENT}`;
 /** @param {unknown} s a refusal sentence @returns {boolean} whether it already says the run did not start / nothing was spent (the reader of {@link NOT_STARTED}'s words) */
@@ -227,7 +233,7 @@ export const REFUSAL_WORDS = {
   'source-record/unreadable': (f) => `the source record could not be read: ${f.message}`,
   'input/unreadable-in-run': (f) => `input "${f.role}" (${f.rel}) could not be read: ${f.message}`,
   // the AI's answer about a page, a sheet or the shape of an answer was not readable twice (src/pagemap.js, src/sheetlook.js, src/shapelook.js); no Resume: a draft is not a run
-  'map-unreadable': (f) => `The AI's answer about ${f.subject} was not readable twice. Nothing was signed.`,
+  'map-unreadable': (f) => `The AI's answer about ${f.subject} was not readable twice. ${NOTHING_SIGNED}`,
   // the asks code makes about a ~ rule the page cannot check, and the stop when there are too many (src/pagemap.js)
   'look-ask/cant-check': (f) => `Your line ${f.line} says "${f.rule}". ${CANT_CHECK(f.where)}. Drop it?`,
   'look-asks/too-many': (f) => `Your job has ${f.count} rules I can't check or had to guess. Please rewrite it so each one says what to look for. My readings: ${f.list}.`,
@@ -420,6 +426,9 @@ export const REFUSAL_WORDS = {
   'card-schedule/one-ticket-list': () => `When a new ticket arrives needs exactly one ticket list in Inputs. ${NOTHING_SPENT}`,
   'card-schedule/trigger-red': (f) => `${f.say}. ${NOTHING_SPENT}`,
   'card-schedule/file-trigger': () => `The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run. ${NOTHING_SPENT}`,
+  // the Schedule card's words (src/schedulewords.js SCHEDULE_WORDS.notGreen / .stale)
+  'schedule-card/not-green': () => 'This job has not had a good run yet. Run it by hand and get it right first; then you can set when it runs. A rubric job also needs your Accept once. Nothing was changed.',
+  'schedule-card/stale': () => `What you were shown is not what is on the card now. ${NOTHING_SIGNED} Look again, then sign.`,
   // a place rule (the version or date a ~ rule reads from a file's heading, src/placerule.js): why a rule is not a legal one, why a read found nothing, the $0 stop and the Audit lines
   'place-rule-red/shape': () => 'a place rule is {kind, prefix, end, shape, skip}',
   'place-rule-red/field': (f) => `"${f.field}" is not a field of a place rule (fields: ${f.fields})`,

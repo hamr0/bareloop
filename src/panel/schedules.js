@@ -31,7 +31,7 @@ import {
   SCHEDULE_WORDS, dateTimeWords, gaveUpDateWords, lateRefusalWords, nextInWords, nextSlotShort, nextTimeWords, retryNextWords, sameMonthAs, scheduledNextFor, scheduledWords, lookProblemWords, skippedWords,
 } from '../schedulewords.js';
 import { buildReuseSpec, startDestinationProblem, validateReuseCard } from './authorsession.js';
-import { withoutNotSpent } from '../refusalwords.js';
+import { endNothingSigned, withoutNotSpent } from '../refusalwords.js';
 
 /** a spawn error after the consuming row releases it at most this many times; then it stays consumed (bounded rows) */
 export const MAX_RELEASES = 3;
@@ -659,17 +659,17 @@ export function createScheduleDoor(deps) {
      */
     signWithJob(o) {
       const job = o.spec?.job;
-      if (typeof job !== 'string' || !SLUG_RE.test(job)) return { ok: false, say: 'This job has no name a schedule can be kept under. Nothing was signed.' };
+      if (typeof job !== 'string' || !SLUG_RE.test(job)) return { ok: false, say: endNothingSigned('This job has no name a schedule can be kept under.') };
       const tv = validateTrigger(o.trigger);
-      if (!tv.ok) return { ok: false, say: `${tv.say}. Nothing was signed.` };
-      if (!isClockTrigger(tv.trigger) && !isTicketTrigger(tv.trigger)) return { ok: false, say: 'The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run. Nothing was signed.' };
-      if (readSchedule(job)) return { ok: false, say: 'This job already has a schedule. Change it with Cancel / modify schedule on one of its runs. Nothing was signed.' };
+      if (!tv.ok) return { ok: false, say: endNothingSigned(`${tv.say}.`) };
+      if (!isClockTrigger(tv.trigger) && !isTicketTrigger(tv.trigger)) return { ok: false, say: endNothingSigned('The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run.') };
+      if (readSchedule(job)) return { ok: false, say: endNothingSigned('This job already has a schedule. Change it with Cancel / modify schedule on one of its runs.') };
       if (isTicketTrigger(tv.trigger)) {
         const look = ticketLookOf(o.spec, tv.trigger);
         if (!look.ok) return { ok: false, say: look.say };
       }
       const hash = jobSpecHash(o.spec);
-      if (hash !== o.specHash) return { ok: false, say: 'The saved copy of this job no longer matches what was signed. Nothing was signed.' };
+      if (hash !== o.specHash) return { ok: false, say: endNothingSigned('The saved copy of this job no longer matches what was signed.') };
       const before = (deps.runRows ? deps.runRows() : readRunList({ home: deps.home }).rows).filter((r) => r && r.job === job).map((r) => String(r.runid));
       /** @type {Schedule} */
       const schedule = {

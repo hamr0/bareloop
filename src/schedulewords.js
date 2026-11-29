@@ -7,6 +7,7 @@
 import { basename } from 'node:path';
 import { panelMoney2 } from './panel/authorroutes.js';
 import { STATUS } from './panel/status.js';
+import { refusalWords } from './refusalwords.js';
 
 /** @typedef {import('./trigger.js').Trigger} Trigger */
 
@@ -63,7 +64,7 @@ export const SCHEDULE_WORDS = Object.freeze({
   // R7 (piece 9, fwd SCHEDULE_WAITING_SAY): a schedule signed with the job on the New job card is off until the job's first green run (a rubric job: until that run is accepted)
   waiting: 'Schedule waiting for a green run',
   scheduleGroup: 'schedule',
-  notGreen: 'This job has not had a good run yet. Run it by hand and get it right first; then you can set when it runs. A rubric job also needs your Accept once. Nothing was changed.',
+  notGreen: refusalWords('schedule-card', 'not-green', {}),
   // R7: the New job card's Schedule row (fwd's three words and two hints; the rubric hint is bareloop's own, because a judged green waits for the Accept)
   card: Object.freeze({
     label: 'Schedule',
@@ -72,7 +73,7 @@ export const SCHEDULE_WORDS = Object.freeze({
     rubricHint: 'off until the first green run is accepted, then turns on',
     ticketHint: 'the first run reads the newest ticket at the time it starts; older tickets never run',
   }),
-  stale: 'What you were shown is not what is on the card now. Nothing was signed. Look again, then sign.',
+  stale: refusalWords('schedule-card', 'stale', {}),
 });
 
 /** `&`, `<`, `>` and quotes made safe for page markup. @param {string} s */
