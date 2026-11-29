@@ -2,6 +2,7 @@
 // is read before the call, one retry on an unusable reply, cut-off and malformed arguments are named reds, the answer is logged scrubbed), thinking as the drafter's (off).
 // An unusable answer is NOT a guessed check: every rule then reads "I can't check this" (fwd: "one retry on an unusable answer, then every guardrail reads I can't check this").
 import { askStructured, makeCostBook } from './ask.js';
+import { askFailReason } from './refusalwords.js';
 import { suggestChannel, suggestUserText, rowsFromAnswer } from './checkpick.js';
 
 /** the label of the call, as the drafting book and the draft log see it */
@@ -23,6 +24,6 @@ export async function runCheckSuggest({ jobLines, scoped, generate, ceilingUsd =
   const calls = book.report().calls.slice(before);
   const raws = book.raws().slice(beforeRaws);
   if (r.artifact) return { state: 'ok', reason: null, rows: rowsFromAnswer(scoped, r.artifact), calls, raws };
-  const reason = r.budget ? 'the spend cap was reached' : (r.providerError ?? r.red?.detail ?? 'the answer could not be read');
+  const reason = askFailReason(r);
   return { state: 'absent', reason, rows: rowsFromAnswer(scoped, { checks: [] }), calls, raws };
 }

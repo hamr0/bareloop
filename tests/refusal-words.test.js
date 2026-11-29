@@ -1,30 +1,45 @@
-// ONE owner of the refusal words (src/refusalwords.js). The list test: every (code, why) a site in
-// src/source.js passes to refuse() has a table row, and every row is used by a site. The sites are read by
-// call SHAPE (`refuse('<code>', '<why>', { facts })`): refuse() has no text parameter, so a sentence at a
-// site is not a shape this test accepts. BARELOOP_REFUSAL_SOURCE / BARELOOP_REFUSAL_WORDS point it at
-// scratch copies (used to show the test goes red: a row removed, an unknown why at a site).
+// ONE owner of the refusal words (src/refusalwords.js). The list test: every (code, why) a moved file passes
+// to the owner has a table row, and every row is used. Sites are read by call SHAPE: src/source.js
+// `refuse('<code>', '<why>', { facts })`, every other moved file (and the owner's own helpers)
+// `refusalWords('<code>', '<why>', { facts })`. Neither takes a text parameter, so a sentence at a site is
+// not a shape this test accepts; and a moved file may not carry a sentence the table already owns.
+// BARELOOP_REFUSAL_SRC_DIR points the test at a folder of scratch copies of the moved files and
+// refusalwords.js (used to show the test goes red: a row removed, an unknown key at a site, a sentence at a site).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const srcFile = process.env.BARELOOP_REFUSAL_SOURCE ?? fileURLToPath(new URL('../src/source.js', import.meta.url));
-const wordsFile = process.env.BARELOOP_REFUSAL_WORDS ?? fileURLToPath(new URL('../src/refusalwords.js', import.meta.url));
-const { REFUSAL_WORDS, refusalKey, refusalWords } = await import(pathToFileURL(wordsFile).href);
-const text = readFileSync(srcFile, 'utf8');
+const srcDir = process.env.BARELOOP_REFUSAL_SRC_DIR ?? fileURLToPath(new URL('../src', import.meta.url));
+const { REFUSAL_WORDS, refusalKey, refusalWords } = await import(pathToFileURL(`${srcDir}/refusalwords.js`).href);
+/** the files already moved onto the owner (src/source.js is read by the `refuse` shape, the rest by `refusalWords`) */
+const MOVED = ['checksuggest'];
+const read = (/** @type {string} */ name) => readFileSync(`${srcDir}/${name}.js`, 'utf8');
 const BANNED = ['source door', 'frozen', 'seed commit', 'manifest', 'hard line', 'H7', 'writeScope', 'milestone', 'worktree rule', 'ceiling'];
 
-const SHAPE = /\brefuse\('([a-z-]+)', (?:'([a-z-]+)', )?\{/g;
-const sites = [...text.matchAll(SHAPE)].map((m) => ({ key: refusalKey(m[1], m[2]), line: text.slice(0, m.index).split('\n').length }));
-const calls = [...text.matchAll(/\brefuse\(/g)].filter((m) => !text.slice(0, m.index).endsWith('function '));
+/** @param {string} text @param {RegExp} shape @param {string} file @returns {{key: string, line: number, file: string}[]} */
+const usesIn = (text, shape, file) => [...text.matchAll(shape)].map((m) => ({ key: refusalKey(m[1], m[2]), line: text.slice(0, m.index).split('\n').length, file }));
+/** @param {string} text @param {RegExp} call @returns {number} how many calls, the definition not counted */
+const callsIn = (text, call) => [...text.matchAll(call)].filter((m) => !text.slice(0, m.index).endsWith('function ')).length;
 
-test('every refuse() call in src/source.js has the shape code, optional why, facts (no sentence at a site)', () => {
-  assert.ok(sites.length >= 60, `found ${sites.length}`);
-  assert.equal(calls.length, sites.length, 'a refuse() call with another shape (a sentence or a computed code)');
+const REFUSE_SHAPE = /\brefuse\('([a-z-]+)', (?:'([a-z-]+)', )?\{/g;
+const WORDS_SHAPE = /\brefusalWords\('([a-z-]+)', '([a-z-]*)', \{/g;
+const source = read('source');
+const sites = [
+  ...usesIn(source, REFUSE_SHAPE, 'source'),
+  ...[...MOVED, 'refusalwords'].flatMap((name) => usesIn(read(name), WORDS_SHAPE, name)),
+];
+
+test('every refuse() / refusalWords() call has the shape code, why, facts (no sentence at a site)', () => {
+  assert.ok(usesIn(source, REFUSE_SHAPE, 'source').length >= 60);
+  assert.equal(callsIn(source, /\brefuse\(/g), usesIn(source, REFUSE_SHAPE, 'source').length, 'a refuse() call with another shape in source.js');
+  for (const name of [...MOVED, 'refusalwords']) {
+    assert.equal(callsIn(read(name), /\brefusalWords\(/g), usesIn(read(name), WORDS_SHAPE, name).length, `a refusalWords() call with another shape in ${name}.js`);
+  }
 });
 
 test('every (code, why) a site uses has a row in the words table', () => {
-  const missing = sites.filter((s) => !Object.hasOwn(REFUSAL_WORDS, s.key)).map((s) => `${s.key} (line ${s.line})`);
+  const missing = sites.filter((s) => !Object.hasOwn(REFUSAL_WORDS, s.key)).map((s) => `${s.key} (${s.file}.js line ${s.line})`);
   assert.deepEqual(missing, []);
 });
 
@@ -38,7 +53,8 @@ test('every row renders plain words: no internal jargon, a real sentence', () =>
   const bad = [];
   for (const [key, row] of Object.entries(REFUSAL_WORDS)) {
     const s = row(facts);
-    if (s.trim().length < 20) bad.push(`${key}: too short`);
+    const fixed = s.replace(/<[A-Za-z]+>/g, '').trim(); // a row that is only a fact (the provider's own message) has no words of ours
+    if (fixed !== '' && fixed.length < 20) bad.push(`${key}: too short`);
     for (const w of BANNED) if (s.toLowerCase().includes(w.toLowerCase())) bad.push(`${key}: "${w}" in ${s.slice(0, 90)}`);
   }
   assert.deepEqual(bad, []);
@@ -48,4 +64,15 @@ test('an unknown code says honestly it has no plain wording yet, and the raw err
   assert.match(refusalWords('no-such-code', 'x', {}), /no plain wording for this yet/);
   assert.match(refusalWords('source-git-failed', 'list', { dir: '/a', details: 'boom' }), /^bareloop could not list the files in \/a\..* \(details: boom\)$/);
   assert.doesNotMatch(refusalWords('source-fetch-timeout', '', { url: 'u', timeoutMs: 5 }), /details/);
+});
+
+test('a moved file carries no sentence the table already owns', () => {
+  const facts = new Proxy({}, { get: (_t, name) => `<${String(name)}>` });
+  const fragments = Object.values(REFUSAL_WORDS).flatMap((row) => row(facts).split(/<[A-Za-z]+>/)).map((s) => s.trim()).filter((s) => s.length >= 20);
+  const bad = [];
+  for (const name of ['source', ...MOVED]) {
+    const text = read(name);
+    for (const frag of fragments) if (text.includes(frag)) bad.push(`${name}.js carries "${frag.slice(0, 60)}"`);
+  }
+  assert.deepEqual(bad, []);
 });

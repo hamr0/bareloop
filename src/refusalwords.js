@@ -9,12 +9,19 @@
 
 /** @typedef {Record<string, unknown>} Facts what a site knows: a path, a count, the raw error (`details`) */
 
+/** the one spend-cap idea; every stop that says it says it with these words */
+const SPEND_CAP = 'the spend cap was reached';
+
 /**
  * code, or code/why, to the sentence. A row reads ONLY the facts its site passes; the raw error
  * of a failed call goes in `facts.details` and is added after the sentence by {@link refusalWords}.
  * @type {Record<string, (f: Facts) => string>}
  */
 export const REFUSAL_WORDS = {
+  // a paid structured call (src/ask.js askStructured) that gave no answer: why it gave none
+  'ask-failed/spend-cap': () => SPEND_CAP,
+  'ask-failed/unreadable': () => 'the answer could not be read',
+  'ask-failed/raw': (f) => String(f.text),
   'source-git-failed/setup': (f) => `bareloop could not set up git in ${f.dir}. Check that git works there and try again.`,
   'source-git-failed/setup-silent': (f) => `bareloop could not set up git in ${f.dir}. Check that git works there and try again. (details: git gave no answer)`,
   'source-symlink/in-folder': (f) => `${f.path} is a link to another file or folder. bareloop won't follow links. Replace the link with the real file, or remove it, then try again.`,
@@ -97,4 +104,17 @@ export function refusalWords(code, why, facts) {
   const row = Object.hasOwn(REFUSAL_WORDS, key) ? REFUSAL_WORDS[key] : null;
   const sentence = row ? row(facts) : `bareloop stopped here (${key}) and has no plain wording for this yet.`;
   return facts.details === undefined ? sentence : `${sentence} (details: ${facts.details})`;
+}
+
+/**
+ * The reason a paid structured call (src/ask.js `askStructured`) gave no answer, in plain words: the spend cap,
+ * else the provider's own message or the answer's own red detail, else "could not be read". ONE owner of what
+ * three call sites each spelled by hand.
+ * @param {{budget?: unknown, providerError?: string|null, red?: {detail?: string}|null}} r the call's result
+ * @returns {string}
+ */
+export function askFailReason(r) {
+  if (r.budget) return refusalWords('ask-failed', 'spend-cap', {});
+  const raw = r.providerError ?? r.red?.detail ?? null;
+  return raw === null ? refusalWords('ask-failed', 'unreadable', {}) : refusalWords('ask-failed', 'raw', { text: raw });
 }
