@@ -74,6 +74,8 @@ export const claimCountText = (bound, n, source) => `${bound} ${n} ${CLAIMS_LIST
 /** what a stop before any work says: nothing was run and nothing was spent (the lower-case clause of a longer sentence, and its sentence form) */
 const NOTHING_RUN = 'nothing was run and nothing was spent';
 const NOTHING_RUN_SENTENCE = `${NOTHING_RUN[0].toUpperCase()}${NOTHING_RUN.slice(1)}.`;
+/** the sentence every refusal of a run that cannot be exported as a repo job starts with */
+const EXPORT_REPO_ONLY = 'only repo jobs can be exported for now';
 /** what a stop the person asked for says first (the words the Run tab and the Ended block read) */
 const STOPPED_BY_PERSON = "stopped at the person's request";
 /** the last sentence of every refusal at a run's start */
@@ -1633,6 +1635,27 @@ export const REFUSAL_WORDS = {
   'ticket-look/label-added': (f) => `label added: ${f.label}`,
   'ticket-look/label-removed': (f) => `label removed: ${f.label}`,
   'ticket-look/already-queued': (f) => `Ticket #${f.number} is already queued.`,
+
+  // why a run cannot be exported as a bundle (src/runexport.js checkExportable, exportRun); the sentence every refusal of a job that is not a repo job starts with is said once
+  'export-run/no-log': (f) => `"${f.name}" has no log file on this machine any more (${f.where})`,
+  'export-run/not-green': (f) => `"${f.name}" did not end green (${f.outcome}) — only a green run can be exported`,
+  'export-run/no-signed-spec': (f) => `the signed job file for "${f.name}" is not beside its log, or none matches the hash it ran under`,
+  'export-run/uses-mcp': (f) => `"${f.name}" uses an MCP${f.server ? ` (${f.server})` : ''}, and a job that uses an MCP cannot be exported`,
+  'export-run/rubric-job': (f) => `${EXPORT_REPO_ONLY}: "${f.name}" is a rubric job, graded by a judge (${f.verdictType})`,
+  'export-run/page-link': (f) => `${EXPORT_REPO_ONLY}: "${f.name}" reads a page link`,
+  'export-run/no-source': (f) => `"${f.name}" has no record of what it worked on (source.json), so its kind cannot be told`,
+  'export-run/not-repo': (f) => `${EXPORT_REPO_ONLY}: "${f.name}" works on a plain ${f.kind}, not a repo`,
+  'export-run/no-plan': (f) => `"${f.name}" saved no plan (${f.file}) — a run that was already green at start has none, so it cannot be exported`,
+  'export-run/plan-mismatch': (f) => `the plan saved by "${f.name}" was made under a different signed job file than the one beside it`,
+  'export-run/bad-name': (f) => `"${f.name}" is not a run name — it looks like: my-job (run-3)`,
+  'export-run/no-such-run': (f) => `no run named "${f.name}" in the run list`,
+  'export-run/no-cost': (f) => `cannot read what "${f.name}" cost: its log's ending record carries no spend figure`,
+  'export-run/cost-incomplete': (f) => `cannot read whether the cost of "${f.name}" is complete: its log's ending record does not say`,
+  'export-run/no-time': (f) => `cannot read how long "${f.name}" took: its log's time stamps are missing or unreadable`,
+  'export-run/no-rounds': (f) => `cannot read how many rounds "${f.name}" took: its log shows spend but no round records`,
+  'export-run/no-folder': (f) => `cannot read which folder "${f.name}" worked in: its run-list row records none`,
+  'export-run/bridge-invalid': (f) => `the run's record did not make a valid bridge: ${f.problems}`,
+  'export-run/stage-failed': (f) => `could not stage the bridge: ${f.problems}`,
 };
 
 /**
