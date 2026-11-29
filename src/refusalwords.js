@@ -1600,6 +1600,15 @@ export const REFUSAL_WORDS = {
   'fact-word/unit-missing': (f) => `fact "${f.name}": the unit ${JSON.stringify(f.unit)} is not in the input "${f.src}". Copy the words the input really uses.`,
   'fact-word/currency-missing': (f) => `fact "${f.name}": the currency ${JSON.stringify(f.currency)} is not in the input "${f.src}". Copy the sign the input really uses.`,
   'fact-word/unread': (f) => `the input "${f.source}" could not be read here to prove the words against it.`,
+
+  // why a run's work branch could not be prepared (src/workbranch.js prepareWorkBranch)
+  'work-branch/name-not-ours': (f) => `the work branch name ${JSON.stringify(f.name)} is not a bareloop work branch (${f.pattern}) — a run never works on a branch it was handed`,
+  'work-branch/no-repo': (f) => `the work branch cannot be created in ${f.workdir}: ${f.err}`,
+  'work-branch/recorded-not-ours': (f) => `the recorded work branch ${JSON.stringify(f.name)} is not a bareloop work branch (${f.pattern}) — this resume would continue on a branch the run does not own`,
+  'work-branch/gone': (f) => `the work branch ${JSON.stringify(f.name)} this run was killed on no longer exists in ${f.workdir} — the resume stops rather than starting a new branch beside work it cannot see`,
+  'work-branch/cannot-return': (f) => `could not return to the work branch ${JSON.stringify(f.name)} in ${f.workdir}: ${f.err}`,
+  'work-branch/all-taken': (f) => `every work-branch name from ${JSON.stringify(f.from)} through ${JSON.stringify(f.through)} is already taken in ${f.workdir} — sweep the patient's old work branches rather than letting the runner walk further`,
+  'work-branch/cannot-create': (f) => `could not create the work branch ${JSON.stringify(f.name)} in ${f.workdir}: ${f.err}`,
 };
 
 /**
