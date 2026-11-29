@@ -1609,6 +1609,17 @@ export const REFUSAL_WORDS = {
   'work-branch/cannot-return': (f) => `could not return to the work branch ${JSON.stringify(f.name)} in ${f.workdir}: ${f.err}`,
   'work-branch/all-taken': (f) => `every work-branch name from ${JSON.stringify(f.from)} through ${JSON.stringify(f.through)} is already taken in ${f.workdir} — sweep the patient's old work branches rather than letting the runner walk further`,
   'work-branch/cannot-create': (f) => `could not create the work branch ${JSON.stringify(f.name)} in ${f.workdir}: ${f.err}`,
+
+  // why an MCP server cannot read a ticket (src/ticketmcp.js); the ticket list look (src/triggertickets.js) says the same words
+  'ticket-mcp/not-started': (f) => `${f.server} did not start: ${f.why}`,
+  'ticket-mcp/home-folder': (f) => `the home folder could not be used (${f.why})`,
+  'ticket-mcp/not-offered': (f) => `${f.server} does not offer ${f.tool}${f.pullNote ? ' (its GitHub server needs the pull_requests toolset enabled)' : ''}`,
+  'ticket-mcp/tool-failed': (f) => `${f.server}: ${f.tool} failed: ${f.why}`,
+  'ticket-mcp/no-token': () => 'GitHub token unavailable — the server asked for a login (is pass locked?)',
+  'ticket-mcp/remote': (f) => `${f.server} is a remote server, not supported yet`,
+  'ticket-mcp/bad-number': (f) => `ticket number ${JSON.stringify(f.number)} is not ${f.words}`,
+  'ticket-mcp/tool-not-listed': (f) => `the job does not list ${f.tool}, the tool that reads ${f.what}`,
+  'ticket-mcp/returned-nothing': (f) => `${f.server}: ${f.tool} returned nothing for ${f.url}`,
 };
 
 /**

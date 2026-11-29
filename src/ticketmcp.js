@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { redactSecrets } from './validate.js';
 import { parseTicketList, isTicketNumber, TICKET_NUMBER_WORDS } from './ticketshape.js';
 import { mcpConfigFor } from './mcpsources.js';
+import { refusalWords } from './refusalwords.js';
 
 /** M13 item 9.5: the only parent env names an MCP gets (plus its own settings); the one list for every place bareloop starts an MCP, so no provider key reaches it */
 export const MCP_PASS_ENV = ['PATH', 'HOME'];
@@ -24,7 +25,7 @@ export const mcpToolName = (server, tool) => `${server}_${tool}`;
 export const mcpStartOpts = () => ({ passEnv: MCP_PASS_ENV, cwd: homedir() });
 
 /** the refusal for a failed bridge start: a bad home folder (bare-agent throws ValidationError before any spawn) says so plainly, any other cause keeps its own first line */
-export const startRefusal = (/** @type {string} */ server, /** @type {any} */ e) => `${server} did not start: ${e?.name === 'ValidationError' ? `the home folder could not be used (${firstLine(e)})` : firstLine(e)}`;
+export const startRefusal = (/** @type {string} */ server, /** @type {any} */ e) => refusalWords('ticket-mcp', 'not-started', { server, why: e?.name === 'ValidationError' ? refusalWords('ticket-mcp', 'home-folder', { why: firstLine(e) }) : firstLine(e) });
 
 /** the user's own `~/.mcp.json`: the config a caller that finds the server in no place falls back to (a server found nowhere then reads "not in ~/.mcp.json") */
 export const USER_MCP_CONFIG = () => join(homedir(), '.mcp.json');
@@ -40,7 +41,7 @@ export function configForServer(server, explicit, home) {
 }
 
 /** the refusal for a remote server (no start command), at $0 @param {string} server */
-export const remoteRefusal = (server) => `${server} is a remote server, not supported yet`;
+export const remoteRefusal = (server) => refusalWords('ticket-mcp', 'remote', { server });
 
 /** the first line of a message, secrets redacted, clipped: all a refusal ever shows of a server's own error */
 export const firstLine = (e) => redactSecrets(String(e?.message ?? e ?? '')).split('\n').find((l) => l.trim() !== '')?.trim().slice(0, 200) ?? 'no message';
@@ -71,21 +72,21 @@ export function readCall(kind, owner, repo, number) {
 export async function readTicketMcp({ listUrl, number, mcp, configPath: explicitConfig, home, timeoutMs = MCP_TIMEOUT_MS }) {
   const list = parseTicketList(listUrl);
   if (!list.ok) return list;
-  if (!isTicketNumber(number)) return { ok: false, error: `ticket number ${JSON.stringify(number)} is not ${TICKET_NUMBER_WORDS}` };
+  if (!isTicketNumber(number)) return { ok: false, error: refusalWords('ticket-mcp', 'bad-number', { number, words: TICKET_NUMBER_WORDS }) };
   const { owner, repo } = list;
   const { server, tools } = mcp;
   const { tool: toolId, args, what } = readCall(list.kind, owner, repo, number);
   // M13 piece 4: the frozen read starts the server with the one read tool alone, whatever else the job lists (the job lists every tool of its server)
-  if (!tools.includes(toolId)) return { ok: false, error: `the job does not list ${toolId}, the tool that reads ${what}` };
+  if (!tools.includes(toolId)) return { ok: false, error: refusalWords('ticket-mcp', 'tool-not-listed', { tool: toolId, what }) };
   const { file: configPath, remote } = configForServer(server, explicitConfig, home);
-  if (!discoverServers([configPath]).has(server)) return { ok: false, error: `${server} is not in ~/.mcp.json` };
+  if (!discoverServers([configPath]).has(server)) return { ok: false, error: refusalWords('ticket-line', 'not-in-config', { server }) };
   if (remote) return { ok: false, error: remoteRefusal(server) };
-  const notOffered = `${server} does not offer ${toolId}${list.kind === 'pull' ? ' (its GitHub server needs the pull_requests toolset enabled)' : ''}`;
+  const notOffered = refusalWords('ticket-mcp', 'not-offered', { server, tool: toolId, pullNote: list.kind === 'pull' });
   let bridge;
   try {
     bridge = await createMCPBridge({ configPaths: [configPath], ...mcpStartOpts(), timeout: timeoutMs, callTimeout: timeoutMs, confirmServer: () => true, allow: { [server]: [toolId] } });
     const failed = bridge.errors.find((e) => e.server === server);
-    if (failed) return { ok: false, error: `${server} did not start: ${firstLine(failed.error)}` };
+    if (failed) return { ok: false, error: refusalWords('ticket-mcp', 'not-started', { server, why: firstLine(failed.error) }) };
     const lacking = bridge.missing?.[0];
     if (lacking) return { ok: false, error: notOffered };
     const tool = bridge.tools.find((t) => t.name === mcpToolName(server, toolId));
@@ -97,11 +98,11 @@ export async function readTicketMcp({ listUrl, number, mcp, configPath: explicit
     try {
       reply = await tool.execute(args);
     } catch (e) {
-      return { ok: false, error: `${server}: ${toolId} failed: ${firstLine(e)}` };
+      return { ok: false, error: refusalWords('ticket-mcp', 'tool-failed', { server, tool: toolId, why: firstLine(e) }) };
     }
     const text = typeof reply === 'string' ? reply : (Array.isArray(reply) ? reply : []).map((c) => c?.text ?? '').join('');
-    if (isDeviceLogin(text)) return { ok: false, error: 'GitHub token unavailable — the server asked for a login (is pass locked?)' };
-    if (text.trim() === '') return { ok: false, error: `${server}: ${toolId} returned nothing for ${url}` };
+    if (isDeviceLogin(text)) return { ok: false, error: refusalWords('ticket-mcp', 'no-token', {}) };
+    if (text.trim() === '') return { ok: false, error: refusalWords('ticket-mcp', 'returned-nothing', { server, tool: toolId, url }) };
     return { ok: true, text, url, record };
   } catch (e) {
     return { ok: false, error: startRefusal(server, e) };
