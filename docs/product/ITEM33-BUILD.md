@@ -6451,3 +6451,20 @@ Step 0 bars (frozen before code):
 - (e) targeted tests green.
 - (f) no new import cycle.
 Ruling 2026-11-29 (hamr, option 1): the table lives in a new small `src/refusalwords.js`, because putting it in `src/authorreadout.js` would close an import cycle and add 43 modules to `src/source.js`. `authorreadout.js`'s `SIGNING_TABLE` / `plainReasons` fold into it later, in its own step.
+
+#### Addendum 2026-11-29b: refusal words, rulings and batch 10 outcomes
+
+Why: the step 0 addendum above set the design (one table, `src/refusalwords.js`); the batches since needed rulings the first text did not give. Finding: F410 (`docs/wiki/FINDINGS.md`). Rulings are the orchestrator's under hamr's rules unless a line says hamr.
+Rulings:
+- hamr: cleanup means ALL files on this branch, no leftovers; do not ask whether to clean up. Keep the lead-ins before the shared spend-cap sentence. Batches of about 5 files, a report each.
+- Same idea worded differently: ONE wording, the plainest that keeps every fact.
+- `INSTRUMENT:` close-fault lines are person-facing (the CLI replay and the clipped Goal-not-met line on the panel), so they move to the table.
+- The table owns writing AND reading back its words: a site never keeps its own regex for a sentence the table writes.
+- Out of scope: the developer CLIs `authorrun.js` and `interviewrun.js`, model prompts, developer throws, UI labels, descriptors.
+- Never rewrite history. A wrong count or a missing blank line in a pushed-or-unpushed commit message is corrected in the CHANGELOG, not by amending (a batch 1 builder rewrote three unpushed messages; stopped).
+Batch 10 outcomes:
+- Moved: `authorflow`, `authorscout`, `authoring`, 16 small files, 15 more (`bundlerun` .. `learnstore`) and 4 (`shapemenu`, `sheetchecks`, `learn`, `ask`).
+- The panel page shows the server-sent `words` for the review door's pause reply; it no longer writes that sentence itself.
+- The old guard `tests/plain-source-refusals.test.js` is KEPT, not deleted: it still scans prompts, descriptors, UI text and developer throws in `userrun`, `planrun`, `authorflow`, `authorscout` and `authoring`, which the list test (table rows and call shapes only) does not read. Its three ledger holes stay open (see the fix ledger).
+- Defect of the batch: commit `401e8b68` did not stage `TICKET_NEXT_AGAIN`, so the table does not load from `401e8b68` until `5c64c87b`. Working-tree gates missed it; typecheck on the staged table caught it. Not rewritten, named in F410 and the CHANGELOG.
+- Inventory of what stays inline: `.claude/scratch/refusal-inventory.md`. Next: /self-review (full suite), /branch-review, /release.
