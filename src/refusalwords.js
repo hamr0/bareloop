@@ -11,6 +11,8 @@
 
 /** the one spend-cap idea; every stop that says it says it with these words */
 const SPEND_CAP = 'the spend cap was reached';
+/** the last sentence of every refusal at a run's start */
+const NOT_STARTED = 'The run did not start. Nothing spent.';
 
 /** the answer words a Destination question ends with (said once, here; the panel's question box cuts them off and has the buttons instead) */
 export const DEST_ANSWER = ' Type yes to set it, or no to keep it as it is.';
@@ -113,6 +115,20 @@ export const REFUSAL_WORDS = {
   'source-manifest-unreadable': (f) => `bareloop could not read its saved source record ${f.path}. Check that the file can be read, then try again.`,
   'source-manifest-invalid/not-json': (f) => `bareloop's saved source record ${f.path} is damaged (it is not valid JSON). Start the job again.`,
   'source-manifest-invalid/not-object': (f) => `bareloop's saved source record ${f.path} is damaged (it is not a JSON object). Start the job again.`,
+  // a sheet check in a run (src/sheetrun.js); the last sentence of a run-start refusal is NOT_STARTED
+  'sheet-run/not-started': () => NOT_STARTED,
+  'sheet-run/commit-failed': (f) => `${f.error}. ${NOT_STARTED}`,
+  'sheet-run/no-record': () => 'This job reads a sheet, but the run has no record of its inputs.',
+  'sheet-run/no-input': (f) => `The job reads the sheet "${f.role}", but it has no input with that label.`,
+  'sheet-run/unreadable': (f) => `Input "${f.role}" (${f.rel}) could not be read: ${f.message}.`,
+  'sheet-run/changed': (f) => `Input "${f.role}" (${f.rel}) has changed since the run started. Start a new run to use the changed sheet.`,
+  'sheet-run/not-a-table': (f) => `Input "${f.role}": the sheet cannot be read as a table (a row with more or fewer cells than the header, or a repeated column name); fix the sheet.`,
+  'sheet-run/step-no-input': (f) => `the step reads the sheet "${f.role}", but the source record has no input with that label`,
+  'sheet-run/no-fingerprint': (f) => `input "${f.role}": this run recorded no table fingerprint for it at its start`,
+  'sheet-run/step-changed': (f) => `input "${f.role}" (${f.rel}) has changed since the run started, so the saved sheet is not the one this run began with. Start a new run to use the changed sheet`,
+  // shared by the sheet and rubric closes (src/sheetrun.js, src/rubricstep.js, src/kinds.js)
+  'source-record/unreadable': (f) => `the source record could not be read: ${f.message}`,
+  'input/unreadable-in-run': (f) => `input "${f.role}" (${f.rel}) could not be read: ${f.message}`,
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
