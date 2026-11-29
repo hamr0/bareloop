@@ -11,6 +11,7 @@ import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
 import { AUTHOR_CALL_TIMEOUT_MS, AUTHOR_SCOUT_MAX_TOKENS, SURVEY_CAUSES } from './authorscout.js';
 import { MAP_UNREADABLE, defaultLoop } from './pagemap.js';
+import { refusalWords } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 import { SHAPE_KINDS, SHAPE_OPTION_VALUES, NAME_MAX_CHARS } from './shapemenu.js';
 
@@ -110,7 +111,7 @@ export async function runShapeLook({
   for (;;) {
     // the cap is checked BEFORE every call, never inside one
     const halt = capStop({ ceilingUsd, ...tallyCalls([...priorCalls, ...calls]) });
-    if (halt) return absent(halt === 'cap-halt' ? `the AI's look at the shape of the answer was not made: the $${ceilingUsd} cap was already spent` : 'the AI\'s look at the shape of the answer was not made: spend could not be priced, so the cap could not be enforced', SURVEY_CAUSES.NOT_FUNDED, halt);
+    if (halt) return absent(halt === 'cap-halt' ? refusalWords('shape-look', 'spend-cap', { ceilingUsd }) : refusalWords('shape-look', 'unpriced', {}), SURVEY_CAUSES.NOT_FUNDED, halt);
     attempts += 1;
     const loop = createLoop({ system: SHAPE_SYSTEM, onLlmResult: undefined, provider, ...priced });
     /** @type {any} */
@@ -127,10 +128,10 @@ export async function runShapeLook({
       // the failed attempt may already be billed: it is booked UNPRICED, so the spend stays "not complete" (never a $0)
       record({ error: casualty }, attempts);
       if (!transportRetried) { transportRetried = true; continue; }
-      return absent(`the call about the shape of the answer failed: ${redactSecrets(casualty)}`, SURVEY_CAUSES.CALL_FAILED);
+      return absent(refusalWords('shape-look', 'call-failed', { error: redactSecrets(casualty) }), SURVEY_CAUSES.CALL_FAILED);
     }
     record(r, attempts);
-    if (r?.error && !isOutputCutOff(r)) return absent(`the call about the shape of the answer failed: ${redactSecrets(String(r.error))}`, SURVEY_CAUSES.CALL_FAILED);
+    if (r?.error && !isOutputCutOff(r)) return absent(refusalWords('shape-look', 'call-failed', { error: redactSecrets(String(r.error)) }), SURVEY_CAUSES.CALL_FAILED);
     const parsed = isOutputCutOff(r) ? { ok: false } : parseShapeAnswer(r?.text);
     if (parsed.ok) return { state: 'PRESENT', shapes: /** @type {any} */ (parsed).shapes, reason: null, cause: null, raws, calls, budgetStop: null };
     if (attempts >= 2) return absent(MAP_UNREADABLE.replace('about the page', 'about the shape of the answer'), SURVEY_CAUSES.UNPARSEABLE);

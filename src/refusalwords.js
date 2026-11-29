@@ -141,6 +141,7 @@ export const REFUSAL_WORDS = {
   'input/unreadable-in-run': (f) => `input "${f.role}" (${f.rel}) could not be read: ${f.message}`,
   // the AI's look at a sheet (src/sheetlook.js) and at the shape of an answer (src/shapelook.js): same three stops
   ...lookStops('sheet-look', 'the sheet'),
+  ...lookStops('shape-look', 'the shape of the answer'),
 };
 
 /** @param {string} code @param {string} [why] @returns {string} the table key */
