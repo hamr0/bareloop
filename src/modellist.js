@@ -58,7 +58,7 @@ export function idsOf(shape, body) {
  */
 export async function listModels({ shape, baseUrl, key, fetchImpl = fetch, timeoutMs = LIST_TIMEOUT_MS }) {
   const base = typeof baseUrl === 'string' ? baseUrl.trim().replace(/(?<!\/)\/+$/, '') : '';
-  if (base === '') return { ok: false, why: 'Type a Base URL.', status: 'no-base-url' };
+  if (base === '') return { ok: false, why: refusalWords('model-list', 'no-base-url', {}), status: 'no-base-url' };
   const url = `${base}/models`;
   const started = Date.now();
   const ctl = new AbortController();
@@ -79,7 +79,7 @@ export async function listModels({ shape, baseUrl, key, fetchImpl = fetch, timeo
     const cls = e?.code || e?.name || 'network-error';
     // connection refused surfaces as fetch's bare TypeError ("fetch failed")
     const refused = e?.name === 'TypeError' || e?.code === 'ECONNREFUSED' || e?.cause?.code === 'ECONNREFUSED';
-    return { ok: false, why: refusalWords('model-list', 'unreachable', {}), status: String(cls), detail: refused ? `nothing answering at ${url}` : `request failed: ${cls}` };
+    return { ok: false, why: refusalWords('model-list', 'unreachable', {}), status: String(cls), detail: refused ? refusalWords('model-list', 'nothing-answering', { url }) : refusalWords('model-list', 'request-failed', { cause: cls }) };
   } finally {
     clearTimeout(timer);
   }

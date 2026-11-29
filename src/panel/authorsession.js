@@ -1334,7 +1334,7 @@ export function createSession(card, deps = {}) {
             // a typed Destination (the question box's own words, already checked at $0 by `send`) is taken as typed; buttons and old words say yes or no
             if (takeChoice() === 'path') { said = 'typed'; typedDest = String(a).trim(); break; }
             said = yesNoOf(a);
-            if (said === null) say('bot', 'Type yes or no.');
+            if (said === null) say('bot', refusalWords('answer', 'yes-or-no', {}));
           }
           const newDest = said === 'typed' ? typedDest : pointed.point.folder;
           appendDraftLog(outDir, { kind: 'dest-answer', no: Math.max(0, state.steps.length - 1), answer: said, from: redactSecrets(destinationNow()), to: redactSecrets(newDest), at: new Date().toISOString() });

@@ -74,25 +74,25 @@ export async function buildSheetLine({ line, tables, suggestions }) {
   for (const src of suggestions) {
     const s = toSuggestion(src);
     const nums = [...new Set(s.covers)].filter((n) => Number.isInteger(n) && n >= 1 && n <= rules.length && !isColumnChoiceRule(rules[n - 1])).sort((a, b) => a - b);
-    const refuse = (/** @type {string} */ helper, /** @type {string} */ why) => { refused.push({ helper, why }); for (const n of nums) if (!refusedFor.has(n)) refusedFor.set(n, `suggestion refused: ${helper}: ${why}`); };
+    const refuse = (/** @type {string} */ helper, /** @type {string} */ why) => { refused.push({ helper, why }); for (const n of nums) if (!refusedFor.has(n)) refusedFor.set(n, refusalWords('sheet-build', 'suggestion-refused', { helper, why })); };
     const f = s.fields;
-    if (!SHEET_RULES.includes(f.rule) || !isRec(V.rules[f.rule]?.ops) || !Object.hasOwn(V.rules[f.rule].ops, f.op)) { refuse('vocabulary', `no ${String(f.rule)} op "${String(f.op)}"`); continue; }
+    if (!SHEET_RULES.includes(f.rule) || !isRec(V.rules[f.rule]?.ops) || !Object.hasOwn(V.rules[f.rule].ops, f.op)) { refuse('vocabulary', refusalWords('sheet-build', 'no-op', { rule: String(f.rule), op: String(f.op) })); continue; }
     const role = typeof f.table === 'string' ? f.table : roles.length === 1 ? roles[0] : null;
-    if (role === null || !roles.includes(role)) { refuse('tables', `"${String(f.table)}" is not one of the line's sheets`); continue; }
+    if (role === null || !roles.includes(role)) { refuse('tables', refusalWords('sheet-build', 'not-one-of-sheets', { table: String(f.table) })); continue; }
     // `line` is the reply's own routing field (src/sheetoffer.js `sheetSuggestProp`), read by buildSheetChecks, never part of a check
     const { line: _line, ...own } = f;
     const check = { ...own, table: role };
     const bad = Object.keys(check).filter((k) => k !== 'rule' && !Object.hasOwn(V.rules[f.rule].fields, k));
-    if (bad.length > 0) { refuse('schema', `field ${bad.join(', ')} is not a ${f.rule} field`); continue; }
+    if (bad.length > 0) { refuse('schema', refusalWords('sheet-build', 'bad-field', { fields: bad.join(', '), rule: f.rule })); continue; }
     const probe = { id: 'probe', ...check, ...(f.rule === 'cells' ? { claim: 'probe' } : {}) };
     const cols = sheetCheckColumns(probe).filter((c) => !tables[role].header.includes(c));
-    if (cols.length > 0) { refuse('columnAt', `'${cols[0]}' is not a column of "${role}"`); continue; }
+    if (cols.length > 0) { refuse('columnAt', refusalWords('sheet-build', 'not-a-column', { column: cols[0], table: role })); continue; }
     const reds = sheetCheckReds([probe], line.n, tables);
     if (reds.length > 0) { refuse('checkTables', reds[0].replace(/^line \d+: /, '')); continue; }
     const miss = groundedLiterals(bareguardChecks([probe])[0], words).missing;
-    if (miss.length > 0) { refuse('groundedLiterals', `${miss[0].kind} ${JSON.stringify(miss[0].value)} (${miss[0].path}) is not in your words`); continue; }
-    if (f.rule === 'cells' && claimSchema(bareguardChecks([probe])[0]) === null) { refuse('claimSchema', 'no answer box for this check'); continue; }
-    if (f.rule === 'table' && tableCheckFails(probe, tables)) { refuse('runTableChecks', 'the table check already fails on the sheet'); continue; }
+    if (miss.length > 0) { refuse('groundedLiterals', refusalWords('sheet-build', 'not-in-words', { kind: miss[0].kind, value: JSON.stringify(miss[0].value), path: miss[0].path })); continue; }
+    if (f.rule === 'cells' && claimSchema(bareguardChecks([probe])[0]) === null) { refuse('claimSchema', refusalWords('sheet-build', 'no-answer-box', {})); continue; }
+    if (f.rule === 'table' && tableCheckFails(probe, tables)) { refuse('runTableChecks', refusalWords('sheet-build', 'table-fails', {})); continue; }
     buildable.push({ nums, fields: check });
   }
   // placement: answer (cells) checks first, then the order sent (a stable sort)

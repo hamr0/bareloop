@@ -75,7 +75,7 @@ const LABEL_RE = /^[A-Za-z][A-Za-z0-9_ -]{0,39}$/;
  * @returns {{ok: true, inputs: JobInput[]}|{ok: false, error: string}}
  */
 export function parseInputs(text) {
-  if (typeof text !== 'string') return { ok: false, error: 'Inputs is required' };
+  if (typeof text !== 'string') return { ok: false, error: refusalWords('job-block', 'inputs-required', {}) };
   /** @type {JobInput[]} */
   const inputs = [];
   for (const raw of text.split(/\r?\n/)) {
@@ -88,7 +88,7 @@ export function parseInputs(text) {
     if (!LABEL_RE.test(label) || value === '') return { ok: false, error: refusalWords('job-block', 'input-shape', { line: n }) };
     inputs.push({ n, label, value });
   }
-  if (inputs.length === 0) return { ok: false, error: 'Inputs is required' };
+  if (inputs.length === 0) return { ok: false, error: refusalWords('job-block', 'inputs-required', {}) };
   return { ok: true, inputs };
 }
 

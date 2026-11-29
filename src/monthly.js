@@ -29,6 +29,7 @@ import { legsOf } from './legs.js';
 import { parseJsonl } from './replayio.js';
 import { SPEND_RECORD_TYPES, spendProvenance, floorsFromRecords, legSpend, runSpend, chainSpend } from './ledger.js';
 import { findRow } from './providerrows.js';
+import { refusalWords } from './refusalwords.js';
 import { readOrphanDraftSpends } from './draftspend.js';
 // the per-leg / per-run spend readers live with the ledger (one home, no import cycle through the replay reader)
 export { legSpend, runSpend, chainSpend };
@@ -355,7 +356,7 @@ export function monthlyLimitOf(config, home) {
   if (limit === undefined || limit === null) return null;
   if (typeof limit === 'number' && Number.isFinite(limit) && limit > 0) return limit;
   const shown = typeof limit === 'number' ? String(limit) : JSON.stringify(limit);
-  throw new ConfigError(`${configPath(home)} has monthlyLimitUsd = ${shown}, which is not a number above 0 — fix it or remove the line`);
+  throw new ConfigError(refusalWords('monthly-limit', 'not-a-number', { file: configPath(home), shown }));
 }
 
 /**
@@ -436,7 +437,7 @@ export function claimRun({ row, capUsd, home, now, leg = 1 }) {
     appendRun(row, { home });
     if (leg > 1) appendLegStart({ type: 'leg-start', runid: row.runid, leg, pid: row.pid, capUsd: row.capUsd, at: new Date().toISOString() }, { home });
   } catch (/** @type {any} */ e) {
-    throw new ConfigError(`cannot write this run's claim to the run list (${e.message})`);
+    throw new ConfigError(refusalWords('monthly-limit', 'claim-unwritten', { message: e.message }));
   }
   settleDeadClaims({ home, by: row.runid, aboveRunid: row.runid });
   const room = checkMonthlyRoom({ capUsd, home, now, aboveRunid: row.runid });

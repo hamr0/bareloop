@@ -4,6 +4,7 @@
 //   The words of a red here name the worker's own value where the reason is a wrong value (`status is "done", not one of: ...`): the value comes from the delivered file, never from bareguard's gap.
 import { upper, SHAPE_HEAD_PARTS, SHAPE_TRUTH_PARTS } from './shaperows.js';
 import { parseShapeItem, itemFieldOf, plainShapeItem } from './shapewords.js';
+import { refusalWords } from './refusalwords.js';
 
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const clip = (/** @type {string} */ t, n = 40) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
@@ -40,12 +41,12 @@ export function shapeViewRed(red, field, value, said) {
   const w = /^(too-short|too-long):(chars|words):(\d+)([<>])(\d+)$/.exec(r);
   if (w) {
     const unit = w[2] === 'chars' ? 'characters' : 'words';
-    if (w[1] === 'too-short' && w[2] === 'chars' && w[5] === '1') return `${at} is empty`;
-    return w[1] === 'too-long' ? `${at} is too long (${w[3]} ${unit}, ${upper(Number(w[5]), '', said)})` : `${at} is too short (${w[3]} ${unit}, at least ${w[5]})`;
+    if (w[1] === 'too-short' && w[2] === 'chars' && w[5] === '1') return refusalWords('shape-result', 'empty', { at });
+    return w[1] === 'too-long' ? refusalWords('shape-result', 'too-long', { at, n: w[3], unit, limit: upper(Number(w[5]), '', said) }) : refusalWords('shape-result', 'too-short', { at, n: w[3], unit, min: w[5] });
   }
-  if (r === 'not-one-of') return `${at} is ${typeof value === 'string' ? `"${clip(value)}"` : 'not a word'}, not one of: ${(Array.isArray(field.spec.values) ? field.spec.values : []).join(', ')}`;
-  if (r === 'missing') return `${at} is missing`;
-  if (r === 'wrong-value') return `${at} is ${typeof value === 'boolean' ? (value ? 'yes' : 'no') : 'not what the job asks for'}, not ${field.spec.equals === true ? 'yes' : 'no'}`;
+  if (r === 'not-one-of') return refusalWords('shape-result', 'not-one-of', { at, shown: typeof value === 'string' ? `"${clip(value)}"` : refusalWords('shape-result', 'not-a-word', {}), values: (Array.isArray(field.spec.values) ? field.spec.values : []).join(', ') });
+  if (r === 'missing') return refusalWords('shape-result', 'missing', { at });
+  if (r === 'wrong-value') return refusalWords('shape-result', 'wrong-value', { at, shown: typeof value === 'boolean' ? (value ? 'yes' : 'no') : refusalWords('shape-result', 'not-what-asked', {}), wanted: field.spec.equals === true ? 'yes' : 'no' });
   return plainShapeItem(red).replace(/^item (\d+): "([^"]*)"/, (_m, n, f) => `item ${n}: ${f}`);
 }
 

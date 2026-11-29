@@ -136,12 +136,12 @@ function doExport(args, { out, err, cwd }) {
   const specFile = resolve(cwd, specPathArg);
   let specText;
   try { specText = readFileSync(specFile, 'utf8'); } catch (e) {
-    err(`cannot read job spec at ${specFile}: ${/** @type {Error} */ (e).message}`);
+    err(refusalWords('cli', 'spec-unreadable', { file: specFile, message: /** @type {Error} */ (e).message }));
     return 1;
   }
   let spec;
   try { spec = JSON.parse(specText); } catch (e) {
-    err(`job spec at ${specFile} is not valid JSON: ${/** @type {Error} */ (e).message}`);
+    err(refusalWords('cli', 'spec-not-json', { file: specFile, message: /** @type {Error} */ (e).message }));
     return 1;
   }
   const { resolvedSpec, closeScripts } = loadCloseScripts(spec, specFile);
@@ -366,6 +366,6 @@ async function mainInner(argv, deps, holder) {
   // and spine/gate-audit reads over `127.0.0.1` only. `deps.runlistHome`
   // rides through the same injectable seam `run`/`run-u` already use.
   if (cmd === 'panel') return panelMain(rest, { out, err, runlistHome: deps.runlistHome, env: deps.env });
-  err(`unknown command ${JSON.stringify(cmd)} — one of: export, run, history, runs, panel, start, stop, restart, status, install, update`);
+  err(refusalWords('cli', 'unknown-command', { command: cmd }));
   return 1;
 }

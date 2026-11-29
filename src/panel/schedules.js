@@ -245,7 +245,7 @@ export function createScheduleDoor(deps) {
   function removeSchedule(job, cur) {
     const sig = cur.specHash;
     dropQueue(job, sig, 'schedule-cancelled');
-    appendRow(ledgerOf(job), { kind: 'cancelled', sig, at: now(), say: 'The schedule was cancelled. The job is by hand again.' });
+    appendRow(ledgerOf(job), { kind: 'cancelled', sig, at: now(), say: refusalWords('schedule-say', 'cancelled', {}) });
     rmSync(scheduleFileOf(job), { force: true });
   }
 
@@ -570,7 +570,7 @@ export function createScheduleDoor(deps) {
       starting.set(job, now());
       const r = await starter.start(job, cause);
       if (!r.ok) { starting.delete(job); return { ok: false, say: r.why }; }
-      return { ok: true, say: fromRun === undefined ? `Ticket #${number} started now; the schedule is still off until a green run.` : `Ticket #${number} started now.` };
+      return { ok: true, say: fromRun === undefined ? refusalWords('schedule-say', 'ticket-started-off', { number }) : refusalWords('schedule-say', 'ticket-started', { number }) };
     },
 
     /**
@@ -595,7 +595,7 @@ export function createScheduleDoor(deps) {
         return { ok: r.ok, say: r.say, ...(r.ok ? { started: true } : {}) };
       }
       const r = recordAnyway(ledgerOf(job), schedule.specHash, { number, reason }, now());
-      return r.ok ? { ok: true, say: `Ticket #${number} is queued; it runs when its turn comes.` } : { ok: false, say: r.say };
+      return r.ok ? { ok: true, say: refusalWords('schedule-say', 'ticket-queued', { number }) } : { ok: false, say: r.say };
     },
 
     greenFor,
