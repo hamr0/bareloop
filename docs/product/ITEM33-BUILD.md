@@ -6450,3 +6450,4 @@ Step 0 bars (frozen before code):
 - (d) codes unchanged.
 - (e) targeted tests green.
 - (f) no new import cycle.
+Ruling 2026-11-29 (hamr, option 1): the table lives in a new small `src/refusalwords.js`, because putting it in `src/authorreadout.js` would close an import cycle and add 43 modules to `src/source.js`. `authorreadout.js`'s `SIGNING_TABLE` / `plainReasons` fold into it later, in its own step.
