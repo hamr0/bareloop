@@ -1897,6 +1897,9 @@ export const REFUSAL_WORDS = {
 
   // a column of a sheet check that is not real (src/sheetchecks.js)
   'sheet-column/not-real': (f) => `${f.at} '${f.name}' is not a real column of "${f.table}" (its columns: ${f.columns}). Copy a column name exactly.`,
+
+  // the learnings file cannot be read (src/learn.js hintsErrorLine)
+  'learn-hints/unreadable': (f) => `The learnings file could not be read, so no lessons were given: ${f.reason}`,
 };
 
 /**
