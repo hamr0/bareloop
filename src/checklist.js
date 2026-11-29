@@ -13,10 +13,10 @@ import { lineRules } from './jobline.js';
 export const MAX_BANG = 3;
 /** the reason a check on a version or a date goes under Not checked: it is true only for the input as it is today */
 /** The words of a check still waiting on the person's answer while drafting (the card's reason). ONE owner of the literal; `src/panel/index.html` cannot import it (see {@link signedReasonWords}). */
-export const WAITING_PICK_WORDS = 'waiting for your answer on the proposed check';
-export const WAITING_READING_WORDS = 'waiting for your answer on the reading';
+export const WAITING_PICK_WORDS = refusalWords('check-list', 'waiting-pick', {});
+export const WAITING_READING_WORDS = refusalWords('check-list', 'waiting-reading', {});
 /** What a SIGNED list says of a row that was still waiting when it was signed: the drafting words are over, the person judges it at Accept. */
-export const NOT_ANSWERED_WORDS = 'not answered while drafting';
+export const NOT_ANSWERED_WORDS = refusalWords('check-list', 'not-answered', {});
 /**
  * A stored row reason as a SIGNED view reads it: a waiting reason (stored while drafting) reads {@link NOT_ANSWERED_WORDS}; every other reason is unchanged. Display only: the stored record is never rewritten, so old runs read the new words too.
  * @param {string} reason @returns {string}
@@ -33,7 +33,7 @@ export const LEDGER_TOOL = 'suggest_extra_checks';
 /** how much of each input the call is shown */
 const SHOWN_CHARS = 8000;
 /** the reason the empty list is logged with */
-export const EMPTY_LIST_WORDS = 'empty list: nothing to check';
+export const EMPTY_LIST_WORDS = refusalWords('check-list', 'empty-list', {});
 
 /**
  * A check that needs exact words from the input is true only while the input stays as it is when those words hold a VERSION-like token (1.2 or 1.2.3, not after a currency sign or before

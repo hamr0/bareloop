@@ -10,12 +10,13 @@
 // code, from the phase and attempt (`workerThinkingMode`, PRD v1.106 Part 1) — never by the model. PER-CALL options, never constructor options (the drafter's provider is
 // the worker's instance, deliberately left as it was). The raw `thinking` option is never sent (bare-agent throws if both are set).
 import { createRequire } from 'node:module';
+import { refusalWords } from './refusalwords.js';
 
 const require = createRequire(import.meta.url);
 const { thinkingSupport: baseSupport, AnthropicProvider, OpenAIProvider, GeminiProvider } = require('bare-agent/providers');
 
 /** The words under a greyed "Thinking on" box (the server's `thinking.canChange` decides; the page decides nothing). */
-export const THINKING_FIXED_SAY = "can't change this for this model";
+export const THINKING_FIXED_SAY = refusalWords('thinking', 'fixed', {});
 
 /** API shape id -> bare-agent's thinking-ladder kind. A missing shape (clipipe, a test double) has no kind. */
 const KIND_OF_SHAPE = Object.freeze({ 'anthropic-api': 'anthropic', 'openai-api': 'openai', 'gemini-api': 'gemini' });
@@ -122,11 +123,11 @@ export function thinkingForLine(shape, model, baseUrl) {
  */
 export function thinkingRowText({ mode, support, status }) {
   if (status === 'applied') return `thinking ${mode}`;
-  if (status === 'unsupported') return "thinking on (this model can't change it)";
-  if (status === 'ignored') return 'thinking on (the model thought anyway)';
-  if (status === 'unknown') return `thinking ${mode} (not confirmed)`;
-  if (support === false) return "thinking on (this model can't change it)";
-  if (support === 'unverified') return `thinking ${mode} (not verified for this model)`;
+  if (status === 'unsupported') return refusalWords('thinking', 'unchangeable', {});
+  if (status === 'ignored') return refusalWords('thinking', 'ignored', {});
+  if (status === 'unknown') return refusalWords('thinking', 'not-confirmed', { mode });
+  if (support === false) return refusalWords('thinking', 'unchangeable', {});
+  if (support === 'unverified') return refusalWords('thinking', 'not-verified', { mode });
   return `thinking ${mode}`;
 }
 
@@ -139,7 +140,7 @@ export function thinkingRowText({ mode, support, status }) {
  *   step:<id> attempt 1                       -> 'off'
  *   step:<id> attempt >= 2                    -> 'on'
  *   fix (close-fix)                           -> 'on'
- * A step or fix iteration that is not a whole number >= 1 throws (operator error), as does an unknown phase — never a guess.
+ * A step or fix iteration below 1, or not a whole number, throws (operator error), as does an unknown phase — never a guess.
  * @param {{ phase: unknown, iteration?: unknown, tick?: unknown }} o
  * @returns {'on'|'off'}
  */

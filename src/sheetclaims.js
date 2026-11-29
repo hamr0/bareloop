@@ -240,7 +240,7 @@ export function sheetTotalLines(checks, claims, tables) {
     }
     out.push(bad === null
       ? `Total of ${list}: ${fmt(sum, Math.min(decimals, 6))} (computed by code from the rows named)`
-      : `Total of ${list}: not computed (row ${bad} has no number in the column "${c.column}")`);
+      : refusalWords('sheet-total', 'not-computed', { list, bad, column: c.column }));
   }
   return out;
 }

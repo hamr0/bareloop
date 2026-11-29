@@ -32,7 +32,6 @@ const EXEMPT_FILES = {
   'src/carrynote.js': 'prompt',
   'src/carrystore.js': 'prompt',
   'src/checkblock.js': 'label',
-  'src/checklist.js': 'label',
   'src/checkpick.js': 'prompt',
   'src/cli.js': 'label',
   'src/destpoint.js': 'prompt',
@@ -57,7 +56,6 @@ const EXEMPT_FILES = {
   'src/panel/tickets.js': 'descriptor',
   'src/planrun.js': 'prompt',
   'src/promptregisters.js': 'descriptor',
-  'src/providers.js': 'other',
   'src/questionbox.js': 'label',
   'src/ralph.js': 'spine record',
   'src/rangereview.js': 'prompt',
@@ -74,10 +72,8 @@ const EXEMPT_FILES = {
   'src/shapelook.js': 'prompt',
   'src/shaperows.js': 'label',
   'src/sheetchecks.js': 'label',
-  'src/sheetclaims.js': 'descriptor',
   'src/sheetlook.js': 'prompt',
   'src/sheetoffer.js': 'prompt',
-  'src/thinking.js': 'label',
   'src/ticketfilter.js': 'prompt',
   'src/tools.js': 'prompt',
   'src/u-watchdog.mjs': 'dev CLI',
@@ -339,6 +335,16 @@ const SENTENCE_EXEMPT = new Map([
   ["src/authorjob.js", "not checked", "dev-throw"],
 
 
+  ["src/checklist.js", "You look at the inputs of a job and name checks the inputs themselves support, beyond the guardrails the person wrote.\nCall ${} once with up to ${} entries, or with an empty list.\n- kind \"count\": how many results the input shows or the job asks for (min and/or max, whole numbers).\n- kind \"phrase\": fixed words copied verbatim from an input (phrase, and source = that input's label).\nUse only what you can see in the inputs. Do not repeat a guardrail the person wrote. If the inputs support none, send an empty list.", "model prompt"],
+  ["src/checklist.js", "The job:", "model prompt"],
+
+  ["src/sheetclaims.js", "Answer with one field for each name in \"fields\", in the shape shown for it. Give the values themselves, worked out from the input - never a cell reference and never a formula. The values shown only illustrate the shape; use the real ones from the input and the job line.", "model prompt"],
+  ["src/sheetclaims.js", "(continues row ${}): ${}", "label"],
+  ["src/sheetclaims.js", "no rows", "label"],
+  ["src/sheetclaims.js", "Count of ${}: ${} (computed by code from the rows named)", "label"],
+  ["src/sheetclaims.js", "Total of ${}: ${} (computed by code from the rows named)", "label"],
+  ["src/thinking.js", "always on", "status word"],
+  ["src/thinking.js", "on retries", "status word"],
 ].map(([f, t, cls]) => [`${f}\u0000${t}`, cls]));
 
 test('the scan reads the whole tree: a hundred and more files, thousands of sentences (a scan that finds nothing is broken)', () => {

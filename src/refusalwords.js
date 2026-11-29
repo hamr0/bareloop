@@ -2060,6 +2060,28 @@ export const REFUSAL_WORDS = {
   'ticket-list/not-github': (f) => `${f.listUrl} is not a GitHub issues or pull requests address (the issues or pulls page of one repository)`,
   // a close stage that failed and said nothing (src/declaredclose.js)
   'close-gap/red-no-output': (f) => `(stage "${f.stage}" rendered a red with no output)`,
+  // why a row of the check list is not checked yet (src/checklist.js)
+  'check-list/waiting-pick': () => 'waiting for your answer on the proposed check',
+  'check-list/waiting-reading': () => 'waiting for your answer on the reading',
+  'check-list/not-answered': () => 'not answered while drafting',
+  'check-list/empty-list': () => 'empty list: nothing to check',
+  // a key that cannot be used as typed, a provider with no models-list check, and the warning for a provider never run end to end (src/providers.js)
+  'provider-key/line-break': () => 'contains a line break',
+  'provider-key/tab': () => 'contains a tab character',
+  'provider-key/control': () => 'contains a control character',
+  'provider-key/whitespace': () => 'has leading or trailing whitespace',
+  'provider-probe/no-list-check': (f) => `no models-list check known for "${f.providerName}"`,
+  'provider-probe/list-status': (f) => `models list returned ${f.status}`,
+  'provider-probe/unproven-head': (f) => `⚠  UNPROVEN PROVIDER — "${f.providerName}" is on the menu but has never been probed end to end.`,
+  'provider-probe/unproven-tail': () => '   It will run. Nothing has shown that it CAN run this job to a close-rendered verdict.',
+  // a total the code could not work out (src/sheetclaims.js)
+  'sheet-total/not-computed': (f) => `Total of ${f.list}: not computed (row ${f.bad} has no number in the column "${f.column}")`,
+  // a thinking switch the model does not honour (src/thinking.js)
+  'thinking/fixed': () => "can't change this for this model",
+  'thinking/unchangeable': () => "thinking on (this model can't change it)",
+  'thinking/ignored': () => 'thinking on (the model thought anyway)',
+  'thinking/not-confirmed': (f) => `thinking ${f.mode} (not confirmed)`,
+  'thinking/not-verified': (f) => `thinking ${f.mode} (not verified for this model)`,
 };
 
 /**
