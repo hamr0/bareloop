@@ -1657,6 +1657,9 @@ export const REFUSAL_WORDS = {
   'export-run/bridge-invalid': (f) => `the run's record did not make a valid bridge: ${f.problems}`,
   'export-run/stage-failed': (f) => `could not stage the bridge: ${f.problems}`,
 
+
+  // a draft that has used all its revises (src/revises.js reviseRefusal)
+  'revise-limit': (f) => `This draft has used its ${f.max} revises. Start over: it keeps the boxes and gives ${f.max} new revises. Nothing was sent.`,
 };
 
 /**
