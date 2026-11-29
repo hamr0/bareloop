@@ -26,6 +26,8 @@ const WORDS = {
 };
 /** what a rule the page cannot show is called, where `where` is ' on the page' or '' */
 const CANT_CHECK = (/** @type {unknown} */ where) => `I can't check this${where}`;
+/** the end of the red for an item whose `file` is not a tracked file */
+const NAME_A_FILE = 'write the path of one tracked file as the repo lists it, for example src/example.js';
 /** the start of a repo-job Inputs refusal, and the frame of a rubric-job Inputs refusal */
 const inputsAt = (/** @type {Facts} */ f) => `Inputs, line ${f.line}: `;
 const rubricAt = (/** @type {Facts} */ f, /** @type {string} */ s) => `line ${f.line}: ${s} Nothing spent.`;
@@ -209,6 +211,13 @@ export const REFUSAL_WORDS = {
   ...lookStops('sheet-look', 'the sheet'),
   ...lookStops('shape-look', 'the shape of the answer'),
   ...lookStops('page-look', 'the page'),
+  // where a repo review's quotes are checked (src/repocite.js namedFilesText): the plain-words reds
+  'repo-cite/no-diff': (f) => `item ${f.item}: "file" names no per-file diff of this review ("${f.shown}"); name ${f.diffDir}/<path>.diff of a file listed in ${f.diffDir}/files.txt, or a tracked file of the repo`,
+  'repo-cite/no-file': (f) => `item ${f.item}: "file" names no file of the repo ("${f.shown}"); ${NAME_A_FILE}`,
+  'repo-cite/no-file-empty': (f) => `item ${f.item}: "file" names no file of the repo (it is empty); ${NAME_A_FILE}`,
+  'repo-cite/not-regular': (f) => `"${f.path}" is not a regular file (a link or a folder), so its quotes cannot be checked`,
+  'repo-cite/not-there': (f) => `"${f.path}" is listed by the repo but is not there to read, so its quotes cannot be checked`,
+  'repo-cite/too-big': (f) => `the files the items name are ${f.sizeMb} MB together, over the ${f.maxMb} MB the quote check can read; name fewer or smaller files`,
   // the recorded inputs a rubric step reads at drafting and at run start (src/rubricstep.js readFrozenInputs)
   'recorded-inputs/repo-listing': (f) => `the repo's files could not be listed: ${f.message}`,
   'recorded-inputs/no-input': (f) => `the source record has no input labelled "${f.label}"`,

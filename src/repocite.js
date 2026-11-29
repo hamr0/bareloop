@@ -7,6 +7,7 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { quoteIn } from 'bareguard';
 import { overLimitMb } from './source.js';
+import { refusalWords } from './refusalwords.js';
 
 /** bareguard's own source cap (its rubric reads one input of at most this many bytes), so the cite text is built within it or the item reds in plain words */
 export const CITE_CAP_BYTES = 5 * 1024 * 1024;
@@ -58,11 +59,13 @@ export function namedFilesText(dir, results) {
     const path = itemPath(raw);
     if (!tracked.has(path) && isReviewDiffOf(path, listed)) { if (!named.includes(path)) named.push(path); return; } // a per-file diff code wrote for a range/branch review: read like a tracked file, still only when an item names it
     if (path.startsWith(`${DIFF_DIR}/`) && !tracked.has(path)) {
-      reds.push(`item ${i + 1}: "file" names no per-file diff of this review ("${path.slice(0, 80)}"); name ${DIFF_DIR}/<path>.diff of a file listed in ${DIFF_DIR}/files.txt, or a tracked file of the repo`);
+      reds.push(refusalWords('repo-cite', 'no-diff', { item: i + 1, shown: path.slice(0, 80), diffDir: DIFF_DIR }));
       return;
     }
     if (!tracked.has(path)) {
-      reds.push(`item ${i + 1}: "file" names no file of the repo (${typeof raw !== 'string' || raw.trim() === '' ? 'it is empty' : `"${raw.slice(0, 80)}"`}); write the path of one tracked file as the repo lists it, for example src/example.js`);
+      reds.push(typeof raw !== 'string' || raw.trim() === ''
+        ? refusalWords('repo-cite', 'no-file-empty', { item: i + 1 })
+        : refusalWords('repo-cite', 'no-file', { item: i + 1, shown: raw.slice(0, 80) }));
       return;
     }
     if (!named.includes(path)) named.push(path);
@@ -73,13 +76,13 @@ export function namedFilesText(dir, results) {
     const abs = join(dir, f);
     try {
       const st = lstatSync(abs);
-      if (!st.isFile()) { reds.push(`"${f}" is not a regular file (a link or a folder), so its quotes cannot be checked`); continue; }
+      if (!st.isFile()) { reds.push(refusalWords('repo-cite', 'not-regular', { path: f })); continue; }
       total += st.size + 1;
-    } catch { reds.push(`"${f}" is listed by the repo but is not there to read, so its quotes cannot be checked`); continue; }
+    } catch { reds.push(refusalWords('repo-cite', 'not-there', { path: f })); continue; }
     readable.push({ f, abs });
   }
   if (total > CITE_CAP_BYTES) {
-    reds.push(`the files the items name are ${overLimitMb(total)} MB together, over the ${CITE_CAP_BYTES / 1048576} MB the quote check can read; name fewer or smaller files`);
+    reds.push(refusalWords('repo-cite', 'too-big', { sizeMb: overLimitMb(total), maxMb: CITE_CAP_BYTES / 1048576 }));
     return { text: '', reds, files: named };
   }
   return { text: readable.map((x) => readFileSync(x.abs, 'utf8')).join('\n'), reds, files: named };
