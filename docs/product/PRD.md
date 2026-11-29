@@ -2545,6 +2545,8 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 - [x] Scratch cleanup 2026-11-27 (hamr "stage 3", "A"): walk patients deleted; .claude/scratch slimmed to POC results/prereg/plan notes and doc-cited files (3.6G to 5.4M).
 - [x] Pre-beta safety: `npm rebuild` rebuilds only native packages (c55e794f); the symlinked-output check (f8479077) was reverted: the source front door already refuses a link leaving the repo (walked by hamr 2026-11-27). Spec: ITEM33-BUILD.md "Addendum 2026-11-27d". The rebuild part is test-proven, not seen live; a native package's own install script still runs.
 
+- [ ] Refusal words, one owner (hamr 2026-11-29, F410): every sentence a person reads for a refusal or stop comes from one table, `src/refusalwords.js`, which writes and reads them back; built on branch fix/plain-source-refusals, awaiting self-review, branch-review and release. Spec: ITEM33-BUILD.md "Addendum 2026-11-29".
+
 ### After beta (hamr 2026-11-27): build only what users hit
 
 - [ ] fwd M20 am9d word-count edges ("under/fewer than/below/less than N words" = maxWords N-1, "more than/over N words" = minWords N+1; at most/at least stay N): copy from fwd's next release tag only. bareloop site: src/checkpick.js.
