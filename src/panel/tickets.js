@@ -2,6 +2,7 @@
 // (src/panel/jobgrid.js) is the one view; the queue seam is the schedule door's `arriveAnyway`, which writes the ledger row (src/triggertickets.js `recordAnyway`) or, while the schedule is off, starts at once)
 // ITEM33-BUILD piece 4 (R8): the four buckets of a ticket job's grid and `POST /api/author/ticket-anyway`.
 import { isTicketNumber, TICKET_NUMBER_WORDS } from '../ticketshape.js';
+import { refusalWords } from '../refusalwords.js';
 
 /** the four buckets, in the mockup's order: key, label, open at first. The page draws them; it types none of these words. */
 export const TICKET_GROUPS = Object.freeze([
@@ -32,10 +33,10 @@ export const ANYWAY_REASON_MAX = 500;
 export async function ticketAnyway({ body, isSkipped, door, skippedRunOf }) {
   const b = body !== null && typeof body === 'object' ? body : {};
   const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
-  if (reason === '') return { status: 400, body: { ok: false, refused: 'reason-required', say: 'Please write a reason to run it anyway. Nothing started.' } };
-  if (reason.length > ANYWAY_REASON_MAX) return { status: 400, body: { ok: false, refused: 'reason-too-long', say: `Keep the reason under ${ANYWAY_REASON_MAX} characters. Nothing started.` } };
-  if (typeof b.job !== 'string' || b.job === '' || !isTicketNumber(b.ticket)) return { status: 400, body: { ok: false, refused: 'bad-request', say: `Name the job and the ticket number (${TICKET_NUMBER_WORDS}). Nothing started.` } };
-  if (!isSkipped(b.job, b.ticket)) return { status: 409, body: { ok: false, refused: 'not-skipped', say: `Ticket #${b.ticket} is not a skipped ticket of this job. Nothing started.` } };
+  if (reason === '') return { status: 400, body: { ok: false, refused: 'reason-required', say: refusalWords('ticket-anyway', 'reason-required', {}) } };
+  if (reason.length > ANYWAY_REASON_MAX) return { status: 400, body: { ok: false, refused: 'reason-too-long', say: refusalWords('ticket-anyway', 'reason-too-long', { max: ANYWAY_REASON_MAX }) } };
+  if (typeof b.job !== 'string' || b.job === '' || !isTicketNumber(b.ticket)) return { status: 400, body: { ok: false, refused: 'bad-request', say: refusalWords('ticket-anyway', 'bad-request', { words: TICKET_NUMBER_WORDS }) } };
+  if (!isSkipped(b.job, b.ticket)) return { status: 409, body: { ok: false, refused: 'not-skipped', say: refusalWords('ticket-anyway', 'not-skipped', { number: b.ticket }) } };
   const r = await door.arriveAnyway({ job: b.job, number: b.ticket, reason, ...(skippedRunOf ? { runid: skippedRunOf(b.job, b.ticket) ?? undefined } : {}) });
   if (!r.ok) return { status: 409, body: { ok: false, refused: 'queue', say: r.say } };
   return r.started === true

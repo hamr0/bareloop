@@ -1805,6 +1805,12 @@ export const REFUSAL_WORDS = {
   'ticket-next/look-failed': (f) => `The newest ticket could not be looked up. The reason: ${/[.?!]$/.test(String(f.reason)) ? f.reason : `${f.reason}.`} ${TICKET_NEXT_AGAIN}`,
   'ticket-next/none-open': (f) => `No open ticket at ${f.list}.`,
   'ticket-next/nothing-new': (f) => `No new ticket since #${f.number}. Nothing to run.`,
+
+  // what "Run it anyway" refuses, before the closing "Nothing started." (src/panel/tickets.js ticketAnyway)
+  'ticket-anyway/reason-required': () => endNothingStarted('Please write a reason to run it anyway.'),
+  'ticket-anyway/reason-too-long': (f) => endNothingStarted(`Keep the reason under ${f.max} characters.`),
+  'ticket-anyway/bad-request': (f) => endNothingStarted(`Name the job and the ticket number (${f.words}).`),
+  'ticket-anyway/not-skipped': (f) => endNothingStarted(`Ticket #${f.number} is not a skipped ticket of this job.`),
 };
 
 /**
