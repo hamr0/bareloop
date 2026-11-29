@@ -1811,6 +1811,11 @@ export const REFUSAL_WORDS = {
   'ticket-anyway/reason-too-long': (f) => endNothingStarted(`Keep the reason under ${f.max} characters.`),
   'ticket-anyway/bad-request': (f) => endNothingStarted(`Name the job and the ticket number (${f.words}).`),
   'ticket-anyway/not-skipped': (f) => endNothingStarted(`Ticket #${f.number} is not a skipped ticket of this job.`),
+
+  // what a skipped ticket's run says (src/panel/status.js skipWords)
+  'skip-words/closed': () => 'the ticket is closed',
+  'skip-words/no-label': (f) => `no ${f.label} label on the ticket`,
+  'skip-words/label-missing': (f) => `label ${f.label} not on the ticket`,
 };
 
 /**

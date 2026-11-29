@@ -18,6 +18,7 @@
 // `waiting` is the step-level sign for a step that has not started; no run outcome maps to it.
 
 import { capKindOf, endKindOfWords, endOf } from '../legs.js';
+import { refusalWords } from '../refusalwords.js';
 
 /** the owner's end kind (src/legs.js endOf) -> the status table key; ONE table, no new sign or word */
 export const END_TO_KEY = Object.freeze({
@@ -64,10 +65,10 @@ export const NOT_REACHED = Object.freeze({ sign: '·', word: 'not reached' });
  * @param {string} reason @param {{priority?: string[], labels?: string[]}|undefined} filter @returns {string}
  */
 export function skipWords(reason, filter) {
-  if (reason === 'closed') return 'the ticket is closed';
+  if (reason === 'closed') return refusalWords('skip-words', 'closed', {});
   const m = /^no (.+) label$/.exec(reason);
-  if (m && filter?.priority?.length && m[1] === filter.priority.join(' or ')) return `no ${m[1]} label on the ticket`;
-  if (m) return `label ${m[1]} not on the ticket`;
+  if (m && filter?.priority?.length && m[1] === filter.priority.join(' or ')) return refusalWords('skip-words', 'no-label', { label: m[1] });
+  if (m) return refusalWords('skip-words', 'label-missing', { label: m[1] });
   return reason;
 }
 
