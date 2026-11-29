@@ -2101,6 +2101,19 @@ export const REFUSAL_WORDS = {
   // a drafting step that broke, or a verb the gate refused (src/panel/authorsession.js)
   'drafting-stop/internal-error': (f) => `internal error: ${f.message}`,
   'drafting-stop/verb-refused': (f) => `${f.verb} is refused: ${f.why}`,
+  // a command that had nothing to do or was not answered (src/cli.js)
+  'cli/no-green-runs': () => 'No green runs to export yet.',
+  'cli/export-nothing-chosen': () => 'Nothing chosen, nothing exported.',
+  'cli/export-no-folder': () => 'No folder given, nothing exported.',
+  'cli/no-stopped-runs': () => 'No stopped runs to resume.',
+  'cli/resume-nothing-chosen': () => 'Nothing chosen, nothing resumed.',
+  'cli/history-nothing-chosen': () => 'No bundle chosen, nothing shown.',
+  'cli/malformed-skipped': (f) => `(${f.skipped} malformed line${f.skipped === 1 ? '' : 's'} skipped)`,
+  'cli/history-none': () => 'history: (no runs yet)',
+  'cli/runs-none': () => 'runs: (none listed yet)',
+  // a bundle approval that was not needed, a worktree branch that could not be read (src/bundlerun.js)
+  'bundle-run/approve-ignored': () => 'already blessed, --approve ignored',
+  'bundle-run/branch-unknown': () => 'UNKNOWN (could not read the worktree branch)',
 };
 
 /**

@@ -171,11 +171,11 @@ async function doExportRun(args, { out, err, cwd, ask, canAsk, deps }) {
   if (name === undefined && !canAsk) { err('usage: bareloop export "<job> (run-N)" --out <dir>'); return 1; }
   if (name === undefined) {
     const runs = listGreenRuns(home === undefined ? {} : { home });
-    if (runs.length === 0) { out('No green runs to export yet.'); return 0; }
+    if (runs.length === 0) { out(refusalWords('cli', 'no-green-runs', {})); return 0; }
     out('Green runs you can export:');
     runs.forEach((r, i) => out(`  ${i + 1}  ${r.name}`));
     const pick = await askRequired(ask, 'Number to export: ');
-    if (pick === null) { out('Nothing chosen, nothing exported.'); return 0; }
+    if (pick === null) { out(refusalWords('cli', 'export-nothing-chosen', {})); return 0; }
     const hit = /^\d+$/.test(pick) ? runs[Number(pick) - 1] : runs.find((r) => r.name === pick);
     if (!hit) { err(refusalWords('pick', 'export', { choice: pick })); return 1; }
     name = hit.name;
@@ -185,7 +185,7 @@ async function doExportRun(args, { out, err, cwd, ask, canAsk, deps }) {
   if (outDirArg === null && !canAsk) { err('usage: bareloop export "<job> (run-N)" --out <dir>'); return 1; }
   if (outDirArg === null) {
     outDirArg = await askRequired(ask, 'Output folder (new or empty): ');
-    if (outDirArg === null) { out('No folder given, nothing exported.'); return 0; }
+    if (outDirArg === null) { out(refusalWords('cli', 'export-no-folder', {})); return 0; }
   }
   const r = exportRun({ name, outDir: resolve(cwd, outDirArg), home, bareloopVersion: readPackageVersion() });
   if (!r.ok) { err(r.why); return 1; }
@@ -206,12 +206,12 @@ async function doResumeMenu(ctx) {
   const { out, ask, deps } = ctx;
   const home = deps.runlistHome;
   const list = listResumableBundleRuns(home === undefined ? {} : { home });
-  if (list.length === 0) { out('No stopped runs to resume.'); return 0; }
+  if (list.length === 0) { out(refusalWords('cli', 'no-stopped-runs', {})); return 0; }
   const shown = list.slice(0, RECENT_BUNDLES);
   out(list.length > shown.length ? `Stopped runs you can resume (the last ${shown.length} of ${list.length}; older ones by run id or folder):` : 'Stopped runs you can resume:');
   shown.forEach((r, i) => out(`  ${i + 1}  ${r.label}`));
   const pick = await askRequired(ask, 'Number to resume (or a run id, or a bundle folder): ');
-  if (pick === null) { out('Nothing chosen, nothing resumed.'); return 0; }
+  if (pick === null) { out(refusalWords('cli', 'resume-nothing-chosen', {})); return 0; }
   const hit = /^\d+$/.test(pick) ? shown[Number(pick) - 1] : list.find((r) => r.runid === pick || r.bundleDir === resolve(ctx.cwd, pick));
   if (!hit) { ctx.err(refusalWords('pick', 'resume', { choice: pick })); return 1; }
   return bundleMain([hit.bundleDir, '--resume', hit.runid], { ...ctx, guided: true, parseFlags, printReds });
@@ -228,7 +228,7 @@ async function doHistory(args, { out, err, cwd, ask, canAsk, deps }) {
   let bundleDirArg = args[0];
   if (!bundleDirArg) {
     if (!canAsk) { err('usage: bareloop history <bundle>'); return 1; }
-    const r = await askBundle({ ask, out, ...(home === undefined ? {} : { home }), none: refusalWords('bundle-run', 'no-bundles', {}), cancelled: 'No bundle chosen, nothing shown.' });
+    const r = await askBundle({ ask, out, ...(home === undefined ? {} : { home }), none: refusalWords('bundle-run', 'no-bundles', {}), cancelled: refusalWords('cli', 'history-nothing-chosen', {}) });
     if ('end' in r) return 0;
     bundleDirArg = r.ref;
   }
@@ -247,8 +247,8 @@ async function doHistory(args, { out, err, cwd, ask, canAsk, deps }) {
     const { rows, skipped } = readHistoryLog(historyFile);
     out('history:');
     for (const row of rows) out(`  ${JSON.stringify(row)}`);
-    if (skipped > 0) out(`  (${skipped} malformed line${skipped === 1 ? '' : 's'} skipped)`);
-  } else out('history: (no runs yet)');
+    if (skipped > 0) out(`  ${refusalWords('cli', 'malformed-skipped', { skipped })}`);
+  } else out(refusalWords('cli', 'history-none', {}));
   const reg = loadRegistry(join(dir, 'bridges'));
   if (reg.bridges.length > 0) {
     out('bridges:');
@@ -264,9 +264,9 @@ async function doHistory(args, { out, err, cwd, ask, canAsk, deps }) {
  */
 function doRuns(_args, { out, deps }) {
   const { rows, skipped } = readRunList(deps.runlistHome === undefined ? {} : { home: deps.runlistHome });
-  if (rows.length === 0) { out('runs: (none listed yet)'); }
+  if (rows.length === 0) { out(refusalWords('cli', 'runs-none', {})); }
   else for (const row of rows) out(formatRunRow(row));
-  if (skipped > 0) out(`(${skipped} malformed line${skipped === 1 ? '' : 's'} skipped)`);
+  if (skipped > 0) out(refusalWords('cli', 'malformed-skipped', { skipped }));
   return 0;
 }
 

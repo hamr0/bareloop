@@ -191,7 +191,7 @@ export async function bundleMain(args, {
   } else {
     const vb = verifyBlessing(bundle);
     if (!vb.ok) { printReds(vb.reds, err); return 1; }
-    if (flags.approve) out('already blessed, --approve ignored');
+    if (flags.approve) out(refusalWords('bundle-run', 'approve-ignored', {}));
   }
 
   // 4. the tree — refuse a non-repo, a repo with no commit, or a collision; ALWAYS fresh,
@@ -384,7 +384,7 @@ export async function bundleMain(args, {
   }
 
   // 8. the merge hints (the engine printed the outcome/spend readout).
-  out(`branch    ${branch ?? 'UNKNOWN (could not read the worktree branch)'}`);
+  out(`branch    ${branch ?? refusalWords('bundle-run', 'branch-unknown', {})}`);
   out(`worktree  ${worktree}`);
   if (commitLine) out(`commit    ${commitLine}`);
   if (branch) out(`merge     git merge ${branch}   (merge stays human — this CLI never merges)`);
