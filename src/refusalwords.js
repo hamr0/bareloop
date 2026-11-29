@@ -1470,6 +1470,35 @@ export const REFUSAL_WORDS = {
   'loop-halt/ladder-struck-out': (f) => `${f.strikes}/${f.limit} strikes \u2014 the step stopped making progress. ${f.brief} Continue, change approach, or stop?`,
   'loop-halt/runs-spent': (f) => `${f.spent}/${f.spent} runs spent, close still red. Continue, change approach, or stop?`,
   'loop-halt/option-raise-run-cap': () => 'raise the cap and rerun',
+
+  // the drafter's try-3 questions the machine drops (src/authorflow.js normalizeQuestions): why each one was dropped, for the draft's log
+  'question-drop/not-a-list': () => 'questions is not a list',
+  'question-drop/not-a-failed-line': (f) => `line ${f.line} is not a line the previous try's checks failed on`,
+  'question-drop/blank': () => 'blank question',
+  'question-drop/rule-and-new': (f) => `line ${f.line}: the question names both a rule and new`,
+  'question-drop/rule-or-new': (f) => `line ${f.line}: the question names neither a rule nor new`,
+  'question-drop/no-such-rule': (f) => `line ${f.line} has no rule ${f.rule}`,
+  'question-drop/over-limit': () => "beyond the machine's limit",
+  // the interview of a verdict class that has none, or is locked (src/authorflow.js questionSet)
+  'interview-set/none': (f) => `no interview set for verdict class "${f.verdictType}" — one of ${joined(f.classes, ', ')}`,
+  'interview-set/locked': (f) => `the "${f.verdictType}" interview set is LOCKED — that class is declared-but-locked in v1 and admission refuses it before its questions are ever asked`,
+  // the drafting reds before any money is spent (src/authorflow.js authorClose): the survey, the class, the language, the listing, the genre's environment
+  'author-survey/cap-and-call-failed': (f) => `the authoring cap was reached here AND the survey call itself failed — both are true, and raising the cap will not repair the second: ${f.reason}`,
+  'author-survey/cap-and-incomplete': (f) => `the authoring cap was reached here AND the survey came back incomplete — both are true: the cap refused the round that could have repaired it: ${f.reason}`,
+  'author-survey/cap-only': (f) => `the survey stopped on the authoring cap, not on anything it read: ${f.reason}`,
+  'author-survey/absent': (f) => `the survey is ${f.state}${f.reason ? ` (${f.reason})` : ''} — an absent facts object is never "no special facts are needed", and there is nothing to author from`,
+  'class-unsupported/not-on-menu': (f) => `"${f.verdictType}" is built and still runs, but it is NOT ON THE AUTHORING MENU — this flow drafts ${joined(f.menu, ', ')} only. Its class moved to fwdloop; an existing close of this class still validates and still executes, but no new one is drafted here`,
+  'class-unsupported/locked': (f) => `"${f.verdictType}" is a named but LOCKED verdict class — v1 admits ${joined(f.menu, ', ')} only, and a class with no guard battery must refuse rather than author a close without the guards it cannot supply`,
+  'class-unsupported/not-a-class': (f) => `"${f.verdictType}" is not a verdict class — the menu is ${joined(f.classes, ' | ')}, and nothing derives a class from the answers`,
+  'genre-unsupported': (f) => `no TYPES genre data for language "${f.lang}" — one of ${joined(f.langs, ', ')}. A genre with no guard battery must refuse, never author a close without the guards it cannot supply`,
+  'listing-absent': () => 'the seed listing is empty — without it nothing can tell a real path from an invented one',
+  'genre-env-unavailable': (f) => `the ${f.lang} genre owns ${f.name} and this patient supplies nothing to build it from — it is a fact the interview cannot give and the repository does not state, it moves no seed number, and a close signed without it grades a different checkout`,
+  // the authoring cap's two stops, and the faults of one drafting try (src/authorflow.js authorClose)
+  'author-cap/unpriced': (f) => `the authoring cap cannot be enforced: ${f.nullCostCalls} unpriced call(s) and ${f.unpricedRounds} unpriced round(s) make the total spend unknown, against a $${f.ceilingUsd} cap (${f.spent} is the part that is known). A cap that cannot see the spend cannot hold it, so the run stops rather than spend on a guess.`,
+  'author-cap/spent': (f) => `the authoring cap is spent: ${f.spent} against a $${f.ceilingUsd} cap. The next call was never made, so nothing was cut off mid-flight and everything paid for is saved. Raise the cap and run again, or read what is saved and stop.`,
+  'plan-red/own-gate': (f) => `The plan code built from your checks did not pass its own gate (${f.problems}). That is a fault in the build, not in your job: nothing was spent on a close.`,
+  'author-try/check-could-not-run': (f) => `a check could not run at the starting point (${joined(f.names, ', ')})`,
+  'author-try/no-check-failing': () => 'no check was failing at the starting point, so none of them could tell a finished job from an unfinished one',
 };
 
 /**
