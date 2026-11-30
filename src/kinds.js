@@ -70,7 +70,7 @@ import { readFile, stat, lstat, mkdtemp, rm, symlink, realpath, readdir } from '
 import { tmpdir } from 'node:os';
 import { join, sep, dirname, relative } from 'node:path';
 import { globToPrefix, isNonEmptyString } from './validate.js';
-import { gradeStep, stepFileRel, STEP_MAX_BYTES, citedLabels, sha256Of } from './rubricstep.js';
+import { gradeStep, stepFileRel, STEP_MAX_BYTES, stepFileOf, citedLabels, sha256Of } from './rubricstep.js';
 import { readStageSheets } from './sheetrun.js';
 import { rowResultsOf } from './rowresults.js';
 
@@ -1477,18 +1477,12 @@ async function runRubricStep(stage, ctx) {
   if (!sheets.ok) return stop(sheets.why);
   Object.assign(inputShas, sheets.shas);
   // the step file: a regular file, read once, bounded
-  const abs = join(ctx.workdir, stepFileRel(step));
+  const stepFile = await stepFileOf(ctx.workdir, stepFileRel(step));
+  if (stepFile.state === 'over-limit') return stop(refusalWords('rubric-run', 'over-limit', { path: stepFileRel(step), limit: STEP_MAX_BYTES }));
+  if (stepFile.state === 'unreadable') return stop(refusalWords('rubric-run', 'step-unreadable', { path: stepFileRel(step), message: String(stepFile.message) }));
   /** @type {string|null} */
-  let bytes = null;
-  let notRegular = false;
-  try {
-    const ls = await lstat(abs);
-    if (!ls.isFile()) notRegular = true;
-    else if (ls.size > STEP_MAX_BYTES) return stop(refusalWords('rubric-run', 'over-limit', { path: stepFileRel(step), limit: STEP_MAX_BYTES }));
-    else bytes = (await readFile(abs)).toString('utf8');
-  } catch (e) {
-    if (/** @type {any} */ (e)?.code !== 'ENOENT') return stop(refusalWords('rubric-run', 'step-unreadable', { path: stepFileRel(step), message: /** @type {Error} */ (e).message }));
-  }
+  const bytes = stepFile.state === 'ok' && stepFile.bytes !== null ? stepFile.bytes.toString('utf8') : null;
+  const notRegular = stepFile.state === 'not-regular';
   // a repo source: the whole text of ONLY the files the answer's items name, read from the run's tree (src/repocite.js); a file no item can be read from, or a text over the cap, is a plain-words red
   /** @type {string[]} */
   const repoReds = [];

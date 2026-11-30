@@ -33,6 +33,27 @@ export const stepFileRel = (n) => `${STEP_DIR}/${n}.json`;
 export const STEP_MAX_BYTES = 5 * 1024 * 1024;
 
 /**
+ * The ONE read of a step's answer file (`output/steps/<n>.json`): a regular file, read once, bounded. It says what it found and
+ * decides nothing; each caller maps the state itself (the close STOPS on `over-limit`, `not-regular` and `unreadable`; the readers that
+ * list what was judged SKIP anything that is not `ok`). An over-limit or not-regular file is never read.
+ * @param {string} workdir @param {string} rel the file's path under `workdir` (`stepFileRel(n)`)
+ * @returns {Promise<{state: 'ok'|'missing'|'not-regular'|'over-limit'|'unreadable', bytes: Buffer|null, message: string|null}>}
+ */
+export async function stepFileOf(workdir, rel) {
+  const abs = join(workdir, rel);
+  try {
+    const ls = await lstat(abs);
+    if (!ls.isFile()) return { state: 'not-regular', bytes: null, message: null };
+    if (ls.size > STEP_MAX_BYTES) return { state: 'over-limit', bytes: null, message: null };
+    return { state: 'ok', bytes: await readFile(abs), message: null };
+  } catch (e) {
+    return /** @type {any} */ (e)?.code === 'ENOENT'
+      ? { state: 'missing', bytes: null, message: null }
+      : { state: 'unreadable', bytes: null, message: String(/** @type {any} */ (e)?.message ?? e) };
+  }
+}
+
+/**
  * The one statement of the step-file shape, in plain words. The worker's goal and the composer's prompt both carry it.
  * @returns {string}
  */
@@ -454,13 +475,9 @@ export async function outputJudgedRecords(closeDecl, workdir, exits) {
     for (const rel of judgedFilesOf(closeDecl, e.name)) {
       if (seen.has(rel)) continue;
       seen.add(rel);
-      try {
-        const abs = join(workdir, rel);
-        const ls = await lstat(abs);
-        if (!ls.isFile() || ls.size > STEP_MAX_BYTES) continue;
-        const buf = await readFile(abs);
-        out.push({ path: rel, bytes: buf.length, sha256: sha256Of(buf) });
-      } catch { /* not there: nothing was judged */ }
+      const f = await stepFileOf(workdir, rel);
+      if (f.state !== 'ok' || f.bytes === null) continue; // not there, not a regular file, too big or unreadable: nothing was judged
+      out.push({ path: rel, bytes: f.bytes.length, sha256: sha256Of(f.bytes) });
     }
   }
   return out;
