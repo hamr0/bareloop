@@ -72,14 +72,14 @@ const listOf = (shape) => /** @type {any} */ (['money', 'number', 'date', 'time'
 /**
  * What the page-word map (src/pagemap.js) KEPT and DROPPED for one input: the sets the second proof reads. A look from the old search-and-read
  * path has no `dropped` list, so it gives null and the label is proved against the code-made list as before.
- * @param {{facts?: any[], dropped?: (import('./pagerules.js').Dropped & {source?: string})[]}|null|undefined} look @param {string} source
- * @returns {{labels: Set<string>, units: Set<string>, currencies: Set<string>, words: Set<string>, dropped: Map<string, import('./pagerules.js').Dropped>, forms: {labels: Set<string>, lang?: string, decimal?: string}[]}|null}
+ * @param {{facts?: any[], dropped?: (import('./refusalwords.js').Dropped & {source?: string})[]}|null|undefined} look @param {string} source
+ * @returns {{labels: Set<string>, units: Set<string>, currencies: Set<string>, words: Set<string>, dropped: Map<string, import('./refusalwords.js').Dropped>, forms: {labels: Set<string>, lang?: string, decimal?: string}[]}|null}
  */
 export function keptSetOf(look, source) {
   if (!look || !Array.isArray(look.dropped)) return null;
   const facts = (Array.isArray(look.facts) ? look.facts : []).filter((f) => f && f.source === source && Array.isArray(f.words));
   const set = (/** @type {string[]} */ a) => new Set(a.map((w) => normLabel(String(w))));
-  /** @type {Map<string, import('./pagerules.js').Dropped>} */
+  /** @type {Map<string, import('./refusalwords.js').Dropped>} */
   const dropped = new Map();
   for (const d of look.dropped) if (d.source === source && typeof d.word === 'string' && !dropped.has(normLabel(d.word))) dropped.set(normLabel(d.word), d);
   return {

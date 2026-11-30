@@ -12,7 +12,7 @@ import { linesOf, numberAtEnd, numberAtEndComma, NUM_COMMA, canReadLimit } from 
 import { asList } from './facts.js';
 import { redactSecrets } from './validate.js';
 
-/** @typedef {import('./pagerules.js').KeptFact} KeptFact @typedef {import('./pagerules.js').Dropped} Dropped */
+/** @typedef {import('./pagerules.js').KeptFact} KeptFact @typedef {import('./refusalwords.js').Dropped} Dropped */
 
 /** a number as the page writes it, thousands commas allowed */
 const NUM = '\\d[\\d,]*(?:\\.\\d+)?';

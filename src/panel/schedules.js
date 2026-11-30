@@ -106,7 +106,8 @@ export function runnerAlive(row, nowMs) {
 export function createScheduleDoor(deps) {
   const { now = Date.now } = deps;
   const userHome = deps.userHome ?? homedir();
-  /** @type {ReturnType<typeof import('./schedulestart.js').createStarter>|null} */
+  /** @typedef {{wouldAccept: (job: string, cause: any) => any, start: (job: string, cause: any, o?: any) => Promise<any>}} Starter what `createStarter` in schedulestart.js returns, as this door uses it */
+  /** @type {Starter|null} */
   let starter = null;
   /** job -> ms the headless start began: closes the gap between the spawn and the row run-u appends (T19) @type {Map<string, number>} */
   const starting = new Map();
@@ -424,7 +425,7 @@ export function createScheduleDoor(deps) {
   }
 
   return {
-    /** The starter is built after the author routes (which need this door), so it is attached here. @param {ReturnType<typeof import('./schedulestart.js').createStarter>} s */
+    /** The starter is built after the author routes (which need this door), so it is attached here. @param {Starter} s */
     attachStarter(s) { starter = s; },
 
     busy,

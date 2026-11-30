@@ -90,14 +90,14 @@ export function parseSheetAnswer(text) {
  * Keep the words that are real columns; for the rest, find the column to offer (or say why none is). Decided by code from the word, the rule and the sheet.
  * @param {string} text the sheet's text @param {{from: string, word: string, kind: 'number'|'other'}[]} words
  * @param {{n: number, text?: string, rule?: string, rules?: string[]}[]} jobLines @param {string} label the input's role
- * @returns {{facts: {line: number, forRule?: number, name: string, shape: 'column', column: string, words: string[], source: string}[], asks: ({line: number, rule: number|null, source: 'look', ask: 'reading', ruleText: string, question: string, word: string} & ({reading: string, column: string}|{columns: string[], readings: Record<string, string>}))[], dropped: import('./pagerules.js').Dropped[]}}
+ * @returns {{facts: {line: number, forRule?: number, name: string, shape: 'column', column: string, words: string[], source: string}[], asks: ({line: number, rule: number|null, source: 'look', ask: 'reading', ruleText: string, question: string, word: string} & ({reading: string, column: string}|{columns: string[], readings: Record<string, string>}))[], dropped: import('./refusalwords.js').Dropped[]}}
  */
 export function applySheetWords(text, words, jobLines, label) {
   /** @type {any[]} */
   const facts = [];
   /** @type {any[]} */
   const asks = [];
-  /** @type {import('./pagerules.js').Dropped[]} */
+  /** @type {import('./refusalwords.js').Dropped[]} */
   const dropped = [];
   const seen = new Set();
   // the person's word is a header of the sheet: the word is theirs when the line or its `~` rules say it (a header the model picked in the person's place is not)

@@ -119,6 +119,13 @@ export function settleFetchingStep(state) {
 const TERMINAL_PHASES = new Set(['refused', 'abandoned', 'error', 'signed', 'signing-failed']);
 
 /**
+ * The schedule door as this file uses it (a typedef of its own, so no panel file names another in a type: import-cycles test B).
+ * `createScheduleDoor` in schedules.js returns it.
+ * @typedef {{readSchedule: (job: string) => any, read: (job: string) => any, cardFor: (job: string) => any, prepare: (b: any) => any, set: (b: any) => any,
+ *   signWithJob: (a: any) => any, cancel: (job: string) => any, arriveAnyway: (a: {job: string, number: number, reason: string, runid?: string}) => Promise<any>}} ScheduleDoorSeam
+ */
+
+/**
  * Builds this file's own request handler, holding its session store in a
  * closure (one per `createPanelServer` call, exactly like `handleRequest`'s
  * own module holds none — this file owns the state `src/panel/server.js`
@@ -126,7 +133,7 @@ const TERMINAL_PHASES = new Set(['refused', 'abandoned', 'error', 'signed', 'sig
  * @param {{ port: number, token: string, env?: Record<string,string|undefined>,
  *   sessionsRoot?: string, spawnFn?: typeof realSpawn, bareloopBin?: string,
  *   jobsDir?: string, fetchImpl?: typeof fetch, home?: string, mcpHome?: string, newestUnrunTicket?: typeof newestUnrunTicket,
- *   schedules?: ReturnType<typeof import('./schedules.js').createScheduleDoor>,
+ *   schedules?: ScheduleDoorSeam,
  *   isSkippedTicket?: (job: string, number: number) => boolean, skippedRunOf?: (job: string, number: number) => string|null,
  *   sessionDeps?: Record<string, any>,
  *   runJobNames?: () => string[],
@@ -515,7 +522,6 @@ export function createAuthorRoutes(opts) {
   };
 }
 
-export { panelMoney2 };
 
 /**
  * THE ONLY function in this file (or anywhere in the panel) that spawns a
@@ -525,7 +531,7 @@ export { panelMoney2 };
  * it to sign"), and this is where it is checked, not trusted.
  * @param {ReturnType<typeof createSession>} session
  * @param {string} claimedHash
- * @param {{env: any, spawnFn: typeof realSpawn, bareloopBin: string, sessionsRoot?: string, home?: string, reviewDoor?: boolean, onSpawnError?: (e: Error) => void, onExit?: (code: number|null) => void, anyway?: boolean, schedules?: ReturnType<typeof import('./schedules.js').createScheduleDoor>}} o
+ * @param {{env: any, spawnFn: typeof realSpawn, bareloopBin: string, sessionsRoot?: string, home?: string, reviewDoor?: boolean, onSpawnError?: (e: Error) => void, onExit?: (code: number|null) => void, anyway?: boolean, schedules?: ScheduleDoorSeam}} o
  *   `schedules` (R7, piece 9): the schedule door. A session whose card picked a Schedule has it signed WITH the job here, written OFF, before the run is spawned; a refusal spawns nothing.
  * @returns {{ok: boolean, error?: string, job?: string}}
  */

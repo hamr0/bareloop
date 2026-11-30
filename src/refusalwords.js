@@ -2566,7 +2566,7 @@ export const FACT_LANGS = Object.freeze({ en: 'English', de: 'German', fr: 'Fren
 // code, never a raw code and never model-written. `<label>` is the page's own word.
 
 
-/** @typedef {import('./pagerules.js').Dropped} Dropped */
+/** @typedef {{line: number, rule?: number, fact: string, word?: string, reason: string, other?: string}} Dropped  `other` = what the drop is compared to: the first label (R1), the primary form (R1L), the box a sign listed twice was kept in (sign-twice: unit or currency), the fact it would have repeated (S1), the phrase it looked for (phrase-no-result) */
 
 /** the two ways a sign listed twice can be used once; the sentence below and the read-note probes (SENTENCE_RE) both read this one list */
 const SIGN_TWICE_AS = ['currency', 'unit'];
