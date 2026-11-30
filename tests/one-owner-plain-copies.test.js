@@ -29,3 +29,7 @@ test('A2 NO_HOOKS is defined once, in src/shell.js, and frozen', async () => {
   assert.ok(Object.isFrozen(NO_HOOKS));
   assert.deepEqual([...NO_HOOKS], ['-c', 'core.hooksPath=/dev/null/bareloop-no-hooks']);
 });
+
+test('A3 scrubRed is defined once, in src/authorflow.js (authorjob.js imports it)', () => {
+  assert.deepEqual(definers(/^\s*(export\s+)?(const|function) scrubRed\b/), { 'src/authorflow.js': 1 });
+});

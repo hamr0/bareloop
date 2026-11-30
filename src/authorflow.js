@@ -257,8 +257,8 @@ export function seedReadFailure(rows, declaration, guardNames, lineNums) {
 }
 
 /**
- * ONE red, scrubbed — the same spelling `prepareSigning` uses (src/authorjob.js),
- * and for the same reason: a validation red QUOTES what the model declared, and
+ * ONE red, scrubbed — the one spelling, also used by `prepareSigning` (src/authorjob.js imports it),
+ * for this reason: a validation red QUOTES what the model declared, and
  * these copies are persisted (`iterations[].validation`, this module's returned
  * `reds`) rather than only rendered.
  *
@@ -270,7 +270,7 @@ export function seedReadFailure(rows, declaration, guardNames, lineNums) {
  * unchanged and the uniform map costs them nothing.
  * @param {Red} r @returns {Red}
  */
-const scrubRed = (r) => /** @type {any} */ (Object.fromEntries(
+export const scrubRed = (r) => /** @type {any} */ (Object.fromEntries(
   Object.entries(r).map(([k, v]) => [k, typeof v === 'string' ? redactSecrets(v) : v]),
 ));
 

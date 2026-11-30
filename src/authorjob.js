@@ -109,7 +109,7 @@ import {
   GENRE_LANGUAGES, RUBRIC_LANG, RUBRIC_FENCE, classGuards, DECLARABLE_LANGUAGES, genreForLang, LOCKED_KINDS, TYPES_GENRE, VERDICT_CLASSES, LOCKED_CLASSES, LIVE_CLASSES,
   UNLISTED_CLASSES, MENU_CLASSES,
 } from './authoring.js';
-import { QUESTION_SETS, questionsFor, requiredAnswersFor, authorClose, runConfirmTurn, LANGUAGE_PICK_FIELD, MAX_QUESTIONS } from './authorflow.js';
+import { QUESTION_SETS, questionsFor, requiredAnswersFor, authorClose, runConfirmTurn, LANGUAGE_PICK_FIELD, MAX_QUESTIONS, scrubRed } from './authorflow.js';
 import { makeCostBook } from './ask.js';
 import { thinkingCallOptions, assertThinkingMode } from './thinking.js';
 import { pageContentChars } from './pagefetch.js';
@@ -1196,32 +1196,6 @@ export function assembleSpec(specDraft, { closeDecl, verdictType }) {
 }
 
 // ── 3. D9's THREE GATES, AND THE HASH ────────────────────────────────────────
-
-/**
- * A validator red, SCRUBBED for persistence. Both declaration gates in
- * `prepareSigning` hand back reds that quote things this module does not own —
- * the declaration the model wrote (a `cmd`, an env value, a path) and the seed
- * listing the arbiter read (the listing rule names what really sits beside an
- * invented path). Those reds are written into the signing evidence, and a file
- * that captures a key captures it forever.
- *
- * The scrub is at the EMISSION boundary, never inside the validators: they are
- * shared with the model-facing rendering, which already scrubs on its own way
- * out (`renderRejectBlock`), and a second scrub buried in the rule would be the
- * hand-rolled copy the ONE inventory (SECRET_PATTERNS) exists to prevent.
- *
- * UNIFORM over every string-valued field, not a named list of them. `detail` is
- * only the loudest echo: `cmd-denied` quotes the command AGAIN as a structured
- * `cmd`, `path-not-in-listing` carries `declared`/`resolved`, and the next red
- * to learn a field would be missed by an allowlist written today. `redactSecrets`
- * returns a non-matching string byte-identical, so the enumerated and structural
- * fields (`code`, `path`) pass through unchanged and the uniform map costs them
- * nothing — the fail-safe direction, by construction.
- * @param {Red} r @returns {Red}
- */
-const scrubRed = (r) => /** @type {any} */ (Object.fromEntries(
-  Object.entries(r).map(([k, v]) => [k, typeof v === 'string' ? redactSecrets(v) : v]),
-));
 
 /**
  * D9, in code: *nothing JUDGES the close; three mechanical gates plus a
