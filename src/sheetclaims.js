@@ -15,7 +15,8 @@ import { refusalWords } from './refusalwords.js';
 const V = /** @type {any} */ (rubricVocabulary);
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const nonEmpty = (/** @type {unknown} */ v) => typeof v === 'string' && v.trim() !== '';
-const sortedJson = (/** @type {unknown} */ v) => JSON.stringify(v, (_k, x) => (isRec(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+/** JSON with every object's keys sorted, so two equal parts compare equal whatever order their keys were written in: the one owner (src/rubricstep.js imports it) */
+export const sortedJson = (/** @type {unknown} */ v) => JSON.stringify(v, (_k, x) => (isRec(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 
 /** the ops whose number the worker does NOT write: it names the rows, and code computes the figure (hamr 2026-11-17, (iii)) */
 export const ROW_MATH_OPS = Object.freeze(['sumIf', 'countIf']);

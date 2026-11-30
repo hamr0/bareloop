@@ -33,3 +33,7 @@ test('A2 NO_HOOKS is defined once, in src/shell.js, and frozen', async () => {
 test('A3 scrubRed is defined once, in src/authorflow.js (authorjob.js imports it)', () => {
   assert.deepEqual(definers(/^\s*(export\s+)?(const|function) scrubRed\b/), { 'src/authorflow.js': 1 });
 });
+
+test('A4 sortedJson is defined once, in src/sheetclaims.js (rubricstep.js imports it)', () => {
+  assert.deepEqual(definers(/^\s*(export\s+)?(const|function) sortedJson\b/), { 'src/sheetclaims.js': 1 });
+});
