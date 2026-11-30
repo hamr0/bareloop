@@ -37,11 +37,18 @@ export const LEG_RESUME = 'leg-resume';
  * @property {number|null} endMs `Date.parse` of the end record's `ts`
  */
 
-/** @param {any} r @returns {number|null} */
-function tsOf(r) {
-  const t = typeof r?.ts === 'string' ? Date.parse(r.ts) : NaN;
+/**
+ * The ONE reading of a recorded time stamp: milliseconds since 1970, or `null` for anything that is not a readable date string. An unknown time is
+ * never rendered as epoch 0 (B9, 2026-11-30): every reader of a `ts` or an `at` says "unknown" or sorts it last.
+ * @param {unknown} value @returns {number|null}
+ */
+export function stampMs(value) {
+  const t = typeof value === 'string' ? Date.parse(value) : NaN;
   return Number.isFinite(t) ? t : null;
 }
+
+/** @param {any} r @returns {number|null} */
+const tsOf = (r) => stampMs(r?.ts);
 
 /**
  * Split one spine's parsed records into its legs. Pure.

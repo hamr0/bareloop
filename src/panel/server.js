@@ -35,7 +35,7 @@ import {
   dirname, join, basename, relative,
 } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readRunList, readNeedsRemovals, DIED_MTIME_MS, runIsAlive, atMs, runNumbers, runNameOf } from '../runlist.js';
+import { readRunList, readNeedsRemovals, DIED_MTIME_MS, runIsAlive, atMs, newestFirst, runNumbers, runNameOf } from '../runlist.js';
 import { checkExportable } from '../runexport.js';
 import { relEscapes } from '../movefile.js';
 import { sourceNearSpine, signedSpecForRun } from '../runfiles.js';
@@ -51,7 +51,7 @@ import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
 } from '../replayio.js';
 import { summarizeForAllLine, auditWindowsOf, replayRun, duration } from '../replay.js';
-import { legsOf, latestJobStart, readSpine, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
+import { stampMs, legsOf, latestJobStart, readSpine, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
 import { chainSpend } from '../ledger.js';
 import { runBehaviour, writesBlocked } from '../behaviour.js';
 import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, floorsFromRecords } from '../ledger.js';
@@ -1110,7 +1110,7 @@ export function needsTag(resume, stoppedAt, nowMs) {
 export function summarizeJobs(rows, nowMs) {
   /** @type {Map<string, {head: any, headMs: number, act: number|null, live: boolean}>} */
   const by = new Map();
-  const ms = (/** @type {any} */ x) => { const t = typeof x === 'string' ? Date.parse(x) : NaN; return Number.isFinite(t) ? t : null; };
+  const ms = stampMs;
   for (const r of rows) {
     if (!r || typeof r.job !== 'string') continue;
     const e = by.get(r.job) ?? { head: null, headMs: -Infinity, act: null, live: false };
@@ -1157,7 +1157,7 @@ export function listRuns(opts = {}) {
   const removals = readNeedsRemovals(opts);
   return rows
     .map((row, index) => ({ row, index })) // index: stable tie-break, see doc above
-    .sort((a, b) => (atMs(b.row) - atMs(a.row)) || (a.index - b.index))
+    .sort((a, b) => newestFirst(a.row, b.row) || (a.index - b.index))
     .map(({ row }) => ({ ...summarizeRow(row, nowMs, removals, events), runNo: nos.get(row.runid) }));
 }
 
@@ -1247,7 +1247,7 @@ function scheduleDetailFor(job, rows, nos, opts) {
   try {
     const door = /** @type {ReturnType<typeof createScheduleDoor>} */ (opts.schedules);
     let newest = null;
-    for (const r of rows) if (r && r.job === job && (newest === null || atMs(r) >= atMs(newest))) newest = r;
+    for (const r of rows) if (r && r.job === job && (newest === null || newestFirst(r, newest) <= 0)) newest = r;
     let waitingRunNo = null;
     if (newest && existsSync(newest.spine) && door.readSchedule(job) && !runIsAlive(newest)) {
       const records = readSpine(newest.spine, 'view').records;
@@ -1800,7 +1800,7 @@ function ticketGridOfJob(job, list, opts) {
     const plan = records ? records.findLast((/** @type {any} */ x) => x && x.type === 'plan-executed' && Array.isArray(x.steps)) : null;
     const status = e.status ?? { key: 'failed', ...STATUS.failed };
     return {
-      runId: r.runid, runNo: nos.get(r.runid) ?? null, at: Number.isFinite(atMs(r)) ? atMs(r) : null,
+      runId: r.runid, runNo: nos.get(r.runid) ?? null, at: atMs(r),
       statusKey: status.key, sign: status.sign, word: status.word, needs: e.needs ?? null,
       unsure: filterUnsure({ filter: startRec?.ticketFilter }),
       number: t ? t.number : (Number.isInteger(r.ticket) ? r.ticket : null), title: t ? t.title : null, url: t ? t.url : null,
@@ -2069,7 +2069,7 @@ function scheduleExtrasFor(runid, job, rows, events, nos, opts, view) {
         let lastWords = null;
         if (lastRow) {
           if (lastRow.kind === 'started') {
-            const mine = rows.filter((r) => r && r.job === job).sort((a, b) => atMs(b) - atMs(a)).slice(0, 25);
+            const mine = rows.filter((r) => r && r.job === job).sort(newestFirst).slice(0, 25);
             let hit = null; let fallback = null;
             for (const r of mine) {
               const rec = triggerRecordOf(r);
@@ -2105,7 +2105,8 @@ function scheduleExtrasFor(runid, job, rows, events, nos, opts, view) {
     const { sign, word } = scheduleSignFor({ running, red: !!(view && view.problem) });
     const words = scheduledWords(cur.trigger, door.userHome);
     const head = [lowerFirst(words ?? ''), originNo === null ? null : `from run-${originNo}`, door.isWaiting(job) ? lowerFirst(SCHEDULE_WORDS.waiting) : null, triesTailWords(tries.length) || null].filter(Boolean).join(' · ');
-    const when = row ? dateTimeWords(atMs(row)) : '';
+    const startedAt = row ? atMs(row) : null;
+    const when = row ? (startedAt === null ? 'unknown' : dateTimeWords(startedAt)) : '';
     const thisRun = rec ? sectionThisRunWords(rec) : `by hand.${runid === cur.originRunid ? ' The schedule was set from this run.' : ''}`;
     const shown = tries.slice(0, 7).map((x, i) => ({ label: i === 0 ? 'tries' : '', text: x.line }));
     const lost = door.skippedLines(job);

@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { askRequired } from './prompts.js';
 
 import { readRunList, readExported, runNumbers, runNameOf, runIsAlive } from './runlist.js';
-import { legsOf, readSpine } from './legs.js';
+import { legsOf, readSpine, stampMs } from './legs.js';
 import { readResume, checkpointAgeGate, CHECKPOINT_OUTCOMES } from './reuse.js';
 import { refusalWords } from './refusalwords.js';
 import { isDir } from './bridges.js';
@@ -24,7 +24,7 @@ export const RECENT_BUNDLES = 10;
 export function knownBundles(opts = {}) {
   const { rows } = readRunList(opts);
   const nos = runNumbers(rows);
-  const ms = (/** @type {any} */ x) => { const t = typeof x === 'string' ? Date.parse(x) : NaN; return Number.isFinite(t) ? t : 0; };
+  const ms = (/** @type {any} */ x) => stampMs(x) ?? 0; // sort key only: a bundle with no readable time sorts last, and no time is ever shown from it
   /** @type {Map<string, { name: string, dir: string, label: string, atMs: number }>} */
   const byDir = new Map();
   const put = (/** @type {string} */ dir, /** @type {string} */ name, /** @type {number} */ atMs, /** @type {boolean} */ named) => {

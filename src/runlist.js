@@ -36,7 +36,7 @@ import {
   join, dirname, basename, resolve,
 } from 'node:path';
 import { parseJsonl, isSidecarByName, looksLikeSpine, resolveSiblings } from './replayio.js';
-import { readSpine } from './legs.js';
+import { readSpine, stampMs } from './legs.js';
 
 /**
  * `~/.config/bareloop` (or the injected override) — the one home directory
@@ -518,12 +518,24 @@ export function formatRunRow(row) {
 }
 
 /**
+ * When a listed run started (its row's `at`), in ms; `null` when the stamp is not readable (never epoch 0).
  * @param {any} r
+ * @returns {number|null}
+ */
+export function atMs(r) { return stampMs(r?.at); }
+
+/**
+ * Newest first, for `Array.sort`: a row whose time is unknown goes last. Equal times compare 0 (the caller breaks ties).
+ * @param {any} a @param {any} b
  * @returns {number}
  */
-export function atMs(r) {
-  const t = typeof r?.at === 'string' ? Date.parse(r.at) : NaN;
-  return Number.isFinite(t) ? t : 0;
+export function newestFirst(a, b) {
+  const x = atMs(a);
+  const y = atMs(b);
+  if (x === y) return 0;
+  if (x === null) return 1;
+  if (y === null) return -1;
+  return y - x;
 }
 
 /**
@@ -552,7 +564,7 @@ export function runNumbers(rows) {
   /** @type {Map<string, number>} */
   const out = new Map();
   for (const g of byJob.values()) {
-    g.sort((a, b) => (atMs(a.row) - atMs(b.row)) || (a.index - b.index));
+    g.sort((a, b) => ((atMs(a.row) ?? 0) - (atMs(b.row) ?? 0)) || (a.index - b.index));
     g.forEach(({ row }, i) => out.set(row.runid, i + 1));
   }
   return out;
