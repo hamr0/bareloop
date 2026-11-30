@@ -74,6 +74,7 @@ test('A9 the panel JSON reply is sendJson in src/panel/http.js; the route files 
 test('A10 a model call is booked once, by bookCall in src/text.js: no look-style asker spells the `label: ..., ...priceOf(r)` record or its scrubRaw of the answer itself', () => {
   assert.deepEqual(definers(/^\s*(export\s+)?function bookCall\b/), { 'src/text.js': 1 });
   // the booking half: the priced record pushed onto `calls` and the raw scrubbed in the same closure
-  assert.deepEqual(definers(/const call = \{ label[^}]*\.\.\.priceOf\(r\) \}/), { 'src/text.js': 1 });
+  // three other recorders book a call too and are NOT the same job (not in the spec's six): src/ask.js `add` (keeps a failure `reason`, no onCall), src/authorscout.js (two recorders: one tells the shell, one omits an empty raw)
+  assert.deepEqual(definers(/const call = \{ label[^}]*\.\.\.priceOf\(r\) \}/), { 'src/text.js': 1, 'src/ask.js': 1, 'src/authorscout.js': 2 });
   for (const f of ['destpoint', 'noteask', 'reviewpick', 'pagemap', 'shapelook', 'sheetlook']) assert.match(readFileSync(join(ROOT, 'src', `${f}.js`), 'utf8'), /bookCall\(\{ label: [A-Z_]+_CALL_LABEL,/, f);
 });
