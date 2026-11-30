@@ -50,7 +50,7 @@ import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, c
 import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
 } from '../replayio.js';
-import { summarizeForAllLine, auditWindowsOf, replayRun } from '../replay.js';
+import { summarizeForAllLine, auditWindowsOf, replayRun, duration } from '../replay.js';
 import { legsOf, readSpine, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
 import { chainSpend } from '../ledger.js';
 import { runBehaviour, writesBlocked } from '../behaviour.js';
@@ -329,22 +329,6 @@ function deriveDeath(row, records, outcome) {
   return {
     died: true, why, lastThing, ...floors,
   };
-}
-
-/**
- * `duration()`'s own local twin (replay.js keeps its copy private) — used
- * ONLY for the died-row "at least …" wall figure, so this formatting can
- * never silently drift from the row's own normal wall column shape (`6m08s`).
- * @param {number} ms
- * @returns {string}
- */
-function formatDurationMs(ms) {
-  const s = ms / 1000;
-  if (s < 60) return `${s.toFixed(1)}s`;
-  let m = Math.floor(s / 60);
-  let rem = Math.round(s - m * 60);
-  if (rem === 60) { m += 1; rem = 0; }
-  return `${m}m${String(rem).padStart(2, '0')}s`;
 }
 
 /**
@@ -1034,7 +1018,7 @@ function summarizeRow(row, nowMs = Date.now(), removals = undefined, events = []
     // change the library's CLI output"). The panel page renders its own
     // 2-decimal text off the numeric fields below instead of this string.
     spend: death.died ? (death.spendFloorUsd !== null ? `at least ${panelMoney2(death.spendFloorUsd)}` : 'unknown') : line.spend,
-    wall: death.died ? (death.wallFloorMs !== null ? `at least ${formatDurationMs(death.wallFloorMs)}` : 'unknown') : line.wall,
+    wall: death.died ? (death.wallFloorMs !== null ? `at least ${duration(death.wallFloorMs)}` : 'unknown') : line.wall,
     date: typeof row.at === 'string' ? row.at.slice(0, 10) : null,
     // numeric fields for the panel's own 2-decimal render (hamr's ruling
     // 2026-09-28, "panel money 2-decimals") — `spentUsd`/`spendComplete` are
@@ -1762,7 +1746,7 @@ function genericResultOf(runid, row, records, spec, opts) {
     run: {
       spent: spentUsd === null ? 'unknown' : `${complete ? '' : 'at least '}${panelMoney2(spentUsd)}`,
       spentNote: spentUsd !== null && !complete ? 'a floor: some rounds were unpriced' : null,
-      time: detail && typeof detail.wallMs === 'number' ? formatDurationMs(detail.wallMs) : 'unknown',
+      time: detail && typeof detail.wallMs === 'number' ? duration(detail.wallMs) : 'unknown',
       steps: plan ? `${ids.length} step${ids.length === 1 ? '' : 's'}${ids.length ? ` (${ids.join(', ')})` : ''}, ${replans === 0 ? 'no replan' : `${replans} replan${replans === 1 ? '' : 's'}`}` : null,
     },
     // R8: why the run ended, in the Run tab's own words (`detail.ended.reason`): the ticket grid's opened row says it for a run that did not pass

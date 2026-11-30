@@ -1862,8 +1862,13 @@ function toolsCell(n) {
   return n === null ? 'unknown tools' : `${n} tool${n === 1 ? '' : 's'}`;
 }
 
-/** @param {number|null} ms */
-function duration(ms) {
+/**
+ * A span of time for a person: `12.3s`, `4m05s`; `unknown` for no reading or a negative one (an out-of-order stamp pair is never shown as a time).
+ * The ONE spelling; the panel's `formatDurationMs` calls it.
+ * @param {number|null} ms
+ * @returns {string}
+ */
+export function duration(ms) {
   if (ms === null) return 'unknown';
   if (ms < 0) return 'unknown'; // a malformed/out-of-order ts pair — never render a negative time
   const s = ms / 1000;
@@ -1872,6 +1877,15 @@ function duration(ms) {
   let rem = Math.round(s - m * 60);
   if (rem === 60) { m += 1; rem = 0; } // a remainder that rounds up to a full minute carries, never prints "Xm60s"
   return `${m}m${String(rem).padStart(2, '0')}s`;
+}
+
+/**
+ * Minutes with one decimal (`4.5`), the unit written by the caller. The ONE spelling of `(ms / 60000).toFixed(1)`.
+ * @param {number} ms
+ * @returns {string}
+ */
+export function minutes(ms) {
+  return (ms / 60_000).toFixed(1);
 }
 
 /** 1 → '1st', 2 → '2nd', 3 → '3rd', 4 → '4th', 11/12/13 → '11th'/'12th'/'13th', … */

@@ -33,7 +33,7 @@ import { join, resolve, dirname, basename } from 'node:path';
 import { commitWork, removeWorktree, removePrRef } from './worktree.js';
 import { moveFile } from './movefile.js';
 import { runJob } from './run.js';
-import { moneyWithDraft } from './replay.js';
+import { moneyWithDraft, minutes } from './replay.js';
 import { jobSpecHash, resolveWorkerModel, validateJob, workflowKey, flowTypeOf, oldJobWords } from './job.js';
 import { ticketNumberOf, TICKET_NUMBER_WORDS } from './ticketshape.js';
 import { freezeRepoTicket } from './ticketrepo.js';
@@ -1082,7 +1082,7 @@ async function execute(ctx) {
       // the fold line says which of the two counters folds, per case: on an ordinary
       // resume BOTH do (unchanged), and on a decide-time rerun the money still does
       // while the wall does not (F103, spelled out in the `clock` line below).
-      out(`  spent    ${atLeastMoney(rs.priorSpentUsd, Boolean(dead.spendComplete))} and ${(rs.priorWallMs / 60000).toFixed(1)}min before the halt — ${FRESH_ENGAGEMENT ? 'the MONEY is FOLDED IN, so this spends the REMAINDER; the wall is not (below)' : 'FOLDED IN, so this restarts on the REMAINDER'}`);
+      out(`  spent    ${atLeastMoney(rs.priorSpentUsd, Boolean(dead.spendComplete))} and ${minutes(rs.priorWallMs)}min before the halt — ${FRESH_ENGAGEMENT ? 'the MONEY is FOLDED IN, so this spends the REMAINDER; the wall is not (below)' : 'FOLDED IN, so this restarts on the REMAINDER'}`);
       // F102 — SAY THAT THE ANSWER SURVIVED. Without this line the operator cannot
       // tell a resume that will act on their words from one that will ask again, and
       // that is the difference this whole rung exists for.
@@ -1096,9 +1096,9 @@ async function execute(ctx) {
       // both: chain so far, and what this engagement may spend.
       if (FRESH_ENGAGEMENT && WALL_MS !== null) {
         out(`  clock    FRESH ENGAGEMENT — a rerun is new work you commissioned, so it opens on the full signed ${WALL_MS / 60000}min rather than on what the corrected leg left (F103)`);
-        out(`           chain so far ${(rs.priorWallMs / 60000).toFixed(1)}min — reported, never a bound on work you have just asked for`);
+        out(`           chain so far ${minutes(rs.priorWallMs)}min — reported, never a bound on work you have just asked for`);
       }
-      out(`  left     ${panelMoney2(spec.budgetUsd - rs.priorSpentUsd)} of $${spec.budgetUsd}${WALL_MS === null ? '' : ` and ${(/** @type {number} */ (RESUME_WALL_MS) / 60000).toFixed(1)}min of ${WALL_MS / 60000}min`}`);
+      out(`  left     ${panelMoney2(spec.budgetUsd - rs.priorSpentUsd)} of $${spec.budgetUsd}${WALL_MS === null ? '' : ` and ${minutes(/** @type {number} */ (RESUME_WALL_MS))}min of ${WALL_MS / 60000}min`}`);
       // WHERE it picks up. Without this line "resume" covers two runs that cost very
       // different amounts — one that re-scouts and re-drafts from nothing, and one that
       // re-enters at the close — and the hash being signed authorizes the dollars either way.
@@ -1414,7 +1414,7 @@ async function execute(ctx) {
   // hole: `--wall-ms 0` used to reach u-watchdog, which defaulted it to null and armed
   // no deadline at all while this banner still claimed a wall.
   if (dead && RESUME_WALL_MS !== null && RESUME_WALL_MS <= 0) {
-    err(refusalWords('wall-exhausted', 'head', { burnedMin: (dead.restart.priorWallMs / 60000).toFixed(1), signedMin: /** @type {number} */ (WALL_MS) / 60000 }));
+    err(refusalWords('wall-exhausted', 'head', { burnedMin: minutes(dead.restart.priorWallMs), signedMin: /** @type {number} */ (WALL_MS) / 60000 }));
     err(refusalWords('wall-exhausted', 'lever', {}));
     err(refusalWords('wall-exhausted', 'lever-raise', { spec: SPEC_DESC }));
     err(refusalWords('wall-exhausted', 'lever-other', {}));

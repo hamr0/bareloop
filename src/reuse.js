@@ -54,6 +54,7 @@ import { isObj, isNonEmptyString, makeRed } from './validate.js';
 import { refusalWords } from './refusalwords.js';
 import { readGrade } from './trend.js';
 import { legsOf } from './legs.js';
+import { minutes } from './replay.js';
 import { checksOf } from './runread.js';
 import { isReusableGreen } from './panel/status.js';
 
@@ -1921,7 +1922,7 @@ export async function runReuse(opts) {
         : remainingWallMs < MIN_WALL_MS
           ? {
             outcome: 'wall-halt',
-            decision: refusalWords('reuse-stop', 'wall-halt', { n: rs.n, usedMin: (prior.wallMs / 60000).toFixed(1), capMin: (envelope.perTryWallMs / 60000).toFixed(1) }),
+            decision: refusalWords('reuse-stop', 'wall-halt', { n: rs.n, usedMin: minutes(prior.wallMs), capMin: minutes(envelope.perTryWallMs) }),
             detail: refusalWords('reuse-stop', 'wall-halt-left', { n: rs.n, leftMs: remainingWallMs, floorMs: MIN_WALL_MS }),
           }
           : null;

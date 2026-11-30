@@ -17,11 +17,12 @@
 // one blindness for the other.
 
 import { legsOf } from './legs.js';
+import { minutes } from './replay.js';
 import { refusalWords } from './refusalwords.js';
 import { ACCOUNTED_ROUND_TYPES } from './ledger.js';
 
 /** minutes, at the precision the readout has ever claimed (~90%, hamr's ruling) */
-const min = (/** @type {number} */ ms) => (ms / 60_000).toFixed(1);
+const min = minutes;
 
 /**
  * A token count, k/M-abbreviated — 2 decimals at and above a million (the tail's own
