@@ -7,6 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnClose } from './ralph.js';
+import { NO_HOOKS } from './shell.js';
 import { npmEnv as credentialStrippedEnv } from './npminstall.js';
 import { redactSecrets } from './validate.js';
 import { prRefName, removePrRef } from './worktree.js';
@@ -19,9 +20,6 @@ export const PR_GIT_SUBCOMMANDS = Object.freeze(['fetch', 'rev-parse', 'checkout
 
 /** the hard deadline of the fetch, in ms (spec item 3: 120 s; tighten-only, like the other clamps) */
 export const PR_FETCH_DEADLINE_MS = 120_000;
-
-/** none of the person's git hooks run for anything this piece does (the same spelling as src/worktree.js) */
-const NO_HOOKS = Object.freeze(['-c', 'core.hooksPath=/dev/null/bareloop-no-hooks']);
 
 /** the belt of spec item 10c: even if something tried a push through the fetching remote, its push address is a dead word */
 const NO_PUSH = 'no-push-by-bareloop';

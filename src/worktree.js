@@ -7,6 +7,7 @@
 // repository), never a subfolder.
 
 import { execFileSync } from 'node:child_process';
+import { NO_HOOKS } from './shell.js';
 import {
   appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync,
 } from 'node:fs';
@@ -17,9 +18,6 @@ export const EXCLUDE_LINE = '/.bareloop/';
 
 /** the line that hides installed packages at any depth */
 export const NODE_MODULES_LINE = 'node_modules/';
-
-/** the person's git hooks never run for anything bareloop does in their repo: one spelling, used by `addWorktree` and `commitWork` */
-const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null/bareloop-no-hooks'];
 
 /** where a run's worktree lives in the person's repo @param {string} repo @param {string} id */
 export function worktreePath(repo, id) {

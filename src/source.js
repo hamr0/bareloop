@@ -29,7 +29,7 @@ import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, writeFile, rename, lstat, stat, chmod, access, copyFile, cp, open, rm, realpath, readlink, symlink, constants as fsConstants } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep, basename, isAbsolute } from 'node:path';
 import { refusalWords } from './refusalwords.js';
-import { git } from './shell.js';
+import { git, NO_HOOKS } from './shell.js';
 import { addWorktree, hideBareloopDir } from './worktree.js';
 import { MAX_BUFFER } from './shell.js';
 import { PROVIDER_TIMEOUT_MS } from './clock.js';
@@ -61,8 +61,7 @@ const GIT_IDENTITY = ['-c', 'user.name=bareloop', '-c', 'user.email=bareloop@loc
  * call this door makes pins `core.hooksPath` to a path that is never
  * created, so a `core.hooksPath` set in the copied `.git/config` to point
  * somewhere else on disk cannot resurrect the hole either. Belt and braces,
- * not redundant: either alone leaves a way back in. */
-const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null/bareloop-no-hooks'];
+ * not redundant: either alone leaves a way back in. The spelling is `NO_HOOKS` in src/shell.js. */
 
 /** content-types this door accepts for a URL source (hamr: "start with
  * already supported files") — `text/*` covers `text/csv` already; it is kept

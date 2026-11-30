@@ -20,6 +20,9 @@ export const DEFAULT_TIMEOUT_MS = CHECK_LIMIT_MS;
  * output mid-summary, so any number read out of it is unknown, not zero. */
 export const MAX_BUFFER = 16 * 1024 * 1024;
 
+/** the person's git hooks never run for anything bareloop does in their repo: ONE spelling, the leading `git` args every caller spreads in (a belt for `core.hooksPath` set in a copied `.git/config`) */
+export const NO_HOOKS = Object.freeze(['-c', 'core.hooksPath=/dev/null/bareloop-no-hooks']);
+
 /**
  * WHICH KIND of instrument stop, in the ARBITER's own four-row vocabulary
  * (`CLOSE_FAULTS`, src/ralph.js). Stamped at the site that OBSERVES the fault —

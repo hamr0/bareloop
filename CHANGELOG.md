@@ -13,6 +13,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Development
 
+- **One owner per job, A2 (hamr 2026-11-30): `NO_HOOKS` is one frozen export of `src/shell.js`.** The copies in `src/prcheckout.js`, `src/worktree.js` and `src/source.js` are gone; same value, same call sites. No behaviour change.
+
 - **One owner per job, section A item A1 (hamr 2026-11-30): `rubricStagesOf` is defined once, in `src/runread.js`.** The verbatim copy in `src/panel/server.js` is deleted and imported; output is byte-identical (a same-input diff of the two), and `tests/one-owner-plain-copies.test.js` fails if a second definition appears. No behaviour change.
 
 - The type-only import loops are cut (JSDoc `import()` types): the `Dropped` typedef lives in `refusalwords.js`, the panel schedule door and starter are typed where they are used, and `panelMoney2` is no longer re-exported by `panel/authorroutes.js`. `tests/import-cycles.test.js` now also reads the type graph and proves its finder fails on a planted type-only loop. No behaviour change.
