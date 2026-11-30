@@ -6666,3 +6666,51 @@ Not in scope: sha256 one-liners, `makePartLookup`/`tryOfSeq`, `spineStartedAt`.
 Guard: a test fails when any file of `src/` other than `src/legs.js` finds, filters or scans spine records for `job-start`, `job-end`, `plan-accepted` or `plan-executed`, or computes a second wall (`job-end` stamp minus `job-start` stamp). The exempt list is named in the test with one reason each.
 
 Proof: fail-first per bug; a $0 read over every `u-*.jsonl` spine before and after (money identical on every spine, wall changes listed and classed, replay part lists unchanged on single-leg spines); full gate by the orchestrator.
+
+#### Addendum 2026-11-30e — one schedule list (rulings given, build not approved)
+
+Why: a person is shown schedule choices that can never be signed, and the rules for them are spelled in three places.
+
+Today (each line checked against source on 2026-11-30):
+- Two option lists live in `src/refusalwords.js` `SCHEDULE_WORDS`: `options` (7 kinds, line 2785) for the existing-job card, and `card.options` (3 kinds, line 2807) for the New job card.
+- The existing-job card (`WHEN_KINDS`, `src/panel/index.html:7010`) offers both file kinds to every job. Only the ticket choice is filtered there (`index.html:7060`). `src/panel/schedules.js:284-287` then refuses a file trigger on a repo job at sign time (`repo-file-trigger`).
+- The New job card always offers "When a new ticket arrives" (`index.html:1019`). `src/cardschedule.js:29-35` refuses it at $0 on a job that is not a Tickets job.
+- So the rules sit in three places: the page lists, `cardschedule.js`, and `schedules.js`.
+
+Rulings (hamr, 2026-11-30):
+- R1, one list, one owner. ONE function decides which schedule choices a job gets. Name it `scheduleChoicesOf`; the builder picks the file, near `src/trigger.js`. Both cards and the sign-time check read it. The page only shows what it returns. A sign-time refusal stays as the backstop and uses the same owner, so the page and the check can never disagree. Guard test: no other site lists trigger kinds for a card.
+- R2, three choices: "By hand" / "Every [15 minutes | 30 minutes | hour | day | weekday | Monday..Sunday]" / "When [a new file arrives in <folder> | <file> is updated | a new ticket arrives in <input>]".
+  - "hour" takes "at :MM", MM from 00 to 59.
+  - "day", "weekday" and each weekday take "at HH:MM".
+  - 15 minutes fires at :00 :15 :30 :45, and 30 minutes fires at :00 :30, in local time.
+- R3, filter by job type. A job only gets the choices that fit it.
+  - By hand and Every: all jobs.
+  - The two file choices: only jobs the sign-time check accepts today, a non-repo rubric job. They show only on the existing-job card (after the first green), never on the New job card (Q1 ruling A: a brand-new job's folder is not proven yet).
+  - New ticket: only a Tickets MCP job with exactly one issues-list input (today's `ticketInputLabels`, `src/ticketschedule.js:29`). On the New job card it shows only when Flow = Tickets MCP, and it updates when the Flow select changes.
+- R4, stored kinds. The existing kinds (daily, weekdays, weekly, new-file, file-updated, new-ticket) stay unchanged, so signed schedules keep working and hash the same. Two new clock kinds: `{kind:'every-minutes', minutes: 15|30}` and `{kind:'hourly', minute: 0..59}`. They go through `validateTrigger`/`validateSchedule` like the others (`src/triggerclock.js`, `src/trigger.js` `CLOCK_KINDS`, line 18). Their words come from `scheduledWords`: "Every 15 minutes", "Every 30 minutes", "Every hour at :15". The builder checks every reader of `CLOCK_KINDS` and of the trigger kind for a missing case (today: `src/cardschedule.js:41`, `src/panel/scheduler.js:188`, `src/panel/schedules.js:369, 669, 749`).
+- R5, busy slot (ruling A), for the two new kinds only. A slot that arrives while the job's run is still going is SKIPPED (recorded, not retried), and the next run waits for the next slot. daily/weekdays/weekly keep today's rule: a busy slot stays due and fires when the run ends (`recordFire` runs only in `beforeSpawn`, after busy/monthly/wouldAccept say yes, `src/triggerclock.js:13`, `src/panel/scheduler.js:188-193`; `busy()` is `src/panel/schedules.js:346`). Missed slots while the panel is off still collapse to ONE catch-up for every kind.
+- R6, already safe, no new machinery: one run at a time per job (busy), missed slots become one catch-up, and each run's cap plus the monthly limit bound the money.
+- A schedule starts after the first green run (a rubric job: after its honoured Accept). Same on both cards, unchanged.
+
+Screen preview:
+```
+When   [ By hand ▾ ]
+Every  [ 15 minutes ▾ ]                    fires :00 :15 :30 :45
+Every  [ 30 minutes ▾ ]                    fires :00 :30
+Every  [ hour ▾ ]       at [ :15 ]
+Every  [ day | weekday | Monday..Sunday ▾ ] at [ 09:00 ]
+When   [ a new file arrives in ▾ ] [ /folder/ ]   non-repo rubric jobs, existing-job card only
+When   [ <file> is updated ▾ ]     [ /file ]      same
+When   [ a new ticket arrives in ▾ ] [ issues ▾ ] Tickets MCP jobs only
+```
+
+Call sites the build touches (each exists today):
+- `src/refusalwords.js`: `SCHEDULE_WORDS` (one options list), `scheduleCardFill` (line 2822), `scheduledWords` (line 2840).
+- `src/cardschedule.js`.
+- `src/panel/schedules.js`: the prepare reply that sends the choices (`ticketInputs`, line 785), and the sign check (line 284).
+- `src/panel/index.html`: both selects (`jf-sched`, `jf-when`), `WHEN_KINDS`, `whenShowSubs`, `whenTriggerFromBoxes`, and the New card's clock box (`jf-sched-clock`).
+- `src/trigger.js` and `src/triggerclock.js`.
+
+Out of scope: any other gaps, cron text, a free "every N" box.
+After the build: tell fwd facts-only.
+Open: none.
