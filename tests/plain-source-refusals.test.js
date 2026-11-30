@@ -19,40 +19,12 @@ const SRC = process.env.BARELOOP_OLD_SRC_DIR ?? join(ROOT, 'src');
 const BIN = process.env.BARELOOP_OLD_SRC_DIR ? null : join(ROOT, 'bin');
 /** the developer command lines speak to an operator, not to the panel's person: out of scope by ruling, both checks */
 const DEV_CLIS = ['src/authorrun.js', 'src/interviewrun.js', 'src/replay.js', 'src/u-watchdog.mjs', 'bin/bareloop.mjs'];
-/** files whose in-place sentences are model prompts or developer command lines (out of scope by ruling); each carries its one-line reason. Every other file is read sentence by sentence: a sentence about something that failed, was refused or was not done comes from src/refusalwords.js, the rest is listed whole in SENTENCE_EXEMPT with its class */
+/** files whose in-place sentences are developer command lines (out of scope by ruling); each carries its one-line reason. A model prompt is out of scope as TEXT, not as a file: its sentences are listed whole in the prompt-sentences fixture. Every other file is read sentence by sentence: a sentence about something that failed, was refused or was not done comes from src/refusalwords.js, the rest is listed whole in SENTENCE_EXEMPT with its class */
 const EXEMPT_FILES = {
-  'src/ladder.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/ask.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/authorflow.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
   'src/authorrun.js': 'developer command line (an operator, not the panel person), out of scope',
-  'src/authorscout.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/carrynote.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/carrystore.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/checkpick.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/destpoint.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/fencepointcall.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/inputlook.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
   'src/interviewrun.js': 'developer command line (an operator, not the panel person), out of scope',
   'src/invoke.js': 'developer command line (an operator, not the panel person), out of scope',
-  'src/labelscan.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/learn.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/noteask.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/pagemap.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/planrun.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/rangereview.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/readshim.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
   'src/replay.js': 'developer command line (an operator, not the panel person), out of scope',
-  'src/reviewpick.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/root.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/rowedit.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/rubricstep.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/seednote.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/selection.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/shapelook.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/sheetlook.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/sheetoffer.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/ticketfilter.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
-  'src/tools.js': 'the sentences are model prompts (read by the model, not a person), out of scope',
   'src/u-watchdog.mjs': 'developer command line (an operator, not the panel person), out of scope',
 };
 
@@ -800,6 +772,9 @@ const SENTENCE_EXEMPT = new Map([
   ["src/bundle.js", "   (or pass --yes), and the approval is recorded in the run.", "README text the bundle writes"],
   ["src/bundle.js", "a positive number", "label"],
 ].map(([f, t, cls]) => [`${f}\u0000${t}`, cls]));
+// The sentences of the model-prompt files (batch 13): out of scope is the model PROMPT TEXT, not the file, so each whole sentence a model (or a check description) reads is listed with its class in
+// tests/fixtures/model-prompt-sentences.json ([file, whole sentence, class]); a changed or new sentence in those files is red until it moves to the table or is listed here.
+for (const [f, t, cls] of JSON.parse(readFileSync(join(ROOT, 'tests', 'fixtures', 'model-prompt-sentences.json'), 'utf8'))) SENTENCE_EXEMPT.set(`${f}\u0000${t}`, cls);
 
 test('the scan reads the whole tree: a hundred and more files, thousands of sentences (a scan that finds nothing is broken)', () => {
   assert.ok(files.some((f) => f.endsWith('bareloop.mjs')) || process.env.BARELOOP_OLD_SRC_DIR, 'bin/ is scanned');
