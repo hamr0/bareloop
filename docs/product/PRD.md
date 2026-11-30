@@ -2537,7 +2537,7 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 - [x] b list-rule bounds: already ours, nothing built. fwd 0ea6c272 (addedCountsOf) and 84a35553 (readKept): not applicable, bareloop has neither mechanism.
 - [x] One owner for a taken job name (`jobNameTaken`, src/panel/authorsession.js): the New job card refuses a name already in the runs list with the Reuse door's words. Seen live in hamr's walk 2026-11-27 (draft session smwz2xj6bdnq3); hamr ruled A. Spec: ITEM33-BUILD.md "Addendum 2026-11-27b".
   - state 2026-11-27: built, 357c6473; walked by hamr on the branch panel (pass).
-- [x] A failing-test count reads "no failing tests?", never "type errors" (src/stagewords.js `isSuiteRunner`: the tests-kept floor's command counts as the suite command). Seen live: run mwue75ih. POC PASS (150 specs, 7 names changed, 0 bar violations). Spec: ITEM33-BUILD.md "Addendum 2026-11-27c".
+- [x] A failing-test count reads "no failing tests?", never "type errors" (src/refusalwords.js `isSuiteRunner`: the tests-kept floor's command counts as the suite command). Seen live: run mwue75ih. POC PASS (150 specs, 7 names changed, 0 bar violations). Spec: ITEM33-BUILD.md "Addendum 2026-11-27c".
   - state 2026-11-27: built, c68ddffa; test-proven, not seen live. Limit accepted by hamr: a plan with neither a command-exit stage nor a tests-kept floor on that command still falls back. Old learnings hints keep their stored words.
 - [x] A signed list reads a waiting reason as "not answered while drafting" (src/checklist.js `NOT_ANSWERED_WORDS`; drafting words unchanged). Seen live: run mwnlw2mo. Spec: ITEM33-BUILD.md "Addendum 2026-11-27c".
   - state 2026-11-27: built, 77a3a8f4 and 8fa6592e (shortened by hamr); test-proven, not seen live.

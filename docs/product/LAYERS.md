@@ -212,7 +212,7 @@ Every job has ONE check list. Nothing a screen shows about checks lives outside 
 - **`! [agent]`**: a check the AI proposed. Only from what it sees (the page, or the repo's own work stages), and only if code can prove it.
 - **`$ [default]`**: code's always-on checks: the guards (once per job) and the write fence.
 
-The plan card, the Job tab, the Audit, the Result tab, the CLI print and the close all read this one list. Each row has its own pass or fail. Owner: `src/checkblock.js`; plain wording of `!` stage rows and `$` guard/fence rows: `src/stagewords.js`.
+The plan card, the Job tab, the Audit, the Result tab, the CLI print and the close all read this one list. Each row has its own pass or fail. Owner: `src/checkblock.js`; plain wording of `!` stage rows and `$` guard/fence rows: `src/refusalwords.js` (the one words table; `stagewords.js` is gone).
 
 **Same flow for every job kind, no exceptions** (hamr, 2026-11-15). Rubric jobs (page, sheet, doc, Tickets) and repo jobs (Deterministic) both go through the same CheckBlock. Only the TYPE of check differs:
 
@@ -376,7 +376,7 @@ The one place implementation names appear:
 | learnings | `src/learn.js` (cards, fold, climb, hints), `src/learnstore.js` (the ledger, the `learningHints` setting) |
 | thinking | `src/thinking.js` |
 | the page-word map | `src/pagemap.js`, `src/pagerules.js` |
-| the one check list (rows, questions) | `src/checkblock.js`, `src/stagewords.js`, `src/questionbox.js` |
+| the one check list (rows, questions) | `src/checkblock.js`, `src/refusalwords.js`, `src/questionbox.js` |
 | web-page inputs | `src/pagefetch.js` |
 | review by range or branch | `src/rangereview.js` |
 | the worker loop, the gate (fence, budget) | `bare-agent`, `bareguard` |

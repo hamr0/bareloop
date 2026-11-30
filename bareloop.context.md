@@ -2318,7 +2318,7 @@ halted run's own spine (`u-<runid>.jsonl`, or `<bundleDir>/runs/<runid>/spine.js
   directly before the marker. The spine is append-only forever.
 - **`legsOf(events)` (`src/legs.js`, internal — not exported from the package root) is the ONE owner of where
   a leg starts and ends**, returning `{leg, start, end, records, jobStart, jobEnd, outcome, after, startMs,
-  endMs}`; a spine with no marker (every run written before P5-R, and every run nobody resumed) is ONE leg.
+  endMs, plan, planExecuted}`; a spine with no marker (every run written before P5-R, and every run nobody resumed) is ONE leg.
   `parseSpineText` tolerates exactly one torn line directly before a marker (and the file's own last two
   lines); any other unparseable line is a corrupt log. Every reader goes through it: the resume reader
   (`readResume` windows a direct spine at the latest leg that reached a `job-start`; `checkpointAgeGate` and
