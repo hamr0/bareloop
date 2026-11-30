@@ -5,6 +5,16 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
+## [Unreleased]
+
+### Added
+
+- **Two new schedule choices, "Every 15 or 30 minutes" and "Every hour at :MM" (hamr 2026-11-30, "go", addendum 2026-11-30e R2, R4, R5).** BEHAVIOUR CHANGE. The trigger gains two clock kinds, `{kind:'every-minutes', minutes:15|30}` (slots at :00 :15 :30 :45, or :00 :30) and `{kind:'hourly', minute:0..59}`, both through `validateTrigger`/`validateSchedule`, `due`, `nextSlot`, `scheduledWords` ("Every 15 minutes", "Every hour at :15") and the scheduler like the others; the old kinds validate and hash exactly as before (a test pins six signed shapes by hash). A slot that arrives while the job's run is still going is SKIPPED for these two kinds only (the slot is consumed, one `busy` row says so, the next run waits for the next slot); daily/weekdays/weekly keep a busy slot due until the run ends, and slots missed while the panel is off still collapse to one catch-up for every kind.
+
+### Changed
+
+- **One schedule list: one function decides which choices a job gets (hamr 2026-11-30, "go", addendum 2026-11-30e R1, R3).** `scheduleChoicesOf` (`src/schedulechoices.js`) is the only place; the New job card, the existing-job card, the New card's $0 check (`cardScheduleOf`) and the sign-time check (`allowsTrigger`) all read it, and the page paints what the server sent instead of listing kinds. The two option lists of `SCHEDULE_WORDS` (`options`, `card.options`) are one `choice` table. The menu is now By hand / Every 15 minutes, 30 minutes, hour, day, weekday, Monday..Sunday / the file and ticket "When" choices. The two file choices show only for a non-repo rubric job and only on the existing-job card; "a new ticket" only for a Tickets MCP job (on the New card by its Flow, which updates when the Flow select changes). `cardFor` now sends `choices` (the ticket choice carries its `inputs`) in place of `ticketInputs`; the weekday sub-select is gone (each weekday is its own choice). A guard test fails if another site in `src/` lists trigger kinds.
+
 ## [0.65.0] - 2026-11-30
 
 ### Fixed
