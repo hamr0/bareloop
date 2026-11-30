@@ -35,7 +35,7 @@ test('other signed reasons are untouched, and DRAFTING keeps the waiting words',
   assert.equal(REASON.waitingPick, 'waiting for your answer on the proposed check');
 });
 
-test('guard: the literal "waiting for your answer" lives only in src/checklist.js (src/panel/index.html keeps its drafting-time progress label for a pending ask, which never reaches a signed list)', () => {
+test('guard: the literal "waiting for your answer" lives only in src/refusalwords.js, the words table (src/panel/index.html keeps its drafting-time progress label for a pending ask, which never reaches a signed list)', () => {
   const src = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
   const hits = [];
   const walk = (/** @type {string} */ d) => {
@@ -46,6 +46,6 @@ test('guard: the literal "waiting for your answer" lives only in src/checklist.j
     }
   };
   walk(src);
-  // refusalwords.js (moved there from panel/runroutes.js): the Accept door's "not waiting for your answer" refusal is a different sentence about a run, not a row reason
-  assert.deepEqual(hits.sort(), ['checklist.js', 'refusalwords.js']);
+  // the row reasons moved from src/checklist.js into the table (check-list/waiting-pick, check-list/waiting-reading); the Accept door's "not waiting for your answer" refusal is a different sentence about a run, not a row reason
+  assert.deepEqual(hits.sort(), ['refusalwords.js']);
 });
