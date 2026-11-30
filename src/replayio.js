@@ -27,7 +27,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { replayRun, summarizeForAllLine } from './replay.js';
-import { readJsonl } from './legs.js';
+import { readJsonl, readSpine } from './legs.js';
 
 /**
  * Parse one JSONL file into records, tolerant of a malformed line (counted
@@ -111,7 +111,7 @@ export function replayOne(spinePath, opts = {}) {
   const { preParsedSpine, skipAudit = false, auditPathOverride } = opts;
   const { runId, auditPath: resolvedAuditPath } = resolveSiblings(spinePath);
   const auditPath = auditPathOverride !== undefined ? auditPathOverride : resolvedAuditPath;
-  const spine = preParsedSpine ?? parseJsonl(spinePath);
+  const spine = preParsedSpine ?? readSpine(spinePath, 'view');
   // P5-R: a RESUMED run still being written has TWO homes for its tool log — the finished legs' file and the
   // live leg's file in the patient tree — so a caller may hand every path the run's log is in
   const auditPaths = Array.isArray(auditPath) ? auditPath : (auditPath ? [auditPath] : []);

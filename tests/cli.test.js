@@ -582,7 +582,8 @@ test('bareloop run: first GREEN run blesses the bundle, records history, and lea
   assert.equal(existsSync(join(bundleDir, 'runs', runid, 'close')), true);
 });
 
-test('bareloop run: a spine with a malformed/truncated line (process-killed-mid-append shape) does not crash the job-end tail read', async (t) => {
+test('bareloop run: a spine with a damaged line in the middle stops the run readout in plain words, naming the file and the line; it does not crash and does not settle on what was left', async (t) => {
+  // B1 (hamr 2026-11-30, ruling A): this test used to expect a green here (the damaged line was dropped). A damaged line anywhere but the tail is now a stop: the spend and the verdict are read from the whole record or not at all.
   // PANEL-BUILD.md P0 — the bundle door's old job-end read (`doRun`, src/cli.js) used to
   // hand-roll `readFileSync(...).split('\n').filter(Boolean).map(JSON.parse)`
   // OUTSIDE any try/catch, the exact parse `parseJsonl` (src/replayio.js)
@@ -617,11 +618,9 @@ test('bareloop run: a spine with a malformed/truncated line (process-killed-mid-
   const rc = await main(['run', bundleDir, '--repo', repo, '--approve', bundleHash], {
     stdout: out, stderr: err, cwd: process.cwd(), provider, now, ...homes(t),
   });
-  assert.equal(rc, 0, `run must still green despite the malformed seed line: ${out.text()}\n${err.text()}`);
-  assert.match(out.text(), /outcome   green/);
-  // the real spend, read off the well-formed job-end record appended after
-  // the malformed line — never UNKNOWN just because an earlier line was bad.
-  assert.doesNotMatch(out.text(), /spent {5}UNKNOWN/);
+  assert.notEqual(rc, 0, `a damaged spine line must stop the readout: ${out.text()}\n${err.text()}`);
+  assert.match(`${out.text()}\n${err.text()}`, /spine\.jsonl is damaged at line 1 \(/);
+  assert.doesNotMatch(out.text(), /outcome {3}green/);
 });
 
 // ---------------------------------------------------------------------------
