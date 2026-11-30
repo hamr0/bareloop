@@ -24,8 +24,6 @@ The best workflow is the shortest proven path that gets the job done, and that h
 
 bareloop finds that path for you. Write your problem in plain language, as steps. Under each step, say what counts as success and what it must never do. The agent builds the bridge it will walk on, and the run is green only when the output passes checks the agent never touches.
 
-The harness (budget, time, what it may touch) and the judge both sit **outside** the agent loop. The agent can't judge itself. Every run is recorded, so you can audit it and replay it at $0 and see exactly what happened.
-
 A local panel you run on your own machine: write the job, watch it run, Accept the result, schedule it once it's green. It runs as you, with your permissions, so give it a repo you'd let an agent touch.
 
 <p align="center">
@@ -45,8 +43,8 @@ Software factories run a flow someone wrote in advance. bareloop builds the flow
 
 ## Two kinds of jobs
 
-**Deterministic (code)**: code decides. Tests pass, the linter is quiet, the build exits clean. The agent picks its checks from a fixed set of check types it can't extend; whatever none of them can check is listed as Not checked.
-> *"Fix the lint errors."* · *"Add doc comments to every function."* · *"Split this 3,000-line file without breaking a test."*
+**Deterministic (code)**: change code, or review it. A change job edits the repo, and code decides: tests pass, the linter is quiet, the build exits clean. A review job changes nothing: it reads a branch's diff against main and hands you a report, checked by the same rules as a rubric job. The agent picks its checks from a fixed set of check types it can't extend; whatever none of them can check is listed as Not checked.
+> *"Fix the lint errors."* · *"Split this 3,000-line file without breaking a test."* · *"Review this branch against main."*
 
 ```
 Job
@@ -82,13 +80,9 @@ A numbered line is a step. A `~` line under it is your rule for that step. Every
 
 ## Install
 
-```bash
-npm install bareloop
-```
-
 Quick start: `npm install -g bareloop`, then `bareloop` — a menu to start the panel, stop it, see its status, and set up `~/.config/bareloop/`.
 
-**Integrating an agent?** Point it at the contract, not this file:
+**Integrating an agent?** Install it as a library with `npm install bareloop` and point the agent at the contract, not this file:
 
 ```
 Read bareloop.context.md from node_modules/bareloop/bareloop.context.md
