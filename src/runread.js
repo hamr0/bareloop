@@ -13,7 +13,7 @@
 // `opts.spec` (else `runDir/resolved-spec.json`).
 import { readFileSync, lstatSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { gitSync } from './worktree.js';
 import { join, isAbsolute, sep } from 'node:path';
 import { currentLegView, finalCloseOf } from './legs.js';
 import { rowResultsOf } from './rowresults.js';
@@ -23,8 +23,8 @@ import { stepFileRel } from './rubricstep.js';
 import { placeRuleLines } from './placerule.js';
 import { replayRun } from './replay.js';
 
-/** @param {string} p @returns {any} */
-const jsonOf = (p) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
+/** the JSON a file holds, or null when it cannot be read or parsed: the one owner (src/mcpuse.js imports it) @param {string} p @returns {any} */
+export const jsonOf = (p) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
 
 // ── one saved file, read honestly ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -242,7 +242,7 @@ export function outputOf(spine, _runDir, opts = {}) {
   /** @type {string|null} the branch tip, asked of git itself: the ONE git call here */
   let tip = null;
   if (wb && opts.repo) {
-    try { tip = execFileSync('git', ['-C', opts.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${wb.branch}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim() || null; } catch { tip = null; }
+    try { tip = gitSync(opts.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${wb.branch}`], { stdio: ['ignore', 'pipe', 'ignore'], timeoutMs: 5000 }).trim() || null; } catch { tip = null; }
   }
   const landing = wb || acc.committed ? {
     branch: typeof acc.committed?.branch === 'string' ? acc.committed.branch : (wb ? wb.branch : null),

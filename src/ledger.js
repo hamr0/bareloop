@@ -19,11 +19,11 @@
 //   in N2: a request-red is a job-validation red today, so the job never runs.
 //   It goes live when in-loop admission lands (2b deferral).
 
-import { readFileSync, appendFileSync, existsSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import { HITL_PAUSE, HITL_DECISION_RED } from './declaredclose.js';
-import { legsOf } from './legs.js';
+import { legsOf, legsWallMs, readJsonl, isResumedLeg } from './legs.js';
 
 /** severity order, worst-first (the fold's display order; frequency ranks within) */
 export const LEDGER_CLASSES = Object.freeze([
@@ -369,20 +369,6 @@ export function ledgerDeltas(fold, occurrences) {
   return rows;
 }
 
-/** @param {string} file @returns {any[]} */
-function readJsonl(file) {
-  const rows = [];
-  const lines = readFileSync(file, 'utf8').split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    if (!lines[i].trim()) continue;
-    try { rows.push(JSON.parse(lines[i])); } catch {
-      // corruption in a derived file is never papered over — rebuild from spines
-      throw new Error(`${file} line ${i + 1}: malformed JSONL`);
-    }
-  }
-  return rows;
-}
-
 /**
  * The collector: read the ledger, classify the FULL spine corpus, append the
  * deltas (spine conventions: type first, ts stamped last, seq continuing
@@ -393,8 +379,8 @@ function readJsonl(file) {
  * @returns {{appended: object[], fold: Record<string, FoldEntry>}}
  */
 export function updateLedger({ ledgerFile, spineFiles }) {
-  const rows = existsSync(ledgerFile) ? readJsonl(ledgerFile) : [];
-  const occurrences = spineFiles.flatMap((f) => classifyIncidents(readJsonl(f), { spine: basename(f).replace(/\.jsonl$/, '') }));
+  const rows = existsSync(ledgerFile) ? readJsonl(ledgerFile, 'throw').records : [];
+  const occurrences = spineFiles.flatMap((f) => classifyIncidents(readJsonl(f, 'throw').records, { spine: basename(f).replace(/\.jsonl$/, '') }));
   const deltas = ledgerDeltas(foldLedger(rows), occurrences);
   let seq = rows.reduce((m, r) => Math.max(m, r.seq ?? 0), 0);
   const appended = deltas.map((row) => {
@@ -467,20 +453,45 @@ export function rateProvenance(record) {
   return VOUCHED_RATE_SOURCES.includes(source) ? 'vouched' : 'guessed';
 }
 
-/** The spend records a run's money is read from. `worker-round` and `judge-round` are the
- * ACCOUNTED types — exactly `ACCOUNTED_ROUND_TYPES` in src/run.js, which is the ledger that
- * enforces the budget (F12). `judge-round` is the softgreen rung's judged floor: the first
+/**
+ * THE ROUND RECORDS THE ONE LEDGER SUMS — as data, because two of them now exist
+ * and a hand-spelled condition per record is how a paid call comes to be free.
+ *
+ * `worker-round` is the attempt's own spend, metered per ROUND rather than per
+ * attempt-return (F12: a halted attempt's spend was invisible by 300×).
+ * `judge-round` is the CLOSE's, and it is the first spend a close has ever had:
+ * the judged floor (softgreen) buys a pinned locate call per artifact, and the
+ * budget-identity rule is that a budget funds the attempt PLUS its close. Both
+ * carry the honest `costUsd` — a null lands as `unpriced` and halts, never as $0.
+ *
+ * What is deliberately NOT here: `worker-result` / `worker-plan`, which are
+ * attempt TOTALS of the same rounds and would double-count.
+ */
+export const ACCOUNTED_ROUND_TYPES = Object.freeze(['worker-round', 'judge-round']);
+
+/** Record types that CARRY SPEND: the accounted rounds (`ACCOUNTED_ROUND_TYPES`, the ledger that
+ * enforces the budget, F12) plus `worker-turn`. `judge-round` is the softgreen rung's judged floor: the first
  * spend a CLOSE has ever had, and a provenance readout that skipped it would be blind to the
  * one seam whose rate nobody has audited. `worker-turn` is the native surface's per-turn
- * attribution — unpriced by design, included so the readout covers every metering row the
- * plan flow writes rather than only the ones carrying money. The attempt-level totals
- * (`worker-result`, `worker-plan`) are ECHOES of these same rounds and are excluded, for
- * the same reason the ledger in run.js excludes them: counting them double-counts.
+ * attribution — unpriced by design (its cost is null; the one `worker-round` of kind `session` carries the real cost),
+ * included so the readout covers every metering row the plan flow writes rather than only the ones carrying money.
+ * The attempt-level totals (`worker-result`, `worker-plan`) are ECHOES of these same rounds and are excluded, for
+ * the same reason the ledger excludes them: counting them double-counts.
  *
- * Re-spelled rather than imported (src/run.js imports this module's siblings and a cycle
- * buys nothing here) — `tests/ledger.test.js` asserts the two spellings agree, because a
- * spend-slicing instrument that misses a writer is the F45 class this list exists to avoid. */
-export const SPEND_RECORD_TYPES = Object.freeze(['worker-round', 'judge-round', 'worker-turn']);
+ * Built from the accounted list, not re-spelled — a spend-slicing instrument that misses a writer is the F45 class this
+ * list exists to avoid, and `tests/ledger.test.js` still asserts the two agree. */
+export const SPEND_RECORD_TYPES = Object.freeze([...ACCOUNTED_ROUND_TYPES, 'worker-turn']);
+
+/**
+ * The ONE spelling of "the model calls inside a window": the spend records whose `seq` falls in `(lo, hi]` (the open-closed interval every try
+ * window, Audit rounds page and part list uses). In file order; a caller that needs them sorted sorts.
+ * @param {any[]} records one spine's parsed records
+ * @param {number} lo @param {number} hi
+ * @returns {any[]}
+ */
+export function spendRoundsIn(records, lo, hi) {
+  return records.filter((r) => r && SPEND_RECORD_TYPES.includes(r.type) && typeof r.seq === 'number' && r.seq > lo && r.seq <= hi);
+}
 
 /** @typedef {{rounds: number, usd: number, unpricedRounds: number}} ProvenanceBucket */
 
@@ -509,7 +520,7 @@ export function spendProvenance(events) {
 }
 
 /**
- * The priced-rounds spend floor + first-record→last-record wall floor,
+ * The priced-rounds spend floor + the working-time wall floor ({@link legsWallMs}),
  * derived straight off the spine's raw records — the same derivation a
  * died run's "at least …" figures use, factored out so build item 6
  * (2026-09-28) can hand a genuinely-still-running spine the identical
@@ -527,20 +538,9 @@ export function floorsFromRecords(records) {
   }
   const spendFloorUsd = pricedCount > 0 ? spendSum : null;
 
-  // P5-R: a resumed run is one spine of several legs — the wall floor is the sum of each leg's own
-  // first -> last window, the quiet time between legs excluded (hamr 2026-10-02, 2A). One leg (every spine
-  // before P5-R) reads exactly as it always did.
-  const legs = legsOf(records.filter((r) => r && typeof r === 'object'));
-  let wallFloorMs = null;
-  let sum = 0;
-  let known = 0;
-  for (const l of legs) {
-    const withTs = l.records.filter((r) => typeof r.ts === 'string');
-    const firstMs = withTs.length ? Date.parse(withTs[0].ts) : NaN;
-    const lastMs = withTs.length ? Date.parse(withTs[withTs.length - 1].ts) : NaN;
-    if (Number.isFinite(firstMs) && Number.isFinite(lastMs) && lastMs >= firstMs) { sum += lastMs - firstMs; known += 1; }
-  }
-  if (known > 0) wallFloorMs = sum;
+  // P5-R: a resumed run is one spine of several legs - the wall floor is the sum of each leg's own working window, the quiet time between
+  // legs excluded (hamr 2026-10-02, 2A). The one wall reader is `legsWallMs` (src/legs.js): no second spelling of it here.
+  const wallFloorMs = legsWallMs(legsOf(records.filter((r) => r && typeof r === 'object'))).ms;
   return { spendFloorUsd, wallFloorMs };
 }
 
@@ -552,8 +552,10 @@ export function floorsFromRecords(records) {
  * @returns {{ usd: number, complete: boolean }}
  */
 export function legSpend(records, { withDraft = true } = {}) {
-  const jobStart = records.find((r) => r && r.type === 'job-start') ?? null;
-  const jobEnd = records.findLast((r) => r && r.type === 'job-end') ?? null;
+  // every caller hands ONE leg's records: the leg's own job-start and job-end are what `legsOf` already read
+  const own = legsOf(records)[0];
+  const jobStart = own?.jobStart ?? null;
+  const jobEnd = own?.jobEnd ?? null;
   const rounds = records.filter((r) => r && SPEND_RECORD_TYPES.includes(r.type));
   const pricedSum = rounds.reduce((a, r) => (typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? a + r.costUsd : a), 0);
   const unpriced = rounds.filter((r) => !(typeof r.costUsd === 'number' && Number.isFinite(r.costUsd))).length;
@@ -564,8 +566,10 @@ export function legSpend(records, { withDraft = true } = {}) {
     usd = typeof eng === 'number' && Number.isFinite(eng) ? eng : pricedSum;
     complete = jobEnd.spendComplete === true && unpriced === 0;
   }
-  // drafting spend: a RESUMED / door-rerun leg carries the flag again but the first leg already counted it
-  const resumed = !!jobStart && 'priorSpentUsd' in jobStart;
+  // drafting spend: a RESUMED / door-rerun leg carries the flag again but the first leg already counted it. A resumed leg is the one that
+  // begins with a `leg-resume` marker (`isResumedLeg`): `priorSpentUsd` is written only when the fold is above zero, so a resume after a $0
+  // first leg has no such key and used to count the drafting a second time. The key still marks a door rerun (a new spine that inherits a fold).
+  const resumed = isResumedLeg(records) || (!!jobStart && 'priorSpentUsd' in jobStart);
   if (withDraft && jobStart && !resumed && typeof jobStart.draftSpentUsd === 'number' && Number.isFinite(jobStart.draftSpentUsd) && jobStart.draftSpentUsd > 0) {
     usd += jobStart.draftSpentUsd;
     if (jobStart.draftSpendComplete === false) complete = false;

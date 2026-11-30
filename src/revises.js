@@ -4,6 +4,7 @@
 // the only reader that decides: a refresh brings the count back from the session's own state, and a third revise is refused at $0 before anything is ended or sent.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { refusalWords } from './refusalwords.js';
 
 export const MAX_REVISES = 2;
 /** the count's file, inside a drafting session folder only */
@@ -38,7 +39,7 @@ export function nextRevisesUsed(root, carryFrom, carryKind) {
  * @returns {string|null} */
 export function reviseRefusal(root, carryFrom, carryKind) {
   if (nextRevisesUsed(root, carryFrom, carryKind) <= MAX_REVISES) return null;
-  return `This draft has used its ${MAX_REVISES} revises. Start over: it keeps the boxes and gives ${MAX_REVISES} new revises. Nothing was sent.`;
+  return refusalWords('revise-limit', '', { max: MAX_REVISES });
 }
 
 /** The words the draft record and the Audit use for a draft that follows another (fwdloop am14 item 6): `revise 1`, `revise 2`, `start over`; a first draft has none.

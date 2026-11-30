@@ -6,6 +6,8 @@
 // A redirect is NOT followed (`redirect:'manual'`), so the key is never sent on to another host.
 // There is no default host: a blank Base URL makes no call.
 
+import { refusalWords } from './refusalwords.js';
+
 /** The default deadline for the one GET. */
 export const LIST_TIMEOUT_MS = 4000;
 
@@ -56,7 +58,7 @@ export function idsOf(shape, body) {
  */
 export async function listModels({ shape, baseUrl, key, fetchImpl = fetch, timeoutMs = LIST_TIMEOUT_MS }) {
   const base = typeof baseUrl === 'string' ? baseUrl.trim().replace(/(?<!\/)\/+$/, '') : '';
-  if (base === '') return { ok: false, why: 'Type a Base URL.', status: 'no-base-url' };
+  if (base === '') return { ok: false, why: refusalWords('model-list', 'no-base-url', {}), status: 'no-base-url' };
   const url = `${base}/models`;
   const started = Date.now();
   const ctl = new AbortController();
@@ -64,20 +66,20 @@ export async function listModels({ shape, baseUrl, key, fetchImpl = fetch, timeo
   try {
     const res = await fetchImpl(url, { method: 'GET', headers: authHeaders(shape, key), signal: ctl.signal, redirect: 'manual' });
     if (res.status >= 300 && res.status < 400) {
-      return { ok: false, why: 'The provider answered with a redirect; the key was not sent on. Check the Base URL.', status: 'redirect' };
+      return { ok: false, why: refusalWords('model-list', 'redirect', {}), status: 'redirect' };
     }
-    if (res.status === 401 || res.status === 403) return { ok: false, why: 'The provider refused the key.', status: `HTTP ${res.status}` };
-    if (!res.ok) return { ok: false, why: 'The provider answered with an error.', status: `HTTP ${res.status}` };
+    if (res.status === 401 || res.status === 403) return { ok: false, why: refusalWords('model-list', 'refused-key', {}), status: `HTTP ${res.status}` };
+    if (!res.ok) return { ok: false, why: refusalWords('model-list', 'error', {}), status: `HTTP ${res.status}` };
     /** @type {any} */
     let body = null;
     try { body = await res.json(); } catch { body = null; }
     return { ok: true, models: idsOf(shape, body), ms: Date.now() - started };
   } catch (/** @type {any} */ e) {
-    if (e?.name === 'AbortError') return { ok: false, why: 'The provider did not answer in 4 seconds.', status: 'timeout' };
+    if (e?.name === 'AbortError') return { ok: false, why: refusalWords('model-list', 'timeout', {}), status: 'timeout' };
     const cls = e?.code || e?.name || 'network-error';
     // connection refused surfaces as fetch's bare TypeError ("fetch failed")
     const refused = e?.name === 'TypeError' || e?.code === 'ECONNREFUSED' || e?.cause?.code === 'ECONNREFUSED';
-    return { ok: false, why: 'Could not reach the provider.', status: String(cls), detail: refused ? `nothing answering at ${url}` : `request failed: ${cls}` };
+    return { ok: false, why: refusalWords('model-list', 'unreachable', {}), status: String(cls), detail: refused ? refusalWords('model-list', 'nothing-answering', { url }) : refusalWords('model-list', 'request-failed', { cause: cls }) };
   } finally {
     clearTimeout(timer);
   }

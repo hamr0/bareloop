@@ -24,6 +24,7 @@
 import { listModels } from './modellist.js';
 import { SHAPE_IDS } from './providershapes.js';
 import { createRequire } from 'node:module';
+import { refusalWords } from './refusalwords.js';
 
 const require = createRequire(import.meta.url);
 const { AnthropicProvider, OpenAIProvider, GeminiProvider } = require('bare-agent/providers');
@@ -134,11 +135,11 @@ export function resolveProvider(providerName) {
  * @returns {string|null} a plain-English reason class, or `null` when the value is clean
  */
 export function apiKeyProblem(value) {
-  if (/[\r\n]/.test(value)) return 'contains a line break';
-  if (/\t/.test(value)) return 'contains a tab character';
+  if (/[\r\n]/.test(value)) return refusalWords('provider-key', 'line-break', {});
+  if (/\t/.test(value)) return refusalWords('provider-key', 'tab', {});
   // eslint-disable-next-line no-control-regex -- deliberately scanning C0/DEL controls
-  if (/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(value)) return 'contains a control character';
-  if (value !== value.trim()) return 'has leading or trailing whitespace';
+  if (/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(value)) return refusalWords('provider-key', 'control', {});
+  if (value !== value.trim()) return refusalWords('provider-key', 'whitespace', {});
   return null;
 }
 
@@ -209,12 +210,12 @@ export async function checkProviderReachable({
   if (!SHAPE_IDS.includes(providerName)) {
     return {
       reachable: false, modelListed: null, status: 'unsupported-provider',
-      note: `no models-list check known for "${providerName}"`,
+      note: refusalWords('provider-probe', 'no-list-check', { providerName }),
     };
   }
   const r = await listModels({ shape: providerName, baseUrl: baseUrl ?? '', key: apiKey, fetchImpl, timeoutMs });
   if (r.ok) return { reachable: true, modelListed: model ? r.models.includes(model) : null, status: 'ok', note: null };
-  const note = r.status.startsWith('HTTP ') ? `models list returned ${r.status}` : (r.detail ?? r.why);
+  const note = r.status.startsWith('HTTP ') ? refusalWords('provider-probe', 'list-status', { status: r.status }) : (r.detail ?? r.why);
   return { reachable: false, modelListed: null, status: r.status, note };
 }
 
@@ -240,8 +241,8 @@ export function probeWarningLines(providerName) {
   const probe = PROBE_STATUS[/** @type {keyof typeof PROBE_STATUS} */ (providerName)];
   if (!probe || probe.probed !== false) return null;
   return [
-    `⚠  UNPROVEN PROVIDER — "${providerName}" is on the menu but has never been probed end to end.`,
+    refusalWords('provider-probe', 'unproven-head', { providerName }),
     `   ${probe.evidence}`,
-    '   It will run. Nothing has shown that it CAN run this job to a close-rendered verdict.',
+    refusalWords('provider-probe', 'unproven-tail', {}),
   ];
 }

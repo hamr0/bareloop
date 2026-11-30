@@ -10,6 +10,7 @@ import { lineRules } from './jobline.js';
 import { isAmountShape } from './facts.js';
 import { nameWhy, shapeNameRules, SHAPE_KINDS } from './shapemenu.js';
 import { SOURCE_DEFAULTS } from './sourcedefaults.js';
+import { refusalWords } from './refusalwords.js';
 
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -217,9 +218,9 @@ export function shapeShapeReds(part, w, red, factPart = null) {
     if (!isRec(f)) { red('invalid-value', fw, '{name, spec, rule?, row?}'); return; }
     const bad = nameWhy(f.name, rules);
     if (bad !== null) red('invalid-value', `${fw}.name`, bad);
-    else if (seen.has(f.name)) red('invalid-value', `${fw}.name`, `the field name "${f.name}" is used twice`);
+    else if (seen.has(f.name)) red('invalid-value', `${fw}.name`, refusalWords('shape-field', 'name-twice', { name: f.name }));
     else seen.add(f.name);
-    if (factPart && (f.name === 'quote' || f.name === 'values')) red('invalid-value', `${fw}.name`, `"${f.name}" is a key of the fact results on this line, so it cannot name a shape field`);
+    if (factPart && (f.name === 'quote' || f.name === 'values')) red('invalid-value', `${fw}.name`, refusalWords('shape-field', 'fact-key', { name: f.name }));
     if (!isRec(f.spec) || !Object.hasOwn(SHAPE_KINDS, String(f.spec.kind))) red('invalid-value', `${fw}.spec.kind`, `one of ${Object.keys(SHAPE_KINDS).join(' | ')}`);
     if (Object.hasOwn(f, 'rule') && !(Number.isInteger(f.rule) && f.rule >= 1)) red('invalid-value', `${fw}.rule`, 'the number of the ~ rule the field comes from (an integer, 1 or more)');
     if (Object.hasOwn(f, 'row') && f.row !== 'agent' && f.row !== 'default') red('invalid-value', `${fw}.row`, '"agent" or "default" (the tag of a field code made its own row) or absent');
@@ -229,17 +230,17 @@ export function shapeShapeReds(part, w, red, factPart = null) {
     if (part.cite !== SOURCE_DEFAULTS.repo.cite) red('invalid-value', `${w}.cite`, `"${SOURCE_DEFAULTS.repo.cite}" (the one place the quotes are found) or absent`);
     for (const need of ['file', 'quote']) {
       const have = fs.find((/** @type {any} */ f) => isRec(f) && f.name === need);
-      if (!have || !isRec(have.spec) || have.spec.kind !== 'text' || have.spec.required !== true) red('invalid-value', `${w}.fields`, `items that are cited carry "${need}" as required text (the cite reads it)`);
+      if (!have || !isRec(have.spec) || have.spec.kind !== 'text' || have.spec.required !== true) red('invalid-value', `${w}.fields`, refusalWords('shape-field', 'cite-needs', { need }));
     }
   }
   for (const k of ['minItems', 'maxItems']) if (Object.hasOwn(part, k) && !(Number.isInteger(part[k]) && part[k] >= (k === 'maxItems' ? 1 : 0))) red('invalid-value', `${w}.${k}`, 'a whole number of items');
-  if (Number.isInteger(part.minItems) && Number.isInteger(part.maxItems) && part.minItems > part.maxItems) red('invalid-value', `${w}.maxItems`, 'maxItems is below minItems');
+  if (Number.isInteger(part.minItems) && Number.isInteger(part.maxItems) && part.minItems > part.maxItems) red('invalid-value', `${w}.maxItems`, refusalWords('shape-field', 'max-below-min', {}));
   if (!isRec(part) || fs.some((/** @type {any} */ f) => !isRec(f) || !isRec(f.spec))) return;
   // bareguard is the judge of whether the shape is SIGNABLE: ask it here, at $0
   try {
     createRubric({ schema: 1, goal: 'shape', inputs: [], checkpoints: { shape: { gating: false, checks: [shapeItemCheck(part, 'shape', factPart)] } } });
   } catch (e) {
-    red('invalid-value', `${w}.fields`, `bareguard refuses this shape: ${String(/** @type {any} */ (e)?.message ?? e)}`);
+    red('invalid-value', `${w}.fields`, refusalWords('shape-field', 'bareguard-refuses', { message: String(/** @type {any} */ (e)?.message ?? e) }));
   }
 }
 

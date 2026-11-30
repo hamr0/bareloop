@@ -6435,3 +6435,234 @@ Ruled 2026-11-27 by hamr ('A'): item 3 not built. `range:` stays the documented 
 Item 1 built c55e794f (POC a, b PASS); both test-proven, not seen live.
 Item 2 built f8479077; test-proven, not seen live.
 Item 2 reverted 2026-11-27 (hamr 'A'): unreachable, the source front door (src/source.js source-symlink) refuses first; pinned by tests/source.test.js (a tracked symlink escaping the repo root refuses source-symlink).
+
+#### Addendum 2026-11-29: one owner for refusal words (step 0: src/source.js)
+
+Why: the refusal and stop sentences a person reads are written inline in about 25 files, so nothing owns them and jargon keeps coming back. The words were found in three waves (hamr's 2026-11-27 symlink walk, then two sweeps), and the text-scanning guard `tests/plain-source-refusals.test.js` was patched three times and still has holes: a scanner can only guess what a sentence is.
+hamr, 2026-11-29: "go" (redesign, one owner, the way earlier cleanups were done).
+Design: ONE words table, the existing owner pattern (`plainReasons` / `SIGNING_TABLE` / `signingReasons` in `src/authorreadout.js`): code in, plain sentence out, with an honest "has no plain wording yet" sentence for an unknown code. A refusal site passes a code, a `why` sub-key (only when one code has several cases) and facts (paths, sizes, the raw error); the table renders the sentence. The `stop` field stays, filled by the owner, so no consumer changes. A raw error keeps its `(details: ...)` tail, rendered by the owner. A site can no longer pass a sentence (the JSDoc has no text parameter). If putting the table in `authorreadout.js` would make an import cycle or pull a heavy graph into the module, stop and report the options.
+Guard: a list test. Every (code, why) used in the code has a table row and every row is used. The text-scanning guard is deleted for each file once that file moves.
+Order: step 0 = `src/source.js` only (30 codes, 70 sites). Then the other files one module at a time, each its own commit, each shown to hamr.
+Step 0 bars (frozen before code):
+- (a) all 70 refuse sites in `src/source.js` pass no sentence, only code / why / facts.
+- (b) the list test passes and can fail: shown red by removing one table row, and by adding an unknown why at a site, on scratch copies.
+- (c) every rendered sentence is byte-identical to today's sentence for the same facts: a script renders each row with placeholder facts and compares it to today's inline template with the same placeholders, 70/70.
+- (d) codes unchanged.
+- (e) targeted tests green.
+- (f) no new import cycle.
+Ruling 2026-11-29 (hamr, option 1): the table lives in a new small `src/refusalwords.js`, because putting it in `src/authorreadout.js` would close an import cycle and add 43 modules to `src/source.js`. `authorreadout.js`'s `SIGNING_TABLE` / `plainReasons` fold into it later, in its own step.
+
+#### Addendum 2026-11-29b: refusal words, rulings and batch 10 outcomes
+
+Why: the step 0 addendum above set the design (one table, `src/refusalwords.js`); the batches since needed rulings the first text did not give. Finding: F410 (`docs/wiki/FINDINGS.md`). Rulings are the orchestrator's under hamr's rules unless a line says hamr.
+Rulings:
+- hamr: cleanup means ALL files on this branch, no leftovers; do not ask whether to clean up. Keep the lead-ins before the shared spend-cap sentence. Batches of about 5 files, a report each.
+- Same idea worded differently: ONE wording, the plainest that keeps every fact.
+- `INSTRUMENT:` close-fault lines are person-facing (the CLI replay and the clipped Goal-not-met line on the panel), so they move to the table.
+- The table owns writing AND reading back its words: a site never keeps its own regex for a sentence the table writes.
+- Out of scope: the developer CLIs `authorrun.js` and `interviewrun.js`, model prompts, developer throws, UI labels, descriptors.
+- Never rewrite history. A wrong count or a missing blank line in a pushed-or-unpushed commit message is corrected in the CHANGELOG, not by amending (a batch 1 builder rewrote three unpushed messages; stopped).
+Batch 10 outcomes:
+- Moved: `authorflow`, `authorscout`, `authoring`, 16 small files, 15 more (`bundlerun` .. `learnstore`) and 4 (`shapemenu`, `sheetchecks`, `learn`, `ask`).
+- The panel page shows the server-sent `words` for the review door's pause reply; it no longer writes that sentence itself.
+- The old guard `tests/plain-source-refusals.test.js` is KEPT, not deleted: it still scans prompts, descriptors, UI text and developer throws in `userrun`, `planrun`, `authorflow`, `authorscout` and `authoring`, which the list test (table rows and call shapes only) does not read. Its three ledger holes stay open (see the fix ledger).
+- Defect of the batch: commit `401e8b68` did not stage `TICKET_NEXT_AGAIN`, so the table does not load from `401e8b68` until `5c64c87b`. Working-tree gates missed it; typecheck on the staged table caught it. Not rewritten, named in F410 and the CHANGELOG.
+- Inventory of what stays inline: `.claude/scratch/refusal-inventory.md`. Next: /self-review (full suite), /branch-review, /release.
+
+#### Addendum 2026-11-30 — one owner per job (cleanup)
+
+Status: SPEC ONLY, nothing built. Source: the read-only survey `.claude/scratch/cleanup-survey.md` (made before batches 11-13). Every file:line below was re-read against HEAD `664db93b`; `src/schedulewords.js`, `src/pagedropwords.js`, `src/panelmoney.js`, `src/checkwords.js` and `src/stagewords.js` no longer exist (folded into `src/refusalwords.js`), so survey items that cited them are corrected or dropped. A line number is a pointer for the builder, who greps the name first.
+
+Goal: one owner per job; no import loops; no behaviour change except where a rule in section B picks one behaviour.
+
+Ruled by hamr: full cleanup on this branch, no leftovers; this spec is shown to him before any build.
+
+##### Re-check of the survey (what changed)
+- Static (runtime) import cycles: still 0. No runtime `import('./x.js')` in `src/`.
+- Dropped: survey item `schedulewords.js:8 -> authorroutes.js` (the file is gone; `refusalwords.js` imports nothing from the panel). `panelMoney2` now lives at `src/refusalwords.js:2702`.
+- Dropped: `rubricStagesOf` stays an item (A1); `scrubRed`, `sortedJson`, `esc`, `isDir`, `defaultLoop`, `send`, `record`, `red` all still exist (lines re-cited below).
+- Survey claim "four sites omit `worker-turn`" is still true in the tree (C). A $0 read of 97 real spines found 0 `worker-turn` records, so no site is wrong today.
+- Survey claim "`record` x6 / `red` x7" corrected: `red` has 7 byte-identical copies plus 2 `extra`-spread copies (A8).
+
+##### Section A. Plain copies (no behaviour change)
+Proof for every A item: the owner and each copy are fed the same inputs (a list written in the test, including the empty, null and odd ones) and the outputs are compared byte for byte; the existing tests of each touched file stay green; a guard test greps `src/` that no second definition remains.
+- A1 `rubricStagesOf`. Owner: `src/runread.js:72` (exported). Copy: `src/panel/server.js:1302` (verbatim). Fix: delete the copy, import (`server.js:85` already imports from `../runread.js`). Callers `server.js:1454`, `:1879`.
+- A2 `NO_HOOKS` x3. Copies: `src/prcheckout.js:24` (frozen), `src/worktree.js:22`, `src/source.js:65`. Owner: one frozen export. Home: `src/shell.js` (it already owns `git`, B3). Same value in all three.
+- A3 `scrubRed`. Copies: `src/authorflow.js:273` and `src/authorjob.js:1222` (identical). Owner: `authorflow.js` exports it; `authorjob.js:112` already imports from it.
+- A4 `sortedJson`. Copies: `src/rubricstep.js:281` and `src/sheetclaims.js:18` (identical). Owner: `sheetclaims.js` (a leaf; `rubricstep.js:11` already imports from it). Output of the two must match on nested objects with unsorted keys.
+- A5 regex escape. Copies: `src/checkblock.js:964` (`esc`, inline), `src/refusalwords.js:2648` (`esc`), `src/factwords.js:14` (`escapeRe`, owner). Also the inline copy in `src/checkblock.js:47`. Owner: `factwords.js` `escapeRe`, exported. Check `refusalwords.js` can import it without a new loop (it is imported BY factwords, so it cannot: then the owner is `refusalwords.js` `esc`, exported, and `factwords.js` imports it). The builder picks the direction that adds no edge, and D proves it.
+- A6 `isDir`. Copies: `src/bundle.js:42`, `src/bridges.js:722`. Owner: `bridges.js` (`bundle.js:27` already imports from it).
+- A7 `defaultLoop`. Copies: `src/destpoint.js:155`, `src/noteask.js:49`, `src/reviewpick.js:64`, `src/pagemap.js:96` (exported, owner; same 4-field shape). `src/authorscout.js:347` has an extra `policy` field: NOT a copy, stays, listed so it is not mistaken. Fix: the three import `pagemap.js` `defaultLoop`. If that adds an edge back to `pagemap.js`, D's test decides; the fallback owner is `src/ask.js` (leaf).
+- A8 `red(code,path,detail)` closure. Seven identical copies: `src/bridges.js:190,411,445,466`, `src/job.js:343`, `src/plan.js:277`, `src/reuse.js:219` (`detail ? {code,path,detail} : {code,path}`). Two identical `extra`-spread copies: `src/authoring.js:1282`, `src/declaredclose.js:275`. Three copies that always push `detail` (`bundle.js:338,607`, `rubricstep.js:299`, `ticketfilter.js:15`, `kinds.js:714`) are a different shape and stay. Owner: one `makeRed(reds)` in `src/validate.js` (where `Red` shapes live). No existing function does this; a new 3-line helper is justified because 9 copies exist. Byte proof: same reds array for inputs with and without `detail`.
+- A9 `send` (panel JSON reply). Four identical copies: `src/panel/authorroutes.js:233`, `importroutes.js:288`, `runroutes.js:295`, `settingsroutes.js:369`. `src/panel/server.js:4456` is a variant (HEAD answers with no body): not a copy. No existing owner, and the route files cannot import `server.js` (it imports them). Open question Q4.
+- A10 `record` call-booking closure. Copies: `src/destpoint.js:175`, `noteask.js:68`, `reviewpick.js:83` (84 tokens); `pagemap.js:123`, `shapelook.js:99`, `sheetlook.js:202` (91 tokens, with `attempt`). Owner: `scrubRaw` in `src/text.js:270` already owns the scrub half; the booking half has no owner. This is where cost-honesty lives (price, scrub, onCall), so it is a plain copy ONLY if the builder first proves, by a diff of the six bodies, that they differ in the label constant alone. If any other difference shows, the item is dropped and reported, not merged. Byte proof: the same fake provider reply gives the same booked record and the same spine line from every site.
+- A11 `readJson`/`jsonOf` (try, parse, else null). Copies: `src/mcpuse.js:16`, owner `src/runread.js:27` (not exported today: export it). Others in the survey differ (`pickrecord.js:18` also rejects arrays; `authorrun.js:500` dies) and stay out; listed so a later pass does not fold them blind.
+- A12 `appendGreen`/`appendRed` (`src/bridges.js:441`, `:462`, same body, one status constant) -> one function with a status argument; both names stay exported and call it. `appendExported`/`appendLegStart` (`src/runlist.js:181`, `:211`) -> one `appendRow(type,row)` the same way. Proof: same file bytes written for the same row.
+
+##### Section B. Copies that behave differently (one rule each; the safest behaviour wins)
+For every B item the sites that change behaviour are named. Each one gets a fail-first test (red on HEAD, green after) written before the change.
+
+B1 JSONL and spine readers.
+- Owners: `parseSpineText` (`src/legs.js:189`) for every spine; ONE generic `readJsonl(file, policy)` for ledgers, with the policy stated by the caller, never a default.
+- Bad-line policy, one per file kind:
+  - spine (`.smoke` spine file): `parseSpineText` rule: tolerate a torn last 2 lines and one line before a `leg-resume`; any other bad line is `corrupt` and the READER decides (resume/door: stop; a view: show "unreadable" in plain words, never an empty page).
+  - arbiter ledgers whose lines feed money, caps or verdicts (`src/ledger.js:373` summary ledger, `runs.jsonl` rows, the monthly claims, `draft-log.jsonl` spend lines, the gate audit): THROW with file and line. They are append-only arbiter books; a silent skip loses spend. Why: under-reporting cost breaks a cap; the safe direction is a stop.
+  - advisory stores (learnings ledger `src/learnstore.js:103`, trigger ledger `src/triggerledger.js:20`, imports list, mcp checks/use, bundle history): SKIP and COUNT (`skipped`), never silent; the count is returned and shown where the file is shown.
+- Behaviour changes: (1) `src/userrun.js:2127` reads the spine with `parseJsonl` (skips any bad line); it moves to `parseSpineText`, so a corrupt middle line now stops that read where it was dropped before. (2) The ~21 whole-spine `parseJsonl(...)` sites in `src/panel/server.js` (19 in the survey; 21 by count now) plus `monthly.js`, `bundleref.js`, `bundlerun.js`, `runexport.js`, `runlist.js`, `panel/importrun.js` move to ONE `readSpine(path)` in `legs.js`; a corrupt middle line is shown as unreadable instead of being dropped. (3) `draftspend.js` (6 loops: 82, 229, 342, 360, 381, 403): money lines now throw instead of skip IF they are on the arbiter list above. This is a behaviour change on a damaged file only; a good file reads the same.
+- `src/replayio.js:38` `parseJsonl` stays as the advisory reader or folds into the generic one; the builder decides by the same-input diff and keeps its `{records, skipped}` shape.
+- Unproven: whether any real run has a corrupt middle line. A $0 read of the archived spines counts it first (expected 0); if it is not 0, list the runs to hamr before building.
+
+B2 money formatting.
+- Owner: `panelMoney2` (`src/refusalwords.js:2702`: 2 decimals from $0.01, 4 under a cent, "unknown"). Add one `atLeastMoney(n, complete)` beside it for the "≥" prefix. Today the prefix is hand-written at `src/userrun.js:972, 1085, 1372, 2259, 2304`, `src/authorrun.js:579`, `src/panel/authorsession.js:828`: the helper is a pure move (same text) as long as the number part is unchanged.
+- Person-facing sites that change the NUMBER part: `src/userrun.js:972, 1085, 1101, 1372, 1809, 2259, 2304` (4 decimals now: `$1.2345` becomes `$1.23`; under a cent unchanged); `src/panel/server.js:1033` (4 decimals, same); `src/monthly.js:391,393` and `src/selection.js:34` (2 decimals now: a spend under a cent that showed `$0.00` shows `$0.0040`). Direction is safe: a nonzero amount never reads as zero.
+- Untouched on purpose (internal or developer precision): ledger and spine numbers, `src/replay.js:1789` `money` (4 decimals, byte-compared CLI readout) and `:1794` `money2` (budget figure), `src/providerrows.js:319` `perMoney` (per-1M price form), `src/authorrun.js:579-582,1212` and `src/authorflow.js:2518` (6 decimals, developer CLIs), `src/planrun.js:342` (model prompt text). `src/panel/index.html:2501` is the browser copy of `panelMoney2` and stays (a page cannot import); a test already compares them, keep it.
+- Open question Q1 (CLI precision).
+
+B3 git calls.
+- Owner: `git(cwd, args)` at `src/shell.js:286` (goes through `sh`: stripped env, process group, returns `{ok,out,err,code,fault}`, 120 s). Reason over `src/workbranch.js:76`: it is already exported, already used by the close, and its env handling is the one the arbiter relies on. `workbranch.js` `git` becomes a call to it.
+- `NO_HOOKS` (A2) is added to EVERY write-class call: `workbranch.js` (branch create/checkout: BEHAVIOUR CHANGE, hooks stop firing there), `worktree.js:159` commit (it already carries `COMMIT_CONFIG`; check `:142`), `kinds.js:442`. Read-only calls (`rev-parse`, `ls-files`, `status`, `for-each-ref`, `ls-tree`) get it too through the wrapper; no read-only command fires a hook, so no output changes.
+- Other behaviour changes: (1) `workbranch.js` callers read `err` as git's stderr text; `shell.js` returns the combined output in `err`. The builder lists each caller of the `workbranch` `git` and keeps the words a person sees; a fail-first test pins one refusal sentence per caller. (2) calls that had no env scrub now run under the scrub: `u-patient.js:34`, `userrun.js:898,1717`, `bundlerun.js:245,362`, `repocite.js:20`, `ticketrepo.js:77`, `runread.js:245`, `worktree.js:50,58,92,113,131,135`.
+- Timeouts are NOT unified. Each site keeps its own value; the wrapper takes `timeoutMs` as a required argument. Current values, for the record: `shell.js:287` 120 s; `workbranch.js:76` 120 s (+ 1 MB buffer); `kinds.js:437,442` 120 s; `rangereview.js:57,89` 60 s; `prcheckout.js:174,264` the caller's `timeoutMs`; `runread.js:245` 5 s; `source.js:217`, `u-patient.js:34`, `userrun.js:898,1717`, `bundlerun.js:245,362`, `repocite.js:20`, `ticketrepo.js:77`, `worktree.js` (7 calls): none. A site with no timeout today stays with none (explicit `null`) and is listed in the report as an open hang risk; adding one is a separate ruling.
+- Sync callers (`execFileSync`) need a sync twin in `shell.js`; the builder keeps it to a few lines, same argument shape.
+- The `prcheckout.js` `prGitArgs` family keeps its env (`prGitEnv`); it only imports `NO_HOOKS`.
+
+B4 atomic write.
+- No existing owner. The closest is `learnstore.js:50` `writeLedger`. One helper `writeFileAtomic(file, text, {mode})` in `src/movefile.js` (it already owns safe file moves). New code is justified because 7 copies exist and 3 behave differently.
+- Copies: `src/config.js:259`, `src/learnstore.js:52`, `src/bridges.js:784`, `src/carrystore.js:112`, `src/panel/importroutes.js:147`, `src/panel/schedules.js:140`, `src/source.js:876` (async, manifest), and `src/u-watchdog.mjs:224` (a `.mjs` tool; the builder reads it and lists it as in or out).
+- Rule: mode `0o600` always; `chmod` after write; the tmp is removed on failure (best effort, never hides the original error); one tmp name `${file}.${pid}.tmp`.
+- Sites that change behaviour: no 0o600 today at `bridges.js`, `carrystore.js`, `source.js` manifest (files become owner-only: safe direction); tmp left behind on failure today at six sites (now removed); the name changes at `config.js`, `learnstore.js`, `source.js` (`.tmp-<pid>` becomes `.<pid>.tmp`). `source.js` is async: the helper has an async twin or the site keeps `await` over the sync call.
+- Does a test glob `*.tmp-*`? The builder greps tests for the old names first.
+
+B5 path containment.
+- Owner: one `isInside(root, p)`: `rel = relative(root, p)`; outside when `rel === '..'`, `rel.startsWith('..' + sep)` or `isAbsolute(rel)`; `rel === ''` is its own answer (the root itself) and the helper takes a flag `allowRoot`. Home: `src/root.js` (exists).
+- BEHAVIOUR CHANGE (bug): `src/authorflow.js:1592` (`!rel.startsWith('..')`) and `src/readshim.js:522` (`rel.startsWith('..')`) call a file named `..hidden` outside the repo. Fix: the exact check. Needs a fail-first test with a real `..hidden` file for each site. Reachability: unproven, a tracked file whose name starts with two dots; the test proves the code path, not frequency.
+- Other sites move without a change: `src/carrynote.js:19` and `src/panel/server.js:2736` (already exact; `carrynote.js` uses `'../'` posix, the same on its posix-normalised input), `plan.js:100,295,490,494` and `panel/server.js` `inside` (posix strings, `p === x || p.startsWith(x + '/')`: a different input kind, they stay unless the builder shows the same inputs). `draftspend.js:66`, `source.js:415,1069,1282,1412` (root counts as inside) and `runread.js:63` (root counts as outside, on purpose: the file must be BELOW the root) keep their root rule through `allowRoot`; `tools.js:342,445,482` (slice a leading workdir off a path) is a different job and stays.
+- `src/authoring.js:477` repeats the escape test of `validate.js` `scopeContained`. It uses `scopeContained`. Difference to settle first: `authoring.js:477` rejects `raw.startsWith('\\')` and the `/^[a-zA-Z]:/` drive form, and `segments.includes('..')`; `scopeContained` (`validate.js:92-100`) must reject the same set. If it rejects LESS, it gains the missing cases (monotonic: only adds rejections, F49 precedent). If `source.js:1064,1272` (`/^[a-zA-Z]:[\\/]/`) differs, it stays as is and is listed. Fail-first test: `C:\evil`, `a:b`, `\x`, `a/../b`, `/x` all refused by both.
+
+B6 duration. Owner: `duration(ms)` at `src/replay.js:1866` (null and negative read "unknown"); export it. `src/panel/server.js:338` `formatDurationMs` becomes a call to it. BEHAVIOUR CHANGE: a negative or null gap now prints "unknown" where the panel printed `-1.0s` or threw. Fail-first test: `-5`, `null`, `0`, `59999`, `60000`, `119500`. The `(ms / 60000).toFixed(1)` minutes copies (`selection.js:33`, `u-readout.js:23`, `userrun.js:1085,1099,1101,1417`, `reuse.js:1924`) get ONE `minutes(ms)` beside `duration` only if the output is byte-equal at every site; otherwise they are listed and left. `src/panel/index.html:2586` `duration` is the browser copy and stays.
+
+B7 clock.
+- Rule: product code takes `now` as a FUNCTION returning ms (the `monthly.js:160` shape `(opts.now ?? Date.now)()`). One helper `clockOf(opts)` returning the number for a function, and ONLY a function.
+- Sites that take a number: `src/panel/server.js:1095, 1168, 1183, 1807, 2457` (`typeof opts.now === 'number'`), `:1212` passes `opts.now` straight on. Their callers (tests, `createPanel` options) change to a function. Date objects: `src/learnstore.js:67,84,126,143`, `source.js:1033`, `resultmd.js:214` take a Date today; a call site that already hands a Date wraps it `() => d.getTime()`. `settingsroutes.js:279` already treats it as a function.
+- Door clocks missing: `src/panel/runroutes.js:351`, `authorroutes.js:307,542` call `checkMonthlyRoom` with no `now`; `schedules.js:313,477,558` pass it. They get the door's `now` too (the door already has one). No change to WHAT time is read in production (the real clock); only tests that inject a clock now reach these three sites.
+- Not touched: the ~40 `new Date().toISOString()` stamps (`userrun.js`, `spine.js:30`, `runroutes.js:66,168`, ...). They are stamps of "now" with no test seam asked for; each is listed in the report, none changed.
+- Behaviour change: a caller that passes a number to the server now gets an immediate throw at start (a clear refusal), not a silently ignored clock. Fail-first test for that.
+
+B8 step-output read (output/steps/<n>.json).
+- Owner: `fileState` in `src/runread.js:39` is the regular-file-and-hash reader. It has no size bound and no "over limit" state. The three copies: `src/kinds.js:1480-1488` (over the limit: STOP with a plain refusal; not-regular: a red; ENOENT: no bytes), `src/rubricstep.js:462` (`!isFile || size > STEP_MAX_BYTES`: skip), `src/reviewfindings.js:53` (same skip, but no try inside the loop: one missing file drops every finding via the outer catch).
+- Rule: one `stepFileOf(workdir, n)` beside `STEP_MAX_BYTES` in `rubricstep.js` returning `{state: 'ok'|'missing'|'not-regular'|'over-limit'|'unreadable', bytes}`; each caller maps the state itself. The safest rule: an over-limit or not-regular file is never read and never counted as judged. `kinds.js` keeps its stop (the close must refuse); `rubricstep.js:462` keeps its skip (it lists what was judged; an unread file was not judged); `reviewfindings.js` skips PER FILE.
+- BEHAVIOUR CHANGE: `reviewfindings.js:53`: a missing or unreadable step file now skips that one line's findings instead of dropping every finding. Fail-first test: two lines, one file missing, one finding survives.
+
+B9 `norm` and `tsOf`/`atMs`.
+- `norm`: four copies: `src/checkblock.js:42` (`String(t ?? '')`, lower, collapse, trim), `src/sheetfind.js:16` (trim, collapse, lower; `?? ''`), `src/checkpick.js:125` and `src/pickrecord.js:28` (`String(t)`: `norm(null)` is the word "null"). Rule: null and undefined read as empty text; the order (lower, collapse, trim) is the same result as the sheetfind order for every string. Owner: `checkpick.js:125`, exported (it already exports `sameRuleWords`); the other three import it. BEHAVIOUR CHANGE: `checkpick.js` and `pickrecord.js` `norm(null)` goes from `"null"` to `""`. Reachability: `sameWords(null, 'null')` was true; `pickrecord.js:90` `norm(r.text) === norm(e.ruleText)` could match a missing text to a rule text "null". Fail-first test for that pair.
+- `tsOf` (`src/legs.js:37`, bad stamp -> `null`) and `atMs` (`src/runlist.js:523`, bad stamp -> `0`, field `at` not `ts`). Rule: `null` for unknown (an unknown time is never rendered as epoch 0). Owner: one `stampMs(value)` in `legs.js`; `tsOf` reads `r.ts`, `atMs` reads `r.at`. Sites that change: every caller of `atMs`; the builder lists them (`grep atMs`) and for each decides: sort key puts `null` last, display says "unknown". BEHAVIOUR CHANGE: a run row with a bad `at` no longer sorts or ages as 1970. The other 48 `Date.parse(` sites are different jobs and stay.
+
+##### Section C. Naming and readers that bypass owners
+- Two names for two ideas, no money behaviour change:
+  - `SPEND_RECORD_TYPES` (`src/ledger.js:483`: `worker-round`, `judge-round`, `worker-turn`) = "record types that carry spend".
+  - `ACCOUNTED_ROUND_TYPES` (`src/run.js:40`: `worker-round`, `judge-round`) = "rounds the run ledger sums". Public export (`src/index.js:38`, `src/exportnames.js:5`); the name stays exported.
+  - `worker-turn` is attribution only: its cost is null by design (`src/planrun.js:2866-2871`, the toolless native path emits `worker-turn` per turn and one `worker-round` of kind `session` with the real cost). A $0 read of 97 real spines found 0 `worker-turn` records.
+- Rule: every site keeps the exact set it uses today; only the name it imports changes. Same input spines in, same numbers out, proven by a function-over-spines diff (the 97 archived spines plus a made-up one that has `worker-turn`).
+  - Spend sets (import `SPEND_RECORD_TYPES`): `monthly.js:89`, `replay.js:596`, `panel/server.js:2525,2941,3013`, `ledger.js:502,525,557` (already).
+  - Accounted sets (import `ACCOUNTED_ROUND_TYPES`): `run.js:523`, `reuse.js:939,947` (already); hand lists that mean the same two types: `src/u-readout.js:72`, `src/replay.js:361` (`unpricedRoundCount`), `src/panel/server.js:3385` (`callsLineOf`). They import the name instead of spelling it. `server.js:226` (the three-type label function) and `reuse.js:489,490` (turns count, `worker-round` of kind `turn` or `worker-turn`) and `userrun.js:2265` (kind `turn` only) count a different thing (turns), keep their own lists, and each gets a one-line comment saying which idea it is. `ledger.js:471` comment: fix the wording only.
+  - A guard test: the two constants are defined once each, and no `src/` file spells `'worker-round'` next to `'judge-round'` in a filter except the two definitions and the label function.
+- Readers that bypass owners, reachability checked BEFORE listing:
+  - Work-branch record: `outputOf().landing` (`runread.js`) vs `userrun.js:1352` (`work-branch` of the doorEvents, latest leg), `reuse.js:626` (resume: the dead leg's own record), `replay.js:584` (whole run, all records). These three scope differently on purpose. Rule: reachability is traced first: a resumed run has one `work-branch` per leg (collisions get `-2`, `-3`). Only if the trace shows the three always agree on a real spine do they move to `outputOf`; otherwise they are LISTED, not changed. Unverified today.
+  - `job-start` first-record readers: `panel/server.js` `findLast`/`find`, `panel/importrun.js:86`, `mcpuse.js:39` (first only), `placerule.js:324` (substring). Unverified whether a resumed run writes one `job-start` per leg. A $0 read of the 97 spines answers it. If one per run: no change, drop. If one per leg: a first-vs-last decision per site goes to hamr, as a behaviour change, before any edit.
+
+##### Section D. Import loops
+- Runtime graph: 0 loops (test `tests/import-cycles.test.js`: "src/ holds no static-import cycle").
+- Type-only loops now (JSDoc `import('./x.js').T`; found by a read-only scan of HEAD, comments included): 
+  - D1: one group of 5: `factwords.js`, `placerule.js`, `facts.js`, `pagerules.js`, `refusalwords.js`. Runtime edges: `facts.js:13` -> `placerule.js`; `facts.js:14`, `factwords.js:11`, `placerule.js:11` -> `refusalwords.js`; `factwords.js:10` -> `facts.js`; `pagerules.js:7,8` -> `facts.js`, `factwords.js`. The closing edges are types: `refusalwords.js:2569` `@typedef {import('./pagerules.js').Dropped} Dropped`, and `factwords.js:75,76,82` `import('./pagerules.js').Dropped`. The survey's "pagedropwords" leg of this loop is gone (folded).
+  - Cut: define the `Dropped` typedef (the one at `pagerules.js:17`) in `refusalwords.js` (the leaf nothing in the group is below); `pagerules.js`, `factwords.js`, `pagedry.js:15`, `inputlook.js:154` point at it. 5 lines, 5 files, comments only.
+  - D2: one group of 3: `panel/authorroutes.js`, `panel/schedulestart.js`, `panel/schedules.js`. Runtime: `schedulestart.js:20` -> `authorroutes.js` (`signRun`). Types: `authorroutes.js:129,528` -> `schedules.js`; `schedules.js:109,427` -> `schedulestart.js`; `schedulestart.js:72,73` -> `schedules.js`, `authorroutes.js`. The survey's `schedulewords.js:8` runtime edge is gone. Cut: one typedef-only home for `createScheduleDoor`, `createStarter` and `createAuthorRoutes` return types in `src/panel/schedules.js`'s neighbour (`src/panel/handed.js` exists; the builder checks what it holds) so no panel file names another in a type. If that needs a new file, leave it: the loop is types only, and Q3 asks.
+  - Also: `src/panel/authorroutes.js:518` `export { panelMoney2 }` re-exports for `server.js:66`; `server.js` imports from `../refusalwords.js` instead and the re-export goes (reuse of the owner, not a loop).
+- Extend `tests/import-cycles.test.js`: its `importGraph` regex reads only `import`/`export ... from` lines; a second graph also reads `import('./x.js')` and `@typedef {import('./x.js')...}` in comments. Test A: no runtime loop (as now). Test B: no loop in the type graph either, after D1 and D2 land (red before, green after). Test C: the finder sees a type-only loop in a made-up pair of files (the finder can fail). Dynamic `import('barebrowse')` (`pagefetch.js:106`) is a package, not an edge.
+
+##### Order of build, gates
+- Order: D, then A, then C, then B. One item per commit; the full suite after each SECTION (not each item), exit code and last line quoted; targeted tests per item. Nothing else moves in a commit.
+- Per item: a fail-first test for every behaviour change (B items, and C only if a count changes: it must not); a byte-identity proof by function over inputs for every pure move (A, C, B moves with no change); one guard test per owner, in the style of `tests/job-lines-one-owner.test.js` and `tests/runread-guard.test.js`: grep `src/` and fail when a second definition of the owner's job appears (names above). Each commit carries the CHANGELOG line for the item, and each B item that changes behaviour says so there.
+- Builders: sonnet, pinned, per-item commits, no helper agents, scratch HOME, tests only through `npm test`/`scripts/hermetic.mjs`, no `git stash`.
+- After the build: /self-review, /branch-review, /release; no push without hamr's word.
+
+##### Out of scope
+- `tests/`, `scripts/`, `poc/` copies of any helper. Any item not listed above. The ~40 un-injected `new Date().toISOString()` stamps. A timeout change. The `authorscout.js:347` `defaultLoop`. The browser copies in `src/panel/index.html`. `docs/` archives. The refusal-words work itself (batches 1-13).
+
+##### Open questions for hamr (each with my recommendation)
+- Q1: Should the CLI lines (`src/userrun.js` money lines) move to `panelMoney2`, so `$1.2345` reads `$1.23`? Recommendation: yes for the person-facing `bareloop run` lines; no for `replay` (byte-compared readout) and the developer CLIs (6 decimals).
+- Q2: Sites with no timeout on git (a hung git stalls the caller forever): list only, or give each a limit now? Recommendation: list only; a limit is its own ruling.
+- Q3: D2 may need one new typedef-only file. Recommendation: no new file; if the loop cannot be cut with an existing file, leave it and keep Test B for D1 only.
+- Q4: `send` (A9) has no owner that the route files may import. Recommendation: one small `src/panel/http.js` with `sendJson`, used by the four route files and `server.js`'s non-HEAD branch; the reason is that `server.js` cannot be imported by what it imports.
+- Q5: B1 makes `draftspend.js` money lines throw on a corrupt line (a skip today). Recommendation: yes; a corrupt spend line must stop, not read as less spend.
+
+##### Rulings 2026-11-30 (hamr: A)
+The addendum text above stays as written; these rulings amend it where they say so.
+- Q1: yes, `bareloop run` money lines move to 2 decimals (`panelMoney2`); no for `replay`.
+- Q2: git calls with no timeout are listed only, unchanged.
+- Q3: no new file for the panel type loop (D2).
+- Q4: a new `src/panel/http.js` owns `send`.
+- Q5: `draftspend.js` money lines throw on a bad line.
+- B1 changed: money and verdict ledgers throw on a bad line. A VIEW (panel, readouts) never becomes unreadable from one bad middle line: it shows what it can read plus one plain note that a line could not be read (note words from `src/refusalwords.js`). Advisory stores skip and count.
+- B3 changed: one `git()` owner, but every call site keeps its CURRENT hooks setting, env handling and timeout exactly (the owner takes them as explicit options). No site gains `NO_HOOKS` or env scrubbing; only the duplicated code goes. B3 is then no behaviour change.
+
+#### Addendum 2026-11-30b — words batches 11-13 outcomes and progress of the cleanup
+
+Why: batches 11-13 of the refusal words and the first sections of the one-owner cleanup needed rulings and left outcomes the earlier addenda do not hold. Findings: F410 (Update 2026-11-30) and F411 (`docs/wiki/FINDINGS.md`).
+Rulings (hamr, 2026-11-30):
+- 1A: the mixed files are read sentence by sentence (a mechanical inventory of all string literals, each classed MOVE or STAY), not by a builder's overall reading.
+- 2A: the four small word tables fold into `src/refusalwords.js` (`schedulewords.js`, `pagedropwords.js`, `panelmoney.js`, `checkwords.js`, `stagewords.js` are gone).
+- Prompt files are out of scope only for the PROMPT TEXT; the sentences a person reads inside those files come from the table.
+- The three wording pairs take one wording: keep "died — no ending was recorded (killed, crashed, or the machine slept)…", "you pressed Stop", "your tests did not finish".
+- A scheduled-start REFUSED line is read back through the table (option A); the copy-changed sentence now says to press Sign schedule again.
+- The 7 job-start and work-branch reader sites get a read-only analysis first; changes only after hamr sees the list.
+Outcomes:
+- The sentence guard reads every file of `src/` and `bin/`; exempt files went from 72 to 5 (developer CLIs). Batch 12 and 13 misses (a guard test not updated, three unlabelled commits reworded by hamr's script, a leaked developer line first called dead code) are in F410.
+Progress of the cleanup (spec: Addendum 2026-11-30):
+- Sections D, A and C are built; the full suite was green at `692015cb`. Section B is in progress.
+- Survey claims that did not hold (the `worker-turn` under-count, the "escape copies") and the import-closure miss are in F411.
+- Next: finish B, then /self-review, /branch-review, /release; no push without hamr's word.
+
+#### Addendum 2026-11-30c — cleanup outcomes (part 4: B1-B9, L0-L3)
+
+Why: part 4 of the one-owner cleanup (Addendum 2026-11-30, section B and the leg readers) is built; this records what each item did, what was stopped or left and why, and the gate results. Earlier text above stays as written. Rulings are hamr's, 2026-11-30, A (the Q5 ruling below reverses the Q5 line of the rulings above).
+Items (current shas, after the local reword of B5):
+- B1 part 1 (`4cd8d7a2`): `readSpine(file, 'view'|'throw')` and `readJsonl(file, 'throw'|'skip')` in `src/legs.js`. Part 2 (`4552f663`): a damaged middle line of a spine no longer vanishes: views show one plain note, and the readout, the bundle history and the export check stop. Part 2b (`ab0da177`): `replayOne` reads through `readSpine`. Advisory stores (`85ad8075`, `59efcc26`): the learnings audit lines, trigger ledger, imports list, MCP checks and use, and bundle history read through `readAdvisoryJsonl` (`src/jsonlread.js`): a damaged line is skipped, counted and shown. The store names come from the words table (follow-up, because the first commit passed the owner tests but not the text-scanning guard).
+- B2 (`8a922a0e`): a person-facing dollar amount is `panelMoney2`, the `≥` floor sign is `atLeastMoney`; `bareloop run` money reads two decimals (Q1). `2b6499b3` follows the new floor spelling in a door test.
+- B3 (`c845828b`): every sync `git` call is `gitSync` in `src/worktree.js`, each site keeping its own hooks, env, buffer and timeout.
+- B4 (`b51d7bdf`): one atomic write, `writeFileAtomic` (mode 600, temp removed on failure).
+- B5 (`6b4b4ef0`, was `18ad063d` before hamr's reword script): one containment rule, `isInside`/`relEscapes` in `src/movefile.js`; a name that starts with two dots (`..hidden`) is inside the repo (two site bugs fixed).
+- B6 (`f5f4cab3`): `duration` and `minutes` exported by `src/replay.js`; the panel twin is gone; a negative gap reads unknown.
+- B7 (`e04f60bf`): one clock reader, `clockOf`/`clockFnOf` in `src/clockof.js`; a number or a Date handed as a clock is refused (listRuns, runsListPayload, runsListForCount, getRunDetail, the launcher header, foldRunIntoLedger, releaseRun, learnAtRunEnd, hintsForRun, deliveredReporter, createPanelServer `scheduleNow`).
+- B8 (`345aaa38`): a step's answer file is read by `stepFileOf`; one missing review line no longer drops the others' findings.
+- B9 (`ed7220fe`, `be1f65de`): one text-compare `norm` in `src/pickrecord.js` (null reads as empty text, not the word null); one `stampMs` for a recorded time (an unreadable stamp is `null`, sorts last, reads unknown, never 1970).
+- L0 (`0d765ac6`): `isResumedLeg`, `latestStartedLeg`, `latestJobStart` in `src/legs.js` replace four copies (97 of 97 real spines give the same job-start). L1 (`1868d5ca`, money, hamr's explicit go): `legSpend` no longer counts the drafting spend twice on a resumed leg after a $0 first leg. Over 97 archived spines: 0 totals up, 0 per-leg figures up, 3 down: `mwrqzy1u` $0.08906 to $0.04453, `mwsblixt` $0.161034 to $0.111474, `mwt89eey` $0.16174296 to $0.11312796. L2 (`e70a9444`): the Job tab shows the spec a resumed run ended under (`u-mwuxqx4f`: $1.50 / 130 min, not $0.50 / 80 min). L3 (`e78a6314`): the replay header names the code of the last leg (`muux1x96`).
+Rulings and what was stopped or left (hamr "ok", 2026-11-30):
+- Q5 REVERSED (A): `draftspend.js` money lines keep today's "at least" reading on a torn line (`spendComplete=false`); they do not throw, because a throw would block the monthly cap check of every run over one torn orphan draft line. The Q5 line above no longer holds. `monthly.js` spine reads are a pure move to `readSpine('view')` (a throw there would lower counted spend; arbiter territory; parked).
+- B3 not folded: the async git calls in `workbranch.js` and the shell (env and error text differ; the ruling forbids changing them). The sites with no timeout are listed only (Q2) and stay open as hang risks.
+- B4: `u-watchdog.mjs` is out (a standalone process).
+- B5: `src/root.js` (the Layer R ratchet) and the `authoring.js` command floor against `scopeContained` are different jobs; the survey premise was false.
+- B9: the norm owner is `pickrecord.js`. `pickDelivery` (a published export taking a Date) is left as is. `runNumbers` keeps an unknown time as oldest (run-1 stays, numbers never shift). The Job tab Started row leaves the time out when unreadable (no "unknown" word).
+- B7: about 40 ISO stamps are left and listed in the commit body.
+Gate and process:
+- Full suite at `c17ef73d` (now `be1f65de` after the reword): exit 1, 6794 tests; one stale test (the B2 floor line, left by the B2 move to two decimals) fixed in `113ab842` (now `2b6499b3`). At `2b6499b3`: exit 0, 6794 tests, 6792 pass, 0 fail, 2 skipped, prompt-commit-check OK over 190 commits.
+- The B5 commit was reworded by hamr's script (`.claude/scratch/reword-b5.sh`); the first try was refused because filter-branch needs a clean tree (see F412).
+
+#### Addendum 2026-11-30d — one leg reader (hamr: go)
+
+Why: "reading a run that has several legs" was fixed piecemeal (F407, F408 endOf, L0-L3, `legIndexOfSeq`). hamr's ruling: a view never reads the spine its own way. A read-only sweep of the real spines (`.claude/scratch/sweep2/`) found three live bugs and a set of copies of one read.
+
+Design:
+- ONE reader: the `Leg` objects `legsOf(events)` returns in `src/legs.js` carry every per-leg fact once. `legsOf` is extended, no parallel structure. Per leg: `jobStart`, `jobEnd` (exist), `endMs`, `plan`, `planExecuted`. The helpers `legsWallMs`, `latestJobStart`, `currentLegView`, `isResumedLeg`, `latestStartedLeg`, `legIndexOfSeq`, `finalCloseOf`, `endOf` stay the owners, rebased on these fields where they compute the same thing.
+- Approved choice 1 (`endMs`): the leg's `job-end` stamp when it has one, else its last record. A door decision or a destination-written record after `job-end` no longer stretches working time.
+- Approved choice 2 (`plan`): the latest `plan-accepted` at or before the leg's end, searched back across earlier legs (a resumed leg that did not re-emit a plan uses the last accepted one). `planExecuted`: the same rule for the latest `plan-executed` carrying a `steps` list.
+
+Bugs (each gets a fail-first test on the commit before its fix):
+1. Wall: `legsWallMs` ended a leg at its last record, so an Accept days after `job-end` inflated the panel's reuse average (`trackRecordFor`) and the export bundle `wallMs`; `monthly.js`, `replay.js` and `ledger.js` each computed their own. All read the leg's `startMs`/`endMs` through `legsWallMs`. None of these figures feeds an enforced cap (the resume fold `priorWallMs` comes from `readResume`, not from them); the check is repeated in the commit.
+2. Plan: `liveStepWhy` (whole spine), the readout in `src/userrun.js` (last leg only: "plan none validated" on a resumed leg that re-emitted no plan) read the plan their own way. Both read `Leg.plan`. `readStepCheckpoint` (`src/reuse.js`) stays: it reads the plan of the OPEN TRY plus the steps after it, a resume re-entry window, not a leg.
+3. Job-start: the Job tab used the FIRST `job-start` for the hash and the caps; the leg that ran last is the one that counts (`latestJobStart`). `signedAt` stays the first (when the run began).
+Copies moved byte-identically (proved by running old and new over the real spines): four inline `findLast` job-start in `src/panel/server.js`; `floorsFromRecords().wallFloorMs`; the spend-rounds-in-a-seq-window filter (one helper beside `SPEND_RECORD_TYPES`); the `stoppedAt` expression (three copies); `!(x.leg > 1)` (export `legOf` from `src/runlist.js`); the `plan-executed` `findLast` (two copies, now a Leg field).
+Not in scope: sha256 one-liners, `makePartLookup`/`tryOfSeq`, `spineStartedAt`.
+
+Guard: a test fails when any file of `src/` other than `src/legs.js` finds, filters or scans spine records for `job-start`, `job-end`, `plan-accepted` or `plan-executed`, or computes a second wall (`job-end` stamp minus `job-start` stamp). The exempt list is named in the test with one reason each.
+
+Proof: fail-first per bug; a $0 read over every `u-*.jsonl` spine before and after (money identical on every spine, wall changes listed and classed, replay part lists unchanged on single-leg spines); full gate by the orchestrator.

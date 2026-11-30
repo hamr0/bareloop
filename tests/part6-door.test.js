@@ -67,6 +67,7 @@ test('POST /pause spawns the engine\'s pause door and nothing else; it carries n
   const r = await w.p.post('/api/runs/a1/pause', { text: 'ignored' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.paused, true);
+  assert.equal(r.body.words, 'Paused. Nothing spent. This stays open for you to answer later.', 'the server says it, the page shows it');
   const { args } = w.spawnFn.spawns[0];
   assert.deepEqual(args.slice(args.indexOf('run-u') + 1), ['--spec', `${w.run.out}/resolved-spec.json`, '--door', 'a1', '--decide', 'pause', '--approve', jobSpecHash(w.spec)]);
 });
@@ -100,7 +101,7 @@ test('a refused rerun / pause answers 409 with the engine\'s own plain sentence 
   assert.equal(pr.status, 409);
   assert.match(pr.body.error, /^Pause did not go through\. Nothing was recorded\. The details are in .+run\.log\.$/);
   const rr = await b.p.post('/api/runs/a1/rerun', { text: 'again' });
-  assert.match(rr.body.error, /^Rerun did not start\. Nothing was spent on it\. The details are in .+run\.log\.$/);
+  assert.match(rr.body.error, /^Rerun did not start\. Nothing spent\. The details are in .+run\.log\.$/);
   assert.equal(engineRefusalWords('', 'accept', 'L'), 'Accept did not go through. Nothing was recorded. The details are in L.');
 });
 

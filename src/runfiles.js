@@ -4,7 +4,7 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { legsOf } from './legs.js';
+import { latestJobStart } from './legs.js';
 import { jobSpecHash } from './job.js';
 
 /**
@@ -47,7 +47,7 @@ export function sourceNearSpine(spinePath) {
  * @returns {{spec: any, specPath: string, specHash: string}|null}
  */
 export function signedSpecForRun(row, records) {
-  const jobStart = (legsOf(records).findLast((l) => l.jobStart !== null) ?? null)?.jobStart ?? null;
+  const jobStart = latestJobStart(records);
   if (!jobStart || typeof jobStart.specHash !== 'string') return null;
   const near = sourceNearSpine(row.spine);
   if (!near.specPath) return null;

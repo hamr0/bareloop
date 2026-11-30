@@ -2,7 +2,7 @@
 // cells are the mockup's: steps done, the close's checks, cost, time). ITEM33-BUILD piece 10 (R8): the Result tab's ONE grid for a ticket job.
 // Pure of the panel: `getJobGrid` (src/panel/server.js) reads the run list and the spines and hands plain entries in. Nothing is written.
 import { GROUP_OF, TICKET_GROUPS } from './tickets.js';
-import { panelMoney2 } from '../panelmoney.js';
+import { panelMoney2 } from '../refusalwords.js';
 import { FILTER_UNSURE_SAY } from '../ticketlabels.js';
 
 /** the buckets, in the mockup's order */

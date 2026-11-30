@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { SCHEDULE_WORDS } from '../src/schedulewords.js';
+import { SCHEDULE_WORDS } from '../src/refusalwords.js';
 
 const PAGE = readFileSync(fileURLToPath(new URL('../src/panel/index.html', import.meta.url)), 'utf8');
 function fnSrc(name) {
@@ -173,7 +173,7 @@ test('a stopped run\'s frame is grey (RULED 2026-10-16); a schedule problem stil
   const dom = fakeDom();
   const render = endedRender(dom);
   const box = dom.document.getElementById('ended-block');
-  const base = { runid: 's', ended: { reason: 'You stopped it.', next: 'x' }, endedText: 'stopped', schedule: { scheduled: false, canSchedule: false, words: W } };
+  const base = { runid: 's', ended: { reason: 'You pressed Stop.', next: 'x' }, endedText: 'stopped', schedule: { scheduled: false, canSchedule: false, words: W } };
   render({ ...base, glyph: '\u25a0' });
   assert.equal(box.className, 'ended-block grey');
   assert.match(PAGE, /\.ended-block\.grey\{border-color:var\(--grey-dot\);\}/);

@@ -4,15 +4,13 @@
 // there ONE question, worded by code, answered yes or no like the fit check's "go on". A made-up file, a path the line does not hold or a malformed reply is no question.
 // Failure is OPEN (a wrong question is the costly mistake): a call that does not finish asks nothing and drafting goes on. The call/book/retry pattern is src/pagemap.js's `runPageMap`.
 
-import { createRequire } from 'node:module';
-import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
+import { tallyCalls, capStop, callCasualty, bookCall } from './text.js';
 import { redactSecrets, globFolder } from './validate.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
+import { refusalWords, DEST_ANSWER, DEST_ANSWER_APPROVE } from './refusalwords.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
 import { AUTHOR_CALL_TIMEOUT_MS, AUTHOR_SCOUT_MAX_TOKENS } from './authorscout.js';
-
-const require = createRequire(import.meta.url);
-const { Loop } = require('bare-agent');
+import { defaultLoop } from './pagemap.js';
 
 /** the label of the one paid call, as the drafting book sees it */
 export const DEST_CALL_LABEL = 'dest-point';
@@ -137,25 +135,19 @@ export const destinationHoldsCode = (destination, entries, files) => files.some(
 
 /** the closed question about a job where no line names a file and a Destination that holds none of the scout's code or tests, worded by code @param {{destination: string, entries: readonly string[]}} o @returns {string} */
 export const destFenceQuestion = ({ destination, entries }) => redactSecrets(
-  `No line of the job names a file, and Destination ${destination.trim().replace(/\s*\n\s*/g, ', ')} holds none of the code or tests (${entries.join(', ')}). Set Destination to ${entries.join(', ')}, or type a folder.${DEST_ANSWER_APPROVE}`,
+  refusalWords('dest-fence-question', '', { destination: destination.trim().replace(/\s*\n\s*/g, ', '), entries: entries.join(', ') }),
 );
 
 /** the one question, worded by code @param {DestPoint} p @param {string} destination @returns {string} */
 export const destQuestionText = (p, destination) => redactSecrets(
-  `Line ${p.line} needs ${p.file} changed, but Destination is ${destination.trim().replace(/\s*\n\s*/g, ', ')}, so the job could not change it. Set Destination to ${p.folder}?${DEST_ANSWER}`,
+  refusalWords('dest-point-question', '', { line: p.line, file: p.file, destination: destination.trim().replace(/\s*\n\s*/g, ', '), folder: p.folder }),
 );
-/** the answer words the question ends with (said once, here; the panel's question box shows the question without them and has the buttons instead) */
-export const DEST_ANSWER = ' Type yes to set it, or no to keep it as it is.';
-/** the answer words of the closed question about a line that names no file (the panel's box shows the question without them and has the button and the box instead) */
-export const DEST_ANSWER_APPROVE = ' Approve the folders above, or type a folder.';
+export { DEST_ANSWER, DEST_ANSWER_APPROVE };
 /** the answers (any case, a closing full stop allowed) @param {unknown} text @returns {'yes'|'no'|null} */
 export const yesNoOf = (text) => {
   const t = String(text ?? '').trim().replace(/\.$/, '').toLowerCase();
   return t === 'yes' || t === 'y' ? 'yes' : (t === 'no' || t === 'n' ? 'no' : null);
 };
-
-const defaultLoop = (/** @type {any} */ { system, onLlmResult, provider, rates }) =>
-  new Loop({ provider, system, onLlmResult, ...(rates ? { rates } : {}) });
 
 /**
  * Run the pointing call: one call (one retry on a malformed reply, a transport failure or a 429). Never throws on a call casualty; every failure is `absent` (no question).
@@ -174,19 +166,14 @@ export async function runDestPoint({
   /** @type {{label: string, costUsd: number|null, unpricedRounds: number}[]} */
   const calls = [];
   let attempts = 0;
-  const record = (/** @type {any} */ r) => {
-    const call = { label: DEST_CALL_LABEL, ...priceOf(r) };
-    calls.push(call);
-    const raw = scrubRaw({ label: DEST_CALL_LABEL, attempt: attempts, text: r?.text });
-    onCall({ ...call, raw: raw.text, ...(r?.thinkingStatus === undefined ? {} : { thinkingStatus: r.thinkingStatus }) });
-  };
+  const record = (/** @type {any} */ r) => bookCall({ label: DEST_CALL_LABEL, r, attempt: attempts, calls, onCall });
   const absent = (/** @type {string} */ reason) => ({ state: /** @type {'absent'} */ ('absent'), point: null, reason, calls, named: /** @type {number[]} */ ([]) });
   const content = destPrompt({ jobLines, destination });
   let malformed = 0;
   let transportRetried = false;
   let rateRetried = false;
   for (;;) {
-    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return absent('the folder check was not made: the spend ceiling was reached');
+    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return absent(refusalWords('folder-check', 'spend-cap', {}));
     attempts += 1;
     const loop = createLoop({ system: DEST_SYSTEM, onLlmResult: undefined, provider, ...priced });
     /** @type {any} */
@@ -202,14 +189,14 @@ export async function runDestPoint({
       if (casualty === null) throw e;
       record({ error: casualty });
       if (!transportRetried) { transportRetried = true; continue; }
-      return absent(`the folder check call failed: ${redactSecrets(casualty)}`);
+      return absent(refusalWords('folder-check', 'call-failed', { error: redactSecrets(casualty) }));
     }
     record(r);
-    if (isOutputCutOff(r)) return absent('the folder check answer was cut off');
-    if (r?.error) return absent(`the folder check call failed: ${redactSecrets(String(r.error))}`);
+    if (isOutputCutOff(r)) return absent(refusalWords('folder-check', 'cut-off', {}));
+    if (r?.error) return absent(refusalWords('folder-check', 'call-failed', { error: redactSecrets(String(r.error)) }));
     const d = decideDestPoint(r?.text, { jobLines, files, destination });
     if (d.status === 'ok') return { state: d.points.length > 0 ? 'point' : 'none', point: d.points[0] ?? null, reason: null, calls, named: namedLines(r?.text, { jobLines, files }) };
     malformed += 1;
-    if (malformed >= 2) return absent('the folder check answer was not readable twice');
+    if (malformed >= 2) return absent(refusalWords('folder-check', 'unreadable-twice', {}));
   }
 }

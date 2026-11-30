@@ -46,7 +46,7 @@ test('owner: a part a cap ended wears capped on ANY outcome (a fix piece ends re
 test('owner: the live part is running (the server says it, the page no longer decides)', () => {
   assert.equal(partStatusFor({ kind: 'step', outcome: null }, { live: true }).key, 'running');
   assert.equal(partStatusFor({ kind: 'step', outcome: null }).key, 'passed');
-  assert.equal(partStatusFor({ kind: 'step', outcome: null, stopReason: 'you stopped it' }, { live: true }).key, 'stopped');
+  assert.equal(partStatusFor({ kind: 'step', outcome: null, stopReason: 'you pressed Stop' }, { live: true }).key, 'stopped');
 });
 
 test('owner: an attempt wears the table entry its own end earned (passed, stopped, capped, failed, running, no-verdict ?)', () => {
@@ -54,7 +54,7 @@ test('owner: an attempt wears the table entry its own end earned (passed, stoppe
   assert.equal(attemptStatusFor({ outcome: 'green' }, part).key, 'passed');
   assert.equal(attemptStatusFor({ outcome: 'red' }, part).key, 'failed');
   // a step try the person's Stop cut: the replay marks its outcome 'stopped', the part says why
-  assert.equal(attemptStatusFor({ outcome: 'stopped' }, { stopReason: 'you stopped it' }).key, 'stopped');
+  assert.equal(attemptStatusFor({ outcome: 'stopped' }, { stopReason: 'you pressed Stop' }).key, 'stopped');
   assert.equal(attemptStatusFor({ outcome: 'stopped' }, { stopReason: 'time cap' }).key, 'capped');
   assert.equal(attemptStatusFor({ outcome: 'stopped' }, { stopReason: 'the model provider failed' }).key, 'failed');
   // a fix try its own window's end names
@@ -64,7 +64,7 @@ test('owner: an attempt wears the table entry its own end earned (passed, stoppe
   assert.equal(attemptStatusFor({ outcome: 'red', stop: { by: 'escalation', what: 'cap-halt' }, noVerdict: 'x' }, part).key, 'died', 'a strike ladder\'s cap-halt is not the money cap');
   assert.equal(attemptStatusFor({ outcome: 'red', stop: { by: 'escalation', what: 'provider-red' }, noVerdict: 'x' }, part).sign, '?');
   // a cut-off graded try follows its part
-  assert.equal(attemptStatusFor({ outcome: null, cutOff: true }, { stopReason: 'you stopped it' }).key, 'stopped');
+  assert.equal(attemptStatusFor({ outcome: null, cutOff: true }, { stopReason: 'you pressed Stop' }).key, 'stopped');
   assert.equal(attemptStatusFor({ outcome: null, cutOff: true }, part).sign, '?');
   // open: running only while the part is live
   assert.equal(attemptStatusFor({ outcome: null }, part, { live: true }).key, 'running');
@@ -78,12 +78,12 @@ test('page: a capped part wears the capped sign on its result glyph, not the ✗
 });
 
 test('page: a stopped try inside a multi-try part wears the stopped sign', () => {
-  const part = stepPart({ outcome: 'escalated', stopReason: 'you stopped it', status: T('stopped'), attempts: [{ n: 1, outcome: 'red', status: T('failed') }, { n: 2, outcome: 'stopped', status: T('stopped') }] });
+  const part = stepPart({ outcome: 'escalated', stopReason: 'you pressed Stop', status: T('stopped'), attempts: [{ n: 1, outcome: 'red', status: T('failed') }, { n: 2, outcome: 'stopped', status: T('stopped') }] });
   assert.equal(glyphOf(part), '✗■');
 });
 
 test('page: the step-map chip of a stopped attempt shows the stopped sign (mwue75ih step 2)', () => {
-  const part = stepPart({ outcome: 'escalated', stopReason: 'you stopped it', status: T('stopped'), attempts: [{ n: 1, outcome: 'stopped', status: T('stopped') }] });
+  const part = stepPart({ outcome: 'escalated', stopReason: 'you pressed Stop', status: T('stopped'), attempts: [{ n: 1, outcome: 'stopped', status: T('stopped') }] });
   const box = P.buildOrderedBoxes([part])[0];
   assert.equal(P.stepTitleText(1, box), '2 s1 — attempt 1 ■');
   assert.equal(box.status.sign, '■');

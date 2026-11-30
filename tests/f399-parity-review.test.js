@@ -66,12 +66,12 @@ test('review-report-content-parity: the report text the reader returns is the la
 test('review-report-writer-words: the report the run writes keeps its code-owned words: "Checked by code" bullet, the AI\'s answer unchecked heading, "Not checked" line (real specs of mwqnkvx5 and mv5e1ktb, step files planted in their real shape)', () => {
   const review = specAt('result-a/mwqnkvx5.resolved-spec.json');
   const buf = Buffer.from(JSON.stringify({ results: [{ file: 'src/a.js', quote: 'x', why: 'y' }] }));
-  const md = deliveredReporter({ closeDecl: review.closeDecl, jobLines: review.jobLines, job: 'j', runNo: 1, now: new Date('2026-11-01T00:00:00Z') })([{ rel: 'steps/1.json', orig: buf, delivered: buf }]);
+  const md = deliveredReporter({ closeDecl: review.closeDecl, jobLines: review.jobLines, job: 'j', runNo: 1, now: () => Date.parse('2026-11-01T00:00:00Z') })([{ rel: 'steps/1.json', orig: buf, delivered: buf }]);
   assert.ok(md?.includes('Checked by code: each quote below is found word for word in the file its item names (1 item).'), md ?? '');
   assert.ok(md?.includes('Not checked: whether each one is true (you judge it at Accept)'));
   assert.ok(md?.includes('**Why:** y') && md.includes('> x'));
   const text = specAt('f399/mv5e1ktb/resolved-spec.json');
   const t = Buffer.from(JSON.stringify({ text: 'v0.3.1', cites: {} }));
-  const md2 = deliveredReporter({ closeDecl: text.closeDecl, jobLines: text.jobLines, job: 'j', runNo: 1, now: new Date('2026-11-01T00:00:00Z') })([{ rel: 'steps/1.json', orig: t, delivered: t }]);
+  const md2 = deliveredReporter({ closeDecl: text.closeDecl, jobLines: text.jobLines, job: 'j', runNo: 1, now: () => Date.parse('2026-11-01T00:00:00Z') })([{ rel: 'steps/1.json', orig: t, delivered: t }]);
   assert.ok(md2?.includes("### The AI's answer (not checked — you judge it at Accept)\nv0.3.1"), md2 ?? '');
 });

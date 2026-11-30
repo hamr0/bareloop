@@ -1,3 +1,4 @@
+import { refusalWords } from './refusalwords.js';
 // borrowed-from: fwdloop src/ticket-shape.js@9650320
 // M12 (docs/wiki/the-module-ladder.md, "M12 scope (restart)" items 5, 7): the signed SHAPES of a ticket job, in one file with no imports so the signing, schedule and
 // declaration code can read them without reaching the MCP bridge. The ticket list address (`tickets:<list page URL>`, a GitHub issues page), the watchable fields.
@@ -16,7 +17,7 @@ export const LIST_URL = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/(issues|p
 export function parseTicketList(listUrl) {
   const text = String(listUrl).trim();
   const m = LIST_URL.exec(text);
-  if (!m) return { ok: false, error: `${listUrl} is not a GitHub issues or pull requests address (the issues or pulls page of one repository)` };
+  if (!m) return { ok: false, error: refusalWords('ticket-list', 'not-github', { listUrl }) };
   const kind = m[3] === 'pulls' ? 'pull' : 'issue';
   return { ok: true, kind, owner: m[1], repo: m[2], ticketUrl: (number) => `${text.replace(/\/$/, '').replace(/\/(?:issues|pulls)$/, kind === 'pull' ? '/pull' : '/issues')}/${number}` };
 }

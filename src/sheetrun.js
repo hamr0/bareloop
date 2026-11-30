@@ -15,25 +15,26 @@ import { parseCsv, sheetTable } from './csv.js';
 import { readSourceManifest, commitFrozenFiles } from './source.js';
 import { sheetRolesOf, sheetRolesOfParams, sheetChecksOf, sheetViewRel, sheetNumberedView, sheetTotalLines, ROW_MATH_OPS } from './sheetclaims.js';
 import { sha256Of, stepFileRel } from './rubricstep.js';
+import { refusalWords } from './refusalwords.js';
 
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const SHA_RE = /^[0-9a-f]{64}$/;
 
 /**
  * RUN START: freeze every sheet a rubric-step stage reads (see the file head). A job with no `sheet` part changes nothing (`seed: null`, the record and the tree untouched). Never throws; every refusal ends
- * "The run did not start. Nothing spent." and leaves the record as it was.
+ * the owner's "run did not start, nothing spent" sentence and leaves the record as it was.
  * @param {{into: string, closeDecl: any}} o `into` - the prepared copy (source.json + tree/)
  * @returns {Promise<{ok: true, seed: string|null, roles: string[]}|{ok: false, error: string}>}
  */
 export async function freezeSheets({ into, closeDecl }) {
   const roles = sheetRolesOf(closeDecl);
   if (roles.length === 0) return { ok: true, seed: null, roles };
-  const got = await sheetsOfInputs({ into, roles, tail: ' The run did not start. Nothing spent.' });
+  const got = await sheetsOfInputs({ into, roles, atRunStart: true });
   if (!got.ok) return got;
   const { manifest, tree, made } = got;
   for (const v of made.values()) await writeFile(join(tree, v.view), v.viewText);
   const commit = await commitFrozenFiles(tree, 'bareloop: run start - the numbered view of each sheet');
-  if (!commit.ok) return { ok: false, error: `${commit.error}. The run did not start. Nothing spent.` };
+  if (!commit.ok) return { ok: false, error: refusalWords('sheet-run', 'commit-failed', { error: commit.error }) };
   const inputs = manifest.inputs.map((/** @type {any} */ r) => (made.has(r?.label) ? { ...r, tableSha: made.get(r.label)?.tableSha, view: made.get(r.label)?.view } : r));
   await writeFile(join(resolve(into), 'source.json'), `${JSON.stringify({ ...manifest, inputs, seed: commit.seed }, null, 2)}\n`);
   return { ok: true, seed: commit.seed, roles };
@@ -48,7 +49,7 @@ export async function freezeSheets({ into, closeDecl }) {
 export async function recordSheetShas({ into, closeDecl }) {
   const roles = sheetRolesOf(closeDecl);
   if (roles.length === 0) return { ok: true, roles };
-  const got = await sheetsOfInputs({ into, roles, tail: '' });
+  const got = await sheetsOfInputs({ into, roles, atRunStart: false });
   if (!got.ok) return got;
   const inputs = got.manifest.inputs.map((/** @type {any} */ r) => (got.made.has(r?.label) ? { ...r, tableSha: got.made.get(r.label)?.tableSha } : r));
   await writeFile(join(resolve(into), 'source.json'), `${JSON.stringify({ ...got.manifest, inputs }, null, 2)}\n`);
@@ -57,30 +58,31 @@ export async function recordSheetShas({ into, closeDecl }) {
 
 /**
  * The frozen copy of each sheet role, read as bareguard's table: its `tableSha` (the fingerprint of the table, from the CSV only) and the text of its numbered view. The ONE reader of "which sheets, and are they tables" for the run start and the draft.
- * `tail` ends every refusal: at the run start " The run did not start. Nothing spent.", at the draft nothing.
- * @param {{into: string, roles: string[], tail: string}} o
+ * Every refusal ends with the owner's "the run did not start" sentence when `atRunStart` (the run start), and with nothing at the draft.
+ * @param {{into: string, roles: string[], atRunStart: boolean}} o
  * @returns {Promise<{ok: true, manifest: any, tree: string, made: Map<string, {tableSha: string, view: string, viewText: string}>}|{ok: false, error: string}>}
  */
-async function sheetsOfInputs({ into, roles, tail }) {
+async function sheetsOfInputs({ into, roles, atRunStart }) {
+  const tail = atRunStart ? ` ${refusalWords('sheet-run', 'not-started', {})}` : '';
   const refuse = (/** @type {string} */ words) => ({ ok: /** @type {const} */ (false), error: `${words}${tail}` });
   const read = await readSourceManifest(into);
   if (read.stop !== null) return { ok: false, error: read.stop };
-  if (!read.present || !read.manifest) return refuse('This job reads a sheet, but the run has no record of its inputs.');
+  if (!read.present || !read.manifest) return refuse(refusalWords('sheet-run', 'no-record', {}));
   const manifest = read.manifest;
   const tree = join(resolve(into), 'tree');
   /** @type {Map<string, {tableSha: string, view: string, viewText: string}>} */
   const made = new Map();
   for (const role of roles) {
     const row = Array.isArray(manifest.inputs) ? manifest.inputs.find((/** @type {any} */ r) => r && r.label === role) : undefined;
-    if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return refuse(`The job reads the sheet "${role}", but it has no input with that label.`);
+    if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return refuse(refusalWords('sheet-run', 'no-input', { role }));
     let buf;
-    try { buf = await readFile(join(tree, row.rel)); } catch (e) { return refuse(`Input "${role}" (${row.rel}) could not be read: ${/** @type {Error} */ (e).message}.`); }
-    if (sha256Of(buf) !== row.sha256) return refuse(`Input "${role}" (${row.rel}) no longer matches the bytes frozen at the source door.`);
+    try { buf = await readFile(join(tree, row.rel)); } catch (e) { return refuse(refusalWords('sheet-run', 'unreadable', { role, rel: row.rel, message: /** @type {Error} */ (e).message })); }
+    if (sha256Of(buf) !== row.sha256) return refuse(refusalWords('input-changed', '', { label: role, rel: row.rel }));
     const text = buf.toString('utf8');
     const parsed = parseCsv(text);
     const table = sheetTable(parsed);
     const sha = tableSha(table);
-    if (sha === null) return refuse(`Input "${role}": the sheet cannot be read as a table (a row with more or fewer cells than the header, or a repeated column name); fix the sheet.`);
+    if (sha === null) return refuse(refusalWords('sheet-run', 'not-a-table', { role }));
     // the header's own line: the first line with anything on it (a blank line is no row but still counts)
     const body = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
     const headerLine = body.split('\n').findIndex((l) => l.replace(/\r$/, '') !== '') + 1;
@@ -104,11 +106,11 @@ export async function readStageSheets({ workdir, recorded, params }) {
   const shas = {};
   for (const role of roles) {
     const row = recorded.find((/** @type {any} */ r) => r && r.label === role);
-    if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return { ok: false, why: `the step reads the sheet "${role}", but the source record has no input with that label` };
-    if (typeof row.tableSha !== 'string' || !SHA_RE.test(row.tableSha)) return { ok: false, why: `input "${role}": this run recorded no table fingerprint for it at its start` };
+    if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return { ok: false, why: refusalWords('sheet-run', 'step-no-input', { role }) };
+    if (typeof row.tableSha !== 'string' || !SHA_RE.test(row.tableSha)) return { ok: false, why: refusalWords('sheet-run', 'no-fingerprint', { role }) };
     let buf;
-    try { buf = await readFile(join(workdir, row.rel)); } catch (e) { return { ok: false, why: `input "${role}" (${row.rel}) could not be read: ${/** @type {Error} */ (e).message}` }; }
-    if (sha256Of(buf) !== row.sha256) return { ok: false, why: `input "${role}" (${row.rel}) no longer matches the bytes frozen at the source door - the saved sheet is not the one this run recorded at its start` };
+    try { buf = await readFile(join(workdir, row.rel)); } catch (e) { return { ok: false, why: refusalWords('input', 'unreadable-in-run', { role, rel: row.rel, message: /** @type {Error} */ (e).message }) }; }
+    if (sha256Of(buf) !== row.sha256) return { ok: false, why: refusalWords('input-changed', '', { label: role, rel: row.rel }) };
     tables[role] = sheetTable(parseCsv(buf.toString('utf8')));
     shas[role] = row.tableSha;
   }
@@ -128,7 +130,7 @@ export async function sheetReportLines({ workdir, closeDecl }) {
   if (stages.length === 0) return { ok: true, byRel };
   /** @type {any} */
   let manifest;
-  try { manifest = JSON.parse(await readFile(join(dirname(workdir), 'source.json'), 'utf8')); } catch (e) { return { ok: false, error: `the source record could not be read: ${/** @type {Error} */ (e).message}` }; }
+  try { manifest = JSON.parse(await readFile(join(dirname(workdir), 'source.json'), 'utf8')); } catch (e) { return { ok: false, error: refusalWords('source-record', 'unreadable', { message: /** @type {Error} */ (e).message }) }; }
   const recorded = Array.isArray(manifest?.inputs) ? manifest.inputs : [];
   for (const st of stages) {
     const step = st.params.step;

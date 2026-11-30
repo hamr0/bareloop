@@ -22,14 +22,16 @@
 // (src/kinds.js) already use for a $0 precheck a runner has to print and act
 // on rather than catch.
 
-import { execFileSync } from 'node:child_process';
+import { gitSync } from './worktree.js';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, writeFile, rename, lstat, stat, chmod, access, copyFile, cp, open, rm, realpath, readlink, symlink, constants as fsConstants } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile, lstat, stat, chmod, access, copyFile, cp, open, rm, realpath, readlink, symlink, constants as fsConstants } from 'node:fs/promises';
+import { writeFileAtomicAsync } from './movefile.js';
 import { dirname, join, relative, resolve, sep, basename, isAbsolute } from 'node:path';
+import { refusalWords } from './refusalwords.js';
 import { git } from './shell.js';
-import { addWorktree, hideBareloopDir } from './worktree.js';
+import { NO_HOOKS, addWorktree, hideBareloopDir } from './worktree.js';
 import { MAX_BUFFER } from './shell.js';
 import { PROVIDER_TIMEOUT_MS } from './clock.js';
 import { scanSecrets, SECRET_PATTERNS, SECRET_PATTERN_NAMES, globFolder } from './validate.js';
@@ -38,6 +40,7 @@ import { parseTicketList } from './ticketshape.js';
 import { readTicket } from './ticket.js';
 import { proveTicketLine } from './ticketrepo.js';
 
+/** @typedef {import('./refusalwords.js').Facts} Facts */
 /** @typedef {{stop: string, code: string}} SourceRefusal a named, non-throwing stop */
 
 /** the seed commit's identity — NEVER the operator's, NEVER global config
@@ -59,8 +62,7 @@ const GIT_IDENTITY = ['-c', 'user.name=bareloop', '-c', 'user.email=bareloop@loc
  * call this door makes pins `core.hooksPath` to a path that is never
  * created, so a `core.hooksPath` set in the copied `.git/config` to point
  * somewhere else on disk cannot resurrect the hole either. Belt and braces,
- * not redundant: either alone leaves a way back in. */
-const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null/bareloop-no-hooks'];
+ * not redundant: either alone leaves a way back in. The spelling is `NO_HOOKS` in src/worktree.js. */
 
 /** content-types this door accepts for a URL source (hamr: "start with
  * already supported files") — `text/*` covers `text/csv` already; it is kept
@@ -80,8 +82,32 @@ const ENV_FILE = /^\.env($|\.)/;
  * overwrite: past it, `destination-exists`. */
 const MAX_SAME_DAY = 99;
 
-/** @param {string} code @param {string} stop @returns {SourceRefusal} */
-const refuse = (code, stop) => ({ stop, code });
+/**
+ * A named, non-throwing stop. The sentence the person reads is NOT written here: the caller
+ * passes the code, a `why` (only when the code has several cases) and facts, and
+ * `src/refusalwords.js` owns the words. There is no text parameter.
+ * @overload
+ * @param {string} code
+ * @param {Facts} facts
+ * @returns {SourceRefusal}
+ */
+/**
+ * @overload
+ * @param {string} code
+ * @param {string} why
+ * @param {Facts} facts
+ * @returns {SourceRefusal}
+ */
+/**
+ * @param {string} code
+ * @param {string | Facts} whyOrFacts
+ * @param {Facts} [maybeFacts]
+ * @returns {SourceRefusal}
+ */
+function refuse(code, whyOrFacts, maybeFacts) {
+  const withWhy = typeof whyOrFacts === 'string';
+  return { stop: refusalWords(code, withWhy ? whyOrFacts : '', withWhy ? (maybeFacts ?? {}) : whyOrFacts), code };
+}
 
 /**
  * F177 / hamr's ruling (2026-09-14, option A): a `kind: 'repo'` copy's own
@@ -105,9 +131,9 @@ const refuse = (code, stop) => ({ stop, code });
  */
 async function hideNodeModulesInCopy(treeDir) {
   const gp = await git(treeDir, ['rev-parse', '--git-path', 'info/exclude']);
-  if (!gp.ok) return refuse('source-git-failed', `git rev-parse --git-path info/exclude failed in ${treeDir}: ${gp.err}`);
+  if (!gp.ok) return refuse('source-git-failed', 'setup', { dir: treeDir, details: gp.err });
   const excludeRel = gp.out.trim().split('\n')[0].trim();
-  if (!excludeRel) return refuse('source-git-failed', `git rev-parse --git-path info/exclude returned nothing in ${treeDir}`);
+  if (!excludeRel) return refuse('source-git-failed', 'setup-silent', { dir: treeDir });
   const excludePath = join(treeDir, excludeRel);
   await mkdir(dirname(excludePath), { recursive: true });
   let existing = '';
@@ -188,7 +214,7 @@ export function looksLikeRepoSource(source) {
  * @param {string} root the repo's (or worktree's) top folder @returns {string[]|null}
  */
 export function repoTrackedFiles(root) {
-  try { return execFileSync('git', ['-C', root, 'ls-tree', '-r', '--name-only', '-z', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 }).split('\0').filter(Boolean); } catch { return null; }
+  try { return gitSync(root, ['ls-tree', '-r', '--name-only', '-z', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024, timeoutMs: null }).split('\0').filter(Boolean); } catch { return null; }
 }
 
 /**
@@ -214,6 +240,11 @@ export function destinationMissingInRepo(root, destination) {
     if (!files.includes(t) && !hasDir(t)) return piece;
   }
   return null;
+}
+
+/** a size already over the limit, in MB rounded UP to one decimal, so it can never print as equal to the limit @param {number} bytes @returns {string} */
+export function overLimitMb(bytes) {
+  return (Math.ceil(bytes / 104857.6) / 10).toFixed(1);
 }
 
 /** @param {Buffer} buf @returns {boolean} */
@@ -299,19 +330,19 @@ async function walkFolder(root) {
     const entries = await readdir(dir, { withFileTypes: true });
     for (const e of entries) {
       const relPath = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isSymbolicLink()) return refuse('source-symlink', `${relPath} is a symlink — named, never followed (a followed link would silently widen the frozen copy to whatever it points at)`);
+      if (e.isSymbolicLink()) return refuse('source-symlink', 'in-folder', { path: relPath });
       if (e.name === '.git') {
-        return refuse('source-nested-repo', `${relPath} is a nested git repo — refused, because the seed commit cannot hold a second history honestly (the files under it would be swallowed as a gitlink or dropped outright, and the manifest would then claim bytes the seed does not carry)`);
+        return refuse('source-nested-repo', 'repo', { path: relPath });
       }
       if (ENV_FILE.test(e.name)) {
-        return refuse('source-env-file', `${relPath} is an environment file — refused by NAME, whatever it contains (hard line: secrets never enter the tree)`);
+        return refuse('source-env-file', 'copy', { path: relPath });
       }
       if (e.isDirectory()) {
         const sub = await walk(join(dir, e.name), relPath);
         if (sub) return sub;
       } else if (e.isFile()) {
         const st = await stat(join(dir, e.name));
-        if (st.size > MAX_BUFFER) { oversize.push(`${relPath} (${st.size}B)`); continue; }
+        if (st.size > MAX_BUFFER) { oversize.push(`${relPath} (${overLimitMb(st.size)} MB)`); continue; }
         if (await sniffNul(join(dir, e.name))) { notText.push(relPath); continue; }
         files.push(relPath);
       }
@@ -323,10 +354,10 @@ async function walkFolder(root) {
   const walkStop = await walk(root, '');
   if (walkStop) return walkStop;
   if (oversize.length) {
-    return refuse('source-file-oversize', `${oversize.length} file(s) are over the ${MAX_BUFFER}B per-file ceiling — a source door freezes what a run can actually read, never a file it would only ever see a truncated prefix of: ${oversize.join(', ')}`);
+    return refuse('source-file-oversize', 'files', { count: oversize.length, maxMb: MAX_BUFFER / 1048576, list: oversize.join(', ') });
   }
   if (notText.length) {
-    return refuse('source-not-text', `${notText.length} file(s) carry a NUL byte in their first 8KB — text only for now (hole H7: PDF/Word input needs a reader this door does not have): ${notText.join(', ')}`);
+    return refuse('source-not-text', 'files', { count: notText.length, list: notText.join(', ') });
   }
   return { stop: null, files };
 }
@@ -355,7 +386,7 @@ async function walkFolder(root) {
  */
 async function listRepoFiles(root) {
   const ls = await git(root, ['ls-files', '-z', '--stage']);
-  if (!ls.ok) return refuse('source-git-failed', `git ls-files failed in ${root}: ${ls.err}`);
+  if (!ls.ok) return refuse('source-git-failed', 'list', { dir: root, details: ls.err });
   const entries = ls.out.split('\0').filter(Boolean);
   /** @type {{rel: string, abs?: string, symlinkTarget?: string}[]} */
   const files = [];
@@ -369,20 +400,20 @@ async function listRepoFiles(root) {
     const mode = entry.slice(0, tab).split(' ')[0];
     const rel = entry.slice(tab + 1);
     if (mode === '160000') {
-      return refuse('source-nested-repo', `${rel} is a submodule (a gitlink entry) — refused, the same reason a nested .git is: a second history the seed commit cannot hold honestly`);
+      return refuse('source-nested-repo', 'submodule', { path: rel });
     }
     if (ENV_FILE.test(basename(rel))) {
-      return refuse('source-env-file', `${rel} is an environment file — refused by NAME, whatever it contains (hard line: secrets never enter the tree)`);
+      return refuse('source-env-file', 'copy', { path: rel });
     }
     if (mode === '120000') {
       let target;
       try { target = await readlink(join(root, rel)); } catch (e) {
-        return refuse('source-unreadable', `${rel}: tracked symlink could not be read (${/** @type {Error} */ (e)?.message ?? e})`);
+        return refuse('source-unreadable', 'link', { path: rel, details: /** @type {Error} */ (e)?.message ?? e });
       }
       let resolved = null;
       try { resolved = await realpath(join(root, rel)); } catch { /* a dangling link resolves to nothing — treated as outside, below */ }
       if (resolved === null || !(resolved === rootReal || resolved.startsWith(`${rootReal}${sep}`))) {
-        return refuse('source-symlink', `${rel} is a symlink resolving outside ${root} — refused (a link leaving the source root would silently widen the frozen copy to whatever it points at); a link that stays inside the root is legal tracked content and is copied verbatim`);
+        return refuse('source-symlink', 'outside-root', { path: rel, dir: root });
       }
       files.push({ rel, symlinkTarget: target });
     } else {
@@ -417,22 +448,22 @@ async function fetchOnce(url, timeoutMs) {
     res = await fetch(url, { signal: ac.signal, redirect: 'follow', credentials: 'omit' });
   } catch (e) {
     if (/** @type {any} */ (e)?.name === 'AbortError') {
-      return refuse('source-fetch-timeout', `${url} did not answer inside ${timeoutMs}ms — a timeout REFUSES here, it never falls back to a partial or cached read`);
+      return refuse('source-fetch-timeout', { url, timeoutMs });
     }
-    return refuse('source-fetch-failed', `${url} could not be fetched: ${/** @type {Error} */ (e)?.message ?? String(e)}`);
+    return refuse('source-fetch-failed', 'error', { url, details: /** @type {Error} */ (e)?.message ?? String(e) });
   } finally {
     clearTimeout(timer);
   }
-  if (!res.ok) return refuse('source-fetch-failed', `${url} answered ${res.status} ${res.statusText}`);
+  if (!res.ok) return refuse('source-fetch-failed', 'status', { url, status: res.status, statusText: res.statusText });
   const contentType = (res.headers.get('content-type') ?? '').split(';')[0].trim();
   if (!TEXT_CONTENT_TYPES.some((re) => re.test(contentType))) {
-    return refuse('source-not-text', `${url} answered content-type "${contentType || '(none)'}" — text only for now (${TEXT_CONTENT_TYPES.map((r) => r.source).join(', ')})`);
+    return refuse('source-not-text', 'page', { url, contentType: contentType || '(none)' });
   }
   const reader = res.body?.getReader();
   if (!reader) {
     // a body-less 2xx (204, or a fetch polyfill with no stream) — nothing to
     // freeze, and an empty file would lie about having read something
-    return refuse('source-fetch-failed', `${url} answered with no readable body`);
+    return refuse('source-fetch-failed', 'empty', { url });
   }
   const chunks = [];
   let total = 0;
@@ -442,7 +473,7 @@ async function fetchOnce(url, timeoutMs) {
     total += value.length;
     if (total > MAX_BUFFER) {
       try { await reader.cancel(); } catch { /* best-effort — the fetch is being abandoned either way */ }
-      return refuse('source-fetch-oversize', `${url} exceeded the ${MAX_BUFFER}B ceiling — the body is truncated, so any content read from it would be unknown, not zero`);
+      return refuse('source-fetch-oversize', { url, maxMb: MAX_BUFFER / 1048576 });
     }
     chunks.push(value);
   }
@@ -497,7 +528,7 @@ async function fetchOnce(url, timeoutMs) {
 export async function prepareSource({ source, into, destination, worktree, fetchTimeoutMs = PROVIDER_TIMEOUT_MS, afterScan }) {
   const intoAbs = resolve(into);
   if (existsSync(intoAbs)) {
-    return refuse('into-exists', `${intoAbs} already exists — a source door writes a FRESH tree, never reuses one (the export worktree rule)`);
+    return refuse('into-exists', { path: intoAbs });
   }
   const isUrl = /^https?:\/\//i.test(source);
   // needed here, before the source is actually walked below, because a repo
@@ -517,7 +548,7 @@ export async function prepareSource({ source, into, destination, worktree, fetch
   if (destination !== undefined) {
     if (isRepoLike) {
       if (typeof destination !== 'string' || destination.length === 0) {
-        return refuse('destination-invalid', 'destination must be a non-empty value — a repo source records it as the declared write fence, wired into writeScope in a later milestone');
+        return refuse('destination-invalid', 'empty-path', {  });
       }
     } else {
       const dp = await proveDestination(destination, { into: intoAbs });
@@ -530,12 +561,12 @@ export async function prepareSource({ source, into, destination, worktree, fetch
 
   if (isUrl) {
     let u;
-    try { u = new URL(source); } catch { return refuse('source-unreadable', `${source} does not parse as a URL`); }
+    try { u = new URL(source); } catch { return refuse('source-unreadable', 'bad-address', { source }); }
     if (u.username !== '' || u.password !== '') {
-      return refuse('source-unreadable', 'no embedded credentials (user:pass@host) — secrets never enter a source door, and a URL is fetched with no credentials at all');
+      return refuse('source-unreadable', 'login-in-link', {  });
     }
     if (scanSecrets(source).length) {
-      return refuse('source-unreadable', 'the URL carries a known secret-token shape — secrets never enter the tree/manifest (hard line #3)');
+      return refuse('source-unreadable', 'secret-in-link', {  });
     }
     const fetched = await fetchOnce(source, fetchTimeoutMs);
     if (fetched.stop !== null) return fetched;
@@ -549,21 +580,21 @@ export async function prepareSource({ source, into, destination, worktree, fetch
     // carries a `user:pass@host` userinfo, so a second check here would be
     // unreachable dead code, never provable by a real test.
     if (scanSecrets(fetched.finalUrl).length) {
-      return refuse('source-unreadable', 'the URL redirected to a location carrying a known secret-token shape — secrets never enter the tree/manifest (hard line #3)');
+      return refuse('source-unreadable', 'secret-in-redirect', {  });
     }
     // no reliable filename off a URL in general — the last path segment when
     // there is one, else a fixed name; either way ONE file, never a listing
     const last = new URL(fetched.finalUrl).pathname.split('/').filter(Boolean).at(-1);
     const rel = last || 'source.txt';
     if (ENV_FILE.test(rel)) {
-      return refuse('source-env-file', `${fetched.finalUrl} names an environment file — refused by NAME, whatever it contains (hard line: secrets never enter the tree)`);
+      return refuse('source-env-file', 'page', { url: fetched.finalUrl });
     }
     frozen = { kind: 'url', files: [{ rel, buf: fetched.buf }], finalUrl: fetched.finalUrl };
   } else {
     const sourceAbs = resolve(source);
     let st;
-    try { st = await lstat(sourceAbs); } catch { return refuse('source-unreadable', `${source} does not exist or cannot be read`); }
-    if (st.isSymbolicLink()) return refuse('source-symlink', `${source} is a symlink — named, never followed`);
+    try { st = await lstat(sourceAbs); } catch { return refuse('source-unreadable', 'missing', { source }); }
+    if (st.isSymbolicLink()) return refuse('source-symlink', 'source', { source });
     if (st.isDirectory()) {
       // M2b fix 7 (hamr: yes — the PR-review job): a git repo IS an allowed
       // source now. It is COPIED with its history, never used in place (the
@@ -588,7 +619,7 @@ export async function prepareSource({ source, into, destination, worktree, fetch
         // followed, for the same reason a symlink is. `found.dir` is the
         // ancestor that actually carries the file — Source itself when
         // Source IS that ancestor, an ancestor ABOVE Source otherwise.
-        return refuse('source-is-linked-worktree', `${found.dir}/.git is a file, not a directory — this is a linked worktree or a submodule, whose real git directory lives elsewhere; point the door at the repo itself (a copy would silently commit into the original)`);
+        return refuse('source-is-linked-worktree', { dir: found.dir });
       }
       const isRepo = found !== null;
       if (isRepo) {
@@ -613,7 +644,7 @@ export async function prepareSource({ source, into, destination, worktree, fetch
         // ONE tracked file underneath it is unaffected (that is the existing,
         // unchanged "partially-ignored files inside a tracked folder" case).
         if (sourceSubdir !== '' && !walked.files.some((f) => f.rel === sourceSubdir || f.rel.startsWith(`${sourceSubdir}/`))) {
-          return refuse('source-untracked-in-repo', `${sourceAbs} is inside the git repo at ${repoRoot}, but git does not track anything in it, so a repo job would not see its files — commit the files, or point Source at a folder outside the repo`);
+          return refuse('source-untracked-in-repo', { source: sourceAbs, repo: repoRoot });
         }
         frozen = {
           kind: 'repo', root: repoRoot, files: walked.files, sourceSubdir,
@@ -630,16 +661,16 @@ export async function prepareSource({ source, into, destination, worktree, fetch
     } else if (st.isFile()) {
       const name = /** @type {string} */ (source.split(sep).at(-1) ?? source);
       if (ENV_FILE.test(name)) {
-        return refuse('source-env-file', `${source} is an environment file — refused by NAME, whatever it contains (hard line: secrets never enter the tree)`);
+        return refuse('source-env-file', 'file', { source });
       }
       if (st.size > MAX_BUFFER) {
-        return refuse('source-file-oversize', `${source} is ${st.size}B, over the ${MAX_BUFFER}B per-file ceiling — a source door freezes what a run can actually read, never a file it would only ever see a truncated prefix of`);
+        return refuse('source-file-oversize', 'file', { source, sizeMb: overLimitMb(st.size), maxMb: MAX_BUFFER / 1048576 });
       }
       const buf = await readFile(sourceAbs);
-      if (hasNulByte(buf.subarray(0, 8192))) return refuse('source-not-text', `${source} carries a NUL byte in its first 8KB — text only for now (hole H7)`);
+      if (hasNulByte(buf.subarray(0, 8192))) return refuse('source-not-text', 'file', { source });
       frozen = { kind: 'file', files: [{ rel: name, buf }] };
     } else {
-      return refuse('source-unreadable', `${source} is neither a regular file, a folder, nor an http(s) URL`);
+      return refuse('source-unreadable', 'unknown-kind', { source });
     }
     // D3 rework: a destination sitting inside the source is now LEGAL —
     // hamr's same-dir case ("i can limit your actions to a certain fix in a
@@ -687,7 +718,7 @@ export async function prepareSource({ source, into, destination, worktree, fetch
   }
   if (secretHits.length) {
     const detail = secretHits.map((h) => `${h.rel} (${h.names.join(', ')})`).join('; ');
-    return refuse('source-carries-secret', `${secretHits.length} file(s) carry a known secret shape — refused before anything was written (hard line #3, secrets never enter the tree): ${detail}`);
+    return refuse('source-carries-secret', { count: secretHits.length, list: detail });
   }
 
   if (worktree !== undefined && frozen.kind === 'repo') {
@@ -697,10 +728,10 @@ export async function prepareSource({ source, into, destination, worktree, fetch
       hideBareloopDir(repoRoot);
       addWorktree(repoRoot, wt);
     } catch (e) {
-      return refuse('source-worktree-failed', `could not make the job's worktree in ${repoRoot}: ${/** @type {Error} */ (e).message} (the repo needs at least one commit)`);
+      return refuse('source-worktree-failed', { repo: repoRoot, details: /** @type {Error} */ (e).message });
     }
     const headAt = await git(wt, ['rev-parse', 'HEAD']);
-    if (!headAt.ok) return refuse('source-git-failed', `git rev-parse HEAD failed in ${wt}: ${headAt.err}`);
+    if (!headAt.ok) return refuse('source-git-failed', 'read-commit', { dir: wt, details: headAt.err });
     const wtManifest = {
       kind: 'repo',
       source,
@@ -766,7 +797,7 @@ export async function prepareSource({ source, into, destination, worktree, fetch
       stat(/** @type {string} */ (f.abs)),
     ]);
     if (sha256Hex(freshBuf) !== fileMeta[i].sha256) {
-      return refuse('source-changed-after-scan', `${f.rel} changed on disk after its secret scan — refused rather than freezing bytes the scan never saw (hard line #3)`);
+      return refuse('source-changed-after-scan', { path: f.rel });
     }
     await writeFile(dest, freshBuf);
     await chmod(dest, srcStat.mode & 0o777);
@@ -774,7 +805,7 @@ export async function prepareSource({ source, into, destination, worktree, fetch
 
   if (frozen.kind !== 'repo') {
     const init = await git(treeDir, ['init', '-q']);
-    if (!init.ok) return refuse('source-git-failed', `git init failed in ${treeDir}: ${init.err}`);
+    if (!init.ok) return refuse('source-git-failed', 'start', { dir: treeDir, details: init.err });
   }
   // `-f` (M2b fix 6) for a PLAIN FOLDER/FILE/URL source only: a `.gitignore`
   // sitting INSIDE such a source must never decide what the seed holds — the
@@ -792,11 +823,11 @@ export async function prepareSource({ source, into, destination, worktree, fetch
   // `.env`, this repo's own `.claude/`).
   const addArgs = frozen.kind === 'repo' ? ['add', '-A'] : ['add', '-A', '-f'];
   const add = await git(treeDir, [...NO_HOOKS, ...addArgs]);
-  if (!add.ok) return refuse('source-git-failed', `git add failed in ${treeDir}: ${add.err}`);
+  if (!add.ok) return refuse('source-git-failed', 'add', { dir: treeDir, details: add.err });
   const commit = await git(treeDir, [...GIT_IDENTITY, ...NO_HOOKS, 'commit', '-q', '-m', 'bareloop: source front door seed']);
-  if (!commit.ok) return refuse('source-git-failed', `git commit failed in ${treeDir}: ${commit.err}`);
+  if (!commit.ok) return refuse('source-git-failed', 'save', { dir: treeDir, details: commit.err });
   const head = await git(treeDir, ['rev-parse', 'HEAD']);
-  if (!head.ok) return refuse('source-git-failed', `git rev-parse HEAD failed in ${treeDir}: ${head.err}`);
+  if (!head.ok) return refuse('source-git-failed', 'read-new-commit', { dir: treeDir, details: head.err });
   const seed = head.out.trim();
 
   // M2b fix 6, the CHECK rather than the hope: the manifest says the seed
@@ -805,11 +836,11 @@ export async function prepareSource({ source, into, destination, worktree, fetch
   // built on an emptiness check misses exactly this), so the two sets are
   // diffed, both ways, by name.
   const listed = await git(treeDir, ['ls-tree', '-r', '--name-only', 'HEAD']);
-  if (!listed.ok) return refuse('source-git-failed', `git ls-tree failed in ${treeDir}: ${listed.err}`);
+  if (!listed.ok) return refuse('source-git-failed', 'list-copy', { dir: treeDir, details: listed.err });
   const inSeed = new Set(listed.out.split('\n').map((l) => l.trim()).filter(Boolean));
   const missing = fileMeta.map((f) => treeRel(f.path)).filter((p) => !inSeed.has(p));
   if (missing.length) {
-    return refuse('source-seed-incomplete', `${missing.length} frozen file(s) are missing from the seed commit — the manifest would claim bytes the seed does not carry, and a close would read them as the worker's own writes: ${missing.join(', ')}`);
+    return refuse('source-seed-incomplete', { count: missing.length, list: missing.join(', ') });
   }
 
   const manifest = {
@@ -842,9 +873,7 @@ export async function prepareSource({ source, into, destination, worktree, fetch
 export async function setManifestDestination(manifestPath, destination) {
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   manifest.destination = destination;
-  const tmp = `${manifestPath}.tmp-${process.pid}`;
-  await writeFile(tmp, `${JSON.stringify(manifest, null, 2)}\n`);
-  await rename(tmp, manifestPath);
+  await writeFileAtomicAsync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   return destination;
 }
 
@@ -953,7 +982,7 @@ export function missingDependencies(treeDir, sourceSubdir = '') {
       lockFile: lock ? lock.file : null,
       manager: installCmd.split(' ')[0],
       command: rel === '' ? installCmd : `cd ${rel} && ${installCmd}`,
-      reason: `${rel === '' ? 'package.json' : `${rel}/package.json`} lists dependencies but the copy has no node_modules`,
+      reason: refuse('deps-missing', { rel }).stop,
     };
   }
   return null;
@@ -1004,7 +1033,7 @@ export function pickDelivery(destination, now = new Date()) {
     const candidate = datedDestination(destination, now, n);
     if (!existsSync(candidate)) return { stop: null, path: candidate };
   }
-  return refuse('destination-exists', `every same-day name for ${destination} is taken (up to -${MAX_SAME_DAY}) — bareloop never overwrites a person's file`);
+  return refuse('destination-exists', 'every-name', { destination, maxSameDay: MAX_SAME_DAY });
 }
 
 /**
@@ -1028,41 +1057,41 @@ export function pickDelivery(destination, now = new Date()) {
  */
 export async function proveDestination(destination, { into }) {
   if (typeof destination !== 'string' || destination.length === 0) {
-    return refuse('destination-invalid', 'destination must be a non-empty absolute path');
+    return refuse('destination-invalid', 'empty-folder', {  });
   }
   if (!destination.startsWith(sep) && !/^[a-zA-Z]:[\\/]/.test(destination)) {
-    return refuse('destination-not-absolute', `${destination} is not absolute — the destination is a LOCAL directory the person moves elsewhere themselves, never a scope-relative path`);
+    return refuse('destination-not-absolute', { destination });
   }
   const destAbs = resolve(destination);
   const intoAbs = resolve(into);
   if (destAbs === intoAbs || destAbs.startsWith(`${intoAbs}${sep}`)) {
-    return refuse('destination-contained', `${destination} sits inside ${into} — the drop-off point may never be inside the run's own scratch tree`);
+    return refuse('destination-contained', { destination, into });
   }
   let dstat = null;
   try { dstat = await stat(destAbs); } catch { /* does not exist yet — proven creatable below */ }
   if (dstat !== null) {
     if (!dstat.isDirectory()) {
-      return refuse('destination-not-directory', `${destination} exists and is not a directory — the destination is a DIRECTORY a job writes one or more named files into, never a filename itself`);
+      return refuse('destination-not-directory', 'file', { destination });
     }
     try {
       await access(destAbs, fsConstants.W_OK);
     } catch {
-      return refuse('destination-not-writable', `${destination} exists but is not writable`);
+      return refuse('destination-not-writable', { destination });
     }
     return { stop: null };
   }
   const parent = dirname(destAbs);
   let pstat;
   try { pstat = await stat(parent); } catch {
-    return refuse('destination-parent-missing', `${parent} does not exist — create it first, or point the destination somewhere that does`);
+    return refuse('destination-parent-missing', 'missing', { path: parent });
   }
   if (!pstat.isDirectory()) {
-    return refuse('destination-parent-missing', `${parent} is not a directory`);
+    return refuse('destination-parent-missing', 'not-folder', { path: parent });
   }
   try {
     await access(parent, fsConstants.W_OK);
   } catch {
-    return refuse('destination-parent-unwritable', `${parent} exists but is not writable`);
+    return refuse('destination-parent-unwritable', { path: parent });
   }
   return { stop: null };
 }
@@ -1166,8 +1195,8 @@ export async function copyOut({ tree, into, destination, amend, report, inRepo =
       if (buf === read) await copyFile(srcPath, pick.path, fsConstants.COPYFILE_EXCL);
       else await writeFile(pick.path, buf, { flag: 'wx' });
     } catch (e) {
-      if (/** @type {any} */ (e)?.code === 'EEXIST') return refuse('destination-exists', `${pick.path} already exists — bareloop never overwrites a person's file`);
-      return refuse('destination-write-failed', `copying to ${pick.path} failed: ${/** @type {Error} */ (e)?.message ?? String(e)}`);
+      if (/** @type {any} */ (e)?.code === 'EEXIST') return refuse('destination-exists', 'taken', { path: pick.path });
+      return refuse('destination-write-failed', 'copy', { path: pick.path, details: /** @type {Error} */ (e)?.message ?? String(e) });
     }
     delivered.push({ path: pick.path, bytes: buf.length, sha256: sha256Hex(buf) });
     const relPosix = rel.split(sep).join('/');
@@ -1180,7 +1209,7 @@ export async function copyOut({ tree, into, destination, amend, report, inRepo =
       const staged = join(outputDir, `${name}.md`);
       const stagedBuf = Buffer.from(text, 'utf8');
       try { await writeFile(staged, stagedBuf); } catch (e) {
-        return refuse('destination-write-failed', `staging the report at ${staged} failed: ${/** @type {Error} */ (e)?.message ?? String(e)}`);
+        return refuse('destination-write-failed', 'report', { path: staged, details: /** @type {Error} */ (e)?.message ?? String(e) });
       }
       delivered.push({ path: staged, bytes: stagedBuf.length, sha256: sha256Hex(stagedBuf) });
       return { stop: null, files: delivered };
@@ -1196,13 +1225,13 @@ export async function copyOut({ tree, into, destination, amend, report, inRepo =
     await mkdir(destAbs, { recursive: true });
     const mdBuf = Buffer.from(text, 'utf8');
     try { await writeFile(mdPath, mdBuf, { flag: 'wx' }); } catch (e) {
-      if (/** @type {any} */ (e)?.code === 'EEXIST') return refuse('destination-exists', `${mdPath} already exists — bareloop never overwrites a person's file`);
-      return refuse('destination-write-failed', `copying to ${mdPath} failed: ${/** @type {Error} */ (e)?.message ?? String(e)}`);
+      if (/** @type {any} */ (e)?.code === 'EEXIST') return refuse('destination-exists', 'taken', { path: mdPath });
+      return refuse('destination-write-failed', 'copy', { path: mdPath, details: /** @type {Error} */ (e)?.message ?? String(e) });
     }
     delivered.push({ path: mdPath, bytes: mdBuf.length, sha256: sha256Hex(mdBuf), ...(paired !== null && mdPath !== paired ? { pairedTaken: basename(paired) } : {}) });
   }
   if (delivered.length === 0) {
-    return refuse('destination-output-missing', `no non-empty file exists under ${outputDir} — the run never produced anything this job was declared to write`);
+    return refuse('destination-output-missing', 'none', { path: outputDir });
   }
   return { stop: null, files: delivered };
 }
@@ -1216,13 +1245,13 @@ export async function landStagedReport({ tree, destination, staged }) {
   const proved = await proveInRepoDestination(tree, destination);
   if (proved.stop !== null) return proved;
   let buf;
-  try { buf = await readFile(staged); } catch (e) { return refuse('destination-output-missing', `the staged report ${staged} could not be read: ${/** @type {Error} */ (e)?.message ?? String(e)}`); }
+  try { buf = await readFile(staged); } catch (e) { return refuse('destination-output-missing', 'unreadable', { path: staged, details: /** @type {Error} */ (e)?.message ?? String(e) }); }
   const pick = pickDelivery(join(proved.destAbs, basename(staged)));
   if (pick.stop !== null) return pick;
   await mkdir(proved.destAbs, { recursive: true });
   try { await writeFile(pick.path, buf, { flag: 'wx' }); } catch (e) {
-    if (/** @type {any} */ (e)?.code === 'EEXIST') return refuse('destination-exists', `${pick.path} already exists — bareloop never overwrites a person's file`);
-    return refuse('destination-write-failed', `copying to ${pick.path} failed: ${/** @type {Error} */ (e)?.message ?? String(e)}`);
+    if (/** @type {any} */ (e)?.code === 'EEXIST') return refuse('destination-exists', 'taken', { path: pick.path });
+    return refuse('destination-write-failed', 'copy', { path: pick.path, details: /** @type {Error} */ (e)?.message ?? String(e) });
   }
   return { stop: null, file: { path: pick.path, bytes: buf.length, sha256: sha256Hex(buf) } };
 }
@@ -1237,21 +1266,21 @@ const REPORT_BARRED = Object.freeze(['.git', '.bareloop', '.smoke', 'output']);
  */
 async function proveInRepoDestination(tree, destination) {
   const piece = String(destination ?? '').split(/[,\n]/).map((x) => x.trim()).filter(Boolean)[0] ?? '';
-  if (piece === '') return refuse('destination-invalid', 'the review has no Destination to write its report to');
-  if (isAbsolute(piece) || /^[a-zA-Z]:[\\/]/.test(piece)) return refuse('destination-not-in-repo', `${piece} is not a path inside the repo — a review's report lands inside the repo, like docs/`);
+  if (piece === '') return refuse('destination-invalid', 'review-empty', {  });
+  if (isAbsolute(piece) || /^[a-zA-Z]:[\\/]/.test(piece)) return refuse('destination-not-in-repo', 'absolute', { path: piece });
   const rel = piece.replace(/^(\.\/)+/, '').replace(/\/+$/, '') || '.';
   const segs = rel.split('/').filter((x) => x !== '' && x !== '.');
-  if (segs.includes('..')) return refuse('destination-not-in-repo', `${piece} leaves the repo — a review's report lands inside the repo, like docs/`);
-  if (segs.length > 0 && REPORT_BARRED.includes(segs[0])) return refuse('destination-not-in-repo', `${piece} is a place the run keeps for itself (${segs[0]}/) — pick a folder of your own, like docs/`);
+  if (segs.includes('..')) return refuse('destination-not-in-repo', 'outside', { path: piece });
+  if (segs.length > 0 && REPORT_BARRED.includes(segs[0])) return refuse('destination-not-in-repo', 'reserved', { path: piece, first: segs[0] });
   const rootReal = await realpath(tree);
   const destAbs = resolve(tree, ...segs);
   let probe = destAbs;
   while (!existsSync(probe) && dirname(probe) !== probe) probe = dirname(probe);
   const probeReal = await realpath(probe);
-  if (probeReal !== rootReal && !probeReal.startsWith(`${rootReal}${sep}`)) return refuse('destination-not-in-repo', `${piece} reaches outside the repo through a link — a review's report lands inside the repo`);
+  if (probeReal !== rootReal && !probeReal.startsWith(`${rootReal}${sep}`)) return refuse('destination-not-in-repo', 'link', { path: piece });
   let dstat = null;
   try { dstat = await stat(destAbs); } catch { /* not there yet: made when the report is written */ }
-  if (dstat !== null && !dstat.isDirectory()) return refuse('destination-not-directory', `${piece} is a file; Destination for a review is the FOLDER the report is written into, like docs/`);
+  if (dstat !== null && !dstat.isDirectory()) return refuse('destination-not-directory', 'review-file', { path: piece });
   return { stop: null, destAbs };
 }
 
@@ -1282,14 +1311,14 @@ export async function readSourceManifest(into) {
   if (!existsSync(manifestPath)) return { stop: null, present: false, manifest: null };
   let raw;
   try { raw = await readFile(manifestPath, 'utf8'); } catch (e) {
-    return refuse('source-manifest-unreadable', `${manifestPath} exists but could not be read: ${/** @type {Error} */ (e)?.message ?? String(e)}`);
+    return refuse('source-manifest-unreadable', { path: manifestPath, details: /** @type {Error} */ (e)?.message ?? String(e) });
   }
   let manifest;
   try { manifest = JSON.parse(raw); } catch (e) {
-    return refuse('source-manifest-invalid', `${manifestPath} is not valid JSON: ${/** @type {Error} */ (e)?.message ?? String(e)}`);
+    return refuse('source-manifest-invalid', 'not-json', { path: manifestPath, details: /** @type {Error} */ (e)?.message ?? String(e) });
   }
   if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) {
-    return refuse('source-manifest-invalid', `${manifestPath} must contain a JSON object`);
+    return refuse('source-manifest-invalid', 'not-object', { path: manifestPath });
   }
   return { stop: null, present: true, manifest };
 }
@@ -1323,9 +1352,9 @@ export function frontDoorFromManifest(read) {
  * @returns {string}
  */
 export function nonRepoSourceMessage(kind) {
-  if (kind === 'file') return 'This file is inside a git repo, and Deterministic is picked: that needs the repo folder as Source. If you meant Rubric, pick Rubric and Revise. Nothing spent.';
-  if (kind === 'folder') return "Source is a plain folder, not a code project (no git repo found). bareloop can't check this kind of job yet. Nothing spent.";
-  return "Source is not a code project (no git repo found). bareloop can't check this kind of job yet. Nothing spent.";
+  if (kind === 'file') return refuse('not-a-repo', 'file', {}).stop;
+  if (kind === 'folder') return refuse('not-a-repo', 'folder', {}).stop;
+  return refuse('not-a-repo', 'other', {}).stop;
 }
 
 /**
@@ -1348,19 +1377,19 @@ export function nonRepoSourceMessage(kind) {
  */
 export async function proveInputFiles(inputs, opts = {}) {
   const first = inputs[0];
-  if (!first) return { ok: false, error: 'Inputs, line 1: the repo is required' };
-  /** @param {number} n @param {string} msg @returns {{ok: false, error: string}} */
-  const bad = (n, msg) => ({ ok: false, error: `Inputs, line ${n}: ${msg}` });
-  if (/^https?:\/\//i.test(first.value) || !isAbsolute(first.value)) return bad(1, 'the repo must be an absolute path, like /home/me/myrepo');
+  /** @param {SourceRefusal} r @returns {{ok: false, error: string}} */
+  const bad = (r) => ({ ok: false, error: r.stop });
+  if (!first) return bad(refuse('inputs-check', 'repo-required', {}));
+  if (/^https?:\/\//i.test(first.value) || !isAbsolute(first.value)) return bad(refuse('inputs-check', 'repo-relative', { line: 1 }));
   const repo = resolve(first.value);
   let st;
-  try { st = lstatSync(repo); } catch { return bad(1, `${repo} does not exist`); }
+  try { st = lstatSync(repo); } catch { return bad(refuse('inputs-check', 'repo-missing', { line: 1, repo })); }
   // line 1 alone is the repo the job works on; whether it IS a code repo is the source door's own refusal (and
   // `nonRepoSourceMessage`) downstream — only lines 2+ need a git tree to be proven against
   const found = st.isDirectory() ? nearestGitAncestor(repo) : null;
   if (inputs.length === 1) return { ok: true, repo, root: found && !found.isFile ? found.dir : null };
-  if (!st.isDirectory()) return bad(1, `${repo} is not a folder — line 1 is the repo`);
-  if (found === null || found.isFile) return bad(1, `${repo} is not inside a git repo, so the other inputs cannot be checked`);
+  if (!st.isDirectory()) return bad(refuse('inputs-check', 'repo-not-folder', { line: 1, repo }));
+  if (found === null || found.isFile) return bad(refuse('inputs-check', 'repo-not-in-git', { line: 1, repo }));
   const root = found.dir;
   const rootReal = await realpath(root);
   const repoReal = await realpath(repo);
@@ -1368,34 +1397,34 @@ export async function proveInputFiles(inputs, opts = {}) {
   for (const inp of inputs.slice(1)) {
     const { n, label, value } = inp;
     if (opts.mcp !== undefined && parseTicketList(value).ok) {
-      if (++ticketLines > 1) return bad(n, 'only one ticket address per job - a second issues or pulls address is not read');
+      if (++ticketLines > 1) return bad(refuse('inputs-check', 'second-ticket', { line: n }));
       const listed = parseTicketList(value);
       const proof = proveTicketLine(opts.mcp, opts.configPath === undefined ? {} : { configPath: opts.configPath }, listed.ok ? listed.kind : 'issue');
-      if (!proof.ok) return bad(n, proof.error);
+      if (!proof.ok) return bad(refuse('inputs-check', 'ticket', { line: n, error: proof.error }));
       continue;
     }
-    if (/^search$/i.test(label) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return bad(n, 'only files inside the repo for now');
+    if (/^search$/i.test(label) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return bad(refuse('inputs-check', 'outside-repo', { line: n }));
     // like-for-like: resolve against the repo as the REAL filesystem sees it, so a repo reached through a symlinked parent
     // compares against `rootReal` in the same spelling (a symlinked INPUT FILE is still refused below, by lstat)
     const abs = resolve(repoReal, value);
     const outside = (/** @type {string} */ p) => !(p === rootReal || p.startsWith(`${rootReal}${sep}`));
-    if (outside(abs)) return bad(n, 'only files inside the repo for now');
+    if (outside(abs)) return bad(refuse('inputs-check', 'outside-repo', { line: n }));
     let ls;
-    try { ls = await lstat(abs); } catch { return bad(n, `${value} does not exist in the repo`); }
-    if (ls.isSymbolicLink()) return bad(n, `${value} is a symlink — refused, never followed`);
+    try { ls = await lstat(abs); } catch { return bad(refuse('inputs-check', 'not-in-repo', { line: n, value })); }
+    if (ls.isSymbolicLink()) return bad(refuse('inputs-check', 'symlink', { line: n, value }));
     let real;
-    try { real = await realpath(abs); } catch { return bad(n, `${value} does not exist in the repo`); }
-    if (outside(real)) return bad(n, 'only files inside the repo for now');
+    try { real = await realpath(abs); } catch { return bad(refuse('inputs-check', 'not-in-repo', { line: n, value })); }
+    if (outside(real)) return bad(refuse('inputs-check', 'outside-repo', { line: n }));
     const rel = relative(rootReal, abs).split(sep).join('/');
     const tracked = await git(root, ['ls-files', '-z', '--', rel === '' ? '.' : rel]);
     if (!tracked.ok || tracked.out.split('\0').filter(Boolean).length === 0) {
-      return bad(n, `${value} is not tracked by git — a repo job only sees tracked files; commit it first`);
+      return bad(refuse('inputs-check', 'untracked', { line: n, value }));
     }
     if (ls.isDirectory()) continue;
-    if (ENV_FILE.test(basename(abs))) return bad(n, `${value} is an environment file — refused by NAME, whatever it contains (secrets never enter a job)`);
-    if (ls.size > MAX_BUFFER) return bad(n, `${value} is over the ${MAX_BUFFER}B per-file ceiling`);
+    if (ENV_FILE.test(basename(abs))) return bad(refuse('inputs-check', 'env-file', { line: n, value }));
+    if (ls.size > MAX_BUFFER) return bad(refuse('inputs-check', 'oversize', { line: n, value, sizeMb: overLimitMb(ls.size), maxMb: MAX_BUFFER / 1048576 }));
     const buf = await readFile(abs);
-    if (hasNulByte(buf.subarray(0, 8192))) return bad(n, `${value} is not a text file — text only for now`);
+    if (hasNulByte(buf.subarray(0, 8192))) return bad(refuse('inputs-check', 'not-text', { line: n, value }));
     // a secret-shaped CONTENT is not refused (P6 worktree repo door, hamr 2026-10-05 Q2=A, same ruling for inputs): the file is
     // the person's own, left in place; bareloop masks a secret wherever IT records one (`redactSecrets`, the one inventory) and
     // never copies this file's text into a record — only its path travels. `.env` by name and symlinks stay refused above.
@@ -1431,9 +1460,9 @@ export function isRubricFilesManifest(manifest) {
  * @returns {Promise<{ok: true, prep: {stop: null, into: string, tree: string, manifestPath: string, manifest: Record<string, any>}}|{ok: false, error: string, code: string, attempts?: {chars: number, ms: number, head: string}[]}>}
  */
 export async function proveRubricInputs({ inputs, into, destination, fetchUrl = (u) => fetchPageText(u) }) {
-  /** @param {string} code @param {number} n @param {string} msg @returns {{ok: false, error: string, code: string}} */
-  const bad = (code, n, msg) => ({ ok: false, code, error: `line ${n}: ${msg} Nothing spent.` });
-  if (!Array.isArray(inputs) || inputs.length === 0) return { ok: false, code: 'inputs-missing', error: 'Inputs is required. Nothing spent.' };
+  /** @param {SourceRefusal} r @returns {{ok: false, error: string, code: string}} */
+  const bad = (r) => ({ ok: false, code: r.code, error: r.stop });
+  if (!Array.isArray(inputs) || inputs.length === 0) return bad(refuse('inputs-missing', {}));
   /** @type {Set<string>} */
   const labels = new Set();
   /** @type {{label: string, name: string, buf: Buffer, url?: string}[]} */
@@ -1444,34 +1473,34 @@ export async function proveRubricInputs({ inputs, into, destination, fetchUrl = 
   for (const inp of inputs) {
     const { n, label, value } = inp;
     if (/^search$/i.test(label) || (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) && !isWebUrl(value))) {
-      return bad('web-input', n, 'a search, or an address that is not http or https, is not an input yet.');
+      return bad(refuse('web-input', { line: n }));
     }
-    if (labels.has(label.toLowerCase())) return bad('label-repeat', n, `the label "${label}" is already used by an earlier line.`);
+    if (labels.has(label.toLowerCase())) return bad(refuse('label-repeat', { line: n, label }));
     labels.add(label.toLowerCase());
     if (isWebUrl(value)) {
       const got = await fetchUrl(value.trim());
-      if (!got.ok) return { ...bad('input-url-unreadable', n, `${got.error.replace(/(?<![.\s])[.\s]+$/, '')}.`), ...(got.attempts?.length ? { attempts: got.attempts } : {}) };
+      if (!got.ok) return { ...bad(refuse('input-url-unreadable', { line: n, error: got.error.replace(/(?<![.\s])[.\s]+$/, '') })), ...(got.attempts?.length ? { attempts: got.attempts } : {}) };
       const pageBuf = Buffer.from(got.text, 'utf8');
       const leak = secretPatternNames(got.text);
-      if (leak.length) return bad('input-url-secret', n, `the page at ${got.url} carries a known secret shape (${leak.join(', ')}) - refused, secrets never enter a job.`);
+      if (leak.length) return bad(refuse('input-url-secret', { line: n, url: got.url, names: leak.join(', ') }));
       const stem = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'page';
       const pageName = names.has(`${stem}.txt`) ? `${n}-${stem}.txt` : `${stem}.txt`;
       names.add(pageName);
       staged.push({ label, name: pageName, buf: pageBuf, url: got.url });
       continue;
     }
-    if (!isAbsolute(value)) return bad('input-not-absolute', n, `${value} must be the full path of a file, like /home/me/notes.md.`);
+    if (!isAbsolute(value)) return bad(refuse('input-not-absolute', { line: n, value }));
     const abs = resolve(value);
     let ls;
-    try { ls = await lstat(abs); } catch { return bad('input-missing', n, `${abs} does not exist.`); }
-    if (ls.isSymbolicLink()) return bad('input-symlink', n, `${abs} is a symlink — refused, never followed.`);
-    if (!ls.isFile()) return bad('input-not-file', n, `${abs} is not a file — each input line is one file.`);
+    try { ls = await lstat(abs); } catch { return bad(refuse('input-missing', { line: n, path: abs })); }
+    if (ls.isSymbolicLink()) return bad(refuse('input-symlink', { line: n, path: abs }));
+    if (!ls.isFile()) return bad(refuse('input-not-file', { line: n, path: abs }));
     const base = basename(abs);
-    if (ENV_FILE.test(base)) return bad('input-env-file', n, `${abs} is an environment file — refused by name, whatever it contains.`);
-    if (ls.size > RUBRIC_INPUT_MAX_BYTES) return bad('input-oversize', n, `${abs} is over the ${RUBRIC_INPUT_MAX_BYTES / (1024 * 1024)} MiB limit for a quoted input.`);
+    if (ENV_FILE.test(base)) return bad(refuse('input-env-file', { line: n, path: abs }));
+    if (ls.size > RUBRIC_INPUT_MAX_BYTES) return bad(refuse('input-oversize', { line: n, path: abs, sizeMb: overLimitMb(ls.size), maxMb: RUBRIC_INPUT_MAX_BYTES / 1048576 }));
     const buf = await readFile(abs);
-    try { utf8.decode(buf); } catch { return bad('input-not-utf8', n, `${abs} is not UTF-8 text — text files only for now.`); }
-    if (hasNulByte(buf)) return bad('input-not-text', n, `${abs} is not a text file — text files only for now.`);
+    try { utf8.decode(buf); } catch { return bad(refuse('input-not-utf8', { line: n, path: abs })); }
+    if (hasNulByte(buf)) return bad(refuse('input-not-text', { line: n, path: abs }));
     // two files with one name keep the line number in front, so neither overwrites the other under input/
     const name = names.has(base) ? `${n}-${base}` : base;
     names.add(name);
@@ -1544,29 +1573,29 @@ export async function refreezeUrlInputs({ into, fetchUrl = (u) => fetchPageText(
   const listRows = ticket === undefined ? [] : rows.filter((/** @type {any} */ r) => parseTicketList(r.url).ok);
   if (ticket !== undefined && listRows.length !== 1) {
     return { ok: false, error: listRows.length === 0
-      ? 'This job reads a ticket, but none of its Inputs is the issues or pulls page of a GitHub repository (owner/repo/issues or owner/repo/pulls). The run did not start. Nothing spent.'
-      : 'This job reads one ticket, but more than one of its Inputs is a GitHub issues or pulls address. The run did not start. Nothing spent.' };
+      ? refuse('run-start-input', 'no-ticket-list', {}).stop
+      : refuse('run-start-input', 'many-ticket-lists', {}).stop };
   }
   for (const row of rows) {
     if (ticket !== undefined && listRows[0] === row) {
       const t = await readTicket({ mcp: ticket.mcp, listUrl: row.url, number: ticket.number });
-      if (!t.ok) return { ok: false, error: `Input "${row.label}": ${t.error}. The run did not start. Nothing spent.` };
+      if (!t.ok) return { ok: false, error: refuse('run-start-input', 'failed', { label: row.label, error: t.error }).stop };
       fresh.push({ row, buf: Buffer.from(t.ticket.text, 'utf8'), ticket: t.ticket });
       continue;
     }
     const got = await fetchUrl(row.url);
-    if (!got.ok) return { ok: false, error: `Input "${row.label}": ${got.error}. The run did not start. Nothing spent.` };
+    if (!got.ok) return { ok: false, error: refuse('run-start-input', 'failed', { label: row.label, error: got.error }).stop };
     const leak = secretPatternNames(got.text);
-    if (leak.length) return { ok: false, error: `Input "${row.label}": the page at ${got.url} carries a known secret shape (${leak.join(', ')}) - refused, secrets never enter a job. The run did not start. Nothing spent.` };
+    if (leak.length) return { ok: false, error: refuse('run-start-input', 'secret', { label: row.label, url: got.url, names: leak.join(', ') }).stop };
     fresh.push({ row, buf: Buffer.from(got.text, 'utf8') });
   }
   for (const f of fresh) await writeFile(join(tree, f.row.rel), f.buf);
   const add = await git(tree, [...NO_HOOKS, 'add', '-A', '-f']);
-  if (!add.ok) return { ok: false, error: `the fresh page copy could not be staged: ${add.err}. The run did not start. Nothing spent.` };
+  if (!add.ok) return { ok: false, error: refuse('run-start-input', 'stage', { err: add.err }).stop };
   const commit = await git(tree, [...GIT_IDENTITY, ...NO_HOOKS, 'commit', '-q', '--allow-empty', '-m', 'bareloop: run start - fresh copy of the web inputs']);
-  if (!commit.ok) return { ok: false, error: `the fresh page copy could not be committed: ${commit.err}. The run did not start. Nothing spent.` };
+  if (!commit.ok) return { ok: false, error: refuse('run-start-input', 'commit', { err: commit.err }).stop };
   const head = await git(tree, ['rev-parse', 'HEAD']);
-  if (!head.ok) return { ok: false, error: `git rev-parse HEAD failed in ${tree}: ${head.err}. The run did not start. Nothing spent.` };
+  if (!head.ok) return { ok: false, error: refuse('run-start-input', 'read-commit', { dir: tree, err: head.err }).stop };
   const seed = head.out.trim();
   const byLabel = new Map(fresh.map((f) => [f.row.label, f.buf]));
   const ticketByLabel = new Map(fresh.filter((f) => f.ticket !== undefined).map((f) => [f.row.label, /** @type {import('./ticket.js').Ticket} */ (f.ticket)]));
@@ -1598,11 +1627,11 @@ export async function refreezeUrlInputs({ into, fetchUrl = (u) => fetchPageText(
  */
 export async function commitFrozenFiles(tree, message) {
   const add = await git(tree, [...NO_HOOKS, 'add', '-A', '-f']);
-  if (!add.ok) return { ok: false, error: `the files written at the run's start could not be staged: ${add.err}` };
+  if (!add.ok) return { ok: false, error: refuse('run-start-files', 'stage', { err: add.err }).stop };
   const commit = await git(tree, [...GIT_IDENTITY, ...NO_HOOKS, 'commit', '-q', '--allow-empty', '-m', message]);
-  if (!commit.ok) return { ok: false, error: `the files written at the run's start could not be committed: ${commit.err}` };
+  if (!commit.ok) return { ok: false, error: refuse('run-start-files', 'commit', { err: commit.err }).stop };
   const head = await git(tree, ['rev-parse', 'HEAD']);
-  if (!head.ok) return { ok: false, error: `git rev-parse HEAD failed in ${tree}: ${head.err}` };
+  if (!head.ok) return { ok: false, error: refuse('source-git-failed', 'read-new-commit', { dir: tree, details: head.err }).stop };
   return { ok: true, seed: head.out.trim() };
 }
 

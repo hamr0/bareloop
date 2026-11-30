@@ -35,10 +35,10 @@ import { appendMcpCheck, newestMcpChecks } from '../mcpchecks.js';
 import { countMcpUse } from '../mcpuse.js';
 import { MCP_PASS_ENV } from '../ticketmcp.js';
 import { readRunList } from '../runlist.js';
+import { refusalWords, guardRefusedLine } from '../refusalwords.js';
+import { sendJson } from './http.js';
 
-const BROKEN_CONFIG = 'Your settings file (config.json) cannot be read. Fix or remove it, then look again.';
 const MCP_CHECK_MS = 15000;
-const BAD_KEY = 'The key has a space or a line break in it. Fix it in your keys file, then reload keys.';
 
 /**
  * `openFolderSpawn` / `platform` are test seams for the Open keys folder button (a real caller passes
@@ -70,7 +70,7 @@ export function createSettingsRoutes(opts) {
   /** config.json, or a plain-words problem (never read as "nothing set"). @returns {{config: Record<string, any>, problem: string|null}} */
   function config() {
     const c = readConfig({ home: opts.home });
-    return c.problem ? { config: {}, problem: BROKEN_CONFIG } : { config: c.config, problem: null };
+    return c.problem ? { config: {}, problem: refusalWords('settings-read', 'config-broken', {}) } : { config: c.config, problem: null };
   }
   /** @param {string} refused @param {string} say @param {number} [status] */
   const refuse = (refused, say, status = 400) => ({ status, body: { ok: false, refused, say } });
@@ -83,8 +83,8 @@ export function createSettingsRoutes(opts) {
   function keyFor(slot, k) {
     if (k.unreadable) return { why: String(k.warning) };
     const value = k.env[slot];
-    if (value === undefined || value === '') return { why: 'No key set for this provider.' };
-    if (value !== 'null' && apiKeyProblem(value)) return { why: BAD_KEY };
+    if (value === undefined || value === '') return { why: refusalWords('settings-key', 'not-set', {}) };
+    if (value !== 'null' && apiKeyProblem(value)) return { why: refusalWords('settings-key', 'bad', {}) };
     return { key: /** @type {string} */ (usableKey(value)) };
   }
 
@@ -101,7 +101,7 @@ export function createSettingsRoutes(opts) {
     if (c.problem) return { ok: false, why: c.problem };
     const row = keyRows({ filled: [slot], config: c.config })[0];
     // the address comes first: a row with no address has nothing to send yet
-    if (row.baseUrl.trim() === '') return { ok: false, why: `Type a Base URL for ${slot} in Settings.` };
+    if (row.baseUrl.trim() === '') return { ok: false, why: refusalWords('settings-test', 'no-base-url', { slot }) };
     const kf = keyFor(slot, k);
     if (kf.why) return { ok: false, why: kf.why };
     const r = await listModels({ shape: row.provider, baseUrl: row.baseUrl, key: /** @type {string} */ (kf.key), fetchImpl });
@@ -124,7 +124,7 @@ export function createSettingsRoutes(opts) {
         const raw = k.env[r.envName];
         let keyStatus = 'not set';
         if (k.unreadable) keyStatus = 'refused — see above';
-        else if (raw && raw !== 'null' && apiKeyProblem(raw)) keyStatus = BAD_KEY;
+        else if (raw && raw !== 'null' && apiKeyProblem(raw)) keyStatus = refusalWords('settings-key', 'bad', {});
         else if (names.filled.includes(r.envName)) keyStatus = 'set in file';
         else if (names.shellOnly.includes(r.envName)) keyStatus = 'found in shell';
         const own = spend.tokensByModel[r.envName] ?? {};
@@ -151,12 +151,12 @@ export function createSettingsRoutes(opts) {
     const c = config();
     const k = keys();
     const slot = slotOf(body?.slot, c.config);
-    if (!slot) return refuse('unknown-provider', 'That provider is not known.');
-    if (c.problem) return refuse('config-broken', `${BROKEN_CONFIG} Nothing was saved.`);
+    if (!slot) return refuse('unknown-provider', refusalWords('settings-refused', 'unknown-provider', {}));
+    if (c.problem) return refuse('config-broken', refusalWords('settings-save', 'config-broken', {}));
     if (Object.hasOwn(body, 'cachedInPerM')) {
-      return refuse('bad-price', 'Cached input has no price of its own: it is priced as input. Nothing was saved.');
+      return refuse('bad-price', refusalWords('settings-save', 'cached-price', {}));
     }
-    if (typeof body.model !== 'string') return refuse('bad-model', 'Pick a model line. Nothing was saved.');
+    if (typeof body.model !== 'string') return refuse('bad-model', refusalWords('settings-save', 'pick-model', {}));
     const list = effectiveModels(slot, c.config).map((m) => ({ ...m }));
     /** @type {Record<string, any>|undefined} */
     let line = list.find((m) => m.model === body.model);
@@ -173,7 +173,7 @@ export function createSettingsRoutes(opts) {
       updateConfig({ models: { [slot]: list } }, { home: opts.home });
     } catch (e) {
       if (!(e instanceof ConfigError)) throw e;
-      return refuse('config-broken', `${BROKEN_CONFIG} Nothing was saved.`);
+      return refuse('config-broken', refusalWords('settings-save', 'config-broken', {}));
     }
     return reply(200, { ok: true, slot });
   }
@@ -182,25 +182,25 @@ export function createSettingsRoutes(opts) {
   function providerRoute(body) {
     const c = config();
     const slot = slotOf(body?.slot, c.config);
-    if (!slot) return refuse('unknown-provider', 'That provider is not known.');
-    if (c.problem) return refuse('config-broken', `${BROKEN_CONFIG} Nothing was saved.`);
+    if (!slot) return refuse('unknown-provider', refusalWords('settings-refused', 'unknown-provider', {}));
+    if (c.problem) return refuse('config-broken', refusalWords('settings-save', 'config-broken', {}));
     /** @type {Record<string, string>} */
-    const say = { shape: 'Pick an API shape from the list.', baseUrl: 'The Base URL must start with http:// or https://.', legacyMaxTokens: 'The legacy max_tokens tick must be on or off.' };
+    const say = { shape: refusalWords('settings-save', 'bad-shape', {}), baseUrl: refusalWords('settings-save', 'bad-base-url', {}), legacyMaxTokens: refusalWords('settings-save', 'bad-legacy-max-tokens', {}) };
     /** @type {Record<string, string|boolean|null>} */
     const patch = {};
     for (const key of Object.keys(say)) {
       if (!Object.hasOwn(body, key)) continue;
       const v = body[key];
       const clearUrl = key === 'baseUrl' && v === '';
-      if (!clearUrl && providerFieldProblem(key, v) !== null) return refuse('bad-provider', `${say[key]} Nothing was saved.`);
+      if (!clearUrl && providerFieldProblem(key, v) !== null) return refuse('bad-provider', say[key]);
       patch[key] = clearUrl ? null : (key === 'baseUrl' ? cleanBaseUrl(v) : v);
     }
-    if (Object.keys(patch).length === 0) return refuse('bad-provider', 'Nothing to save.');
+    if (Object.keys(patch).length === 0) return refuse('bad-provider', refusalWords('settings-save', 'nothing-to-save', {}));
     try {
       updateConfig({ keys: { [slot]: patch } }, { home: opts.home });
     } catch (e) {
       if (!(e instanceof ConfigError)) throw e;
-      return refuse('config-broken', `${BROKEN_CONFIG} Nothing was saved.`);
+      return refuse('config-broken', refusalWords('settings-save', 'config-broken', {}));
     }
     return reply(200, { ok: true, slot });
   }
@@ -214,7 +214,7 @@ export function createSettingsRoutes(opts) {
    */
   function openKeysFolder(body) {
     if (body !== null && typeof body === 'object' && Object.keys(body).length > 0) {
-      return Promise.resolve(refuse('no-path-allowed', 'The keys folder is opened from the panel\'s own settings; a path cannot be sent. Nothing was opened.'));
+      return Promise.resolve(refuse('no-path-allowed', refusalWords('settings-open', 'path-sent', {})));
     }
     const dir = keysHome(opts.home);
     const cannot = () => reply(200, { ok: true, opened: false, path: dir });
@@ -235,8 +235,8 @@ export function createSettingsRoutes(opts) {
   function mcpGet() {
     const src = sources();
     const names = [...new Set(src.places.flatMap((p) => p.servers.map((x) => x.name)))];
-    const use = countMcpUse(readRunList({ home: opts.home }).rows, names);
-    const checks = newestMcpChecks(opts.home);
+    const { use, skipped: useSkipped } = countMcpUse(readRunList({ home: opts.home }).rows, names);
+    const { checks, skipped: checksSkipped } = newestMcpChecks(opts.home);
     const places = src.places.map((p) => ({
       path: p.path,
       added: p.added,
@@ -250,32 +250,33 @@ export function createSettingsRoutes(opts) {
           shadowedBy: x.shadowedBy,
           check: c === null ? null : (c.ok === true && Array.isArray(c.tools)
             ? { at: c.at, ok: true, tools: c.tools.map((/** @type {any} */ t) => ({ name: String(t?.name), hint: t?.hint === 'read-only' ? 'read-only' : null })) }
-            : { at: c.at, ok: false, error: typeof c.error === 'string' ? c.error : 'The check failed.' }),
+            : { at: c.at, ok: false, error: typeof c.error === 'string' ? c.error : refusalWords('settings-check', 'failed', {}) }),
           use: x.remote || x.shadowedBy !== null || !u ? null : { calls: u.calls, runs: u.runs, last: u.last, denied: u.denied, tools: Object.fromEntries(u.tools) },
         };
       }),
     }));
-    return reply(200, { ok: true, problem: src.problem, places });
+    const unread = useSkipped + checksSkipped;
+    return reply(200, { ok: true, problem: src.problem, places, note: unread > 0 ? refusalWords('jsonl-read', 'store-note', { skipped: unread, store: 'mcp' }) : null });
   }
 
   /** the plain sentence for a failed `check tools`; the library's own message can hold the start command, so it is never passed on @param {any} e */
   function checkFailure(e) {
-    if (e?.context?.timeout === true) return 'The server did not answer in time.';
-    if (e?.context?.spawnError === true) return 'The server did not start.';
-    if (e?.context?.notFound === true) return 'The server is not in the list any more.';
-    return 'The check failed.';
+    if (e?.context?.timeout === true) return refusalWords('settings-check', 'no-answer', {});
+    if (e?.context?.spawnError === true) return refusalWords('settings-check', 'not-started', {});
+    if (e?.context?.notFound === true) return refusalWords('settings-check', 'gone', {});
+    return refusalWords('settings-check', 'failed', {});
   }
 
   /** The one place a press starts a server: ONLY from this POST (never a page load or a GET), that one server, once, with the same start options as a run. @param {any} body */
   async function mcpCheck(body) {
     const server = body?.server;
-    if (typeof server !== 'string' || server === '') return refuse('bad-server', 'Pick an MCP to check. Nothing was started.');
+    if (typeof server !== 'string' || server === '') return refuse('bad-server', refusalWords('settings-check', 'pick-one', {}));
     const place = sources().places.find((p) => p.servers.some((x) => x.name === server));
     const row = place?.servers.find((x) => x.name === server);
-    if (!place || !row) return refuse('unknown-mcp', 'That MCP is not in the list. Nothing was started.');
-    if (row.remote) return refuse('remote-mcp', 'A remote server is not supported yet. Nothing was started.');
-    if (row.shadowedBy !== null) return refuse('shadowed-mcp', 'An earlier path has an MCP with this name, so this one is not used. Nothing was started.');
-    if (checking.has(server)) return refuse('already-checking', 'That MCP is being checked right now.', 409);
+    if (!place || !row) return refuse('unknown-mcp', refusalWords('settings-check', 'not-listed', {}));
+    if (row.remote) return refuse('remote-mcp', refusalWords('settings-check', 'remote', { server }));
+    if (row.shadowedBy !== null) return refuse('shadowed-mcp', refusalWords('settings-check', 'shadowed', {}));
+    if (checking.has(server)) return refuse('already-checking', refusalWords('settings-check', 'already-checking', {}), 409);
     checking.add(server);
     const line = { server, path: place.path, at: new Date(opts.now ? opts.now() : Date.now()).toISOString() };
     try {
@@ -290,7 +291,7 @@ export function createSettingsRoutes(opts) {
       try {
         appendMcpCheck(opts.home, entry);
       } catch {
-        return refuse('log-failed', 'The check ran but its result could not be saved.', 500);
+        return refuse('log-failed', refusalWords('settings-check', 'log-failed', {}), 500);
       }
       return reply(200, { ok: true, checked: entry.ok });
     } finally {
@@ -304,16 +305,16 @@ export function createSettingsRoutes(opts) {
     // the person may type `~/x`; the config keeps absolute paths only (`mcpPathProblem`), so it is written out first
     const typed = typeof raw === 'string' ? expandMcpPath(raw, opts.mcpHome) : raw;
     const why = mcpPathProblem([typed]);
-    if (why) return refuse('bad-path', `${why} Nothing was saved.`);
+    if (why) return refuse('bad-path', refusalWords('settings-save', 'bad-path', { why }));
     const c = config();
-    if (c.problem) return refuse('config-broken', `${BROKEN_CONFIG} Nothing was saved.`);
+    if (c.problem) return refuse('config-broken', refusalWords('settings-save', 'config-broken', {}));
     const list = Array.isArray(c.config.mcpPaths) ? c.config.mcpPaths : [];
-    if (DEFAULT_MCP_PLACES(opts.mcpHome).includes(typed) || list.includes(typed)) return refuse('path-listed', 'That path is already in the list. Nothing was saved.');
+    if (DEFAULT_MCP_PLACES(opts.mcpHome).includes(typed) || list.includes(typed)) return refuse('path-listed', refusalWords('settings-save', 'path-listed', {}));
     try {
       updateConfig({ mcpPaths: [...list, typed] }, { home: opts.home });
     } catch (e) {
       if (!(e instanceof ConfigError)) throw e;
-      return refuse('config-broken', `${BROKEN_CONFIG} Nothing was saved.`);
+      return refuse('config-broken', refusalWords('settings-save', 'config-broken', {}));
     }
     return reply(200, { ok: true, path: typed });
   }
@@ -321,16 +322,16 @@ export function createSettingsRoutes(opts) {
   /** @param {any} body */
   function mcpPathRemove(body) {
     const c = config();
-    if (c.problem) return refuse('config-broken', `${BROKEN_CONFIG} Nothing was saved.`);
+    if (c.problem) return refuse('config-broken', refusalWords('settings-save', 'config-broken', {}));
     const list = Array.isArray(c.config.mcpPaths) ? c.config.mcpPaths : [];
     const typed = typeof body?.path === 'string' ? expandMcpPath(body.path, opts.mcpHome) : null;
-    if (typed === null || !list.includes(typed)) return refuse('path-unknown', 'That path is not one you added. Nothing was changed.');
+    if (typed === null || !list.includes(typed)) return refuse('path-unknown', refusalWords('settings-save', 'path-unknown', {}));
     const next = list.filter((/** @type {string} */ p) => p !== typed);
     try {
       updateConfig({ mcpPaths: next.length ? next : null }, { home: opts.home });
     } catch (e) {
       if (!(e instanceof ConfigError)) throw e;
-      return refuse('config-broken', `${BROKEN_CONFIG} Nothing was saved.`);
+      return refuse('config-broken', refusalWords('settings-save', 'config-broken', {}));
     }
     return reply(200, { ok: true });
   }
@@ -349,12 +350,12 @@ export function createSettingsRoutes(opts) {
     if (pathname === '/api/settings/mcp-path') return mcpPathAdd(body);
     if (pathname === '/api/settings/mcp-path-remove') return mcpPathRemove(body);
     return listFor(body?.slot).then((r) => {
-      if ('unknown' in r) return refuse('unknown-provider', 'That provider is not known.');
+      if ('unknown' in r) return refuse('unknown-provider', refusalWords('settings-refused', 'unknown-provider', {}));
       if (pathname === '/api/settings/test') return reply(200, r.ok ? { ok: true, ms: r.ms } : r);
       // /api/settings/models
       if (!r.ok) return reply(200, r);
       const ids = r.models;
-      return reply(200, ids.length === 0 ? { ok: false, why: 'The provider did not list any models.' } : { ok: true, models: ids });
+      return reply(200, ids.length === 0 ? { ok: false, why: refusalWords('settings-test', 'no-models', {}) } : { ok: true, models: ids });
     });
   }
 
@@ -367,13 +368,9 @@ export function createSettingsRoutes(opts) {
    */
   function handle(req, res, pathname, body) {
     if (!pathname.startsWith('/api/settings')) return false;
-    const send = (/** @type {number} */ code, /** @type {any} */ obj) => {
-      const text = JSON.stringify(obj);
-      res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(text) });
-      res.end(text);
-    };
+    const send = (/** @type {number} */ code, /** @type {any} */ obj) => sendJson(res, code, obj);
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
-    if (!guard.ok) { send(403, { ok: false, error: `refused — ${guard.reason}` }); return true; }
+    if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
 
     if (pathname === '/api/settings/money') {
       if (req.method === 'GET') {
@@ -410,7 +407,7 @@ export function createSettingsRoutes(opts) {
         const raw = body.monthlyLimitUsd;
         const limit = raw === null || raw === '' ? null : Number(raw);
         if (limit !== null && !(Number.isFinite(limit) && limit > 0)) {
-          send(400, { ok: false, error: 'the monthly limit must be a number above 0 (leave it blank for no limit)' });
+          send(400, { ok: false, error: refusalWords('settings-money', 'bad-limit', {}) });
           return true;
         }
         try {
@@ -447,7 +444,7 @@ export function createSettingsRoutes(opts) {
       return true;
     }
 
-    const r = refuse('no-such-settings-route', 'Settings cannot do that. Keys are typed into your keys file by hand.', 404);
+    const r = refuse('no-such-settings-route', refusalWords('settings-refused', 'no-such-route', {}), 404);
     send(r.status, r.body);
     return true;
   }

@@ -48,7 +48,7 @@ test('runReviewPick: books its call, one retry on a malformed reply, then absent
   assert.equal(dead.answer, 'absent');
   assert.match(dead.reason, /not readable twice/);
   const capped = await runReviewPick({ ...base, ceilingUsd: 0, createLoop: loopOf([kind('review')]) });
-  assert.deepEqual([capped.answer, /spend ceiling/.test(String(capped.reason))], ['absent', true], 'the cap binds: no question, the D flow');
+  assert.deepEqual([capped.answer, /spend cap/.test(String(capped.reason))], ['absent', true], 'the cap binds: no question, the D flow');
 });
 
 test('chooseRoad: ONLY a green job on a repo source with job lines is asked; a review takes the rubric road (soft-green, the text language); a change returns nothing the D flow reads', async () => {

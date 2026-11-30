@@ -5,12 +5,13 @@
 //   `parseShapeAnswer`  strict: one JSON object `{"shapes":[...]}`, nothing else, no repair;
 //   `runShapeLook`      the sibling of `runSheetLook`: the same call, book, retry and spend plumbing (the cap is checked BEFORE the call, a 429 waits the vendor's stated time once, a transport failure is retried once and the failed
 //                       attempt is booked UNPRICED, each call's scrubbed answer rides `onCall`); an unreadable answer twice is ABSENT in plain words (the caller does not let that stop the draft: it goes on without a shape).
-import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
+import { scrubRaw, tallyCalls, capStop, callCasualty, bookCall } from './text.js';
 import { redactSecrets } from './validate.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
 import { AUTHOR_CALL_TIMEOUT_MS, AUTHOR_SCOUT_MAX_TOKENS, SURVEY_CAUSES } from './authorscout.js';
-import { MAP_UNREADABLE, defaultLoop } from './pagemap.js';
+import { defaultLoop } from './pagemap.js';
+import { refusalWords } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 import { SHAPE_KINDS, SHAPE_OPTION_VALUES, NAME_MAX_CHARS } from './shapemenu.js';
 
@@ -95,13 +96,7 @@ export async function runShapeLook({
   const calls = [];
   /** @type {ReturnType<typeof scrubRaw>[]} */
   const raws = [];
-  const record = (/** @type {any} */ r, /** @type {number} */ attempt) => {
-    const call = { label: SHAPE_CALL_LABEL, ...priceOf(r) };
-    calls.push(call);
-    const raw = scrubRaw({ label: SHAPE_CALL_LABEL, attempt, text: r?.text });
-    raws.push(raw);
-    onCall({ ...call, raw: raw.text, ...(r?.thinkingStatus === undefined ? {} : { thinkingStatus: r.thinkingStatus }) });
-  };
+  const record = (/** @type {any} */ r, /** @type {number} */ attempt) => bookCall({ label: SHAPE_CALL_LABEL, r, attempt, calls, raws, onCall });
   const absent = (/** @type {string} */ reason, /** @type {string} */ cause, /** @type {'cap-halt'|'pricing-red'|null} */ budgetStop = null) => ({ state: /** @type {'ABSENT'} */ ('ABSENT'), shapes: [], reason, cause, raws, calls, budgetStop });
   const content = shapeLookPrompt({ jobLines, lineNums, texts, left, have });
   let transportRetried = false;
@@ -110,7 +105,7 @@ export async function runShapeLook({
   for (;;) {
     // the cap is checked BEFORE every call, never inside one
     const halt = capStop({ ceilingUsd, ...tallyCalls([...priorCalls, ...calls]) });
-    if (halt) return absent(halt === 'cap-halt' ? `the AI's look at the shape of the answer was not made: the $${ceilingUsd} ceiling was already spent` : 'the AI\'s look at the shape of the answer was not made: spend could not be priced, so the ceiling could not be enforced', SURVEY_CAUSES.NOT_FUNDED, halt);
+    if (halt) return absent(halt === 'cap-halt' ? refusalWords('shape-look', 'spend-cap', { ceilingUsd }) : refusalWords('shape-look', 'unpriced', {}), SURVEY_CAUSES.NOT_FUNDED, halt);
     attempts += 1;
     const loop = createLoop({ system: SHAPE_SYSTEM, onLlmResult: undefined, provider, ...priced });
     /** @type {any} */
@@ -127,12 +122,12 @@ export async function runShapeLook({
       // the failed attempt may already be billed: it is booked UNPRICED, so the spend stays "not complete" (never a $0)
       record({ error: casualty }, attempts);
       if (!transportRetried) { transportRetried = true; continue; }
-      return absent(`the call about the shape of the answer failed: ${redactSecrets(casualty)}`, SURVEY_CAUSES.CALL_FAILED);
+      return absent(refusalWords('shape-look', 'call-failed', { error: redactSecrets(casualty) }), SURVEY_CAUSES.CALL_FAILED);
     }
     record(r, attempts);
-    if (r?.error && !isOutputCutOff(r)) return absent(`the call about the shape of the answer failed: ${redactSecrets(String(r.error))}`, SURVEY_CAUSES.CALL_FAILED);
+    if (r?.error && !isOutputCutOff(r)) return absent(refusalWords('shape-look', 'call-failed', { error: redactSecrets(String(r.error)) }), SURVEY_CAUSES.CALL_FAILED);
     const parsed = isOutputCutOff(r) ? { ok: false } : parseShapeAnswer(r?.text);
     if (parsed.ok) return { state: 'PRESENT', shapes: /** @type {any} */ (parsed).shapes, reason: null, cause: null, raws, calls, budgetStop: null };
-    if (attempts >= 2) return absent(MAP_UNREADABLE.replace('about the page', 'about the shape of the answer'), SURVEY_CAUSES.UNPARSEABLE);
+    if (attempts >= 2) return absent(refusalWords('map-unreadable', '', { subject: 'the shape of the answer' }), SURVEY_CAUSES.UNPARSEABLE);
   }
 }

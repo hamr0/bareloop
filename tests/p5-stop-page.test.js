@@ -40,7 +40,7 @@ test('page: a LIVE run shows [Stop]; once asked (or the server says stopping) it
 
 test('page: the run card carries [Resume] only when the engine would accept it; a green or refused run has no action', () => {
   const { render, bar } = load();
-  const ended = { reason: 'You stopped it.', next: 'Resume.', actions: [{ id: 'resume', label: 'Resume' }] };
+  const ended = { reason: 'You pressed Stop.', next: 'Resume.', actions: [{ id: 'resume', label: 'Resume' }] };
   render({ runid: 'r2', live: false, died: false, ended, resume: { budgetUsd: 4 } });
   assert.match(bar.innerHTML, /data-testid="btn-resume-run">Resume</);
   assert.doesNotMatch(bar.innerHTML, /btn-reuse/, 'a stopped (not green) run has no Reuse workflow');

@@ -59,6 +59,7 @@
 // imported from the arbiter's shell, never re-spelled — two inventories are
 // two instruments.
 
+import { refusalWords } from './refusalwords.js';
 import { REPO_LABEL } from './sourcedefaults.js';
 import { CHECK_LIMIT_MS, DEFAULT_TIMEOUT_MS, MAX_BUFFER, STOP_FAULTS, boxMembers, git, sh, stageEnv } from './shell.js';
 import { namedFilesText } from './repocite.js';
@@ -69,7 +70,7 @@ import { readFile, stat, lstat, mkdtemp, rm, symlink, realpath, readdir } from '
 import { tmpdir } from 'node:os';
 import { join, sep, dirname, relative } from 'node:path';
 import { globToPrefix, isNonEmptyString } from './validate.js';
-import { gradeStep, stepFileRel, STEP_MAX_BYTES, citedLabels, sha256Of } from './rubricstep.js';
+import { gradeStep, stepFileRel, STEP_MAX_BYTES, stepFileOf, citedLabels, sha256Of } from './rubricstep.js';
 import { readStageSheets } from './sheetrun.js';
 import { rowResultsOf } from './rowresults.js';
 
@@ -104,7 +105,7 @@ export const GAP_TRIM_MARKER = 'gap trimmed:';
  * @returns {string}
  */
 export function checkRunningNote({ elapsedMs }) {
-  return `Tests are still running (${Math.floor(elapsedMs / 60_000)} min so far).`;
+  return refusalWords('check-limit', 'running', { minutes: Math.floor(elapsedMs / 60_000) });
 }
 /**
  * A check that hit the limit, in plain words (hamr, 2026-11-21). `limitMs` is the limit that really bound the check (the one limit, or the
@@ -112,7 +113,7 @@ export function checkRunningNote({ elapsedMs }) {
  * @param {number} limitMs @returns {string}
  */
 export function checkTimedOutText(limitMs) {
-  return `Your tests did not finish inside ${checkLimitSpan(limitMs)}, so bareloop could not see where they start. Nothing ran and no run money was spent.`;
+  return refusalWords('check-limit', 'not-finished', { span: checkLimitSpan(limitMs) });
 }
 /** a check limit as a span of words ("30 minutes", "45 seconds") @param {number} limitMs @returns {string} */
 export function checkLimitSpan(limitMs) {
@@ -126,7 +127,7 @@ export function checkLimitSpan(limitMs) {
  * @param {number} [limitMs]
  */
 export function checkTimeoutWords(limitMs) {
-  return `Your tests did not finish inside ${checkLimitSpan(typeof limitMs === 'number' ? limitMs : CHECK_LIMIT_MS)}, so nothing was judged. Resume runs them again.`;
+  return refusalWords('check-limit', 'run-tab', { span: checkLimitSpan(typeof limitMs === 'number' ? limitMs : CHECK_LIMIT_MS) });
 }
 
 /** an untracked file larger than this is not scanned line-by-line; the skip
@@ -298,7 +299,7 @@ class Gap {
     if (this.lines.length <= this.cap) return this.lines.map(p);
     const kept = this.lines.slice(0, this.cap - 1);
     const withheld = this.lines.length - kept.length;
-    return [...kept.map(p), p(`[${GAP_TRIM_MARKER} ${withheld} of ${this.lines.length} lines withheld — the cap is ${this.cap}]`)];
+    return [...kept.map(p), p(refusalWords('gap', 'trimmed', { marker: GAP_TRIM_MARKER, withheld, total: this.lines.length, cap: this.cap }))];
   }
 }
 
@@ -315,10 +316,10 @@ class Gap {
  */
 export async function seedAtHead(workdir) {
   const r = await git(workdir, ['rev-parse', 'HEAD']);
-  if (!r.ok) return { stop: `INSTRUMENT: could not read HEAD in ${workdir}: ${String(r.err).trim()}`, seedRef: null };
+  if (!r.ok) return { stop: refusalWords('instrument', 'head-unreadable', { workdir, err: r.err }), seedRef: null };
   const sha = r.out.trim().split('\n')[0].trim();
   if (!/^[0-9a-f]{7,64}$/.test(sha)) {
-    return { stop: `INSTRUMENT: git rev-parse HEAD in ${workdir} did not return a commit sha`, seedRef: null };
+    return { stop: refusalWords('instrument', 'head-not-sha', { workdir }), seedRef: null };
   }
   return { stop: null, seedRef: sha };
 }
@@ -340,7 +341,7 @@ export async function seedListing(workdir, seedRef) {
   // (`"caf\303\251.js"`), so a listing entry would never equal the path on disk (F276 gap c).
   const r = await git(workdir, ['ls-tree', '-r', '-z', '--name-only', seedRef]);
   if (!r.ok) {
-    return { stop: `INSTRUMENT: git ls-tree -r ${seedRef} failed in ${workdir}: ${String(r.err).trim()}`, files: null };
+    return { stop: refusalWords('instrument', 'ls-tree-failed', { seedRef, workdir, err: r.err }), files: null };
   }
   return { stop: null, files: r.out.split('\0').filter(Boolean) };
 }
@@ -406,11 +407,11 @@ export const ARBITER_BOOK_STORES = Object.freeze([SMOKE_STORE, LITECTX_STORE]);
  */
 export async function changedSet(workdir, seedRef) {
   const verify = await git(workdir, ['rev-parse', '--verify', `${seedRef}^{commit}`]);
-  if (!verify.ok) return { stop: `INSTRUMENT: the seed commit "${seedRef}" does not exist in ${workdir}`, fault: STOP_FAULTS.FAILED };
+  if (!verify.ok) return { stop: refusalWords('instrument', 'seed-missing', { seedRef, workdir }), fault: STOP_FAULTS.FAILED };
   const d = await git(workdir, ['diff', '--name-only', seedRef]);
-  if (!d.ok) return { stop: `INSTRUMENT: git diff against "${seedRef}" failed: ${String(d.err).trim()}`, fault: d.fault };
+  if (!d.ok) return { stop: refusalWords('instrument', 'diff-failed', { seedRef, err: d.err }), fault: d.fault };
   const u = await git(workdir, ['ls-files', '--others', '--exclude-standard']);
-  if (!u.ok) return { stop: `INSTRUMENT: git ls-files --others failed: ${String(u.err).trim()}`, fault: u.fault };
+  if (!u.ok) return { stop: refusalWords('instrument', 'untracked-failed', { err: u.err }), fault: u.fault };
   const split = (/** @type {string} */ s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
   /** @type {{path: string, book: string}[]} */
   const excluded = [];
@@ -509,19 +510,19 @@ export async function addedLines(workdir, seedRef, rel, { untracked = false } = 
     // loud — returning note:null here made an unscannable file read as clean.
     try { st = await stat(abs); } catch (e) {
       const code = String(/** @type {any} */ (e)?.code ?? /** @type {any} */ (e)?.message ?? e);
-      return { stop: null, lines: [], note: `${rel}: could not stat (${code}) — NOT scanned` };
+      return { stop: null, lines: [], note: refusalWords('close-scan', 'stat', { rel, code }) };
     }
     if (!st.isFile()) return { stop: null, lines: [], note: null };
-    if (st.size > MAX_SCAN_BYTES) return { stop: null, lines: [], note: `${rel}: ${st.size}B exceeds the ${MAX_SCAN_BYTES}B scan cap — NOT scanned` };
+    if (st.size > MAX_SCAN_BYTES) return { stop: null, lines: [], note: refusalWords('close-scan', 'too-big', { rel, size: st.size, max: MAX_SCAN_BYTES }) };
     let buf;
-    try { buf = await readFile(abs); } catch (e) { return { stop: `INSTRUMENT: ${rel} could not be read: ${String(/** @type {any} */ (e)?.message ?? e)}`, fault: STOP_FAULTS.CRASHED }; }
-    if (buf.includes(0)) return { stop: null, lines: [], note: `${rel}: binary — NOT scanned` };
+    try { buf = await readFile(abs); } catch (e) { return { stop: refusalWords('instrument', 'file-unreadable', { rel, message: String(/** @type {any} */ (e)?.message ?? e) }), fault: STOP_FAULTS.CRASHED }; }
+    if (buf.includes(0)) return { stop: null, lines: [], note: refusalWords('close-scan', 'binary', { rel }) };
     return { stop: null, lines: buf.toString('utf8').split('\n').map((text, i) => ({ n: i + 1, text })), note: null };
   }
   const d = await git(workdir, ['diff', '-U0', '--no-color', seedRef, '--', rel]);
   // `ok` IS `code === 0` (see `git`), and a spawn fault comes back `code: null`,
   // so a second `code !== 0` clause was a tautology reading as a live guard.
-  if (!d.ok) return { stop: `INSTRUMENT: git diff -U0 for ${rel} failed: ${String(d.err).trim()}`, fault: d.fault };
+  if (!d.ok) return { stop: refusalWords('instrument', 'file-diff-failed', { rel, err: d.err }), fault: d.fault };
   /** @type {{n: number, text: string}[]} */
   const lines = [];
   let n = 0;
@@ -562,7 +563,7 @@ function underPrefix(rel, prefix) {
  * ordinary python monorepo shape), mypy printed every error as
  * `src/aurora_spawner/...`, the declared scope said
  * `packages/spawner/src/aurora_spawner/`, and a lexical matcher dropped all 16
- * REAL error lines — 0 against a baseline of 0 is a fake green, and only the
+ * REAL error lines — 0 versus a baseline of 0 is a fake green, and only the
  * crash-stop caught it.
  *
  * `fs.realpathSync` and nothing else: lexical `..` resolution (and
@@ -679,12 +680,12 @@ function linePath(line, workdir) {
  * @returns {{count: number, red: string|null}}
  */
 export function regexGroups(src) {
-  if (typeof src !== 'string' || src === '') return { count: 0, red: 'a regular expression, as a string' };
+  if (typeof src !== 'string' || src === '') return { count: 0, red: refusalWords('parser-red', 'regex-string', {}) };
   try {
     const m = new RegExp(`${src}|`).exec('');
     return { count: (m?.length ?? 1) - 1, red: null };
   } catch (e) {
-    return { count: 0, red: `/${src}/ is not a valid regular expression: ${String(/** @type {any} */ (e)?.message ?? e)}` };
+    return { count: 0, red: refusalWords('parser-red', 'regex-invalid', { src, message: String(/** @type {any} */ (e)?.message ?? e) }) };
   }
 }
 
@@ -712,30 +713,30 @@ export function normalizeParser(parser, at = 'parser') {
   const reds = [];
   const red = (/** @type {string} */ path, /** @type {string} */ detail, code = 'invalid-value') => reds.push({ code, path, detail });
   if (parser === null || typeof parser !== 'object' || Array.isArray(parser)) {
-    red(at, 'a parser object: {terms:[...]} or the short form {lineMatch, capture?}', 'missing-field');
+    red(at, refusalWords('parser-red', 'object', {}), 'missing-field');
     return { ok: false, reds, terms: null };
   }
   const hasTerms = Object.hasOwn(parser, 'terms');
   const hasShort = Object.hasOwn(parser, 'lineMatch');
   if (hasTerms && hasShort) {
-    red(at, 'a parser declares EITHER terms or the short form lineMatch — never both');
+    red(at, refusalWords('parser-red', 'both', {}));
     return { ok: false, reds, terms: null };
   }
   /** @type {any[]} */
   let raw;
   if (hasShort) {
-    for (const k of Object.keys(parser)) if (!['lineMatch', 'capture'].includes(k)) red(`${at}.${k}`, 'the short form takes lineMatch and capture only');
+    for (const k of Object.keys(parser)) if (!['lineMatch', 'capture'].includes(k)) red(`${at}.${k}`, refusalWords('parser-red', 'short-form', {}));
     raw = [{ lineMatch: parser.lineMatch, ...(Object.hasOwn(parser, 'capture') ? { capture: parser.capture } : {}), sign: 1, aggregate: 'first', region: 'whole-output' }];
   } else if (hasTerms) {
-    for (const k of Object.keys(parser)) if (k !== 'terms') red(`${at}.${k}`, 'the long form takes terms only');
+    for (const k of Object.keys(parser)) if (k !== 'terms') red(`${at}.${k}`, refusalWords('parser-red', 'long-form', {}));
     if (!Array.isArray(parser.terms) || parser.terms.length === 0) {
-      red(`${at}.terms`, 'a non-empty array of terms');
+      red(`${at}.terms`, refusalWords('parser-red', 'terms-array', {}));
       return { ok: false, reds, terms: null };
     }
-    if (parser.terms.length > MAX_TERMS) red(`${at}.terms`, `${parser.terms.length} terms exceeds the ceiling of ${MAX_TERMS}`);
+    if (parser.terms.length > MAX_TERMS) red(`${at}.terms`, refusalWords('parser-red', 'too-many-terms', { count: parser.terms.length, max: MAX_TERMS }));
     raw = parser.terms;
   } else {
-    red(at, 'a parser object: {terms:[...]} or the short form {lineMatch, capture?}', 'missing-field');
+    red(at, refusalWords('parser-red', 'object', {}), 'missing-field');
     return { ok: false, reds, terms: null };
   }
 
@@ -743,8 +744,8 @@ export function normalizeParser(parser, at = 'parser') {
   const terms = [];
   raw.forEach((t, i) => {
     const p = `${at}${hasShort ? '' : `.terms[${i}]`}`;
-    if (t === null || typeof t !== 'object' || Array.isArray(t)) { red(p, 'a term object'); return; }
-    for (const k of Object.keys(t)) if (!['lineMatch', 'capture', 'sign', 'aggregate', 'region'].includes(k)) red(`${p}.${k}`, 'a term takes lineMatch, capture, sign, aggregate, region');
+    if (t === null || typeof t !== 'object' || Array.isArray(t)) { red(p, refusalWords('parser-red', 'term-object', {})); return; }
+    for (const k of Object.keys(t)) if (!['lineMatch', 'capture', 'sign', 'aggregate', 'region'].includes(k)) red(`${p}.${k}`, refusalWords('parser-red', 'term-keys', {}));
     const groups = regexGroups(t.lineMatch);
     if (groups.red) { red(`${p}.lineMatch`, groups.red); return; }
     // capture defaults to group 1; a pattern with NO group tallies 1 per match,
@@ -752,8 +753,8 @@ export function normalizeParser(parser, at = 'parser') {
     const capture = Object.hasOwn(t, 'capture') && t.capture !== null && t.capture !== undefined
       ? t.capture
       : (groups.count === 0 ? null : 1);
-    if (capture !== null && !(Number.isInteger(capture) && capture >= 0)) { red(`${p}.capture`, 'a non-negative integer capture-group index'); return; }
-    if (capture !== null && capture > groups.count) { red(`${p}.capture`, `group ${capture} does not exist — /${t.lineMatch}/ has ${groups.count} capture group(s)`); return; }
+    if (capture !== null && !(Number.isInteger(capture) && capture >= 0)) { red(`${p}.capture`, refusalWords('parser-red', 'capture-index', {})); return; }
+    if (capture !== null && capture > groups.count) { red(`${p}.capture`, refusalWords('parser-red', 'group-missing', { group: capture, pattern: t.lineMatch, count: groups.count })); return; }
     const sign = Object.hasOwn(t, 'sign') ? t.sign : undefined;
     if (!SIGNS.includes(sign)) { red(`${p}.sign`, `one of ${SIGNS.join(' | ')}`, Object.hasOwn(t, 'sign') ? 'invalid-value' : 'missing-field'); return; }
     const aggregate = Object.hasOwn(t, 'aggregate') ? t.aggregate : undefined;
@@ -766,11 +767,11 @@ export function normalizeParser(parser, at = 'parser') {
       const ag = regexGroups(rawRegion.anchor);
       if (ag.red) { red(`${p}.region.anchor`, ag.red); return; }
       const rc = Object.hasOwn(rawRegion, 'capture') && rawRegion.capture !== null ? rawRegion.capture : 0;
-      if (!(Number.isInteger(rc) && rc >= 0)) { red(`${p}.region.capture`, 'a non-negative integer capture-group index (0 = the whole anchor match)'); return; }
-      if (rc > ag.count) { red(`${p}.region.capture`, `group ${rc} does not exist — /${rawRegion.anchor}/ has ${ag.count} capture group(s)`); return; }
-      for (const k of Object.keys(rawRegion)) if (!['anchor', 'capture'].includes(k)) red(`${p}.region.${k}`, 'a region takes anchor and capture only');
+      if (!(Number.isInteger(rc) && rc >= 0)) { red(`${p}.region.capture`, refusalWords('parser-red', 'region-capture-index', {})); return; }
+      if (rc > ag.count) { red(`${p}.region.capture`, refusalWords('parser-red', 'group-missing', { group: rc, pattern: rawRegion.anchor, count: ag.count })); return; }
+      for (const k of Object.keys(rawRegion)) if (!['anchor', 'capture'].includes(k)) red(`${p}.region.${k}`, refusalWords('parser-red', 'region-keys', {}));
       region = { anchor: rawRegion.anchor, capture: rc };
-    } else { red(`${p}.region`, '"whole-output" or {anchor, capture}', Object.hasOwn(t, 'region') ? 'invalid-value' : 'missing-field'); return; }
+    } else { red(`${p}.region`, refusalWords('parser-red', 'region', {}), Object.hasOwn(t, 'region') ? 'invalid-value' : 'missing-field'); return; }
     terms.push({ lineMatch: t.lineMatch, capture, sign, aggregate, region });
   });
 
@@ -851,18 +852,18 @@ export function parseValue(output, terms, { scope = null, workdir = '' } = {}) {
     let region = output;
     if (t.region !== 'whole-output') {
       let anchor;
-      try { anchor = new RegExp(t.region.anchor, 'm'); } catch (e) { return { stop: `INSTRUMENT: term ${i} region anchor /${t.region.anchor}/ is not a valid regex: ${String(/** @type {any} */ (e)?.message ?? e)}`, fault: STOP_FAULTS.CRASHED }; }
+      try { anchor = new RegExp(t.region.anchor, 'm'); } catch (e) { return { stop: refusalWords('instrument', 'anchor-invalid', { i, anchor: t.region.anchor, message: String(/** @type {any} */ (e)?.message ?? e) }), fault: STOP_FAULTS.CRASHED }; }
       const m = anchor.exec(output);
-      if (!m) return { stop: `INSTRUMENT: term ${i} region anchor /${t.region.anchor}/ matched nothing — the region the number lives in could not be located`, fault: STOP_FAULTS.CRASHED };
+      if (!m) return { stop: refusalWords('instrument', 'anchor-unmatched', { i, anchor: t.region.anchor }), fault: STOP_FAULTS.CRASHED };
       const got = m[t.region.capture];
-      if (typeof got !== 'string') return { stop: `INSTRUMENT: term ${i} region anchor matched but capture group ${t.region.capture} did not participate`, fault: STOP_FAULTS.CRASHED };
+      if (typeof got !== 'string') return { stop: refusalWords('instrument', 'anchor-capture-missing', { i, capture: t.region.capture }), fault: STOP_FAULTS.CRASHED };
       region = got;
     }
 
     // 2. collect matches line by line, so the scope filter can read each
     //    line's own path
     let re;
-    try { re = new RegExp(t.lineMatch, 'g'); } catch (e) { return { stop: `INSTRUMENT: term ${i} lineMatch /${t.lineMatch}/ is not a valid regex: ${String(/** @type {any} */ (e)?.message ?? e)}`, fault: STOP_FAULTS.CRASHED }; }
+    try { re = new RegExp(t.lineMatch, 'g'); } catch (e) { return { stop: refusalWords('instrument', 'linematch-invalid', { i, lineMatch: t.lineMatch, message: String(/** @type {any} */ (e)?.message ?? e) }), fault: STOP_FAULTS.CRASHED }; }
     /** @type {number[]} */
     const values = [];
     /** @type {string[]} */
@@ -886,15 +887,15 @@ export function parseValue(output, terms, { scope = null, workdir = '' } = {}) {
       for (const h of hits) {
         if (t.capture === null) { values.push(1); continue; }
         const rawCapture = h[t.capture];
-        if (typeof rawCapture !== 'string') return { stop: `INSTRUMENT: term ${i} matched but capture group ${t.capture} did not participate — the number is unknown, not zero`, fault: STOP_FAULTS.CRASHED };
+        if (typeof rawCapture !== 'string') return { stop: refusalWords('instrument', 'capture-missing', { i, capture: t.capture }), fault: STOP_FAULTS.CRASHED };
         const n = Number.parseInt(rawCapture, 10);
-        if (!Number.isFinite(n)) return { stop: `INSTRUMENT: term ${i} captured "${rawCapture}", which is not an integer`, fault: STOP_FAULTS.CRASHED };
+        if (!Number.isFinite(n)) return { stop: refusalWords('instrument', 'capture-not-integer', { i, raw: rawCapture }), fault: STOP_FAULTS.CRASHED };
         values.push(n);
       }
     }
     if (filtering) {
-      if (dropped) notes.push(`term ${i}: ${dropped} matching line(s) dropped by the scope filter`);
-      if (unattributable) notes.push(`term ${i}: ${unattributable} matching line(s) named no path, so the scope filter could not judge them — they were KEPT`);
+      if (dropped) notes.push(refusalWords('close-scope', 'dropped', { term: i, count: dropped }));
+      if (unattributable) notes.push(refusalWords('close-scope', 'unattributable', { term: i, count: unattributable }));
     }
 
     // 3. aggregate
@@ -914,8 +915,8 @@ export function parseValue(output, terms, { scope = null, workdir = '' } = {}) {
         // would be the message lying about which lane the line went down.
         return {
           stop: dropped > 0
-            ? `INSTRUMENT: term ${i} (/${t.lineMatch}/, aggregate "first") matched ${dropped} line(s) and the scope filter excluded every one of them — the number was never reported FOR THIS POPULATION, so it is unknown, not zero`
-            : `INSTRUMENT: term ${i} (/${t.lineMatch}/, aggregate "first") matched nothing — the number was never reported, so it is unknown, not zero`,
+            ? refusalWords('instrument', 'first-excluded', { i, lineMatch: t.lineMatch, dropped })
+            : refusalWords('instrument', 'first-unmatched', { i, lineMatch: t.lineMatch }),
           fault: STOP_FAULTS.CRASHED,
           notes,
         };
@@ -954,7 +955,7 @@ export function makeSeedTrees() {
       if (cached) return cached;
       const verify = await git(workdir, ['rev-parse', '--verify', `${seedRef}^{commit}`]);
       if (!verify.ok) {
-        const v = { stop: `INSTRUMENT: the seed commit "${seedRef}" does not exist in ${workdir}`, fault: STOP_FAULTS.FAILED };
+        const v = { stop: refusalWords('instrument', 'seed-missing', { seedRef, workdir }), fault: STOP_FAULTS.FAILED };
         answers.set(key, v);
         return v;
       }
@@ -963,7 +964,7 @@ export function makeSeedTrees() {
       const add = await git(workdir, ['worktree', 'add', '--detach', dir, seedRef]);
       if (!add.ok) {
         await rm(root, { recursive: true, force: true });
-        const v = { stop: `INSTRUMENT: could not create a seed worktree at ${seedRef}: ${String(add.err).trim()}`, fault: add.fault };
+        const v = { stop: refusalWords('instrument', 'seed-worktree', { seedRef, err: add.err }), fault: add.fault };
         answers.set(key, v);
         return v;
       }
@@ -1014,7 +1015,7 @@ export function makeSeedTrees() {
           await rm(root, { recursive: true, force: true });
           if (!wr.ok) {
             leaked.push(root);
-            details.push(`${root}: git worktree remove refused (${String(wr.err).trim()}) — the checkout is gone but its admin entry survives; \`git worktree prune\` in ${workdir} clears it`);
+            details.push(refusalWords('close-worktree', 'remove-refused', { root, reason: String(wr.err).trim(), workdir }));
           }
         } catch (e) {
           leaked.push(root);
@@ -1164,7 +1165,7 @@ async function runCommandExit(stage, ctx) {
   const r = await runCmd(p, ctx.workdir, ctx);
   if (r.stop !== null) return stopped(stage, ctx, r.stop, survivorsOf(r), r.fault);
   const gap = new Gap(ctx.gapKeep, ctx.gapCap);
-  for (const name of r.dropped) gap.push(`${stage.name}: declared env var ${name} was DROPPED — the close never hands worker code a credential`);
+  for (const name of r.dropped) gap.push(refusalWords('close-env', 'dropped', { stage: stage.name, name }));
   const green = r.code === p.expectExit;
   if (!green) {
     gap.push(`${stage.name}: "${p.cmd}${(p.args ?? []).length ? ` ${(p.args ?? []).join(' ')}` : ''}" exited ${r.code}, expected ${p.expectExit}`);
@@ -1190,7 +1191,7 @@ async function runCountNotWorse(stage, ctx) {
   const p = stage.params;
   const norm = normalizeParser(p.parser, `${stage.name}.parser`);
   if (!norm.ok) {
-    return stopped(stage, ctx, `INSTRUMENT: ${stage.name}'s parser does not normalise: ${norm.reds.map((r) => `${r.path} — ${r.detail}`).join('; ')}`,
+    return stopped(stage, ctx, refusalWords('instrument', 'parser', { stage: stage.name, reds: norm.reds }),
       {}, STOP_FAULTS.CRASHED);
   }
   const terms = /** @type {any[]} */ (norm.terms);
@@ -1205,7 +1206,7 @@ async function runCountNotWorse(stage, ctx) {
     // finished. `sum` over nothing is a COUNTED zero because the region was
     // searched, and that reading is only believable when the tool itself came
     // back clean: a checker that died before it ever looked at the tree also
-    // matches nothing, and 0 against a baseline of 0 reads GREEN. `first`
+    // matches nothing, and 0 versus a baseline of 0 reads GREEN. `first`
     // already stops on zero matches; `sum` did not, and the exit code the
     // measurement was already carrying was never consulted.
     //
@@ -1247,7 +1248,7 @@ async function runCountNotWorse(stage, ctx) {
     // silently re-open the fake-green lane under every close already signed.
     if (r.code !== 0 && v.preScopeMatches === 0) {
       return {
-        stop: `INSTRUMENT: "${p.cmd}" exited ${r.code} and its output matched none of the parser's terms — a crashed tool reporting nothing is unknown, not zero (measuring ${where})`,
+        stop: refusalWords('instrument', 'crashed-no-terms', { cmd: p.cmd, code: r.code, where }),
         fault: STOP_FAULTS.CRASHED,
         // empty BY CONSTRUCTION, not by oversight: every scope note requires a
         // matching line, and this branch requires that there were none
@@ -1288,13 +1289,13 @@ async function runCountNotWorse(stage, ctx) {
   const value = /** @type {number} */ (now.value);
   const worse = p.direction === 'lower-is-better' ? value > baseline : value < baseline;
   const gap = new Gap(ctx.gapKeep, ctx.gapCap);
-  for (const name of /** @type {string[]} */ (now.dropped ?? [])) gap.push(`${stage.name}: declared env var ${name} was DROPPED — the close never hands worker code a credential`);
+  for (const name of /** @type {string[]} */ (now.dropped ?? [])) gap.push(refusalWords('close-env', 'dropped', { stage: stage.name, name }));
   // the scope filter's own arithmetic is announced whichever way the stage
   // lands: a green measured over a filtered population is still a filtered
   // number, and the operator reads why
   for (const n of /** @type {string[]} */ (now.notes)) gap.push(`${stage.name}: ${n}`);
   if (worse) {
-    gap.push(`${stage.name}: ${value} against a baseline of ${baseline} (${p.direction}) — worse`);
+    gap.push(refusalWords('close-trend', 'worse', { stage: stage.name, value, baseline, direction: p.direction }));
     gap.push(`  baseline ${baselineSource}`);
     // …each term stating itself, and THEN the lines that term's subtotal is made
     // of, nested under it. A count with no addresses is the semantic genre F38
@@ -1365,7 +1366,7 @@ async function runPatternAbsentInDiff(stage, ctx) {
   /** @type {RegExp[]} */
   const res = [];
   for (const q of p.patterns) {
-    try { res.push(new RegExp(q.regex)); } catch (e) { return stopped(stage, ctx, `INSTRUMENT: pattern "${q.id}" is not a valid regex: ${String(/** @type {any} */ (e)?.message ?? e)}`, {}, STOP_FAULTS.CRASHED); }
+    try { res.push(new RegExp(q.regex)); } catch (e) { return stopped(stage, ctx, refusalWords('instrument', 'pattern-invalid', { id: q.id, message: String(/** @type {any} */ (e)?.message ?? e) }), {}, STOP_FAULTS.CRASHED); }
   }
 
   const gap = new Gap(ctx.gapKeep, ctx.gapCap);
@@ -1385,7 +1386,7 @@ async function runPatternAbsentInDiff(stage, ctx) {
   }
   for (const n of notes) gap.push(`${stage.name}: ${n}`);
   if (hits.length) {
-    gap.push(`${stage.name}: ${hits.length} forbidden pattern occurrence(s) in lines this run ADDED`);
+    gap.push(refusalWords('close-forbidden', 'found', { stage: stage.name, count: hits.length }));
     // the file is named because the SCAN itself reported it — contract (b)'s
     // limit bars naming a culprit the instrument did not name, not echoing
     // one it did
@@ -1417,9 +1418,9 @@ async function runFilesChanged(stage, ctx) {
   const outside = cs.paths.filter((rel) => !p.allowPrefixes.some((/** @type {string} */ pre) => underPrefixEither(rel, pre, phys)));
   const empty = p.requireNonEmpty === true && cs.paths.length === 0;
   const gap = new Gap(ctx.gapKeep, ctx.gapCap);
-  if (empty) gap.push(`${stage.name}: nothing changed against the seed — the changed set is empty`);
+  if (empty) gap.push(refusalWords('files-changed', 'empty', { stage: stage.name }));
   if (outside.length) {
-    gap.push(`${stage.name}: ${outside.length} changed file(s) lie outside ${p.allowPrefixes.join(', ')}`);
+    gap.push(refusalWords('files-changed', 'outside', { stage: stage.name, count: outside.length, prefixes: p.allowPrefixes.join(', ') }));
     for (const o of outside) gap.push(`  ${o}`);
   }
   const red = empty || outside.length > 0;
@@ -1443,7 +1444,7 @@ async function runFilesChanged(stage, ctx) {
 async function runRubricStep(stage, ctx) {
   const p = stage.params;
   const step = p.step;
-  const stop = (/** @type {string} */ why, /** @type {string} */ fault = STOP_FAULTS.FAILED) => stopped(stage, ctx, `INSTRUMENT: stage "${stage.name}": ${why}`, { step }, fault);
+  const stop = (/** @type {string} */ why, /** @type {string} */ fault = STOP_FAULTS.FAILED) => stopped(stage, ctx, refusalWords('instrument', 'stage', { stage: stage.name, words: why }), { step }, fault);
   // the source door's record of what was frozen: beside the tree, one level up (`<into>/source.json`, `<into>/tree`)
   // the SIGNED source (`ctx.source`, from the close's `closeDecl.source`, src/sourcedefaults.js) says where the input comes from: a repo records no frozen input (the worker read the repo's own files), every other stage reads the source door's
   // record. Nothing is sniffed from the tree: a stage whose source was not given reads the record, and a missing record is an INSTRUMENT STOP.
@@ -1452,7 +1453,7 @@ async function runRubricStep(stage, ctx) {
   let manifest = { inputs: [] };
   if (!repoSource) {
     try { manifest = JSON.parse(await readFile(join(dirname(ctx.workdir), 'source.json'), 'utf8')); } catch (e) {
-      return stop(`the source record (source.json beside the job's tree) could not be read: ${/** @type {Error} */ (e).message}`);
+      return stop(refusalWords('rubric-run', 'record-unreadable', { message: /** @type {Error} */ (e).message }));
     }
   }
   const recorded = Array.isArray(manifest?.inputs) ? manifest.inputs : [];
@@ -1464,10 +1465,10 @@ async function runRubricStep(stage, ctx) {
     // a repo's cite label is built below, from the files the items name
     if (repoSource && label === REPO_LABEL) continue;
     const row = recorded.find((/** @type {any} */ r) => r && r.label === label);
-    if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return stop(`the step cites "${label}", but the source record has no input with that label`);
+    if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return stop(refusalWords('rubric-run', 'no-input', { label }));
     let buf;
-    try { buf = await readFile(join(ctx.workdir, row.rel)); } catch (e) { return stop(`input "${label}" (${row.rel}) could not be read: ${/** @type {Error} */ (e).message}`); }
-    if (sha256Of(buf) !== row.sha256) return stop(`input "${label}" (${row.rel}) no longer matches the bytes frozen at the source door`);
+    try { buf = await readFile(join(ctx.workdir, row.rel)); } catch (e) { return stop(refusalWords('input', 'unreadable-in-run', { role: label, rel: row.rel, message: /** @type {Error} */ (e).message })); }
+    if (sha256Of(buf) !== row.sha256) return stop(refusalWords('input-changed', '', { label, rel: row.rel }));
     inputShas[label] = row.sha256;
     inputs[label] = buf.toString('utf8');
   }
@@ -1476,18 +1477,12 @@ async function runRubricStep(stage, ctx) {
   if (!sheets.ok) return stop(sheets.why);
   Object.assign(inputShas, sheets.shas);
   // the step file: a regular file, read once, bounded
-  const abs = join(ctx.workdir, stepFileRel(step));
+  const stepFile = await stepFileOf(ctx.workdir, stepFileRel(step));
+  if (stepFile.state === 'over-limit') return stop(refusalWords('rubric-run', 'over-limit', { path: stepFileRel(step), limit: STEP_MAX_BYTES }));
+  if (stepFile.state === 'unreadable') return stop(refusalWords('rubric-run', 'step-unreadable', { path: stepFileRel(step), message: String(stepFile.message) }));
   /** @type {string|null} */
-  let bytes = null;
-  let notRegular = false;
-  try {
-    const ls = await lstat(abs);
-    if (!ls.isFile()) notRegular = true;
-    else if (ls.size > STEP_MAX_BYTES) return stop(`${stepFileRel(step)} is over the ${STEP_MAX_BYTES} byte limit the rubric reads`);
-    else bytes = (await readFile(abs)).toString('utf8');
-  } catch (e) {
-    if (/** @type {any} */ (e)?.code !== 'ENOENT') return stop(`${stepFileRel(step)} could not be read: ${/** @type {Error} */ (e).message}`);
-  }
+  const bytes = stepFile.state === 'ok' && stepFile.bytes !== null ? stepFile.bytes.toString('utf8') : null;
+  const notRegular = stepFile.state === 'not-regular';
   // a repo source: the whole text of ONLY the files the answer's items name, read from the run's tree (src/repocite.js); a file no item can be read from, or a text over the cap, is a plain-words red
   /** @type {string[]} */
   const repoReds = [];
@@ -1497,7 +1492,7 @@ async function runRubricStep(stage, ctx) {
     try { items = JSON.parse(bytes ?? 'null')?.results; } catch { /* no readable step file: the `happened` check says so */ }
     /** @type {ReturnType<typeof namedFilesText>} */
     let named;
-    try { named = namedFilesText(ctx.workdir, items); } catch (e) { return stop(`the repo's files could not be listed to check the quotes: ${/** @type {Error} */ (e).message.split('\n')[0]}`); }
+    try { named = namedFilesText(ctx.workdir, items); } catch (e) { return stop(refusalWords('rubric-run', 'repo-listing', { message: /** @type {Error} */ (e).message.split('\n')[0] })); }
     repoReds.push(...named.reds);
     inputs[REPO_LABEL] = named.text;
     inputShas[REPO_LABEL] = sha256Of(Buffer.from(named.text, 'utf8'));
@@ -1517,17 +1512,17 @@ async function runRubricStep(stage, ctx) {
     } catch (e) {
       // M2: an earlier line's file that is not there (the seed read, before any worker wrote) is a normal red, never an instrument fault
       if (/** @type {any} */ (e)?.code === 'ENOENT') { factMissing.push(n); continue; }
-      return stop(`the checked facts of line ${n} (${stepFileRel(n)}) could not be read for the number tie: ${/** @type {Error} */ (e).message}`);
+      return stop(refusalWords('rubric-run', 'facts-unreadable', { line: n, path: stepFileRel(n), message: /** @type {Error} */ (e).message }));
     }
   }
   const graded = await gradeStep({ params: p, bytes: notRegular ? null : bytes, outputBytes: notRegular ? null : bytes, inputs, factQuotes, factMissing, ...(repoReds.length > 0 ? { extraReds: repoReds } : {}), ...(sheets.roles.length > 0 ? { tables: sheets.tables } : {}) }, inputShas);
-  if (graded.verdict === 'stopped') return stop(`the rubric stopped: ${graded.fault}`, STOP_FAULTS.CRASHED);
+  if (graded.verdict === 'stopped') return stop(refusalWords('rubric-run', 'stopped', { fault: graded.fault }), STOP_FAULTS.CRASHED);
   // REPORT-ONLY: what each cited check read, handed to the runner's seam (the spine's `rubric-evidence`); nothing below reads it
   if (graded.evidence && typeof ctx.onRubricEvidence === 'function') {
     ctx.onRubricEvidence({ step, evidence: graded.evidence, ...(graded.evidenceTotal !== undefined ? { evidenceTotal: graded.evidenceTotal } : {}) });
   }
   const gap = new Gap(ctx.gapKeep, ctx.gapCap);
-  if (notRegular) gap.push(`${stage.name}: line ${step}: ${stepFileRel(step)} is not a regular file`);
+  if (notRegular) gap.push(refusalWords('rubric-run', 'not-regular', { stage: stage.name, line: step, path: stepFileRel(step) }));
   for (const l of graded.gapLines) gap.push(`${stage.name}: ${l}`);
   const red = graded.verdict === 'red' || notRegular;
   // each row of the line gets its own result (Addendum 2026-11-14 (c) piece 4), when the signed list is at hand: a REPORT of which row each gap belongs to, read by no verdict, governor or money path
@@ -1560,15 +1555,14 @@ async function runRubricStep(stage, ctx) {
 export function normalizeHumanRuling(ruling) {
   if (ruling === null || ruling === undefined) return { ok: true, ruling: null, why: null };
   if (typeof ruling !== 'object' || Array.isArray(ruling)) {
-    return { ok: false, ruling: null, why: `a decision is an object {decision, text?} — one of ${HUMAN_DECISIONS.join(' | ')}` };
+    return { ok: false, ruling: null, why: refusalWords('ruling', 'not-object', { list: HUMAN_DECISIONS.join(' | ') }) };
   }
   const decision = String(/** @type {any} */ (ruling).decision);
   if (!HUMAN_DECISIONS.includes(decision)) {
     return {
       ok: false,
       ruling: null,
-      why: `"${decision}" is not one of the three doors (${HUMAN_DECISIONS.join(' | ')}). There is no fourth, and no `
-        + 'free-text-only variant: a red that is not one of these two is not a ruling the run can act on',
+      why: refusalWords('ruling', 'not-a-door', { decision, list: HUMAN_DECISIONS.join(' | ') }),
     };
   }
   const text = /** @type {any} */ (ruling).text;
@@ -1577,8 +1571,7 @@ export function normalizeHumanRuling(ruling) {
       return {
         ok: false,
         ruling: null,
-        why: 'a "rerun" decision needs TEXT: the human is the gap author (ruling 3), and their words are the whole of '
-          + 'what the fix worker is given. An empty gap re-runs the worker as though nothing had been said',
+        why: refusalWords('ruling', 'rerun-needs-text', {}),
       };
     }
     return { ok: true, ruling: { decision, text }, why: null };
@@ -1637,9 +1630,7 @@ export function resolveHumanRuling(fresh, held, doorRerun = null) {
     const d = typeof held === 'object' && !Array.isArray(held) ? String(/** @type {any} */ (held).decision) : String(held);
     return {
       ok: false,
-      why: `this checkpoint already holds a "${d}" decision that no round was ever bought for, and a second answer `
-        + 'arrived with this invocation. Two answers to one question is ambiguity, not a merge: resume with no '
-        + 'decision to act on the held one, or start a fresh run against the tree as it stands.',
+      why: refusalWords('ruling', 'two-answers', { decision: d }),
       ...none,
     };
   }
@@ -1684,7 +1675,7 @@ async function runHumanConfirms(stage, ctx) {
   const ask = stage?.params?.ask;
   const norm = normalizeHumanRuling(ctx.humanRuling ?? null);
   if (!norm.ok) {
-    return stopped(stage, ctx, `INSTRUMENT: stage "${stage.name}" was handed a decision it cannot read — ${norm.why}`,
+    return stopped(stage, ctx, refusalWords('instrument', 'human-unreadable', { stage: stage.name, why: norm.why }),
       {}, STOP_FAULTS.CRASHED);
   }
   if (norm.ruling === null) {
@@ -1703,7 +1694,7 @@ async function runHumanConfirms(stage, ctx) {
   }
   if (norm.ruling.decision === 'rerun') {
     const gap = new Gap(ctx.gapKeep, ctx.gapCap);
-    gap.push(`${stage.name}: the signer reviewed the result and asked for another pass. Their words:`);
+    gap.push(refusalWords('gap', 'signer-asked-again', { stage: stage.name }));
     gap.push(/** @type {string} */ (norm.ruling.text));
     return result(stage, {
       verdict: 'red',
@@ -1713,8 +1704,7 @@ async function runHumanConfirms(stage, ctx) {
       detail: { ask: ask ?? null, decision: 'rerun' },
     });
   }
-  return stopped(stage, ctx, `INSTRUMENT: stage "${stage.name}" was handed a "${norm.ruling.decision}" decision, which `
-    + 'is the signer ending the run and is never a verdict about the tree — the runner consumes it before the close',
+  return stopped(stage, ctx, refusalWords('instrument', 'human-decision', { stage: stage.name, decision: norm.ruling.decision }),
   {}, STOP_FAULTS.CRASHED);
 }
 
@@ -1752,17 +1742,17 @@ export async function runStage(stage, ctx) {
 
 /** @param {any} stage @param {Ctx} ctx @returns {Promise<StageResult>} */
 async function runStageIn(stage, ctx) {
-  if (stage === null || typeof stage !== 'object' || Array.isArray(stage)) return stopped(null, ctx, 'INSTRUMENT: a stage must be an object {name, kind, params}', {}, STOP_FAULTS.CRASHED);
+  if (stage === null || typeof stage !== 'object' || Array.isArray(stage)) return stopped(null, ctx, refusalWords('instrument', 'stage-not-object', {}), {}, STOP_FAULTS.CRASHED);
   const fn = RUNNERS[stage.kind];
   if (!fn) {
-    return stopped(stage, ctx, `INSTRUMENT: stage "${stage.name}" declares kind "${stage.kind}", which this executor does not implement (locked or unknown) — the live kinds are ${LIVE_KINDS.join(', ')}`,
+    return stopped(stage, ctx, refusalWords('instrument', 'kind-unknown', { stage: stage.name, kind: stage.kind, kinds: LIVE_KINDS }),
       { kind: stage.kind }, STOP_FAULTS.CRASHED);
   }
-  if (stage.params === null || typeof stage.params !== 'object') return stopped(stage, ctx, `INSTRUMENT: stage "${stage.name}" declares no params object`, {}, STOP_FAULTS.CRASHED);
+  if (stage.params === null || typeof stage.params !== 'object') return stopped(stage, ctx, refusalWords('instrument', 'no-params', { stage: stage.name }), {}, STOP_FAULTS.CRASHED);
   try {
     return await fn(stage, ctx);
   } catch (e) {
-    return stopped(stage, ctx, `INSTRUMENT: stage "${stage.name}" threw: ${String(/** @type {any} */ (e)?.stack ?? e)}`, {}, STOP_FAULTS.CRASHED);
+    return stopped(stage, ctx, refusalWords('instrument', 'threw', { stage: stage.name, stack: String(/** @type {any} */ (e)?.stack ?? e) }), {}, STOP_FAULTS.CRASHED);
   }
 }
 
@@ -1810,9 +1800,7 @@ export async function seedRead(declaration, ctx) {
           judged: false,
           detail: {
             skipped: true,
-            why: 'ruling 8 (2026-08-07): judged and human stages skip the seed-verdict read — a judged number at seed '
-              + 'is unstable and a person at seed is an interview, not a measurement. This stage has no seed baseline '
-              + 'and contributes none.',
+            why: refusalWords('close-seed', 'judged-skip', {}),
           },
         }), startedAt));
         continue;

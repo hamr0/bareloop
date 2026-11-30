@@ -68,7 +68,7 @@ test('needsTag: a Resume run leaves Needs you 7 days after it stopped (exactly 7
 test('listRuns: a cap-halted run that can continue carries Resume; stoppedAt is the job-end ts; now is injectable and the age rule applies', () => {
   const home = tmp();
   makeRun(home, { runid: 'r1' });
-  const at = (now) => listRuns({ home, now })[0];
+  const at = (now) => listRuns({ home, now: () => now })[0];
   assert.equal(at(STOP_MS + 1000).needs, 'Resume');
   assert.equal(at(STOP_MS + 1000).stoppedAt, STOP);
   assert.equal(at(STOP_MS + 7 * DAY).needs, null, 'exactly 7 days = out of Needs you');
@@ -80,7 +80,7 @@ test('listRuns: once the job is edited (no Resume button) the run carries no tag
   makeRun(home, { runid: 'edited', hashOverride: 'f'.repeat(64) });
   makeRun(home, { runid: 'green', job: 'g', outcome: 'green', noSpec: true });
   makeRun(home, { runid: 'live', job: 'l', jobEnd: false, fresh: true, noSpec: true });
-  const by = Object.fromEntries(listRuns({ home, now: STOP_MS + 1000 }).map((r) => [r.runid, r]));
+  const by = Object.fromEntries(listRuns({ home, now: () => STOP_MS + 1000 }).map((r) => [r.runid, r]));
   assert.equal(by.edited.needs, null);
   assert.equal(by.green.needs, null);
   assert.equal(by.live.needs, null);

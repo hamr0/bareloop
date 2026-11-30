@@ -100,7 +100,7 @@ export function due(schedule, rows, now) {
 }
 
 /**
- * The next slot time strictly after `afterMs` (epoch ms). Words are the caller's (schedulewords.js).
+ * The next slot time strictly after `afterMs` (epoch ms). Words are the caller's (refusalwords.js).
  * @param {Schedule} schedule
  * @param {number} afterMs
  * @returns {number}

@@ -54,9 +54,9 @@ async function startServerHome(t, home) {
   return { base, post };
 }
 
-test('endedFor: a `stopped` run reads "You stopped it." / "Resume." with a Resume button, card line "you pressed Stop — resume"', () => {
+test('endedFor: a `stopped` run reads "You pressed Stop." / "Resume." with a Resume button, card line "you pressed Stop — resume"', () => {
   const e = endedFor({ outcome: 'stopped', stopReason: null, spentUsd: 1, budgetUsd: 4 }, { died: false, lastThing: null }, { resume: { ok: true } });
-  assert.equal(e?.reason, 'You stopped it.');
+  assert.equal(e?.reason, 'You pressed Stop.');
   assert.equal(e?.next, 'Resume.');
   assert.equal(e?.line, 'you pressed Stop — resume');
   assert.deepEqual(e?.actions, [{ id: 'resume', label: 'Resume' }, { id: 'reuse', label: 'Reuse workflow' }]);
@@ -120,7 +120,7 @@ test('a stopped-and-resumable run (job-end `stopped`) carries the Ended block, t
   utimesSync(spine, old, old); // no pid on the row: the spine's age is what says "not running"
   appendRun({ at: ts, runid: 'st1', job: 'p5-job', spine, patient: null, via: 'run-u' }, { home });
   const d = getRunDetail('st1', { home });
-  assert.equal(d.ended.reason, 'You stopped it.');
+  assert.equal(d.ended.reason, 'You pressed Stop.');
   assert.deepEqual(d.ended.actions, [{ id: 'resume', label: 'Resume' }, { id: 'reuse', label: 'Reuse workflow' }], `resume offered (${JSON.stringify(d.resume)})`);
   assert.equal(listRuns({ home }).find((r) => r.runid === 'st1').endedLine, 'you pressed Stop — resume');
 });

@@ -7,15 +7,16 @@
 // Throws away: nothing silently. A word that is no column and gets no offer comes back in `dropped` with its reason code (src/pagedropwords.js, the one table) and as a Not-checked line.
 // Third outcomes: an unreadable answer twice (stop), a cut-off answer (unreadable), a failed call (stop, its reason).
 // A rule the model gave no word for is left alone: this look adds checks, it removes none. A .docx's headings (fwd's applyDocWords) are not in bareloop.
-import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
+import { scrubRaw, tallyCalls, capStop, callCasualty, bookCall } from './text.js';
 import { redactSecrets } from './validate.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
 import { AUTHOR_CALL_TIMEOUT_MS, AUTHOR_SCOUT_MAX_TOKENS, SURVEY_CAUSES } from './authorscout.js';
 import { parseCsv } from './csv.js';
-import { MAP_UNREADABLE, runPageMap, defaultLoop } from './pagemap.js';
+import { runPageMap, defaultLoop } from './pagemap.js';
 import { tieOf } from './pagerules.js';
 import { wordsSaidOn } from './rubricstep.js';
+import { refusalWords, escapeRe } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 import { countPhrase, wordForms } from './factwords.js';
 import { findColumn, columnQuestion, columnTieQuestion } from './sheetfind.js';
@@ -42,7 +43,7 @@ export const columnRuleWords = (word, column) => `use the column '${column}' for
 export function ruleWithColumn(ruleText, word, column) {
   for (const form of [word.trim(), ...wordForms(word)]) {
     if (form === '') continue;
-    const re = new RegExp(`(^|[^\\p{L}\\p{N}])${form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[^\\p{L}\\p{N}])`, 'iu');
+    const re = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(form)}(?=$|[^\\p{L}\\p{N}])`, 'iu');
     if (re.test(ruleText)) return ruleText.replace(re, (_m, pre) => `${pre}${column}`);
   }
   return null;
@@ -89,14 +90,14 @@ export function parseSheetAnswer(text) {
  * Keep the words that are real columns; for the rest, find the column to offer (or say why none is). Decided by code from the word, the rule and the sheet.
  * @param {string} text the sheet's text @param {{from: string, word: string, kind: 'number'|'other'}[]} words
  * @param {{n: number, text?: string, rule?: string, rules?: string[]}[]} jobLines @param {string} label the input's role
- * @returns {{facts: {line: number, forRule?: number, name: string, shape: 'column', column: string, words: string[], source: string}[], asks: ({line: number, rule: number|null, source: 'look', ask: 'reading', ruleText: string, question: string, word: string} & ({reading: string, column: string}|{columns: string[], readings: Record<string, string>}))[], dropped: import('./pagerules.js').Dropped[]}}
+ * @returns {{facts: {line: number, forRule?: number, name: string, shape: 'column', column: string, words: string[], source: string}[], asks: ({line: number, rule: number|null, source: 'look', ask: 'reading', ruleText: string, question: string, word: string} & ({reading: string, column: string}|{columns: string[], readings: Record<string, string>}))[], dropped: import('./refusalwords.js').Dropped[]}}
  */
 export function applySheetWords(text, words, jobLines, label) {
   /** @type {any[]} */
   const facts = [];
   /** @type {any[]} */
   const asks = [];
-  /** @type {import('./pagerules.js').Dropped[]} */
+  /** @type {import('./refusalwords.js').Dropped[]} */
   const dropped = [];
   const seen = new Set();
   // the person's word is a header of the sheet: the word is theirs when the line or its `~` rules say it (a header the model picked in the person's place is not)
@@ -163,10 +164,10 @@ export async function lookAtSheet({ label, text, jobLines, callModel }) {
   for (;;) {
     attempts += 1;
     const r = await callModel(content, attempts);
-    if (r.error !== undefined) return { ok: false, reason: `the call about the sheet failed: ${r.error}`, attempts };
+    if (r.error !== undefined) return { ok: false, reason: refusalWords('sheet-look', 'call-failed', { error: r.error }), attempts };
     const parsed = r.cutOff === true ? { ok: false } : parseSheetAnswer(r.text);
     if (parsed.ok) return { ok: true, attempts, ...applySheetWords(text, /** @type {any} */ (parsed).words, jobLines, label) };
-    if (attempts >= 2) return { ok: false, reason: MAP_UNREADABLE.replace('about the page', 'about the sheet'), attempts };
+    if (attempts >= 2) return { ok: false, reason: refusalWords('map-unreadable', '', { subject: 'the sheet' }), attempts };
   }
 }
 
@@ -198,13 +199,7 @@ export async function runSheetLook({
   /** @type {ReturnType<typeof scrubRaw>[]} */
   const raws = [];
   let attempts = 0;
-  const record = (/** @type {any} */ r, /** @type {number} */ attempt) => {
-    const call = { label: SHEET_CALL_LABEL, ...priceOf(r) };
-    calls.push(call);
-    const raw = scrubRaw({ label: SHEET_CALL_LABEL, attempt, text: r?.text });
-    raws.push(raw);
-    onCall({ ...call, raw: raw.text, ...(r?.thinkingStatus === undefined ? {} : { thinkingStatus: r.thinkingStatus }) });
-  };
+  const record = (/** @type {any} */ r, /** @type {number} */ attempt) => bookCall({ label: SHEET_CALL_LABEL, r, attempt, calls, raws, onCall });
   const absent = (/** @type {string} */ reason, /** @type {string} */ cause, /** @type {'cap-halt'|'pricing-red'|null} */ budgetStop = null) => ({
     state: /** @type {'ABSENT'} */ ('ABSENT'), facts: null, reason, cause, meta: { attempts }, raw: '', raws, calls, budgetStop,
   });
@@ -225,7 +220,7 @@ export async function runSheetLook({
         // the cap is checked BEFORE every call, never inside one
         const halt = halted();
         if (halt) {
-          met.stop = { reason: halt === 'cap-halt' ? `the AI's look at the sheet was not made: the $${ceilingUsd} ceiling was already spent` : 'the AI\'s look at the sheet was not made: spend could not be priced, so the ceiling could not be enforced', cause: SURVEY_CAUSES.NOT_FUNDED, budgetStop: halt };
+          met.stop = { reason: halt === 'cap-halt' ? refusalWords('sheet-look', 'spend-cap', { ceilingUsd }) : refusalWords('sheet-look', 'unpriced', {}), cause: SURVEY_CAUSES.NOT_FUNDED, budgetStop: halt };
           return { error: 'stopped' };
         }
         attempts += 1;
@@ -245,12 +240,12 @@ export async function runSheetLook({
           // the failed attempt may already be billed: it is booked UNPRICED, so the spend stays "not complete" (never a $0)
           record({ error: casualty }, attempts);
           if (!transportRetried) { transportRetried = true; continue; }
-          met.stop = { reason: `the call about the sheet failed: ${redactSecrets(casualty)}`, cause: SURVEY_CAUSES.CALL_FAILED, budgetStop: null };
+          met.stop = { reason: refusalWords('sheet-look', 'call-failed', { error: redactSecrets(casualty) }), cause: SURVEY_CAUSES.CALL_FAILED, budgetStop: null };
           return { error: 'stopped' };
         }
         record(r, attempts);
         if (r?.error && !isOutputCutOff(r)) {
-          met.stop = { reason: `the call about the sheet failed: ${redactSecrets(String(r.error))}`, cause: SURVEY_CAUSES.CALL_FAILED, budgetStop: null };
+          met.stop = { reason: refusalWords('sheet-look', 'call-failed', { error: redactSecrets(String(r.error)) }), cause: SURVEY_CAUSES.CALL_FAILED, budgetStop: null };
           return { error: 'stopped' };
         }
         return isOutputCutOff(r) ? { text: '', cutOff: true } : { text: r?.text };

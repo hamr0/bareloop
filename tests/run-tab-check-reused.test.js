@@ -29,7 +29,7 @@ function detailOf(records, now) {
   writeFileSync(spine, `${records.map((r) => JSON.stringify(r)).join('\n')}\n`);
   n += 1;
   appendRun({ at: records[0].ts, runid: `rus${n}`, job: 'job', spine, patient: null, via: 'run-u', capUsd: 8 }, { home });
-  return getRunDetail(`rus${n}`, { home, ...(now === undefined ? {} : { now }) });
+  return getRunDetail(`rus${n}`, { home, ...(now === undefined ? {} : { now: () => now }) });
 }
 const reused = (seq, text = TEXT) => ({ type: 'check-reused', commands: 2, savedAt: '2026-11-23T14:05:00.000Z', text, ts: FIXTURE[0].ts, seq });
 const resume = (seq) => ({ type: 'leg-resume', leg: 0, after: 'provider-red', ts: FIXTURE[0].ts, seq });

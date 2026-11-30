@@ -1,11 +1,11 @@
-// A `$ [default]` guard / fence row reads a short code-owned plain question (src/stagewords.js, the one owner), never the raw guard name plus a long sentence. REAL signed spec of live session smwhvmfsxd5t8
+// A `$ [default]` guard / fence row reads a short code-owned plain question (src/refusalwords.js, the one owner), never the raw guard name plus a long sentence. REAL signed spec of live session smwhvmfsxd5t8
 // (tests/fixtures/repo-list/smwhvmfsxd5t8-spec.json): guards changed-from-seed and no-suppressions, fence src/.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { planFromSpec, planFromConfirm, auditChecksOf } from '../src/panel/jobplan.js';
 import { cardOfClose, planMatchesClose, checksOfClose } from '../src/rubricstep.js';
-import { guardQuestionText, fenceQuestionText } from '../src/stagewords.js';
+import { guardQuestionText, fenceQuestionText } from '../src/refusalwords.js';
 import { confirmPlanLines } from '../src/authorrun.js';
 
 const spec = JSON.parse(readFileSync(new URL('./fixtures/repo-list/smwhvmfsxd5t8-spec.json', import.meta.url), 'utf8'));

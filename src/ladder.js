@@ -38,6 +38,7 @@
 // replaces exactly ONE of the old bounds: exhaustion-by-count.
 
 import { createHash } from 'node:crypto';
+import { refusalWords } from './refusalwords.js';
 
 /**
  * The strike ceiling. Shell-owned, exactly where the fixed count was: the runner
@@ -176,10 +177,10 @@ export function createLadder({ limit = STRIKE_LIMIT, writeCount }) {
       const parts = [];
       if (repeats.length) {
         const last = repeats[repeats.length - 1];
-        parts.push(`it repeated itself — the exit output at iteration ${last.at} had already been seen at iteration ${last.firstAt}`);
+        parts.push(refusalWords('ladder-end', 'repeated', { at: last.at, firstAt: last.firstAt }));
       }
-      if (idle.length) parts.push(`it stalled — no file was written in iteration(s) ${idle.join(', ')}`);
-      const trajectory = `${firstSeen.size} distinct exit output(s) over ${iterations} iteration(s)`;
+      if (idle.length) parts.push(refusalWords('ladder-end', 'stalled', { iterations: idle.join(', ') }));
+      const trajectory = refusalWords('ladder-end', 'trajectory', { distinct: firstSeen.size, iterations });
       // BOTH signals gate it, because "converging" is a claim about the WORK and a
       // moving exit output is only half the evidence for one. Gated on repeats alone
       // it fired on an idle strike-out — "no file was written in iteration(s) 1, 2"
@@ -187,10 +188,9 @@ export function createLadder({ limit = STRIKE_LIMIT, writeCount }) {
       // channel the redrafting planner adapts to. A step that wrote nothing was not
       // converging whatever its exit bytes did (a close re-run moves its own).
       const converging = repeats.length === 0 && idle.length === 0
-        ? ' Every attempt moved the exit output, so the step was converging when it struck out.'
+        ? refusalWords('ladder-end', 'converging', {})
         : '';
-      return `The step ladder ended it on ${strikes} strike(s) of ${limit}: ${parts.join('; ')}. `
-        + `Gap trajectory: ${trajectory}.${converging}`;
+      return refusalWords('ladder-end', 'summary', { strikes, limit, parts: parts.join('; '), trajectory, converging });
     },
   };
 }

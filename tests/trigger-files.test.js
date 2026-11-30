@@ -223,7 +223,7 @@ test('refused symlinks are reported by name, once', () => {
   symlinkSync(outside, path.join(dir, 'link.txt'));
   const first = w.poll();
   assert.equal(first.refused.length, 1);
-  assert.match(first.refused[0].why, /symlink/);
+  assert.match(first.refused[0].why, /is a link to another file or folder/);
   assert.equal(path.basename(first.refused[0].path), 'link.txt');
   assert.equal(w.poll().refused.length, 0, 'said once');
 });
@@ -233,17 +233,17 @@ test('file-updated refuses a symlink target', () => {
   const real = path.join(base, 'real.csv'); writeFileSync(real, 'a');
   const link = path.join(base, 'link.csv'); symlinkSync(real, link);
   const w = mkTrigger({ mode: 'updated', target: link, ledger });
-  assert.throws(() => w.arm(), /symlink/);
+  assert.throws(() => w.arm(), /is a link to another file or folder/);
   const w2 = mkTrigger({ mode: 'updated', target: link, ledger });
   const r = w2.poll();
   assert.equal(r.arrived.length, 0);
-  assert.match(r.refused[0].why, /symlink/);
+  assert.match(r.refused[0].why, /is a link to another file or folder/);
 });
 
 test('modes and targets are validated by name', () => {
   const { dir, ledger } = setup();
   assert.throws(() => mkTrigger({ mode: 'watch', target: dir, ledger }), /mode "watch"/);
-  assert.throws(() => mkTrigger({ mode: 'new', target: path.join(dir, 'nope'), ledger }).arm(), /folder/);
+  assert.throws(() => mkTrigger({ mode: 'new', target: path.join(dir, 'nope'), ledger }).arm(), /nope does not exist or cannot be read/);
   const f = path.join(dir, 'f.csv'); writeFileSync(f, '1');
   assert.throws(() => mkTrigger({ mode: 'new', target: f, ledger }).arm(), /folder/);
   assert.throws(() => mkTrigger({ mode: 'updated', target: dir, ledger }).arm(), /file/);

@@ -3,6 +3,7 @@
 // What stays bareloop's: which options are BOUNDS the person must have written (GROUNDED_BOUNDS and its kin below), and which kind is not offered.
 // Not offered: the `object` kind (nested field specs, depth 2). The builder refuses it in plain words; a shape job with a nested object is not built yet.
 import { rubricVocabulary } from 'bareguard';
+import { refusalWords } from './refusalwords.js';
 
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -27,7 +28,7 @@ export const UPPER_BOUNDS = Object.freeze(['max', 'maxChars', 'maxWords', 'maxEn
 /** the bounds that count characters, words or entries: whole numbers, 0 or more */
 export const COUNT_BOUNDS = Object.freeze(['minChars', 'maxChars', 'minWords', 'maxWords', 'minEntries', 'maxEntries']);
 
-/** a field name is at most this long (bareguard's `nameMaxLength`) */
+/** the longest a field name may be (bareguard's `nameMaxLength`) */
 export const NAME_MAX_CHARS = Number(IS.nameMaxLength);
 /** a field name holds none of these (they separate the path in a red item: bareguard's `nameForbiddenChars`) */
 export const NAME_FORBIDDEN = Object.freeze(IS.nameForbiddenChars.map(String));
@@ -54,10 +55,10 @@ export function shapeNameRules() {
  * @returns {string|null}
  */
 export function nameWhy(name, rules = shapeNameRules()) {
-  if (typeof name !== 'string' || name.trim() === '') return 'a field name is needed';
-  if (name.length > rules.max) return `a field name is at most ${rules.max} characters`;
+  if (typeof name !== 'string' || name.trim() === '') return refusalWords('field-name', 'needed', {});
+  if (name.length > rules.max) return refusalWords('field-name', 'too-long', { max: rules.max });
   const bad = rules.forbidden.find((c) => name.includes(c));
-  if (bad !== undefined) return `a field name cannot hold "${bad}"`;
-  if (rules.reserved !== null && rules.reserved.includes(name)) return `"${name}" is a word the checker uses for its own gaps, so it cannot name a field`;
+  if (bad !== undefined) return refusalWords('field-name', 'forbidden', { char: bad });
+  if (rules.reserved !== null && rules.reserved.includes(name)) return refusalWords('field-name', 'reserved', { name });
   return null;
 }

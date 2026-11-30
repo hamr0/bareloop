@@ -19,7 +19,7 @@ import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { readRunList, runlistHome } from './runlist.js';
 import { tallyCalls } from './text.js';
-import { panelMoney2 } from './panelmoney.js';
+import { panelMoney2 } from './refusalwords.js';
 
 /** the OLD per-session total, no longer written; read only for a session folder that predates the log's call lines carrying it */
 export const DRAFT_SPEND_FILE = 'draft-spend.json';

@@ -5,9 +5,10 @@
 import { newestOkMcpTools } from './mcpchecks.js';
 import { mcpSources, mcpConfigFor } from './mcpsources.js';
 import { remoteRefusal } from './ticketmcp.js';
+import { refusalWords } from './refusalwords.js';
 
 /** the one refusal for an MCP nobody has checked (or whose check never succeeded) */
-export const NEVER_CHECKED_SAY = 'press check tools in Settings > MCP first';
+export const NEVER_CHECKED_SAY = refusalWords('mcp-pick', 'never-checked', {});
 
 /**
  * @param {string} server
@@ -16,7 +17,7 @@ export const NEVER_CHECKED_SAY = 'press check tools in Settings > MCP first';
  */
 export function mcpPickFor(server, o = {}) {
   const place = mcpSources(o).places.find((p) => p.servers.some((s) => s.name === server));
-  if (!place) return { ok: false, say: `${server} is not in any MCP config (Settings > MCP lists the ones found)` };
+  if (!place) return { ok: false, say: refusalWords('mcp-pick', 'not-in-config', { server }) };
   if (mcpConfigFor(server, o)?.remote) return { ok: false, say: remoteRefusal(server) };
   const tools = newestOkMcpTools(o.home, server, place.path);
   return tools === null ? { ok: false, say: NEVER_CHECKED_SAY } : { ok: true, server, tools };

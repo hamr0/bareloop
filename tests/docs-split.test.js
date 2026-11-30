@@ -19,7 +19,7 @@ test('bareloop.context.md: the old judge, the calibration gate, the PASS/FAIL ex
     assert.equal(c.includes(dead), false, dead);
   }
   assert.match(c, /PASS\/FAIL examples are gone/);
-  assert.match(c, /A repo job uses a Deterministic check\./);
+  assert.match(c, /a repo job is checked by code \(Deterministic\)/);
   assert.match(c, /oldJobWords/);
   assert.match(c, /cardInputs/);
 });

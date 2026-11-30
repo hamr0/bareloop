@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CheckBlock } from '../src/checkblock.js';
 import { cardOfClose } from '../src/rubricstep.js';
-import { dropRows, dropLine } from '../src/pagedropwords.js';
+import { dropRows, dropLine } from '../src/refusalwords.js';
 import { lineRules } from '../src/jobline.js';
 import { runConfirmTurn, GREEN_QUESTIONS, CONFIRM_TOOL_NAME } from '../src/authorflow.js';
 import { makeCostBook } from '../src/ask.js';

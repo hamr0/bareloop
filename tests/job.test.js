@@ -680,7 +680,7 @@ test('P: a store-only ceiling is still scout-blind — isolate verbs are not rea
   // stash/remember/forget write the store; a ceiling of only those plus write-class
   // leaves the scout with an empty read menu, the exact degradation the rule catches
   const r = validateJob(mut4((j) => { j.tools = ['write', 'stash', 'remember']; }));
-  assert.ok(r.reds.some((x) => /read-capable/.test(x.detail ?? '')), JSON.stringify(r.reds));
+  assert.ok(r.reds.some((x) => /include at least one that can read/.test(x.detail ?? '')), JSON.stringify(r.reds));
 });
 
 test('P: run stays locked-but-listed — the widening never touched the lock', () => {

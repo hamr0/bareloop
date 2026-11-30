@@ -87,7 +87,7 @@ describe('Must fail: an unreadable list is never "0 new"', () => {
   const seen = new Set([1, 2, 3]);
   test("GitHub's device-login text -> unreadable, naming the token", async (t) => {
     const w = ticketWorld(t, { env: { FAKE_REPLY: 'device' } });
-    assert.deepEqual(await lookOf(w)({ seen }), { ok: false, error: 'GitHub token unavailable — is pass locked?' });
+    assert.deepEqual(await lookOf(w)({ seen }), { ok: false, error: 'GitHub token unavailable — the server asked for a login (is pass locked?)' });
   });
   test('a server error -> unreadable with its first line only', async (t) => {
     const w = ticketWorld(t, { env: { FAKE_REPLY: 'error' } });
@@ -194,12 +194,12 @@ describe('the ledger rows (recordLook), clock injected', () => {
   test('Must fail: an unreadable first look writes ONE `unreadable` row with its cause and NO baseline; the next look is a first look again', async (t) => {
     const w = ticketWorld(t, { env: { FAKE_REPLY: 'device' } });
     const a = await step(w, sigA, 5_000);
-    assert.equal(a.w.unreadable, 'GitHub token unavailable — is pass locked?');
+    assert.equal(a.w.unreadable, 'GitHub token unavailable — the server asked for a login (is pass locked?)');
     const rows = readSeen(ledgerIn(w), sigA);
     assert.deepEqual(rows.map((r) => r.kind), ['unreadable']);
-    assert.equal(rows[0].why, 'GitHub token unavailable — is pass locked?');
+    assert.equal(rows[0].why, 'GitHub token unavailable — the server asked for a login (is pass locked?)');
     assert.equal(hasBaseline(ledgerIn(w), sigA), false);
-    assert.deepEqual(lookProblemOf(rows), { at: 5_000, why: 'GitHub token unavailable — is pass locked?' });
+    assert.deepEqual(lookProblemOf(rows), { at: 5_000, why: 'GitHub token unavailable — the server asked for a login (is pass locked?)' });
     await step(w, sigA, 5_000 + 15 * MIN);
     assert.equal(readSeen(ledgerIn(w), sigA).filter((r) => r.kind === 'unreadable').length, 2, 'one row per failed look');
   });

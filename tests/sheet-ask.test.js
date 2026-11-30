@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { sheetPrompt, parseSheetAnswer, applySheetWords, lookAtSheet, columnRuleWords, SHEET_MARK } from '../src/sheetlook.js';
-import { dropRows, dropLine } from '../src/pagedropwords.js';
+import { dropRows, dropLine } from '../src/refusalwords.js';
 import { lineRules } from '../src/jobline.js';
 
 /** the Not-checked lines of a look's drops, as the card writes them */

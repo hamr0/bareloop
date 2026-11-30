@@ -12,17 +12,14 @@ import { dirname, join, resolve } from 'node:path';
 
 import { readRunList, runNumbers, runNameOf, appendExported } from './runlist.js';
 import { sourceNearSpine, signedSpecForRun } from './runfiles.js';
-import { parseJsonl } from './replayio.js';
-import { legsOf, legsWallMs } from './legs.js';
+import { legsOf, legsWallMs, readSpine } from './legs.js';
 import { jobSpecHash } from './job.js';
 import { closeStagesOf } from './plan.js';
 import { readTry } from './reuse.js';
 import { isReusableGreen } from './panel/status.js';
 import { mintBridge, saveBridge, makeRegistry } from './bridges.js';
 import { exportBundle } from './bundle.js';
-
-/** the one sentence every refusal of a job that is not a repo job starts with */
-const REPO_ONLY = 'only repo jobs can be exported for now';
+import { refusalWords } from './refusalwords.js';
 
 /**
  * @param {string} name
@@ -40,7 +37,7 @@ function parseRunName(name) {
  */
 function readSpineOutcome(spine) {
   if (!existsSync(spine)) return { records: [], outcome: null };
-  const records = parseJsonl(spine).records;
+  const records = readSpine(spine, 'throw').records;
   return { records, outcome: legsOf(records).at(-1)?.outcome ?? null };
 }
 
@@ -55,33 +52,36 @@ const isUrl = (v) => typeof v === 'string' && /^https?:\/\//i.test(v.trim());
  * @returns {{ ok: true, records: any[], signed: { spec: any, specHash: string }, bf: any } | { ok: false, why: string }}
  */
 export function checkExportable(row, name) {
-  if (typeof row.spine !== 'string' || !existsSync(row.spine)) return { ok: false, why: `"${name}" has no log file on this machine any more (${row.spine ?? 'none recorded'})` };
-  const { records, outcome } = readSpineOutcome(row.spine);
-  if (!isReusableGreen(outcome)) return { ok: false, why: `"${name}" did not end green (${outcome ?? 'no ending recorded'}) — only a green run can be exported` };
+  if (typeof row.spine !== 'string' || !existsSync(row.spine)) return { ok: false, why: refusalWords('export-run', 'no-log', { name, where: row.spine ?? 'none recorded' }) };
+  /** @type {{ records: any[], outcome: string|null }} */
+  let read;
+  try { read = readSpineOutcome(row.spine); } catch (/** @type {any} */ e) { return { ok: false, why: e.message }; } // a damaged log is not exportable: whether it is green is not known
+  const { records, outcome } = read;
+  if (!isReusableGreen(outcome)) return { ok: false, why: refusalWords('export-run', 'not-green', { name, outcome: outcome ?? 'no ending recorded' }) };
   const signed = signedSpecForRun(row, records);
-  if (!signed) return { ok: false, why: `the signed job file for "${name}" is not beside its log, or none matches the hash it ran under` };
+  if (!signed) return { ok: false, why: refusalWords('export-run', 'no-signed-spec', { name }) };
   const spec = signed.spec;
   // MCP + tickets (hamr's ruling 2026-11-02): no export for a job with an `mcp` source. A bundle runs without the person's MCP config, and the server and its tools are theirs, not the bundle's.
-  if (spec.mcp !== undefined) return { ok: false, why: `"${name}" uses an MCP${typeof spec.mcp?.server === 'string' ? ` (${spec.mcp.server})` : ''}, and a job that uses an MCP cannot be exported` };
+  if (spec.mcp !== undefined) return { ok: false, why: refusalWords('export-run', 'uses-mcp', { name, server: typeof spec.mcp?.server === 'string' ? spec.mcp.server : '' }) };
   // repo jobs only for now ($0): say which kind this is
-  if (spec.verdictType !== 'green') return { ok: false, why: `${REPO_ONLY}: "${name}" is a rubric job, graded by a judge (${spec.verdictType ?? 'no class recorded'})` };
-  if (Array.isArray(spec.inputs) && spec.inputs.some((/** @type {any} */ i) => isUrl(i?.value))) return { ok: false, why: `${REPO_ONLY}: "${name}" reads a page link` };
+  if (spec.verdictType !== 'green') return { ok: false, why: refusalWords('export-run', 'rubric-job', { name, verdictType: spec.verdictType ?? 'no class recorded' }) };
+  if (Array.isArray(spec.inputs) && spec.inputs.some((/** @type {any} */ i) => isUrl(i?.value))) return { ok: false, why: refusalWords('export-run', 'page-link', { name }) };
   const near = sourceNearSpine(row.spine);
   /** @type {any} */
   let source = null;
   if (near.sourceJsonPath) { try { source = JSON.parse(readFileSync(near.sourceJsonPath, 'utf8')); } catch { source = null; } }
-  if (!source || typeof source.kind !== 'string') return { ok: false, why: `"${name}" has no record of what it worked on (source.json), so its kind cannot be told` };
-  if (source.kind !== 'repo') return { ok: false, why: `${REPO_ONLY}: "${name}" works on a plain ${source.kind}, not a repo` };
+  if (!source || typeof source.kind !== 'string') return { ok: false, why: refusalWords('export-run', 'no-source', { name }) };
+  if (source.kind !== 'repo') return { ok: false, why: refusalWords('export-run', 'not-repo', { name, kind: source.kind }) };
   // the saved plan: the panel / run-u engine writes it beside the spine on a green
   const bridgeFile = join(dirname(row.spine), `bridge-${spec.job}-${row.runid}.json`);
   /** @type {any} */
   let bf = null;
   try { bf = JSON.parse(readFileSync(bridgeFile, 'utf8')); } catch { bf = null; }
   if (!bf || typeof bf.plan !== 'object' || bf.plan === null) {
-    return { ok: false, why: `"${name}" saved no plan (${bridgeFile}) — a run that was already green at start has none, so it cannot be exported` };
+    return { ok: false, why: refusalWords('export-run', 'no-plan', { name, file: bridgeFile }) };
   }
   if (bf.runid !== row.runid || bf.specHash !== signed.specHash || bf.specHash !== jobSpecHash(spec)) {
-    return { ok: false, why: `the plan saved by "${name}" was made under a different signed job file than the one beside it` };
+    return { ok: false, why: refusalWords('export-run', 'plan-mismatch', { name }) };
   }
   return { ok: true, records, signed, bf };
 }
@@ -114,11 +114,11 @@ export function listGreenRuns(opts = {}) {
  */
 export function exportRun({ name, outDir, home, bareloopVersion, now = Date.now }) {
   const want = parseRunName(name);
-  if (!want) return { ok: false, why: `"${name}" is not a run name — it looks like: my-job (run-3)` };
+  if (!want) return { ok: false, why: refusalWords('export-run', 'bad-name', { name }) };
   const { rows } = readRunList(home === undefined ? {} : { home });
   const nos = runNumbers(rows);
   const row = rows.find((r) => r.job === want.job && nos.get(r.runid) === want.n && r.via === 'run-u') ?? null;
-  if (!row) return { ok: false, why: `no run named "${name}" in the run list` };
+  if (!row) return { ok: false, why: refusalWords('export-run', 'no-such-run', { name }) };
   const chk = checkExportable(row, name);
   if (!chk.ok) return chk;
   const { records, signed, bf } = chk;
@@ -128,13 +128,13 @@ export function exportRun({ name, outDir, home, bareloopVersion, now = Date.now 
   const legs = legsOf(records);
   const je = legs.at(-1)?.jobEnd ?? null;
   const costUsd = typeof je?.engagementSpentUsd === 'number' ? je.engagementSpentUsd : (typeof je?.spentUsd === 'number' ? je.spentUsd : null);
-  if (costUsd === null || !Number.isFinite(costUsd)) return { ok: false, why: `cannot read what "${name}" cost: its log's ending record carries no spend figure` };
-  if (typeof je?.spendComplete !== 'boolean') return { ok: false, why: `cannot read whether the cost of "${name}" is complete: its log's ending record does not say` };
+  if (costUsd === null || !Number.isFinite(costUsd)) return { ok: false, why: refusalWords('export-run', 'no-cost', { name }) };
+  if (typeof je?.spendComplete !== 'boolean') return { ok: false, why: refusalWords('export-run', 'cost-incomplete', { name }) };
   const wall = legsWallMs(legs);
-  if (wall.ms === null || !wall.complete) return { ok: false, why: `cannot read how long "${name}" took: its log's time stamps are missing or unreadable` };
+  if (wall.ms === null || !wall.complete) return { ok: false, why: refusalWords('export-run', 'no-time', { name }) };
   const rounds = readTry(records).rounds;
-  if (typeof rounds !== 'number') return { ok: false, why: `cannot read how many rounds "${name}" took: its log shows spend but no round records` };
-  if (typeof row.patient !== 'string' || row.patient === '') return { ok: false, why: `cannot read which folder "${name}" worked in: its run-list row records none` };
+  if (typeof rounds !== 'number') return { ok: false, why: refusalWords('export-run', 'no-rounds', { name }) };
+  if (typeof row.patient !== 'string' || row.patient === '') return { ok: false, why: refusalWords('export-run', 'no-folder', { name }) };
 
   const toolsUsed = [...new Set((Array.isArray(bf.plan.steps) ? bf.plan.steps : []).flatMap((/** @type {any} */ s) => (Array.isArray(s?.tools) ? s.tools : [])))];
   const minted = mintBridge(
@@ -144,7 +144,7 @@ export function exportRun({ name, outDir, home, bareloopVersion, now = Date.now 
       costUsd, spendComplete: je.spendComplete, wallMs: wall.ms, rounds, specHash: signed.specHash, verdictType: spec.verdictType,
     },
   );
-  if (!minted.ok) return { ok: false, why: `the run's record did not make a valid bridge: ${minted.reds.map((r) => `${r.code} at ${r.path}`).join(', ')}` };
+  if (!minted.ok) return { ok: false, why: refusalWords('export-run', 'bridge-invalid', { problems: minted.reds.map((r) => `${r.code} at ${r.path}`).join(', ') }) };
 
   // a throwaway registry: exportBundle ships "a run that actually happened", read from a registry directory
   const tmp = mkdtempSync(join(tmpdir(), 'bareloop-export-'));
@@ -152,7 +152,7 @@ export function exportRun({ name, outDir, home, bareloopVersion, now = Date.now 
     const reg = join(tmp, 'registry');
     makeRegistry(reg);
     const saved = saveBridge(reg, minted.bridge);
-    if (!saved.ok) return { ok: false, why: `could not stage the bridge: ${saved.reds.map((r) => `${r.code} at ${r.path}`).join(', ')}` };
+    if (!saved.ok) return { ok: false, why: refusalWords('export-run', 'stage-failed', { problems: saved.reds.map((r) => `${r.code} at ${r.path}`).join(', ') }) };
     const dir = resolve(outDir);
     const r = exportBundle({ spec, closeScripts: {}, registryDir: reg, outDir: dir, bareloopVersion });
     if (!r.ok) return { ok: false, why: r.reds.map((x) => `${x.code} at ${x.path}${x.detail ? `: ${x.detail}` : ''}`).join('; ') };

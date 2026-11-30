@@ -1,7 +1,7 @@
 // T Part 3 (PANEL-BUILD.md T addendum, G.9): the words of a schedule, one owner. Part 6 extends this file.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { scheduledWords, slotWords, SCHEDULE_WORDS, skippedWords } from '../src/schedulewords.js';
+import { scheduledWords, slotWords, SCHEDULE_WORDS, skippedWords } from '../src/refusalwords.js';
 import { doorAccepted } from '../src/reviewdoor.js';
 
 test('scheduledWords: every kind, home shown as ~, by hand has no sentence', () => {
@@ -34,7 +34,7 @@ test('doorAccepted: only an honoured accept counts', () => {
 // ---- T Part 6: the rest of the words module ----
 import {
   nextTimeWords, nextInWords, scheduledNextFor, catchUpWords, lateRefusalWords,
-} from '../src/schedulewords.js';
+} from '../src/refusalwords.js';
 
 const at = (d, h, m) => new Date(2026, 9, d, h, m).getTime();
 

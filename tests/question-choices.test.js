@@ -8,7 +8,8 @@ import { offersOf, panelQuestionText, refuseChoice, resolveChoice, CHOICE_SAYS, 
 import { join } from 'node:path';
 import { DEST_ANSWER } from '../src/destpoint.js';
 import { createSession } from '../src/panel/authorsession.js';
-import { parseMapAnswer, readingQuestion, readingOfQuestion } from '../src/pagemap.js';
+import { parseMapAnswer } from '../src/pagemap.js';
+import { readingQuestion, readingOfQuestion } from '../src/refusalwords.js';
 import { applyPageRules } from '../src/pagerules.js';
 import { lookFactOf } from '../src/inputlook.js';
 import { rubricSession, until, tmp, HERE } from './qbox-world.mjs';
@@ -44,6 +45,14 @@ test('panelQuestionText: a look question carries no typed-answer words and is sh
   const own = 'Your line 1 says "x". Answer "agree" somewhere in the middle of my own prose, then more.';
   assert.equal(panelQuestionText({ question: own, source: 'look', line: 1 }), own);
   assert.equal(panelQuestionText({ question: `Set it? ${DEST_ANSWER}`, source: 'dest-point' }), 'Set it? ');
+});
+
+test('readingQuestion and readingOfQuestion are one owner: every reading written reads back the same, and another question reads null', () => {
+  for (const reading of ['departure time between 06:00 and 21:00', 'price under 200 US dollars', 'rating 4.5 or more', 'a: b. c', 'x']) {
+    assert.equal(readingOfQuestion(readingQuestion(3, 'a "rule" here', reading)), reading);
+  }
+  assert.equal(readingOfQuestion(`I can't check this on the page`), null);
+  assert.equal(readingOfQuestion(undefined), null);
 });
 
 test('refuseChoice / resolveChoice: the door\'s words, word for word (fwd am31)', () => {

@@ -5,11 +5,17 @@
 // `legsOf` and never re-derives a boundary on its own — two spellings of one boundary is how a
 // money figure counts leg 1 twice.
 //
-// Pure: no imports, no file IO. The text-level torn-line rule lives in `parseSpineText` below, beside
-// the boundary rule it depends on (a torn line is tolerated exactly where the writer leaves one).
+// Pure but for the two file readers at the bottom of the parsing half (`readSpine`, `readJsonl`): the ONE place a
+// spine, or any append-only JSONL book, is read from disk, with the bad-line policy stated by the caller. The
+// text-level torn-line rule lives in `parseSpineText` below, beside the boundary rule it depends on (a torn
+// line is tolerated exactly where the writer leaves one).
 //
 // A spine with NO marker (every run written before P5-R, and every run nobody resumed) is ONE leg:
 // `legsOf` over it returns that file's records, unchanged.
+
+import { readFileSync } from 'node:fs';
+import { refusalWords } from './refusalwords.js';
+import { parseJsonlText } from './jsonlread.js';
 
 /** The marker record's `type`. */
 export const LEG_RESUME = 'leg-resume';
@@ -28,14 +34,25 @@ export const LEG_RESUME = 'leg-resume';
  * @property {string|null} after leg 1: null. Leg 2+: how the PREVIOUS leg ended, as the marker declares it
  *   (else derived from that leg's own terminal), `'died'` when it recorded none
  * @property {number|null} startMs `Date.parse` of the start record's `ts`
- * @property {number|null} endMs `Date.parse` of the end record's `ts`
+ * @property {number|null} endMs when the leg's WORKING time ended (hamr 2026-11-30): its `job-end` stamp when it has one, else its last record's.
+ *   A door decision or a destination-written record appended after `job-end` (an Accept days later) is not working time.
+ * @property {any|null} plan the PLAN the leg ran: the `plan` of the latest `plan-accepted` at or before the leg's end, searched back across
+ *   earlier legs (a resumed leg that re-emitted no plan runs the last accepted one). Null: no plan was accepted yet.
+ * @property {any|null} planExecuted the latest `plan-executed` record carrying a `steps` list at or before the leg's end, searched back the same way
  */
 
-/** @param {any} r @returns {number|null} */
-function tsOf(r) {
-  const t = typeof r?.ts === 'string' ? Date.parse(r.ts) : NaN;
+/**
+ * The ONE reading of a recorded time stamp: milliseconds since 1970, or `null` for anything that is not a readable date string. An unknown time is
+ * never rendered as epoch 0 (B9, 2026-11-30): every reader of a `ts` or an `at` says "unknown" or sorts it last.
+ * @param {unknown} value @returns {number|null}
+ */
+export function stampMs(value) {
+  const t = typeof value === 'string' ? Date.parse(value) : NaN;
   return Number.isFinite(t) ? t : null;
 }
+
+/** @param {any} r @returns {number|null} */
+const tsOf = (r) => stampMs(r?.ts);
 
 /**
  * Split one spine's parsed records into its legs. Pure.
@@ -55,17 +72,25 @@ export function legsOf(events) {
   }
   /** @type {Leg[]} */
   const legs = [];
+  /** @type {any|null} */
+  let plan = null;
+  /** @type {any|null} */
+  let planExecuted = null;
   groups.forEach((records, i) => {
     const jobStart = records.find((r) => r.type === 'job-start') ?? null;
     const jobEnd = records.findLast((r) => r.type === 'job-end') ?? null;
     const runEnd = records.findLast((r) => r.type === 'run-end') ?? null;
     const outcome = typeof jobEnd?.outcome === 'string' ? jobEnd.outcome
       : (jobStart === null && typeof runEnd?.outcome === 'string' ? runEnd.outcome : null);
-    const marker = records[0].type === LEG_RESUME ? records[0] : null;
+    const marker = isResumedLeg(records) ? records[0] : null;
     const prev = i > 0 ? legs[i - 1] : null;
     /** @type {string|null} */
     let after = null;
     if (i > 0) after = typeof marker?.after === 'string' && marker.after !== '' ? marker.after : (prev?.outcome ?? 'died');
+    for (const r of records) {
+      if (r.type === 'plan-accepted') plan = r.plan ?? null;
+      else if (r.type === 'plan-executed' && Array.isArray(r.steps)) planExecuted = r;
+    }
     legs.push({
       leg: i + 1,
       start: records[0],
@@ -76,10 +101,65 @@ export function legsOf(events) {
       outcome,
       after,
       startMs: tsOf(records[0]),
-      endMs: tsOf(records[records.length - 1]),
+      endMs: (jobEnd ? tsOf(jobEnd) : null) ?? tsOf(records[records.length - 1]),
+      plan,
+      planExecuted,
     });
   });
   return legs;
+}
+
+/**
+ * Does this leg BEGIN with a `leg-resume` marker, i.e. is it a leg 2+? The ONE test (the one {@link legsOf} cuts legs by): a job-start key
+ * such as `priorSpentUsd` is NOT a signal, because the writer leaves it out when the fold is zero.
+ * @param {any[]} records one leg's records
+ * @returns {boolean}
+ */
+export function isResumedLeg(records) {
+  return Array.isArray(records) && records.length > 0 && records[0]?.type === LEG_RESUME;
+}
+
+/**
+ * The ONE answer to "which leg does the record at this `seq` belong to": the index (0-based) of the last leg whose first record sits at or
+ * before it; the first leg for a non-number seq, a seq before every start, or an empty list. Callers take `legs[i]` or `legs[i].leg`.
+ * @param {Leg[]} legs {@link legsOf}'s answer
+ * @param {number|null|undefined} seq
+ * @returns {number}
+ */
+export function legIndexOfSeq(legs, seq) {
+  let n = 0;
+  if (typeof seq !== 'number') return n;
+  legs.forEach((l, i) => { if (typeof l.start?.seq === 'number' && seq >= l.start.seq) n = i; });
+  return n;
+}
+
+/**
+ * The latest leg that reached a `job-start` (a leg that died or was refused before runJob wrote one left no checkpoint, and the one behind
+ * it still stands), or null. The ONE spelling every "which leg does this run stand on" reader asks.
+ * @param {Leg[]} legs {@link legsOf}'s answer
+ * @returns {Leg|null}
+ */
+export function latestStartedLeg(legs) {
+  return legs.findLast((l) => l.jobStart !== null) ?? null;
+}
+
+/**
+ * The `job-start` of the latest leg that has one: the spec hash, caps and fold the run's LAST leg ran under. Null when no leg started.
+ * @param {any[]} events one spine's parsed records
+ * @returns {any|null}
+ */
+export function latestJobStart(events) {
+  return latestStartedLeg(legsOf(events))?.jobStart ?? null;
+}
+
+/**
+ * The `job-start` of the first leg that has one: when the run BEGAN (its start time, its job, the drafting fold it was signed with). Null when no
+ * leg started. The caps and the hash the run ENDED under are {@link latestJobStart}'s.
+ * @param {any[]} events one spine's parsed records
+ * @returns {any|null}
+ */
+export function firstJobStart(events) {
+  return legsOf(events).find((l) => l.jobStart !== null)?.jobStart ?? null;
 }
 
 /**
@@ -157,7 +237,7 @@ export function finalCloseOf(records) {
 
 /**
  * The legs' WORKING time, gap excluded (hamr 2026-10-02, 2A: only working time charges the wall). Each leg
- * counts first record → last record; the quiet time between one leg's end and the next leg's marker is
+ * counts its first record → its end (`Leg.endMs`: the `job-end` stamp, else the last record); the quiet time between one leg's end and the next leg's marker is
  * nobody's. `null` = unknown (no leg carries two parseable stamps) — never 0. A leg whose stamps are
  * unreadable adds nothing, so the figure is a FLOOR, `complete: false`.
  * @param {Leg[]} legs
@@ -181,8 +261,8 @@ export function legsWallMs(legs) {
  * record), are tolerated and named. An unparseable line anywhere else is `corrupt`: a reconstruction from
  * it would invent a history.
  * @param {string} raw
- * @returns {{ records: any[], tolerated: {line: number, why: 'tail'|'before-leg-resume'}[], corrupt: {line: number, message: string}|null }}
- *   `line` is 1-based. Only the FIRST corrupt line is reported.
+ * @returns {{ records: any[], tolerated: {line: number, why: 'tail'|'before-leg-resume'}[], corrupt: {line: number, message: string}|null, skipped: number }}
+ *   `line` is 1-based. Only the FIRST corrupt line is reported; `skipped` counts EVERY line that did not parse (tolerated or corrupt).
  */
 export function parseSpineText(raw) {
   const lines = String(raw).split('\n');
@@ -192,6 +272,7 @@ export function parseSpineText(raw) {
   const tolerated = [];
   /** @type {{line: number, message: string}|null} */
   let corrupt = null;
+  let skipped = 0;
   const BAD = Symbol('torn');
   /** @type {any[]} undefined = blank line, BAD = unparseable */
   const parsed = lines.map((l) => {
@@ -207,6 +288,7 @@ export function parseSpineText(raw) {
     const p = parsed[i];
     if (p === undefined) return;
     if (p !== BAD) { records.push(p); return; }
+    skipped += 1;
     if (i >= lines.length - 2) { tolerated.push({ line: i + 1, why: 'tail' }); return; }
     // EXACTLY one torn line directly before a marker: the shape a resume leaves. Two in a row is not that
     // shape — the first of them has a corrupt line (not a marker) after it, and is reported.
@@ -218,7 +300,40 @@ export function parseSpineText(raw) {
       corrupt = { line: i + 1, message };
     }
   });
-  return { records, tolerated, corrupt };
+  return { records, tolerated, corrupt, skipped };
+}
+
+/**
+ * ONE reader of a spine FILE. The caller says what a damaged line means to it (never a default):
+ * - `'view'`: a screen or readout. It shows every line that parses and reports the rest (`skipped`, `corrupt`) so
+ *   the page can say, in one plain note, that a line could not be read. One bad middle line never makes the
+ *   whole run unreadable.
+ * - `'throw'`: a book that feeds money, a cap or a verdict. A torn tail (a kill mid-append) is tolerated as
+ *   {@link parseSpineText} defines it; a damaged line anywhere else throws with the file and the line, because
+ *   reading less than was recorded under-counts what was spent.
+ * @param {string} file
+ * @param {'view'|'throw'} policy
+ * @returns {{ records: any[], tolerated: {line: number, why: 'tail'|'before-leg-resume'}[], corrupt: {line: number, message: string}|null, skipped: number }}
+ */
+export function readSpine(file, policy) {
+  const parsed = parseSpineText(readFileSync(file, 'utf8'));
+  if (policy === 'throw' && parsed.corrupt) throw new Error(refusalWords('jsonl-read', 'corrupt-line', { file, line: parsed.corrupt.line, message: parsed.corrupt.message }));
+  return parsed;
+}
+
+/**
+ * ONE reader of an append-only JSONL file that is not a spine (a ledger, a store, a gate audit). The caller
+ * states the policy, never a default: `'throw'` for a book whose lines feed money, a cap or a verdict (a damaged
+ * line stops the read, naming the file and the line); `'skip'` for an advisory store (a damaged line is left
+ * out and COUNTED in `skipped`, never silently). Blank lines are nothing under both.
+ * @param {string} file
+ * @param {'throw'|'skip'} policy
+ * @returns {{ records: any[], skipped: number }}
+ */
+export function readJsonl(file, policy) {
+  const { records, bad } = parseJsonlText(readFileSync(file, 'utf8'));
+  if (policy === 'throw' && bad.length > 0) throw new Error(refusalWords('jsonl-read', 'corrupt-line', { file, line: bad[0].line, message: bad[0].message }));
+  return { records, skipped: bad.length };
 }
 
 /**
@@ -267,9 +382,9 @@ export function capKindOf(o) {
 export const END_WORDS = Object.freeze({
   'capped-money': 'money cap',
   'capped-time': 'time cap',
-  stopped: 'you stopped it',
-  provider: 'the model provider failed',
-  'check-timeout': 'tests did not finish',
+  stopped: refusalWords('leg-stop', 'you-stopped', {}),
+  provider: refusalWords('run-line', 'provider-failed', {}),
+  'check-timeout': refusalWords('leg-stop', 'tests', {}),
   stalled: 'step stalled',
   died: 'died',
 });

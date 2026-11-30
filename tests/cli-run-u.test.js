@@ -86,7 +86,7 @@ test('bareloop run-u: a signed model no ticked Settings line carries refuses at 
   writeFileSync(join(empty, '.env'), 'MY_KEY=fake-not-a-real-key\n', { mode: 0o600 });
   const rc = await main(['run-u', '--job', 'aurora-spawner'], { stdout: out, stderr: err, env: NO_KEYS, cwd: process.cwd(), keysHome: empty });
   assert.equal(rc, 2);
-  assert.match(err.text(), /claude-sonnet-5 is not set up: put its key in your keys file and type its Base URL in Settings > Providers\. Nothing was spent\./);
+  assert.match(err.text(), /claude-sonnet-5 is not set up: put its key in your keys file and type its Base URL in Settings > Providers\. Nothing spent\./);
 });
 
 // ---------------------------------------------------------------------------

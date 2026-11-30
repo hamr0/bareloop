@@ -51,7 +51,7 @@ test('(c) a COLD already-green has no step files: the report staging refuses in 
   const before = readdirSync(f.prep.tree).sort();
   const co = await copyOut({ tree: f.prep.tree, destination: 'docs/', inRepo: true, stage: true, report: { name: 'range-job', render: () => '# report\n' } });
   assert.equal(co.files?.length ?? 0, 0);
-  assert.match(String(co.stop), /no non-empty file exists under/);
+  assert.match(String(co.stop), /there is no non-empty file under/);
   assert.deepEqual(readdirSync(f.prep.tree).sort(), before, 'the tree is untouched');
 });
 

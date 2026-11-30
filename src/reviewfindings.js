@@ -3,10 +3,10 @@
 // It is REPORT ONLY: written once per review line the final close passed, after the close's verdict is minted, never read by a verdict, a cap, a fence or a governor, and a red line writes none.
 // Capped like attempt-diff (a field cap, an event cap; what does not fit is counted in `total`, never silently dropped) and masked with the run's one `scrub` (the one secret inventory). Every failure is caught: nothing here throws.
 
-import { readFile, lstat } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sourceOf } from './sourcedefaults.js';
-import { stepFileRel, STEP_MAX_BYTES } from './rubricstep.js';
+import { stepFileRel, stepFileOf } from './rubricstep.js';
 import { shapePartOf } from './shaperows.js';
 import { itemQuoteLine, DIFF_DIR } from './repocite.js';
 import { ATTEMPT_DIFF_FILE_MAX, ATTEMPT_DIFF_EVENT_MAX } from './attemptdiff.js';
@@ -48,10 +48,10 @@ export async function reviewFindingsRecords({ closeDecl, stages, workdir, scrub 
     for (const st of Array.isArray(closeDecl?.stages) ? closeDecl.stages : []) {
       if (!st || st.kind !== 'rubric-step' || !Number.isInteger(st.params?.step) || shapePartOf(st.params) === null) continue;
       if (stages.find((x) => x && x.name === st.name)?.verdict !== 'satisfied') continue;
-      const abs = join(workdir, stepFileRel(st.params.step));
-      const ls = await lstat(abs);
-      if (!ls.isFile() || ls.size > STEP_MAX_BYTES) continue;
-      const obj = JSON.parse(await readFile(abs, 'utf8'));
+      // one line's answer file that is missing, not a regular file, too big or unreadable skips THAT line's findings, never the others'
+      const f = await stepFileOf(workdir, stepFileRel(st.params.step));
+      if (f.state !== 'ok' || f.bytes === null) continue;
+      const obj = JSON.parse(f.bytes.toString('utf8'));
       const results = obj !== null && typeof obj === 'object' && Array.isArray(obj.results) ? obj.results : null;
       if (results === null) continue;
       /** @type {{file: string, quote: string, why: string, at?: number}[]} */

@@ -56,6 +56,7 @@ import { TOOL_BY_VERB, CTX_TOOLS, createCtxTools, toolAction, gatedShellOptions,
 import { redactSecrets, SECRET_PATTERNS } from './validate.js';
 import { extractArtifact, priceOf, scrubRaw, stampRaw, tallyCalls, capStop, callCasualty } from './text.js';
 import { PROVIDER_TIMEOUT_MS } from './clock.js';
+import { refusalWords, escapeRe } from './refusalwords.js';
 import { lookReadTools, lookReportSchema, lookPrompt, verifyLookReport, labelListsOf, LOOK_REPORT_TOOL } from './inputlook.js';
 
 const require = createRequire(import.meta.url);
@@ -284,24 +285,24 @@ export function classifySurvey(blob, meta) {
   const absent = (/** @type {string} */ reason, /** @type {string} */ cause) => ({
     state: /** @type {'ABSENT'} */ ('ABSENT'), facts: null, reason, cause, meta,
   });
-  if (meta.error) return absent(`the survey call failed: ${meta.error}`, SURVEY_CAUSES.CALL_FAILED);
+  if (meta.error) return absent(refusalWords('survey-absent', 'call-failed', { error: meta.error }), SURVEY_CAUSES.CALL_FAILED);
   if (String(blob ?? '').trim() === '') {
-    return absent('the survey came back EMPTY and nothing failed to explain it — the scout did not complete', SURVEY_CAUSES.EMPTY);
+    return absent(refusalWords('survey-absent', 'empty', {}), SURVEY_CAUSES.EMPTY);
   }
   if (meta.bytes < AUTHOR_SCOUT_MIN_BYTES) {
-    return absent(`survey ${meta.bytes} bytes < ${AUTHOR_SCOUT_MIN_BYTES} — the scout did not complete`, SURVEY_CAUSES.SHORT);
+    return absent(refusalWords('survey-absent', 'short', { bytes: meta.bytes, min: AUTHOR_SCOUT_MIN_BYTES }), SURVEY_CAUSES.SHORT);
   }
   const { code, red } = extractArtifact(blob);
-  if (!code) return absent(`no artifact in the survey: ${red}`, SURVEY_CAUSES.NO_ARTIFACT);
+  if (!code) return absent(refusalWords('survey-absent', 'no-artifact', { red }), SURVEY_CAUSES.NO_ARTIFACT);
   let parsed;
   try { parsed = JSON.parse(code); } catch (e) {
-    return absent(`the survey did not parse as JSON: ${String(/** @type {any} */ (e)?.message ?? e)}`, SURVEY_CAUSES.UNPARSEABLE);
+    return absent(refusalWords('artifact-red', 'unparseable', { what: 'survey', message: String(/** @type {any} */ (e)?.message ?? e) }), SURVEY_CAUSES.UNPARSEABLE);
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return absent('the survey parsed to a non-object', SURVEY_CAUSES.NON_OBJECT);
+    return absent(refusalWords('survey-absent', 'non-object', {}), SURVEY_CAUSES.NON_OBJECT);
   }
   if (Object.keys(parsed).length === 0) {
-    return absent('the survey parsed to an EMPTY object — that is the scout not completing, never "no special facts are needed"', SURVEY_CAUSES.EMPTY_OBJECT);
+    return absent(refusalWords('survey-absent', 'empty-object', {}), SURVEY_CAUSES.EMPTY_OBJECT);
   }
   return { state: 'PRESENT', facts: parsed, reason: null, cause: null, meta };
 }
@@ -643,14 +644,14 @@ export async function runAuthorScout({
       facts: null,
       cause: SURVEY_CAUSES.NOT_FUNDED,
       reason: budgetStop === 'pricing-red'
-        ? 'the survey was never asked for: spend could not be priced, so the ceiling could not be enforced (F6)'
-        : `the survey was never asked for: the $${ceilingUsd} ceiling was already spent`,
+        ? refusalWords('survey-absent', 'unpriced', {})
+        : refusalWords('scout-not-asked', 'spent', { what: 'survey', ceilingUsd }),
       meta: { bytes: 0, rounds: 0, bounded: false, recovered: false, error: null, attempts: 0, attemptsAllowed: allowed },
     });
     // Exhaustion is still the same honest ABSENT — it now says how many times we
     // paid to find out. One attempt says nothing about retries, because there
     // were none.
-    const reason = final.reason !== null && attempt > 1 ? `${final.reason} — after ${attempt} attempts` : final.reason;
+    const reason = final.reason !== null && attempt > 1 ? refusalWords('survey-absent', 'after-attempts', { reason: final.reason, attempts: attempt }) : final.reason;
     return { ...final, reason, raw: blob, raws, calls, budgetStop };
   } finally {
     // a leaked surveyor leaks a gate handle and a litectx index — always, even
@@ -732,7 +733,7 @@ export async function runInputLook({
   let seen = 0;
   let bounded = false;
   const halt0 = capStop({ ceilingUsd, ...tallyCalls(calls) });
-  if (halt0) return absent(`the look was never asked for: the $${ceilingUsd} ceiling was already spent`, SURVEY_CAUSES.NOT_FUNDED, halt0);
+  if (halt0) return absent(refusalWords('scout-not-asked', 'spent', { what: 'look', ceilingUsd }), SURVEY_CAUSES.NOT_FUNDED, halt0);
 
   const metered = async (/** @type {any} */ arg) => {
     if ((arg?.kind ?? 'turn') === 'turn') {
@@ -749,7 +750,7 @@ export async function runInputLook({
   if (box.calls.length === 0 && !r?.error) {
     // THE RESERVED FINAL ROUND: no more looking - the only tool is the answer form
     const halt = capStop({ ceilingUsd, ...tallyCalls(calls) });
-    if (halt) return absent(`the look stopped on the cost ceiling before it reported: ${halt}`, SURVEY_CAUSES.NOT_FUNDED, halt);
+    if (halt) return absent(refusalWords('look-absent', 'cost-cap', { halt }), SURVEY_CAUSES.NOT_FUNDED, halt);
     const recovery = createLoop({ system: LOOK_SYSTEM, policy: undefined, onLlmResult: undefined, provider, ...priced });
     const rMsgs = Array.isArray(r?.msgs) && r.msgs.length ? (r.msgs[0]?.role === 'system' ? r.msgs.slice(1) : r.msgs) : [];
     const only = { ...reportTool, execute: async (/** @type {any} */ args) => { box.calls.push(args); recovery.stop(); return 'received'; } };
@@ -758,7 +759,7 @@ export async function runInputLook({
     record('input-look-recovery', last);
   }
   if (box.calls.length === 0) {
-    return absent(last?.error ? `the look call failed: ${redactSecrets(String(last.error))}` : 'the look ended without a report', last?.error ? SURVEY_CAUSES.CALL_FAILED : SURVEY_CAUSES.EMPTY);
+    return absent(last?.error ? refusalWords('look-absent', 'call-failed', { error: redactSecrets(String(last.error)) }) : refusalWords('look-absent', 'no-report', {}), last?.error ? SURVEY_CAUSES.CALL_FAILED : SURVEY_CAUSES.EMPTY);
   }
   const report = verifyLookReport(box.calls[0], { scans, jobLines, ...(prove ? { prove } : {}) });
   return {
@@ -819,7 +820,7 @@ const BARELOOP_STORE = '.bareloop';
  * @param {string} entry @returns {(f: string) => boolean} */
 function matcherFor(entry) {
   if (entry.includes('*')) {
-    const rx = new RegExp(`^${entry.split('*').map((seg) => seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}(/|$)`);
+    const rx = new RegExp(`^${entry.split('*').map((seg) => escapeRe(seg)).join('[^/]*')}(/|$)`);
     return (f) => rx.test(f);
   }
   return (f) => f === entry || f.startsWith(`${entry}/`);

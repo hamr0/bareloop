@@ -9,7 +9,8 @@ import { join, resolve } from 'node:path';
 import { spawnClose } from './ralph.js';
 import { npmEnv as credentialStrippedEnv } from './npminstall.js';
 import { redactSecrets } from './validate.js';
-import { prRefName, removePrRef } from './worktree.js';
+import { NO_HOOKS, prRefName, removePrRef } from './worktree.js';
+import { refusalWords } from './refusalwords.js';
 
 export { prRefName };
 
@@ -18,9 +19,6 @@ export const PR_GIT_SUBCOMMANDS = Object.freeze(['fetch', 'rev-parse', 'checkout
 
 /** the hard deadline of the fetch, in ms (spec item 3: 120 s; tighten-only, like the other clamps) */
 export const PR_FETCH_DEADLINE_MS = 120_000;
-
-/** none of the person's git hooks run for anything this piece does (the same spelling as src/worktree.js) */
-const NO_HOOKS = Object.freeze(['-c', 'core.hooksPath=/dev/null/bareloop-no-hooks']);
 
 /** the belt of spec item 10c: even if something tried a push through the fetching remote, its push address is a dead word */
 const NO_PUSH = 'no-push-by-bareloop';
@@ -35,9 +33,9 @@ const SHA = /^[0-9a-f]{40}$/;
  */
 export function parsePrAddress(url) {
   const m = typeof url === 'string' ? PR_URL.exec(url.trim()) : null;
-  if (!m) return { ok: false, error: 'This is not a GitHub pull request address.' };
+  if (!m) return { ok: false, error: refusalWords('pr-checkout', 'not-an-address', {}) };
   const number = Number(m[3]);
-  if (!Number.isSafeInteger(number) || number < 1) return { ok: false, error: 'This is not a GitHub pull request address.' };
+  if (!Number.isSafeInteger(number) || number < 1) return { ok: false, error: refusalWords('pr-checkout', 'not-an-address', {}) };
   return { ok: true, owner: m[1], repo: m[2], number };
 }
 
@@ -161,12 +159,11 @@ export function firstReason(stderr, fallback = 'no reason given') {
  * @returns {Promise<{ok: true, checkout: PrCheckout}|{ok: false, error: string}>}
  */
 export async function checkoutPrHead({ repo, worktree, pr, env = process.env, timeoutMs = PR_FETCH_DEADLINE_MS, run = spawnClose }) {
-  const tail = 'Nothing spent.';
   const addr = parsePrAddress(pr.url);
   if (!addr.ok) return addr;
   const { owner, repo: name, number: n } = addr;
   const ref = prRefName(n);
-  const noCode = { ok: /** @type {const} */ (false), error: `Pull request #${n} has no code to fetch (GitHub did not offer its head). ${tail}` };
+  const noCode = { ok: /** @type {const} */ (false), error: refusalWords('pr-checkout', 'no-head', { number: n }) };
   const want = prHeadSha(pr.record);
   if (want === null) return noCode;
 
@@ -176,12 +173,12 @@ export async function checkoutPrHead({ repo, worktree, pr, env = process.env, ti
 
   // which remote: the person's own repo config, matched by owner/repo; no address is ever built from the ticket
   const common = await git(repo, 'rev-parse', ['--git-common-dir']);
-  if (common.error || common.status !== 0) return { ok: false, error: `Git could not fetch pull request #${n} (${firstReason(common.stderr, 'this folder is not a git repository')}). Check your git login for this repo. ${tail}` };
+  if (common.error || common.status !== 0) return { ok: false, error: refusalWords('pr-checkout', 'fetch-failed', { number: n, reason: firstReason(common.stderr, 'this folder is not a git repository') }) };
   let configText = '';
   try { configText = readFileSync(join(resolve(repo, out(common)), 'config'), 'utf8'); } catch { configText = ''; }
   const remote = matchRemote(remotesOfConfig(configText), owner, name);
-  if (remote === null) return { ok: false, error: `No remote in this repo points at ${owner}/${name}, so the pull request's code cannot be fetched. ${tail}` };
-  if (urlCarriesLogin(remote.url)) return { ok: false, error: `The remote ${remote.name} (${maskUrl(remote.url)}) has a login in its address, which bareloop will not use; use an ssh address or a git credential helper. ${tail}` };
+  if (remote === null) return { ok: false, error: refusalWords('pr-checkout', 'no-remote', { owner, name }) };
+  if (urlCarriesLogin(remote.url)) return { ok: false, error: refusalWords('pr-checkout', 'remote-login', { remote: remote.name, url: maskUrl(remote.url) }) };
 
   /** @param {string} message @returns {{ok: false, error: string}} */
   const failed = (message) => { removePrRef(repo, n); return { ok: false, error: message }; };
@@ -196,12 +193,12 @@ export async function checkoutPrHead({ repo, worktree, pr, env = process.env, ti
   const fetchAndRead = async () => {
     const f = await fetchOnce();
     if (f.error) {
-      if (/** @type {any} */ (f.error).code === 'ETIMEDOUT') return { ok: false, error: `Fetching pull request #${n} took longer than ${Math.round(timeoutMs / 1000)} seconds. ${tail}` };
-      return { ok: false, error: `Git could not fetch pull request #${n} (${firstReason(String(f.error.message ?? f.error))}). Check your git login for this repo. ${tail}` };
+      if (/** @type {any} */ (f.error).code === 'ETIMEDOUT') return { ok: false, error: refusalWords('pr-checkout', 'timeout', { number: n, seconds: Math.round(timeoutMs / 1000) }) };
+      return { ok: false, error: refusalWords('pr-checkout', 'fetch-failed', { number: n, reason: firstReason(String(f.error.message ?? f.error)) }) };
     }
-    if (f.status !== 0) return { ok: false, error: `Git could not fetch pull request #${n} (${firstReason(f.stderr)}). Check your git login for this repo. ${tail}` };
+    if (f.status !== 0) return { ok: false, error: refusalWords('pr-checkout', 'fetch-failed', { number: n, reason: firstReason(f.stderr) }) };
     const rp = await git(repo, 'rev-parse', ['--verify', '--quiet', `${ref}^{commit}`]);
-    if (rp.error || rp.status !== 0 || !SHA.test(out(rp))) return { ok: false, error: `Git could not fetch pull request #${n} (the fetched ref could not be read). Check your git login for this repo. ${tail}` };
+    if (rp.error || rp.status !== 0 || !SHA.test(out(rp))) return { ok: false, error: refusalWords('pr-checkout', 'fetch-failed', { number: n, reason: 'the fetched ref could not be read' }) };
     return { ok: true, sha: out(rp) };
   };
 
@@ -210,7 +207,7 @@ export async function checkoutPrHead({ repo, worktree, pr, env = process.env, ti
   let sha = want;
   if (got.sha !== want) {
     // the PR moved after it was read: ONE re-read of the record and ONE re-fetch; the frozen text and the checked-out code must describe the same commit
-    const moved = { ok: /** @type {const} */ (false), error: `The pull request changed while the run was starting. Run it again. ${tail}` };
+    const moved = { ok: /** @type {const} */ (false), error: refusalWords('pr-checkout', 'moved', {}) };
     const again = typeof pr.reread === 'function' ? await pr.reread() : null;
     const wantAgain = again === null ? null : prHeadSha(again);
     if (wantAgain === null) return failed(moved.error);
@@ -223,7 +220,7 @@ export async function checkoutPrHead({ repo, worktree, pr, env = process.env, ti
   // the checkout: the run's OWN worktree, detached at the head; nothing is committed (the one step `checkoutAt`, shared with a git range or branch review)
   const base = prBaseOf(pr.record);
   const at = await checkoutAt({ repo, worktree, sha, baseSha: base === null ? null : base.sha, env, timeoutMs, run });
-  if (!at.ok) return failed(`Git could not fetch pull request #${n} (it could not be checked out: ${at.reason}). Check your git login for this repo. ${tail}`);
+  if (!at.ok) return failed(refusalWords('pr-checkout', 'fetch-failed', { number: n, reason: `it could not be checked out: ${at.reason}` }));
   const mergeBase = at.mergeBase;
   return { ok: true, checkout: { sha, number: n, ownerRepo: `${owner}/${name}`, remote: remote.name, ref, base, mergeBase } };
 }

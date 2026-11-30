@@ -135,7 +135,7 @@ test('endedFor: the table — every outcome maps to its fixed reason, next line 
   assert.deepEqual(cap.rows, [['raise the cap:', 'Cap $ on the Chat card'], ['then:', 'press Resume']]);
   assert.equal(cap.next, 'raise the cap: Cap $ on the Chat card\nthen: press Resume', 'next stays the plain-text form of the rows');
   assert.deepEqual(cap.actions, [{ id: 'resume', label: 'Resume' }, { id: 'reuse', label: 'Reuse workflow' }], 'Resume then Reuse workflow');
-  assert.equal(cap.line, 'money cap — resume');
+  assert.equal(cap.line, 'money cap reached — resume');
 
   const wall = live('wall-halt', { o: { resume: ok } });
   assert.equal(wall.reason, 'Time cap reached.');
@@ -177,7 +177,7 @@ test('endedFor: the table — every outcome maps to its fixed reason, next line 
   }
 
   const died = endedFor({ outcome: null, stopReason: null, spentUsd: null, budgetUsd: 8 }, { died: true, lastThing: 'a scout model call at 2026-10-01 10:02' }, { resume: ok });
-  assert.match(died.reason, /^Stopped with no ending recorded \(last thing it did: a scout model call at 2026-10-01 10:02\)\.$/);
+  assert.match(died.reason, /^died — no ending was recorded \(killed, crashed, or the machine slept\)\. Last thing it did: a scout model call at 2026-10-01 10:02\.$/);
   assert.deepEqual(died.actions, [{ id: 'resume', label: 'Resume' }, { id: 'reuse', label: 'Reuse workflow' }], 'died: Resume, Reuse workflow');
 
   // never a button the engine would refuse
@@ -248,7 +248,7 @@ test('getRunDetail + listRuns: a cap-halt run carries the Ended block, the Resum
   assert.equal(d.resume.spentUsd, 8);
   assert.equal(typeof d.resume.wallUsedMs, 'number', 'the time used so far rides with the resume plan — the route\'s time refusal reads the same figure');
   const row = listRuns({ home }).find((r) => r.runid === 'cap1');
-  assert.equal(row.endedLine, 'money cap — resume');
+  assert.equal(row.endedLine, 'money cap reached — resume');
   assert.equal(row.glyph, '■', 'a capped run wears the stop sign (hamr 2026-11-24)');
 });
 
@@ -264,7 +264,7 @@ test('getRunDetail: a green run reads "Goal met." with no Resume; a died run rea
   makeRun(home, { runid: 'died1', jobEnd: false });
   const d = getRunDetail('died1', { home });
   assert.equal(d.glyph, '?', 'died is never [✗]');
-  assert.match(d.ended.reason, /^Stopped with no ending recorded \(last thing it did: .+\)\.$/);
+  assert.match(d.ended.reason, /^died — no ending was recorded \(killed, crashed, or the machine slept\)\. Last thing it did: .+\.$/);
   assert.deepEqual(d.ended.actions, [{ id: 'resume', label: 'Resume' }, { id: 'reuse', label: 'Reuse workflow' }]);
 });
 
@@ -441,7 +441,7 @@ test('resume route: raw engine text (validator reds, exit status, --flags) never
   const raw = '--spec /x/resolved-spec.json fails validateJob — 1 red(s): invalid-value at closeDecl.genre — menu: TYPES\n/usr/bin/node-22 failed with exit status 2.\n--resume: that run reached its own terminal (step-red)\n';
   const r = await resumeSaying(t, 'eng2', raw);
   assert.equal(r.status, 409);
-  assert.equal(r.body.error, `Resume did not start. Nothing was spent on it. The details are in ${r.body.log}.`);
+  assert.equal(r.body.error, `Resume did not start. Nothing spent. The details are in ${r.body.log}.`);
   assert.match(r.body.log, /[\\/]run\.log$/);
   assert.doesNotMatch(r.body.error, /validateJob|red\(s\)|exit status|node-22|invalid-value/);
 });
@@ -537,7 +537,7 @@ const DETAIL = {
   glyph: '✗',
   died: false,
   ended: {
-    reason: 'Money cap reached ($8.00 of $8.00).', next: 'raise the cap: Cap $ on the Chat card\nthen: press Resume', rows: [['raise the cap:', 'Cap $ on the Chat card'], ['then:', 'press Resume']], line: 'money cap — resume', actions: [{ id: 'resume', label: 'Resume' }],
+    reason: 'Money cap reached ($8.00 of $8.00).', next: 'raise the cap: Cap $ on the Chat card\nthen: press Resume', rows: [['raise the cap:', 'Cap $ on the Chat card'], ['then:', 'press Resume']], line: 'money cap reached — resume', actions: [{ id: 'resume', label: 'Resume' }],
   },
   resume: {
     budgetUsd: 8, maxWallMin: 60, spentUsd: 8, spendComplete: true, wallUsedMs: 61 * 60_000 - 5_000,

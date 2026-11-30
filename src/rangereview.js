@@ -7,10 +7,10 @@ import { dirname, join } from 'node:path';
 import { spawnClose } from './ralph.js';
 import { readSourceManifest } from './source.js';
 import { DIFF_DIR } from './repocite.js';
+import { refusalWords } from './refusalwords.js';
 import { prGitArgs, prGitEnv, firstReason, checkoutAt } from './prcheckout.js';
 
 const SHA = /^[0-9a-f]{40}$/;
-const TAIL = 'Nothing spent.';
 
 /**
  * The worker may not WRITE or EDIT anything under `DIFF_DIR` (code's per-file diffs are the cite's ground truth; a fenced `output/` alone
@@ -41,11 +41,11 @@ export function rangeTokens(jobLines) {
 /** one range or one branch per job; more is refused in plain words @param {{n: number, text: string}[]|null|undefined} jobLines @returns {string|null} */
 export function manyTokensRefusal(jobLines) {
   const t = rangeTokens(jobLines);
-  return t.length > 1 ? `A job can name one range or one branch, and this one names ${t.length} (${t.map((x) => (x.kind === 'range' ? `range: ${x.a}..${x.b}` : `branch: ${x.name}`)).join(', ')}). Keep one. ${TAIL}` : null;
+  return t.length > 1 ? refusalWords('range-review', 'many', { count: t.length, named: t.map((x) => (x.kind === 'range' ? `range: ${x.a}..${x.b}` : `branch: ${x.name}`)).join(', ') }) : null;
 }
 
 /** a review-only token met on a job that changes code (`range:` only; `branch:` is legal on a change job) @param {{kind: string, line: number}} t */
-export const changeRefusal = (t) => `Line ${t.line} names a ${t.kind} to review, but this job changes code. A ${t.kind} can only be reviewed, not changed. Write it as a review, or take the ${t.kind} out. ${TAIL}`;
+export const changeRefusal = (t) => refusalWords('range-review', 'change-job', { line: t.line, kind: t.kind });
 
 /**
  * Both ends of a review exist, as commits of THIS repo: a range's two ends, or a local branch's tip and its merge-base with `main`. Read-only git, stripped env.
@@ -63,18 +63,18 @@ export async function resolveRange({ repo, token, env = process.env, run = spawn
   };
   if (token.kind === 'range') {
     const a = await commitOf(token.a);
-    if (a === null) return { ok: false, error: `"${token.a}" is not a commit, tag or branch of this repo, so the range cannot be reviewed. ${TAIL}` };
+    if (a === null) return { ok: false, error: refusalWords('range-review', 'not-a-commit', { name: token.a }) };
     const b = await commitOf(token.b);
-    if (b === null) return { ok: false, error: `"${token.b}" is not a commit, tag or branch of this repo, so the range cannot be reviewed. ${TAIL}` };
+    if (b === null) return { ok: false, error: refusalWords('range-review', 'not-a-commit', { name: token.b }) };
     return { ok: true, a, b };
   }
   const tip = await commitOf(`refs/heads/${token.name}`);
-  if (tip === null) return { ok: false, error: `This repo has no branch named "${token.name}". ${TAIL}` };
+  if (tip === null) return { ok: false, error: refusalWords('range-review', 'no-branch', { name: token.name }) };
   const main = await commitOf('refs/heads/main');
-  if (main === null) return { ok: false, error: `This repo has no branch named main, so branch "${token.name}" cannot be compared with it. Use a range (range: A..B) instead. ${TAIL}` };
+  if (main === null) return { ok: false, error: refusalWords('range-review', 'no-main', { name: token.name }) };
   const mb = await git('merge-base', [main, tip]);
   const base = mb.stdout.trim();
-  if (mb.error || mb.status !== 0 || !SHA.test(base)) return { ok: false, error: `Branch "${token.name}" shares no history with main. ${TAIL}` };
+  if (mb.error || mb.status !== 0 || !SHA.test(base)) return { ok: false, error: refusalWords('range-review', 'no-shared-history', { name: token.name }) };
   return { ok: true, a: base, b: tip };
 }
 
@@ -88,13 +88,13 @@ export async function writeRangeDiffs({ repo, worktree, a, b, env = process.env,
   const childEnv = prGitEnv(env);
   const git = (/** @type {string} */ sub, /** @type {string[]} */ rest) => run('git', prGitArgs(sub, rest), { env: childEnv, cwd: repo, timeoutMs: 60_000 });
   const names = await git('diff', ['--name-only', '--no-ext-diff', '-z', `${a}..${b}`]);
-  if (names.error || names.status !== 0) return { ok: false, error: `Git could not list the changed files (${firstReason(names.stderr)}). ${TAIL}` };
+  if (names.error || names.status !== 0) return { ok: false, error: refusalWords('range-review', 'list-failed', { reason: firstReason(names.stderr) }) };
   const files = names.stdout.split('\0').filter(Boolean);
   mkdirSync(join(worktree, DIFF_DIR), { recursive: true });
   writeFileSync(join(worktree, DIFF_DIR, 'files.txt'), files.length > 0 ? `${files.join('\n')}\n` : '');
   for (const f of files) {
     const d = await git('diff', ['--no-ext-diff', `${a}..${b}`, '--', `:(literal)${f}`]);
-    if (d.error || d.status !== 0) return { ok: false, error: `Git could not diff ${f} (${firstReason(d.stderr)}). ${TAIL}` };
+    if (d.error || d.status !== 0) return { ok: false, error: refusalWords('range-review', 'diff-failed', { file: f, reason: firstReason(d.stderr) }) };
     const file = join(worktree, DIFF_DIR, `${f}.diff`);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, d.stdout);
@@ -126,7 +126,7 @@ export function rangeNoteOfSpec(spec) {
 export async function branchTip({ repo, name, env = process.env, run = spawnClose }) {
   const r = name === '' || name.startsWith('-') ? null : await run('git', prGitArgs('rev-parse', ['--verify', '--quiet', `refs/heads/${name}^{commit}`]), { env: prGitEnv(env), cwd: repo, timeoutMs: 60_000 });
   const sha = r === null ? '' : r.stdout.trim();
-  return r !== null && !r.error && r.status === 0 && SHA.test(sha) ? { ok: true, sha } : { ok: false, error: `This repo has no branch named "${name}". ${TAIL}` };
+  return r !== null && !r.error && r.status === 0 && SHA.test(sha) ? { ok: true, sha } : { ok: false, error: refusalWords('range-review', 'no-branch', { name }) };
 }
 
 /**
@@ -164,7 +164,7 @@ export async function rangeAtRunStart({ spec, repo, worktree, env = process.env,
   /** @param {string} sha @param {{a: string, b: string}|null} range */
   const at = async (sha, range) => {
     const co = await checkoutAt({ repo, worktree, sha, env, run });
-    return co.ok ? { ok: /** @type {const} */ (true), sha, range } : { ok: /** @type {const} */ (false), error: `The code could not be checked out (${co.reason}). ${TAIL}` };
+    return co.ok ? { ok: /** @type {const} */ (true), sha, range } : { ok: /** @type {const} */ (false), error: refusalWords('range-review', 'checkout-failed', { reason: co.reason }) };
   };
   if (isReviewSpec(spec)) {
     const r = await resolveRange({ repo, token, env, run });

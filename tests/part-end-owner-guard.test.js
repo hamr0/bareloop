@@ -61,6 +61,6 @@ test('the exempt files exist (a renamed file must not silently leave the guard)'
 test('replay, the panel server and the status table do not spell a cap sentence: they read END_WORDS / endOf', () => {
   for (const rel of ['src/replay.js', 'src/panel/server.js', 'src/panel/status.js']) {
     const text = readFileSync(join(ROOT, rel), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
-    assert.doesNotMatch(text, /===\s*'(?:money cap|time cap|you stopped it)'|'(?:money cap|time cap)'\s*:/, `${rel} spells a stop sentence on its own`);
+    assert.doesNotMatch(text, /===\s*'(?:money cap|time cap|you pressed Stop)'|'(?:money cap|time cap)'\s*:/, `${rel} spells a stop sentence on its own`);
   }
 });

@@ -74,10 +74,12 @@
 
 import { renderInputs } from './jobblock.js';
 import { thinkingCallOptions } from './thinking.js';
+import { refusalWords, dropRows, dropLine } from './refusalwords.js';
 import { createRequire } from 'node:module';
 import { realpathSync } from 'node:fs';
-import { join, relative, isAbsolute, dirname } from 'node:path';
-import { seedRead as runSeedReadStages, makeSeedTrees, checkRunningNote, checkTimedOutText, AGGREGATES, SIGNS, MAX_TERMS } from './kinds.js';
+import { join, relative, dirname } from 'node:path';
+import { isInside } from './movefile.js';
+import { seedRead as runSeedReadStages, makeSeedTrees, checkRunningNote, checkTimedOutText, AGGREGATES, SIGNS, MAX_TERMS, GAP_TRIM_MARKER } from './kinds.js';
 import { STOP_FAULTS } from './shell.js';
 import {
   KIND_CATALOGUE, MAX_STAGES, DIRECTIONS, BASELINES,
@@ -101,7 +103,6 @@ import { recordSheetShas } from './sheetrun.js';
 import { sheetRolesOf } from './sheetclaims.js';
 import { stepFileContract, inputLabelsOf, stepFileRel, readFrozenInputs, lineCarriesText, guardNameOfKey } from './rubricstep.js';
 import { lineRules } from './jobline.js';
-import { dropRows, dropLine } from './pagedropwords.js';
 import { renderLookReport } from './inputlook.js';
 import { checkDeclarationWords, labelListsFor } from './factwords.js';
 import { ticketFilterReds, ticketFilterBlock, ticketPerRunFacts, TICKET_FILTER_SCHEMA_WORDS } from './ticketfilter.js';
@@ -211,16 +212,16 @@ export function normalizeQuestions(raw, failedLines, jobLines = null) {
   /** @type {{reason: string, raw: any}[]} */
   const dropped = [];
   if (raw === undefined || raw === null) return { kept, dropped };
-  if (!Array.isArray(raw)) return { kept, dropped: [{ reason: 'questions is not a list', raw }] };
+  if (!Array.isArray(raw)) return { kept, dropped: [{ reason: refusalWords('question-drop', 'not-a-list', {}), raw }] };
   for (const q of raw) {
     if (!q || typeof q !== 'object' || !Number.isInteger(q.line)) { dropped.push({ reason: 'no line', raw: q }); continue; }
-    if (!failedLines.includes(q.line)) { dropped.push({ reason: `line ${q.line} is not a line the previous try's checks failed on`, raw: q }); continue; }
-    if (typeof q.question !== 'string' || q.question.trim() === '') { dropped.push({ reason: 'blank question', raw: q }); continue; }
+    if (!failedLines.includes(q.line)) { dropped.push({ reason: refusalWords('question-drop', 'not-a-failed-line', { line: q.line }), raw: q }); continue; }
+    if (typeof q.question !== 'string' || q.question.trim() === '') { dropped.push({ reason: refusalWords('question-drop', 'blank', {}), raw: q }); continue; }
     const named = Number.isInteger(q.rule);
-    if (named && q.new === true) { dropped.push({ reason: `line ${q.line}: the question names both a rule and new`, raw: q }); continue; }
-    if (!named && q.new !== true) { dropped.push({ reason: `line ${q.line}: the question names neither a rule nor new`, raw: q }); continue; }
-    if (named && !(q.rule >= 1 && q.rule <= lineRules((jobLines ?? []).find((/** @type {any} */ l) => l?.n === q.line)).length)) { dropped.push({ reason: `line ${q.line} has no rule ${q.rule}`, raw: q }); continue; }
-    if (kept.length >= MAX_QUESTIONS) { dropped.push({ reason: 'beyond the machine\'s limit', raw: q }); continue; }
+    if (named && q.new === true) { dropped.push({ reason: refusalWords('question-drop', 'rule-and-new', { line: q.line }), raw: q }); continue; }
+    if (!named && q.new !== true) { dropped.push({ reason: refusalWords('question-drop', 'rule-or-new', { line: q.line }), raw: q }); continue; }
+    if (named && !(q.rule >= 1 && q.rule <= lineRules((jobLines ?? []).find((/** @type {any} */ l) => l?.n === q.line)).length)) { dropped.push({ reason: refusalWords('question-drop', 'no-such-rule', { line: q.line, rule: q.rule }), raw: q }); continue; }
+    if (kept.length >= MAX_QUESTIONS) { dropped.push({ reason: refusalWords('question-drop', 'over-limit', {}), raw: q }); continue; }
     kept.push({
       line: q.line, question: redactSecrets(q.question.trim()),
       // PRD v1.106 Part 5 Q3: a code-forced question (the early look ask) names the `~` rule it is about and says so; a model's question has neither
@@ -257,8 +258,8 @@ export function seedReadFailure(rows, declaration, guardNames, lineNums) {
 }
 
 /**
- * ONE red, scrubbed — the same spelling `prepareSigning` uses (src/authorjob.js),
- * and for the same reason: a validation red QUOTES what the model declared, and
+ * ONE red, scrubbed — the one spelling, also used by `prepareSigning` (src/authorjob.js imports it),
+ * for this reason: a validation red QUOTES what the model declared, and
  * these copies are persisted (`iterations[].validation`, this module's returned
  * `reds`) rather than only rendered.
  *
@@ -270,7 +271,7 @@ export function seedReadFailure(rows, declaration, guardNames, lineNums) {
  * unchanged and the uniform map costs them nothing.
  * @param {Red} r @returns {Red}
  */
-const scrubRed = (r) => /** @type {any} */ (Object.fromEntries(
+export const scrubRed = (r) => /** @type {any} */ (Object.fromEntries(
   Object.entries(r).map(([k, v]) => [k, typeof v === 'string' ? redactSecrets(v) : v]),
 ));
 
@@ -530,10 +531,9 @@ export const CLASS_STATEMENTS = Object.freeze({
 /** @param {string} verdictType @returns {{locked: boolean, questions: any, labels: any, required: any}} */
 function questionSet(verdictType) {
   const set = Object.hasOwn(QUESTION_SETS, String(verdictType)) ? QUESTION_SETS[String(verdictType)] : null;
-  if (!set) throw new Error(`no interview set for verdict class "${verdictType}" — one of ${VERDICT_CLASSES.join(', ')}`);
+  if (!set) throw new Error(refusalWords('interview-set', 'none', { verdictType, classes: VERDICT_CLASSES }));
   if (set.locked || set.questions === null) {
-    throw new Error(`the "${verdictType}" interview set is LOCKED — that class is declared-but-locked in v1 and `
-      + 'admission refuses it before its questions are ever asked');
+    throw new Error(refusalWords('interview-set', 'locked', { verdictType }));
   }
   return set;
 }
@@ -582,7 +582,7 @@ export const LANGUAGE_PICK_FIELD = Object.freeze({
   id: 'language',
   kind: 'mechanical',
   label: 'Language',
-  prompt: 'This repo has more than one supported language\'s manifest at the same level. Which one is this job about?',
+  prompt: 'This repo has more than one supported language\'s project file at the same level. Which one is this job about?',
 });
 
 /**
@@ -1447,7 +1447,7 @@ export function renderSeedReadBlock(rows, { gapCap = REVISE_GAP_CAP } = {}) {
       lines.push('  gap:');
       for (const g of gap.slice(0, gapCap)) lines.push(`    ${g}`);
       if (gap.length > gapCap) {
-        lines.push(`    [gap trimmed: ${gap.length - gapCap} of ${gap.length} lines withheld — the cap is ${gapCap} per stage]`);
+        lines.push(`    ${refusalWords('gap', 'trimmed', { marker: GAP_TRIM_MARKER, withheld: gap.length - gapCap, total: gap.length, cap: `${gapCap} per stage` })}`);
       }
     }
   }
@@ -1517,9 +1517,7 @@ export function applyGenreEnv(declaration, lang, { sourcePrefixes = [], catalogu
   const reds = missing.map((name) => ({
     code: 'genre-env-unavailable',
     path: `genre.env.${name}`,
-    detail: `the ${lang} genre owns ${name} and this patient supplies nothing to build it from — it is a fact `
-      + 'the interview cannot give and the repository does not state, it moves no seed number, and a close signed '
-      + 'without it grades a different checkout',
+    detail: refusalWords('genre-env-unavailable', '', { lang, name }),
     name,
   }));
 
@@ -1592,7 +1590,7 @@ export function resolveSourcePrefixes({ workdir, sourcePaths, seedFiles }) {
     if (real !== null) {
       const rel = relative(root, real);
       // inside the repository, and something git tracks under it
-      if (rel !== '' && !rel.startsWith('..') && !isAbsolute(rel) && listed(rel)) spelling = rel;
+      if (isInside(root, real, { allowRoot: false }) && listed(rel)) spelling = rel;
     }
     const key = real ?? join(root, declared);
     if (!byReal.has(key)) byReal.set(key, spelling);
@@ -2060,7 +2058,7 @@ export async function runConfirmTurn({
     // shown at confirm-done and recorded on acceptance. `notChecked` is the
     // model's own honest gap list, carried through unchanged.
     // NO SILENT DROP (idea A core, spec 4.5): what the page rules removed is said HERE too, in the same words as the signed plan, before
-    // drafting is paid for. The words come from the one table (src/pagedropwords.js).
+    // drafting is paid for. The words come from the one table (src/refusalwords.js).
     // a rubric job's turn keeps nothing but the goal of the model's plan: its checks, gaps and questions are the list's to make, so code discards any it sent
     if (goalOnly) r.plan = { ...r.plan, checks: [], notChecked: [], questions: [] };
     const notChecked = [...(r.plan.notChecked ?? [])];
@@ -2319,12 +2317,10 @@ export async function authorClose({
         code: scout.budgetStop,
         path: 'budgetUsd',
         detail: alsoDied
-          ? 'the authoring ceiling bound here AND the survey call itself failed — both are true, and raising the '
-            + `ceiling will not repair the second: ${redactSecrets(String(scout.reason ?? ''))}`
+          ? refusalWords('author-survey', 'cap-and-call-failed', { reason: redactSecrets(String(scout.reason ?? '')) })
           : alsoIncomplete
-            ? 'the authoring ceiling bound here AND the survey came back incomplete — both are true: the ceiling '
-              + `refused the round that could have repaired it: ${redactSecrets(String(scout.reason ?? ''))}`
-            : `the survey stopped on the authoring ceiling, not on anything it read: ${redactSecrets(String(scout.reason ?? ''))}`,
+            ? refusalWords('author-survey', 'cap-and-incomplete', { reason: redactSecrets(String(scout.reason ?? '')) })
+            : refusalWords('author-survey', 'cap-only', { reason: redactSecrets(String(scout.reason ?? '')) }),
       }], scout.budgetStop);
     }
     return refuse([{
@@ -2334,8 +2330,7 @@ export async function authorClose({
       // string (its `meta.error`), so provider prose reaches a KEPT red here —
       // scrubbed at the emission boundary like every other channel that quotes
       // something this module does not own
-      detail: `the survey is ${scout?.state ?? 'missing'}${scout?.reason ? ` (${redactSecrets(scout.reason)})` : ''} — an absent facts `
-        + 'object is never "no special facts are needed", and there is nothing to author from',
+      detail: refusalWords('author-survey', 'absent', { state: scout?.state ?? 'missing', reason: scout?.reason ? redactSecrets(scout.reason) : '' }),
     }], 'precheck');
   }
   const facts = scout.facts;
@@ -2361,14 +2356,10 @@ export async function authorClose({
       verb: String(verdictType),
       lib: 'bareloop',
       detail: unlisted
-        ? `"${verdictType}" is built and still runs, but it is NOT ON THE AUTHORING MENU — this flow drafts `
-          + `${MENU_CLASSES.join(', ')} only. Its class moved to fwdloop; an existing close of this class still `
-          + 'validates and still executes, but no new one is drafted here'
+        ? refusalWords('class-unsupported', 'not-on-menu', { verdictType, menu: MENU_CLASSES })
         : known
-          ? `"${verdictType}" is a named but LOCKED verdict class — v1 admits ${MENU_CLASSES.join(', ')} only, and a `
-            + 'class with no guard battery must refuse rather than author a close without the guards it cannot supply'
-          : `"${verdictType}" is not a verdict class — the menu is ${VERDICT_CLASSES.join(' | ')}, and nothing derives `
-            + 'a class from the answers',
+          ? refusalWords('class-unsupported', 'locked', { verdictType, menu: MENU_CLASSES })
+          : refusalWords('class-unsupported', 'not-a-class', { verdictType, classes: VERDICT_CLASSES }),
     }], 'precheck');
   }
 
@@ -2378,8 +2369,7 @@ export async function authorClose({
       path: 'lang',
       verb: 'genre-other',
       lib: 'bareloop',
-      detail: `no TYPES genre data for language "${lang}" — one of ${GENRE_LANGUAGES.join(', ')}. A genre with no `
-        + 'guard battery must refuse, never author a close without the guards it cannot supply',
+      detail: refusalWords('genre-unsupported', '', { lang, langs: GENRE_LANGUAGES }),
     }], 'precheck');
   }
 
@@ -2396,7 +2386,7 @@ export async function authorClose({
       // and is kept — M1 never scrubs, the caller does
       detail: seeds.stop != null
         ? redactSecrets(seeds.stop)
-        : 'the seed listing is empty — without it nothing can tell a real path from an invented one',
+        : refusalWords('listing-absent', '', {}),
     }], 'precheck');
   }
   base.facts = facts;
@@ -2531,17 +2521,12 @@ export async function authorClose({
       ? {
         code,
         path: 'budgetUsd',
-        detail: `the authoring ceiling cannot be enforced: ${c.nullCostCalls} unpriced call(s) and ${c.unpricedRounds} `
-          + `unpriced round(s) make the total unknown, against a $${ceilingUsd} ceiling (${spent} is the KNOWN half). `
-          + 'Unpriced is never free (F6) — a cap that cannot see the spend cannot govern it, so the run stops rather '
-          + 'than spending against a floor that reads as exact.',
+        detail: refusalWords('author-cap', 'unpriced', { nullCostCalls: c.nullCostCalls, unpricedRounds: c.unpricedRounds, ceilingUsd, spent }),
       }
       : {
         code,
         path: 'budgetUsd',
-        detail: `the authoring ceiling is spent: ${spent} against a $${ceilingUsd} ceiling. The next call was never `
-          + 'made — the cap binds BETWEEN calls, so nothing was cut off mid-flight and everything paid for is on '
-          + 'disk. The stop IS the checkpoint: raise the ceiling and re-run, or read what is here and stop.',
+        detail: refusalWords('author-cap', 'spent', { spent, ceilingUsd }),
       };
   };
 
@@ -2694,7 +2679,7 @@ export async function authorClose({
       let v = checkDraft(pre);
       // a gate red on the code-built declaration is OUR bug (hamr 2026-11-12, ruling 3): the plan stops in plain words, the AI is never asked to fix it
       if (rowEdits && !v.ok) {
-        fatal = [{ code: 'plan-red', path: 'closeDecl', detail: `The plan code built from your checks did not pass its own gate (${v.reds.slice(0, 2).map((/** @type {Red} */ r) => `${r.code} at ${r.path || '(root)'}: ${r.detail}`).join('; ')}). That is a fault in the build, not in your job: nothing was spent on a close.` }];
+        fatal = [{ code: 'plan-red', path: 'closeDecl', detail: refusalWords('plan-red', 'own-gate', { problems: v.reds.slice(0, 2).map((/** @type {Red} */ r) => `${r.code} at ${r.path || '(root)'}: ${r.detail}`).join('; ') }) }];
         stop = 'plan-red';
         iter.validation = { ok: false, reds: v.reds.map(scrubRed), scoped: v.scoped };
         lastValidation = { ok: false, reds: v.reds.map(scrubRed) };
@@ -2790,8 +2775,8 @@ export async function authorClose({
           onPhase('author-try-failed', {
             call: label, i, of: revisionCap, declaration: ask.declaration,
             reason: stoppedNames.length
-              ? `a check could not run at the starting point (${stoppedNames.join(', ')})`
-              : 'no check was failing at the starting point, so none of them could tell a finished job from an unfinished one',
+              ? refusalWords('author-try', 'check-could-not-run', { names: stoppedNames })
+              : refusalWords('author-try', 'no-check-failing', {}),
             // the real stop text of each check that could not run (the reason above names them, it never said why)
             stops: rows.filter((/** @type {any} */ r) => !guardNames.includes(r?.stage) && r?.verdict === 'instrument-stop').map((/** @type {any} */ r) => ({ stage: String(r.stage), text: String(r.detail?.stop ?? (r.gapLines ?? [])[0] ?? ''), ...(Array.isArray(r.detail?.survivors) ? { survivors: r.detail.survivors } : {}) })),
           });

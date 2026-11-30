@@ -62,7 +62,7 @@ test('endOf: one case per end kind, words only from the one table', () => {
   }
   // no end of its own: the leg's end cuts it; a single-leg run is cut only by a cap; died / open are the caller's flags
   const stoppedLeg = legOf([jobStart, { type: 'job-end', outcome: 'stopped' }]);
-  assert.equal(endOf({ leg: stoppedLeg, cutBy: 'leg' }).words, 'you stopped it');
+  assert.equal(endOf({ leg: stoppedLeg, cutBy: 'leg' }).words, 'you pressed Stop');
   assert.equal(endOf({ leg: legOf([jobStart, { type: 'job-end', outcome: 'plan-red' }]), cutBy: 'leg' }).words, 'plan-red', 'a raw outcome stays its own words');
   assert.equal(endOf({ leg: legOf([jobStart, { type: 'job-end', outcome: 'provider-red' }]), cutBy: 'leg' }).words, END_WORDS.provider);
   assert.equal(endOf({ leg: legOf([jobStart]), cutBy: 'leg' }).end, 'died', 'a cut leg with no end recorded died');
@@ -113,7 +113,7 @@ test('a strike-ladder cap-halt step (spend.strikes, no money-halt) stays failed 
 test('the person\'s Stop on an ended step reads stopped and its re-run is continued (F405 unchanged)', () => {
   const recs = stamp([...cutStep([{ type: 'escalation', category: 'stopped' }], 'stopped'), ...leg2Green]);
   const [a, b] = replayRun(recs, [], { runId: 'r1' }).parts.filter((p) => p.kind === 'step');
-  assert.equal(a.stopReason, 'you stopped it');
+  assert.equal(a.stopReason, 'you pressed Stop');
   assert.equal(partStatusFor(a).key, 'stopped');
   assert.equal(b.continued, true);
 });

@@ -8,9 +8,8 @@
 //   schedule.json   the CURRENT signed schedule (atomic write; absent = by hand)
 //   ledger.jsonl    ONE append-only ledger, every row carrying `sig` (the spec hash it was written under)
 // Rewritten from fwdloop src/panel/authortrigger.js (prepare/set/read/armFor/shapeOf); bareloop's gate is `greenFor`.
-import {
-  existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { writeFileAtomic } from '../movefile.js';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readRunList, runIsAlive, runlistHome } from '../runlist.js';
@@ -27,10 +26,8 @@ import { appendRow, readLedger, withoutReleased } from '../triggerledger.js';
 import { checkTarget, createFileTrigger, queueOf, readSeen, recordDropped, recordRan } from '../triggerfiles.js';
 import { lookProblemOf, recordAnyway, recordTicketRan } from '../triggertickets.js';
 import { ticketInputLabels, ticketLookOf } from '../ticketschedule.js';
-import {
-  SCHEDULE_WORDS, dateTimeWords, gaveUpDateWords, lateRefusalWords, nextInWords, nextSlotShort, nextTimeWords, retryNextWords, sameMonthAs, scheduledNextFor, scheduledWords, lookProblemWords, skippedWords,
-} from '../schedulewords.js';
 import { buildReuseSpec, startDestinationProblem, validateReuseCard } from './authorsession.js';
+import { refusalWords, SCHEDULE_WORDS, dateTimeWords, gaveUpDateWords, lateRefusalWords, nextInWords, nextSlotShort, nextTimeWords, retryNextWords, sameMonthAs, scheduledNextFor, scheduledWords, lookProblemWords, skippedWords } from '../refusalwords.js';
 
 /** a spawn error after the consuming row releases it at most this many times; then it stays consumed (bounded rows) */
 export const MAX_RELEASES = 3;
@@ -108,7 +105,8 @@ export function runnerAlive(row, nowMs) {
 export function createScheduleDoor(deps) {
   const { now = Date.now } = deps;
   const userHome = deps.userHome ?? homedir();
-  /** @type {ReturnType<typeof import('./schedulestart.js').createStarter>|null} */
+  /** @typedef {{wouldAccept: (job: string, cause: any) => any, start: (job: string, cause: any, o?: any) => Promise<any>}} Starter what `createStarter` in schedulestart.js returns, as this door uses it */
+  /** @type {Starter|null} */
   let starter = null;
   /** job -> ms the headless start began: closes the gap between the spawn and the row run-u appends (T19) @type {Map<string, number>} */
   const starting = new Map();
@@ -139,9 +137,7 @@ export function createScheduleDoor(deps) {
   function writeSchedule(job, schedule) {
     const file = scheduleFileOf(job);
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    const tmp = `${file}.${process.pid}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(schedule, null, 2)}\n`, { mode: 0o600 });
-    renameSync(tmp, file);
+    writeFileAtomic(file, `${JSON.stringify(schedule, null, 2)}\n`);
   }
 
   /**
@@ -235,7 +231,7 @@ export function createScheduleDoor(deps) {
       recordDropped(ledger, item, why, now(), sig);
       appendRow(ledger, {
         kind: 'changed', sig, at: now(), sha: item.sha, file: item.name, why,
-        say: `${item.name} was waiting to run and did not: ${why === 'schedule-changed' ? 'the schedule was changed to watch something else' : 'the schedule was cancelled'}.`,
+        say: refusalWords('schedule-queue', 'dropped', { name: item.name, why }),
       });
     }
   }
@@ -244,7 +240,7 @@ export function createScheduleDoor(deps) {
   function removeSchedule(job, cur) {
     const sig = cur.specHash;
     dropQueue(job, sig, 'schedule-cancelled');
-    appendRow(ledgerOf(job), { kind: 'cancelled', sig, at: now(), say: 'The schedule was cancelled. The job is by hand again.' });
+    appendRow(ledgerOf(job), { kind: 'cancelled', sig, at: now(), say: refusalWords('schedule-say', 'cancelled', {}) });
     rmSync(scheduleFileOf(job), { force: true });
   }
 
@@ -257,7 +253,7 @@ export function createScheduleDoor(deps) {
     const reply = (status, b) => ({ ok: /** @type {false} */ (false), reply: { status, body: { ok: false, ...b } } });
     const runid = typeof body?.runid === 'string' ? body.runid : '';
     const job = (typeof body?.job === 'string' && SLUG_RE.test(body.job) ? body.job : null) ?? deps.jobOfRun(runid);
-    if (!job || !SLUG_RE.test(job)) return reply(400, { refused: 'run', say: 'That run is not in the list. Nothing was changed.' });
+    if (!job || !SLUG_RE.test(job)) return reply(400, { refused: 'run', say: refusalWords('schedule-set', 'no-such-run', {}) });
     // by hand: a cancel reads nothing else (T3, never refused)
     if (body?.when === null) {
       const cur = readSchedule(job);
@@ -266,7 +262,7 @@ export function createScheduleDoor(deps) {
     const green = greenFor(job);
     if (!green.ok) return reply(409, { refused: 'no-green-run', say: green.say });
     const tv = validateTrigger(body?.when);
-    if (!tv.ok) return reply(400, { refused: 'bad-trigger', say: `${tv.say}. Nothing was changed.` });
+    if (!tv.ok) return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'bad-trigger', { say: tv.say }) });
     const { trigger } = tv;
     const pre = deps.startFrom(green.run.runid);
     if (!pre || !pre.ok) return reply(409, { refused: 'no-green-run', say: SCHEDULE_WORDS.notGreen });
@@ -278,25 +274,25 @@ export function createScheduleDoor(deps) {
       model: pre.spec.model, ...(worker ? { provider: worker.envName } : {}),
     };
     const rv = validateReuseCard(card, { rows });
-    if (!rv.ok) return reply(400, { refused: 'bad-card', say: `${rv.error}. Nothing was changed.` });
+    if (!rv.ok) return reply(400, { refused: 'bad-card', say: refusalWords('schedule-set', 'bad-card', { error: rv.error }) });
     // the SAME Destination check the session start runs (never a copy), at both clicks: a fire that would be refused for its
     // Destination is never signed
     const destProblem = startDestinationProblem({ ...card, checkType: pre.spec.verdictType === 'soft-green' ? 'rubric' : 'deterministic' });
-    if (destProblem !== null) return reply(400, { refused: 'bad-card', say: `${destProblem.replace(/ Nothing spent\.$/, '')} Nothing was changed.` });
+    if (destProblem !== null) return reply(400, { refused: 'bad-card', say: refusalWords('schedule-set', 'bad-destination', { problem: destProblem }) });
     const ip = parseInputs(card.inputs);
     if (isFileTrigger(trigger)) {
       // a repo job's later inputs must be tracked files inside the repo, so an outside file cannot be one (I.3)
       const first = ip.ok ? ip.inputs[0]?.value : '';
       if (pre.spec.verdictType !== 'soft-green' || (first && looksLikeRepoSource(first))) {
-        return reply(400, { refused: 'bad-trigger', say: 'A job that works on a repo cannot start when a file arrives. Only a job on your own files can. Nothing was changed.' });
+        return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'repo-file-trigger', {}) });
       }
       try {
         checkTarget(trigger.kind === 'new-file' ? 'new' : 'updated', trigger.kind === 'new-file' ? trigger.folder : trigger.path);
         if (trigger.kind === 'file-updated') {
-          if (!existsSync(dirname(trigger.path))) throw new Error(`the folder of ${trigger.path} does not exist`);
+          if (!existsSync(dirname(trigger.path))) throw new Error(refusalWords('schedule-set', 'folder-missing', { path: trigger.path }));
         }
       } catch (e) {
-        return reply(400, { refused: 'bad-trigger', say: `${/** @type {Error} */ (e).message}. Nothing was changed.` });
+        return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'trigger-unusable', { message: /** @type {Error} */ (e).message }) });
       }
     }
     const spec = buildReuseSpec(pre.spec, card, rows);
@@ -308,13 +304,13 @@ export function createScheduleDoor(deps) {
       if (!look.ok) return reply(400, { refused: 'bad-trigger', say: look.say });
     }
     const jv = validateJob(spec, { shellCapUsd: spec.budgetUsd });
-    if (!jv.ok) return reply(400, { refused: 'bad-spec', say: `The job this would sign is not valid (${jv.reds.map((r) => `${r.code} at ${r.path}`).join('; ')}). Nothing was changed.` });
-    if (workflowKey(spec) !== green.key) return reply(400, { refused: 'bad-spec', say: 'The job this would sign is not the one that had the good run. Nothing was changed.' });
+    if (!jv.ok) return reply(400, { refused: 'bad-spec', say: refusalWords('schedule-set', 'spec-not-valid', { reds: jv.reds }) });
+    if (workflowKey(spec) !== green.key) return reply(400, { refused: 'bad-spec', say: refusalWords('schedule-set', 'spec-not-the-good-run', {}) });
     let monthlyNote = null;
     try {
       const room = checkMonthlyRoom({ capUsd: spec.budgetUsd, home: deps.home, sessionsRoot: deps.sessionsRoot, now });
       const refusal = monthlyRefusalText(room);
-      if (refusal) monthlyNote = `${refusal}. Each run is checked against the monthly limit when it starts.`;
+      if (refusal) monthlyNote = refusalWords('schedule-set', 'monthly-note', { refusal });
     } catch (e) {
       if (!(e instanceof ConfigError)) throw e;
       monthlyNote = /** @type {Error} */ (e).message;
@@ -426,7 +422,7 @@ export function createScheduleDoor(deps) {
   }
 
   return {
-    /** The starter is built after the author routes (which need this door), so it is attached here. @param {ReturnType<typeof import('./schedulestart.js').createStarter>} s */
+    /** The starter is built after the author routes (which need this door), so it is attached here. @param {Starter} s */
     attachStarter(s) { starter = s; },
 
     busy,
@@ -448,6 +444,15 @@ export function createScheduleDoor(deps) {
     },
 
     /**
+     * How many lines of the job's ledger could not be read (a torn append); they are left out of `skippedFor` and the card says so.
+     * @param {string} job
+     * @returns {number}
+     */
+    skippedLines(job) {
+      return SLUG_RE.test(job) ? readLedger(ledgerOf(job)).skipped : 0;
+    },
+
+    /**
      * One fire, in this order (T15): busy, then monthly, then wouldAccept, then the starter (which calls `beforeSpawn`, the
      * ONE consuming row, only after every "no" is behind it). Each outcome is ONE row in ledger.jsonl, told once per
      * `key|outcome|why` (read back from disk, so a restart does not repeat it). RULED 2026-10-14: a busy, monthly or refused
@@ -459,7 +464,7 @@ export function createScheduleDoor(deps) {
      */
     async fire(job, cause, hooks = {}) {
       const schedule = readSchedule(job);
-      if (!schedule || !starter) return { outcome: 'refused', why: 'This job has no schedule any more. Nothing started.', told: false };
+      if (!schedule || !starter) return { outcome: 'refused', why: refusalWords('schedule-fire', 'no-schedule', {}), told: false };
       const sig = schedule.specHash;
       const ledger = ledgerOf(job);
       const key = cause.kind === 'clock' ? String(cause.slot) : cause.sha;
@@ -473,20 +478,20 @@ export function createScheduleDoor(deps) {
         if (!seen) appendRow(ledger, { kind: outcome, sig, at: now(), told: tag, key, ...base, why, ...extra });
         return { outcome, why, told: !seen };
       };
-      if (paused(job)) return { outcome: 'refused', why: 'This schedule gave up and is waiting for you. Nothing started.', told: false };
-      if (hooks.busy ?? busy(job)) return told('busy', 'A run of this job is still going. This one starts when it is done.');
+      if (paused(job)) return { outcome: 'refused', why: refusalWords('schedule-fire', 'gave-up', {}), told: false };
+      if (hooks.busy ?? busy(job)) return told('busy', refusalWords('schedule-fire', 'busy', {}));
       try {
         const room = checkMonthlyRoom({ capUsd: schedule.spec.budgetUsd, home: deps.home, sessionsRoot: deps.sessionsRoot, now });
         if (!room.ok) {
-          return told('monthly-exhausted', 'Not enough money left this month for this run.', { leftUsd: room.leftUsd, needUsd: schedule.spec.budgetUsd, atLeast: room.atLeast === true });
+          return told('monthly-exhausted', refusalWords('schedule-fire', 'monthly-exhausted', {}), { leftUsd: room.leftUsd, needUsd: schedule.spec.budgetUsd, atLeast: room.atLeast === true });
         }
       } catch (e) {
         if (!(e instanceof ConfigError)) throw e;
-        return told('refused', `${e.message} — refusing rather than guess the monthly limit. Nothing started.`);
+        return told('refused', refusalWords('schedule-fire', 'monthly-config', { message: e.message }));
       }
       // already consumed (a live `fire`/`ran` row, e.g. given up on after releases): never start it a second time
       if (readLedger(ledger).rows.length > 0 && withoutReleased(readLedger(ledger).rows).some((r) => r.id === consumeId && (cause.kind !== 'ticket' || r.sig === sig))) {
-        return { outcome: 'refused', why: 'This one was already started or given up on.', told: false };
+        return { outcome: 'refused', why: refusalWords('schedule-fire', 'already-started', {}), told: false };
       }
       // RULED 2026-10-15: inside an install-needed wait nothing is written, no session made, no copy or install run
       const wait = installWait.get(job);
@@ -551,17 +556,17 @@ export function createScheduleDoor(deps) {
         // am3 with NO ticket schedule: the signed job is the skipped run's own (its session's saved copy, read through the one `startFrom`)
         if (!starter) return null;
         const pre = deps.startFrom(fromRun);
-        if (!pre || !pre.ok) return { ok: false, say: `This skipped ticket's signed job cannot be read (${String(pre?.error ?? 'its run is gone from the list').replace(/\.$/, '')}), so it cannot be run from here. Nothing started.` };
+        if (!pre || !pre.ok) return { ok: false, say: refusalWords('ticket-run', 'job-unreadable', { error: pre?.error }) };
         spec = pre.spec;
       }
-      if (!Number.isSafeInteger(number) || number < 1) return { ok: false, say: 'The ticket number must be a whole number from 1 up. Nothing started.' };
-      if (busy(job)) return { ok: false, say: 'A run of this job is still going. Nothing started.' };
+      if (!Number.isSafeInteger(number) || number < 1) return { ok: false, say: refusalWords('ticket-run', 'bad-number', {}) };
+      if (busy(job)) return { ok: false, say: refusalWords('ticket-run', 'busy', {}) };
       try {
         const room = checkMonthlyRoom({ capUsd: spec.budgetUsd, home: deps.home, sessionsRoot: deps.sessionsRoot, now });
-        if (!room.ok) return { ok: false, say: "This month's limit has no room for this job's cap. Nothing started." };
+        if (!room.ok) return { ok: false, say: refusalWords('ticket-run', 'no-room', {}) };
       } catch (e) {
         if (!(e instanceof ConfigError)) throw e;
-        return { ok: false, say: `${e.message} — refusing rather than guess the monthly limit. Nothing started.` };
+        return { ok: false, say: refusalWords('schedule-fire', 'monthly-config', { message: e.message }) };
       }
       const cause = { kind: /** @type {const} */ ('ticket'), number, sha: `ticket:${number}`, byHand: true, ...(fromRun === undefined ? {} : { fromRun }) };
       const accept = starter.wouldAccept(job, cause);
@@ -569,7 +574,7 @@ export function createScheduleDoor(deps) {
       starting.set(job, now());
       const r = await starter.start(job, cause);
       if (!r.ok) { starting.delete(job); return { ok: false, say: r.why }; }
-      return { ok: true, say: fromRun === undefined ? `Ticket #${number} started now; the schedule is still off until a green run.` : `Ticket #${number} started now.` };
+      return { ok: true, say: fromRun === undefined ? refusalWords('schedule-say', 'ticket-started-off', { number }) : refusalWords('schedule-say', 'ticket-started', { number }) };
     },
 
     /**
@@ -584,17 +589,17 @@ export function createScheduleDoor(deps) {
       const schedule = SLUG_RE.test(job) ? readSchedule(job) : null;
       if ((!schedule || !isTicketTrigger(schedule.trigger)) && SLUG_RE.test(job) && typeof runid === 'string' && runid !== '') {
         const r = await this.startAnyway({ job, number, fromRun: runid });
-        if (r === null) return { ok: false, say: 'The job could not start this ticket now. Nothing started.' };
+        if (r === null) return { ok: false, say: refusalWords('ticket-run', 'not-started-now', {}) };
         return { ok: r.ok, say: r.say, ...(r.ok ? { started: true } : {}) };
       }
-      if (!schedule || !isTicketTrigger(schedule.trigger)) return { ok: false, say: `Job "${job}" has no ticket schedule, so Run it anyway has nothing to start it from. Nothing started.` };
+      if (!schedule || !isTicketTrigger(schedule.trigger)) return { ok: false, say: refusalWords('ticket-run', 'no-ticket-schedule', { job }) };
       if (stateOf(job).waiting) {
         const r = await this.startAnyway({ job, number });
-        if (r === null) return { ok: false, say: 'The job could not start this ticket now. Nothing started.' };
+        if (r === null) return { ok: false, say: refusalWords('ticket-run', 'not-started-now', {}) };
         return { ok: r.ok, say: r.say, ...(r.ok ? { started: true } : {}) };
       }
       const r = recordAnyway(ledgerOf(job), schedule.specHash, { number, reason }, now());
-      return r.ok ? { ok: true, say: `Ticket #${number} is queued; it runs when its turn comes.` } : { ok: false, say: r.say };
+      return r.ok ? { ok: true, say: refusalWords('schedule-say', 'ticket-queued', { number }) } : { ok: false, say: r.say };
     },
 
     greenFor,
@@ -645,7 +650,7 @@ export function createScheduleDoor(deps) {
       if (paused(s.job)) appendRow(ledgerOf(s.job), { kind: 'resumed', sig: s.hash, at: now() });
       installWait.delete(s.job);
       let armed = true; let say = null;
-      try { armFor(s.job, schedule, { baseline: !keep }); } catch (e) { armed = false; say = `The schedule is signed but not armed yet: ${/** @type {Error} */ (e).message}.`; }
+      try { armFor(s.job, schedule, { baseline: !keep }); } catch (e) { armed = false; say = refusalWords('schedule-sign', 'not-armed', { message: /** @type {Error} */ (e).message }); }
       return { status: 200, body: { ok: true, job: s.job, words: s.words, hash: s.hash, armed, ...(say ? { say } : {}) } };
     },
 
@@ -658,17 +663,17 @@ export function createScheduleDoor(deps) {
      */
     signWithJob(o) {
       const job = o.spec?.job;
-      if (typeof job !== 'string' || !SLUG_RE.test(job)) return { ok: false, say: 'This job has no name a schedule can be kept under. Nothing was signed.' };
+      if (typeof job !== 'string' || !SLUG_RE.test(job)) return { ok: false, say: refusalWords('schedule-sign', 'no-name', {}) };
       const tv = validateTrigger(o.trigger);
-      if (!tv.ok) return { ok: false, say: `${tv.say}. Nothing was signed.` };
-      if (!isClockTrigger(tv.trigger) && !isTicketTrigger(tv.trigger)) return { ok: false, say: 'The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run. Nothing was signed.' };
-      if (readSchedule(job)) return { ok: false, say: 'This job already has a schedule. Change it with Cancel / modify schedule on one of its runs. Nothing was signed.' };
+      if (!tv.ok) return { ok: false, say: refusalWords('schedule-sign', 'bad-trigger', { say: tv.say }) };
+      if (!isClockTrigger(tv.trigger) && !isTicketTrigger(tv.trigger)) return { ok: false, say: refusalWords('schedule-sign', 'file-trigger', {}) };
+      if (readSchedule(job)) return { ok: false, say: refusalWords('schedule-sign', 'already-has-schedule', { job }) };
       if (isTicketTrigger(tv.trigger)) {
         const look = ticketLookOf(o.spec, tv.trigger);
         if (!look.ok) return { ok: false, say: look.say };
       }
       const hash = jobSpecHash(o.spec);
-      if (hash !== o.specHash) return { ok: false, say: 'The saved copy of this job no longer matches what was signed. Nothing was signed.' };
+      if (hash !== o.specHash) return { ok: false, say: refusalWords('schedule-sign', 'copy-changed', {}) };
       const before = (deps.runRows ? deps.runRows() : readRunList({ home: deps.home }).rows).filter((r) => r && r.job === job).map((r) => String(r.runid));
       /** @type {Schedule} */
       const schedule = {

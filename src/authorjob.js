@@ -109,7 +109,7 @@ import {
   GENRE_LANGUAGES, RUBRIC_LANG, RUBRIC_FENCE, classGuards, DECLARABLE_LANGUAGES, genreForLang, LOCKED_KINDS, TYPES_GENRE, VERDICT_CLASSES, LOCKED_CLASSES, LIVE_CLASSES,
   UNLISTED_CLASSES, MENU_CLASSES,
 } from './authoring.js';
-import { QUESTION_SETS, questionsFor, requiredAnswersFor, authorClose, runConfirmTurn, LANGUAGE_PICK_FIELD, MAX_QUESTIONS } from './authorflow.js';
+import { QUESTION_SETS, questionsFor, requiredAnswersFor, authorClose, runConfirmTurn, LANGUAGE_PICK_FIELD, MAX_QUESTIONS, scrubRed } from './authorflow.js';
 import { makeCostBook } from './ask.js';
 import { thinkingCallOptions, assertThinkingMode } from './thinking.js';
 import { pageContentChars } from './pagefetch.js';
@@ -134,6 +134,7 @@ import {
   DECLARED_GAP_PREFIX, DECLARED_GENRES, guardNames, isDeclaredClose, validateCloseDecl,
 } from './declaredclose.js';
 import { isObj, isNonEmptyString, redactSecrets } from './validate.js';
+import { refusalWords } from './refusalwords.js';
 
 /** @typedef {{code: string, path: string, detail: string, [k: string]: any}} Red */
 /** @typedef {{kind: 'request-red'|'decision-ready', verb: string|null, path: string,
@@ -165,8 +166,8 @@ export const REFUSAL_CATEGORY = 'close-unauthorable';
 
 /** @type {string[]} */
 const LEVERS = ([
-  'describe a job bareloop can close today: one whose done is machine-checkable, on a git repository',
-  'wait for the verdict-classes rung — this refusal is the evidence it waits on',
+  refusalWords('verdict-lever', 'describe', {}),
+  refusalWords('verdict-lever', 'wait', {}),
 ]);
 
 /** the levers for an UNLISTED class (PRD item 31.1): the class is BUILT, so
@@ -174,8 +175,8 @@ const LEVERS = ([
  * The honest next step is the other product, or a class this one still offers. */
 /** @type {string[]} */
 const UNLISTED_LEVERS = ([
-  'restate the job for a class bareloop still offers: green (a command decides done) or soft-green (a rubric does)',
-  'take a job that needs a person\'s sign-off to fwdloop — that product is built for the human-in-the-loop shape',
+  refusalWords('verdict-lever', 'restate', {}),
+  refusalWords('verdict-lever', 'fwdloop', {}),
 ]);
 
 /**
@@ -266,9 +267,7 @@ export function runInterview({ answers, verdictType = null, repoPath = null, que
     reds.push({
       code: verdictType === null || verdictType === undefined ? 'missing-field' : 'invalid-value',
       path: 'verdictType',
-      detail: `the verdict class, picked by the person whose job this is: ${VERDICT_CLASSES.join(' | ')} — is your `
-        + 'definition of done machine-checkable, does it need judgment, or does it need a person? A closed set, '
-        + 'never inferred from the answers',
+      detail: refusalWords('verdict-class', 'pick', { classes: VERDICT_CLASSES.join(' | ') }),
     });
     return out({});
   }
@@ -291,15 +290,8 @@ export function runInterview({ answers, verdictType = null, repoPath = null, que
         path: 'verdictType',
         options: unlisted ? UNLISTED_LEVERS : LEVERS,
         detail: unlisted
-          ? `You picked "${picked}", and this product no longer offers that class: the menu is `
-            + `${MENU_CLASSES.join(', ')} — a job whose done a command can decide, or one whose done needs `
-            + 'judgement against a rubric. A person\'s sign-off moved to fwdloop, which is built for it. The '
-            + 'class itself is not deleted — an existing spec still validates and still runs — so picking one is '
-            + 'recorded as demand rather than dropped.'
-          : `You picked "${picked}", and v1 cannot close that yet: it admits ${MENU_CLASSES.join(', ')} only — a `
-            + 'job whose done a command can decide. A class with no guard battery is named in the menu and locked, '
-            + 'so picking one is recorded as demand rather than dropped, and this refusal is the evidence the '
-            + 'verdict-classes rung waits on.',
+          ? refusalWords('verdict-class', 'unlisted', { picked, menu: MENU_CLASSES.join(', ') })
+          : refusalWords('verdict-class', 'locked', { picked, menu: MENU_CLASSES.join(', ') }),
       }),
     });
   }
@@ -309,7 +301,7 @@ export function runInterview({ answers, verdictType = null, repoPath = null, que
   const required = Array.isArray(requiredOverride) ? requiredOverride : requiredAnswersFor(picked);
 
   if (!isObj(answers)) {
-    reds.push({ code: 'missing-field', path: 'answers', detail: 'the interview answers, keyed by question number' });
+    reds.push({ code: 'missing-field', path: 'answers', detail: refusalWords('interview-answers', 'missing', {}) });
     return out({});
   }
   /** @type {Record<string|number, string>} */
@@ -352,11 +344,7 @@ export function runInterview({ answers, verdictType = null, repoPath = null, que
       refusal: refuse({
         verb: 'non-green-verdict',
         path: 'repoPath',
-        detail: 'This job has no code repository, so there is no seed to measure against and no changed set to '
-          + 'read. This authoring flow drafts CODE-GENRE closes against a git seed only, and that is true of both '
-          + 'classes it offers: a green close runs commands over the tree, and a soft-green close judges the '
-          + 'artifacts the run changed in it. A job with no repository needs a doc-genre close, which is not built '
-          + 'here yet.',
+        detail: refusalWords('job-refused', 'no-repo', {}),
       }),
     });
   }
@@ -388,10 +376,8 @@ export function refuseLockedKind(kind) {
     verb: kind,
     path: 'closeDecl.stages[].kind',
     detail: known
-      ? `"${kind}" is a named but LOCKED stage kind — declaring it is recorded demand, never an admission; it does not `
-        + 'run in v1, and the verdict class it belongs to is locked with it.'
-      : `"${kind}" is not a stage kind bareloop owns — the catalogue is ${DECLARED_GENRES.join('|')}-genre kinds only, `
-        + 'and a kind we have not built is a hole in the product, recorded as one.',
+      ? refusalWords('locked-kind', 'named', { kind })
+      : refusalWords('locked-kind', 'unknown', { kind, genres: DECLARED_GENRES.join('|') }),
   });
 }
 
@@ -587,17 +573,14 @@ export async function authorCloseForJob({
       refusal: refuse({
         verb: 'genre-other',
         path: 'lang',
-        detail: `We can't run this kind of job yet. The catalogue can measure one genre (${GENRE}: a type checker `
-          + `stops complaining without breaking the tests) in ${GENRE_LANGUAGES.join(' and ')}, and "${lang}" has no `
-          + 'guard battery — a genre with no battery must refuse rather than author a close without the guards it '
-          + 'cannot supply.',
+        detail: refusalWords('language-unsupported', 'detail', { genre: GENRE, languages: GENRE_LANGUAGES, language: lang }),
       }),
       reds: [{
         code: 'request-red',
         path: 'lang',
         verb: 'genre-other',
         lib: REFUSAL_LIB,
-        detail: `no ${GENRE} genre data for language "${lang}" — one of ${GENRE_LANGUAGES.join(', ')}`,
+        detail: refusalWords('language-unsupported', 'no-data', { genre: GENRE, languages: GENRE_LANGUAGES, language: lang }),
       }],
       stop: 'refused',
     };
@@ -643,11 +626,11 @@ export async function authorCloseForJob({
       ? await readFrozenInputs(workdir, inputList.map((i) => i.label), source) : null;
     if (frozen !== null && frozen.ok) ledgerTexts = frozen.texts;
     if (frozen !== null && !frozen.ok) {
-      survey = { state: 'ABSENT', reason: `the look at your input could not start: ${frozen.why}`, cause: 'call-failed', budgetStop: null, calls: [], raws: [], facts: null };
+      survey = { state: 'ABSENT', reason: refusalWords('look-absent', 'could-not-start', { why: frozen.why }), cause: 'call-failed', budgetStop: null, calls: [], raws: [], facts: null };
     } else if (frozen !== null && lookFn && !Object.values(frozen.texts).some((t) => pageContentChars(t) > 0)) {
       // L2: an input with nothing in it (empty, or only a site's header and menus) is never looked at and never asked about - there is
       // nothing to check a rule against. Plain words, before any model call.
-      survey = { state: 'ABSENT', reason: 'your input holds nothing to read (it is empty, or only the site\'s own header and menus) - nothing was asked and nothing was spent', cause: 'call-failed', budgetStop: null, calls: [], raws: [], facts: null };
+      survey = { state: 'ABSENT', reason: refusalWords('look-absent', 'nothing-to-read', {}), cause: 'call-failed', budgetStop: null, calls: [], raws: [], facts: null };
     } else if (frozen !== null && lookFn) {
       onPhase('look', {});
       const sheetLabels = (Array.isArray(inputs) ? inputs : []).filter((i) => isSheetInput(i)).map((i) => i.label);
@@ -1215,32 +1198,6 @@ export function assembleSpec(specDraft, { closeDecl, verdictType }) {
 // ── 3. D9's THREE GATES, AND THE HASH ────────────────────────────────────────
 
 /**
- * A validator red, SCRUBBED for persistence. Both declaration gates in
- * `prepareSigning` hand back reds that quote things this module does not own —
- * the declaration the model wrote (a `cmd`, an env value, a path) and the seed
- * listing the arbiter read (the listing rule names what really sits beside an
- * invented path). Those reds are written into the signing evidence, and a file
- * that captures a key captures it forever.
- *
- * The scrub is at the EMISSION boundary, never inside the validators: they are
- * shared with the model-facing rendering, which already scrubs on its own way
- * out (`renderRejectBlock`), and a second scrub buried in the rule would be the
- * hand-rolled copy the ONE inventory (SECRET_PATTERNS) exists to prevent.
- *
- * UNIFORM over every string-valued field, not a named list of them. `detail` is
- * only the loudest echo: `cmd-denied` quotes the command AGAIN as a structured
- * `cmd`, `path-not-in-listing` carries `declared`/`resolved`, and the next red
- * to learn a field would be missed by an allowlist written today. `redactSecrets`
- * returns a non-matching string byte-identical, so the enumerated and structural
- * fields (`code`, `path`) pass through unchanged and the uniform map costs them
- * nothing — the fail-safe direction, by construction.
- * @param {Red} r @returns {Red}
- */
-const scrubRed = (r) => /** @type {any} */ (Object.fromEntries(
-  Object.entries(r).map(([k, v]) => [k, typeof v === 'string' ? redactSecrets(v) : v]),
-));
-
-/**
  * D9, in code: *nothing JUDGES the close; three mechanical gates plus a
  * signature.* No LLM validates another LLM's close, here or anywhere.
  *
@@ -1299,8 +1256,7 @@ export async function prepareSigning({
     const red = {
       code: 'invalid-value',
       path: 'closeDecl',
-      detail: 'prepareSigning runs the authored close\'s gates — a spec carrying an operator-written command close has '
-        + 'no declaration to ground, and its stages are signed as written',
+      detail: refusalWords('close-gates', 'command-close', {}),
     };
     base.gates.declaration = { ok: false, grounded: false, reds: [red] };
     return { ...base, reds: [red] };
@@ -1393,7 +1349,7 @@ export async function prepareSigning({
       ...(typeof s.limitMs === 'number' ? { limitMs: s.limitMs } : {}),
       ...(Array.isArray(s.survivors) ? { survivors: s.survivors } : {}),
       path: `closeDecl.stages.${s.stage}`,
-      detail: s.gap.join('\n') || `stage "${s.stage}" rendered no judgment`,
+      detail: s.gap.join('\n') || refusalWords('close-gates', 'no-judgment', { stage: s.stage }),
     }));
     return {
       ...base,
@@ -1403,12 +1359,11 @@ export async function prepareSigning({
         kind: 'decision-ready',
         verb: null,
         path: 'closeDecl',
-        detail: `${stops.length} stage(s) of this close cannot run against the repository — a broken instrument is a `
-          + 'casualty, never a verdict, so nothing it reported would be trustworthy.',
+        detail: refusalWords('close-gates', 'broken', { count: stops.length }),
         options: [
-          're-author the close against this repository',
-          'fix the repository so the close\'s tools resolve (a missing toolchain reads as a broken instrument)',
-          'abandon the job',
+          refusalWords('close-gates', 'broken-reauthor', {}),
+          refusalWords('close-gates', 'broken-fix-repo', {}),
+          refusalWords('close-gates', 'broken-abandon', {}),
         ],
       }),
     };
@@ -1438,13 +1393,11 @@ export async function prepareSigning({
         kind: 'decision-ready',
         verb: null,
         path: 'closeDecl',
-        detail: 'No work stage of this close is RED at the seed, so the close already passes on the untouched '
-          + 'repository: there is nothing for a run to do, and an instrument that measures nothing reads clean the '
-          + 'same way one that measures correctly does.',
+        detail: refusalWords('close-gates', 'nothing-red', {}),
         options: [
-          'check the close is measuring the right thing (a tool that scans nothing exits clean)',
-          're-author the close from a sharper description of what is wrong today',
-          'the job may already be done — abandon it',
+          refusalWords('close-gates', 'nothing-red-check', {}),
+          refusalWords('close-gates', 'nothing-red-sharper', {}),
+          refusalWords('close-gates', 'nothing-red-abandon', {}),
         ],
       }),
     };

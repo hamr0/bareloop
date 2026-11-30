@@ -160,7 +160,7 @@ test('an input that no longer matches the bytes frozen at the door is a STOP (97
   assert.equal(r.verdict, 'instrument-stop');
   assert.equal(r.exitCode, EXIT_STOP);
   assert.equal(r.judged, false);
-  assert.match(r.gapLines[0], /no longer matches the bytes frozen at the source door/);
+  assert.match(r.gapLines[0], /has changed since the run started/);
 });
 
 test('instrument stops: no source record, a cited label the record does not have, a step file over the size the rubric reads', async () => {

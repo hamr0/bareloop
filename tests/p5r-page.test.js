@@ -104,7 +104,7 @@ test('page Audit: a leg that only re-ran the final check shows ONE plain line un
   // eslint-disable-next-line no-new-func
   const { legDividerEl } = new Function('document', 'escapeXml', `${fnSrc('stateDotHTML')}\n${fnSrc('checkOnlyHtml')}\n${fnSrc('legDividerEl')}\nreturn { legDividerEl: legDividerEl };`)(doc, escapeXml);
   const text = 'final check only: every check already passed, nothing left to do';
-  const withLine = legDividerEl({ leg: 3, text: 'stopped: you stopped it · resumed 2026-11-25 10:00', checkOnly: { sign: '\u2713', word: 'passed', text } });
+  const withLine = legDividerEl({ leg: 3, text: 'stopped: you pressed Stop · resumed 2026-11-25 10:00', checkOnly: { sign: '\u2713', word: 'passed', text } });
   assert.equal(withLine.children.length, 1, 'one line under the divider');
   const line = withLine.children[0];
   assert.equal(line.attrs['data-testid'], 'audit-leg-checkonly-3');
@@ -114,7 +114,7 @@ test('page Audit: a leg that only re-ran the final check shows ONE plain line un
   const red = legDividerEl({ leg: 2, text: 'x', checkOnly: { sign: '\u2717', word: 'failed', text: 'final check only: Goal not met.' } });
   assert.match(red.children[0].innerHTML, /class="dot red"/);
   // a normal leg (and any run nobody resumed) has no checkOnly: nothing under the divider
-  assert.equal(legDividerEl({ leg: 2, text: 'stopped: you stopped it · resumed 2026-11-25 10:00' }).children.length, 0);
+  assert.equal(legDividerEl({ leg: 2, text: 'stopped: you pressed Stop · resumed 2026-11-25 10:00' }).children.length, 0);
 });
 
 test('page Audit (flat): a divider row is placed by time — before the first call made at or after the leg picked up — and never counted as a filterable row', () => {
@@ -164,7 +164,7 @@ test('page glyph (2026-11-26j): every part and attempt wears the sign the SERVER
   const { partResultGlyph } = loadGlyph();
   const strip = (s) => String(s).replace(/<[^>]+>/g, '');
   const glyphOf = (part) => { const [m] = mintParts([part]); const box = buildOrderedBoxes([m])[0]; return strip(partResultGlyph(m, box)); };
-  assert.equal(glyphOf(stepPart(2, { outcome: 'escalated', stopReason: 'you stopped it', attempts: [{ n: 1, outcome: 'stopped' }] })), '■');
+  assert.equal(glyphOf(stepPart(2, { outcome: 'escalated', stopReason: 'you pressed Stop', attempts: [{ n: 1, outcome: 'stopped' }] })), '■');
   // capped: its word and its sign agree now (was ✗ against the ■ word)
   assert.equal(glyphOf(stepPart(2, { outcome: null, stopReason: 'money cap', attempts: [{ n: 1, outcome: 'stopped' }] })), '■');
   assert.equal(glyphOf(stepPart(3, { outcome: 'escalated', attempts: [{ n: 1, outcome: 'escalated' }] })), '✗');

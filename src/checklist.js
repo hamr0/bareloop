@@ -6,16 +6,17 @@
 //             the mechanical floor (file exists, text not empty) is shown as a `$` row but is never counted as a check.
 // Nothing here decides a verdict; the list says what the drafter may build, and code builds the rest.
 import { askStructured, makeCostBook } from './ask.js';
+import { askFailReason, refusalWords } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 
 /** at most this many `!` checks come from the call */
 export const MAX_BANG = 3;
 /** the reason a check on a version or a date goes under Not checked: it is true only for the input as it is today */
 /** The words of a check still waiting on the person's answer while drafting (the card's reason). ONE owner of the literal; `src/panel/index.html` cannot import it (see {@link signedReasonWords}). */
-export const WAITING_PICK_WORDS = 'waiting for your answer on the proposed check';
-export const WAITING_READING_WORDS = 'waiting for your answer on the reading';
+export const WAITING_PICK_WORDS = refusalWords('check-list', 'waiting-pick', {});
+export const WAITING_READING_WORDS = refusalWords('check-list', 'waiting-reading', {});
 /** What a SIGNED list says of a row that was still waiting when it was signed: the drafting words are over, the person judges it at Accept. */
-export const NOT_ANSWERED_WORDS = 'not answered while drafting';
+export const NOT_ANSWERED_WORDS = refusalWords('check-list', 'not-answered', {});
 /**
  * A stored row reason as a SIGNED view reads it: a waiting reason (stored while drafting) reads {@link NOT_ANSWERED_WORDS}; every other reason is unchanged. Display only: the stored record is never rewritten, so old runs read the new words too.
  * @param {string} reason @returns {string}
@@ -24,14 +25,15 @@ export function signedReasonWords(reason) {
   return reason === WAITING_PICK_WORDS || reason === WAITING_READING_WORDS ? NOT_ANSWERED_WORDS : reason;
 }
 
-export const WEEK_ONLY_WORDS = 'It names a version or a date from the input, true only for the input as it is today, so you judge it at Accept.';
+/** why a check that names a version or a date of the input as it is today is Not checked (the words are the table's) */
+export const WEEK_ONLY_WORDS = refusalWords('block-reason', 'week-only', {});
 /** the label of the list call, as the drafting book and the draft log see it */
 export const LEDGER_LABEL = 'ledger-suggest';
 export const LEDGER_TOOL = 'suggest_extra_checks';
 /** how much of each input the call is shown */
 const SHOWN_CHARS = 8000;
 /** the reason the empty list is logged with */
-export const EMPTY_LIST_WORDS = 'empty list: nothing to check';
+export const EMPTY_LIST_WORDS = refusalWords('check-list', 'empty-list', {});
 
 /**
  * A check that needs exact words from the input is true only while the input stays as it is when those words hold a VERSION-like token (1.2 or 1.2.3, not after a currency sign or before
@@ -136,6 +138,6 @@ export async function runLedgerSuggest({ jobLines, texts, generate, ceilingUsd =
   const beforeRaws = book.raws().length;
   const r = await askStructured({ messages: [{ role: 'user', content: ledgerUserText(jobLines, texts) }], generate, mode: 'tool', retries: 1, label: LEDGER_LABEL, book, channel: ledgerChannel() });
   const extra = r.artifact && Array.isArray(r.artifact.extra) ? r.artifact.extra : [];
-  const reason = r.artifact ? null : (r.budget ? 'the spend ceiling was reached' : (r.providerError ?? r.red?.detail ?? 'the answer could not be read'));
+  const reason = r.artifact ? null : askFailReason(r);
   return { extra, reason, calls: book.report().calls.slice(before), raws: book.raws().slice(beforeRaws) };
 }

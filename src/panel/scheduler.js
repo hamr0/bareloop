@@ -23,6 +23,7 @@
 // BUSY IS CHEAP (T19): the run list is read at most ONCE per tick, and only when a fire or a queued head needs it.
 // Rewritten from fwdloop src/panel/scheduler.js.
 import { due } from '../triggerclock.js';
+import { refusalWords } from '../refusalwords.js';
 import { isClockTrigger, isFileTrigger, isTicketTrigger } from '../trigger.js';
 import { appendRow, readLedger } from '../triggerledger.js';
 import {
@@ -79,7 +80,7 @@ export function createScheduler(opts) {
         recordDropped(ledger, q, why, nowMs, sig);
         appendRow(ledger, {
           kind: why, sig, at: nowMs, sha: q.sha, file: q.path,
-          say: seen.state === 'deleted' ? `${q.name} did not run: ${seen.say}.` : `${q.name} did not run: it changed before its turn; the new version arrives again.`,
+          say: seen.state === 'deleted' ? refusalWords('schedule-fire', 'file-gone', { name: q.name, why: seen.say }) : refusalWords('schedule-fire', 'file-changed', { name: q.name }),
         });
         queue = queue.slice(1);
         continue;
@@ -98,7 +99,7 @@ export function createScheduler(opts) {
   function startFire(job, cause, hooks, sig) {
     inflight.add(job);
     return door.fire(job, cause, hooks)
-      .catch((e) => { door.tellOnce(job, sig, `fire|${/** @type {Error} */ (e).message}`, `The run could not start: ${/** @type {Error} */ (e).message}`); })
+      .catch((e) => { door.tellOnce(job, sig, `fire|${/** @type {Error} */ (e).message}`, refusalWords('schedule-fire', 'could-not-start', { message: /** @type {Error} */ (e).message })); })
       .finally(() => { inflight.delete(job); });
   }
 
@@ -129,7 +130,7 @@ export function createScheduler(opts) {
       .then((r) => {
         try { recordLook(ledger, sig, r, now()); } catch (e) {
           // the ledger itself cannot be written, so the failure cannot be told now: it is told on a later tick, once the ledger takes a row again
-          state.untold = `ticket look: its result could not be saved: ${String(/** @type {any} */ (e)?.message ?? e).split('\n')[0]}`;
+          state.untold = refusalWords('ticket-look', 'not-saved', { message: String(/** @type {any} */ (e)?.message ?? e).split('\n')[0] });
         }
       })
       .finally(() => { state.out = null; });

@@ -15,7 +15,7 @@ import { jobSpecHash, workflowKey } from '../src/job.js';
 import { readLedger } from '../src/triggerledger.js';
 import { readSeen, queueOf } from '../src/triggerfiles.js';
 import { recordLook } from '../src/triggertickets.js';
-import { startedWords, scheduledWords, sectionThisRunWords, startedAuditWords } from '../src/schedulewords.js';
+import { startedWords, scheduledWords, sectionThisRunWords, startedAuditWords } from '../src/refusalwords.js';
 import {
   clock, keysHome, makeRun, panel, recordingSpawn, specOf, tmp, SLOT,
 } from './trigger-world.mjs';

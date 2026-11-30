@@ -6,10 +6,11 @@ import { test } from 'node:test';
 import { CheckBlock } from '../src/checkblock.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FACT_LANGS, factShapeReds, factDecides, factSentence, factBrief } from '../src/facts.js';
+import { factShapeReds, factDecides, factSentence, factBrief } from '../src/facts.js';
+import { FACT_LANGS } from '../src/refusalwords.js';
 import { MAP_SHAPES, mapPrompt, parseMapAnswer } from '../src/pagemap.js';
 import { applyPageRules } from '../src/pagerules.js';
-import { dropSentence } from '../src/pagedropwords.js';
+import { dropSentence } from '../src/refusalwords.js';
 import { checkDeclarationWords } from '../src/factwords.js';
 import { lookFactOf, renderLookReport } from '../src/inputlook.js';
 

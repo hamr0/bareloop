@@ -41,16 +41,16 @@ test('two keys ticking the same model id resolve BY KEY; a stale pick is refused
   assert.equal(modelChoiceFor(rows, { provider: 'A_KEY', model: 'unpriced' }), null);
   const j = (pick, r = rows) => judgePick(r, pick);
   assert.equal(j({ provider: 'A_KEY', model: 'shared' }).ok, true);
-  assert.equal(j({ provider: 'B_KEY', model: 'a-only' }).say, 'Pick a model. Nothing was spent.', 'the key is set up and ticks something, but not this');
-  assert.equal(j({ provider: 'C_KEY', model: 'x' }).say, 'Tick a model in Settings > Providers. Nothing was spent.', 'that key ticks nothing yet');
-  assert.equal(j({ provider: 'GONE_KEY', model: 'x' }).say, 'GONE_KEY is not set up: put its key in your keys file and type its Base URL in Settings > Providers. Nothing was spent.');
-  assert.equal(j({ model: '' }).say, 'Pick a model. Nothing was spent.');
-  assert.equal(j({ model: '' }, []).say, 'Tick a model in Settings > Providers. Nothing was spent.', 'no ticked line anywhere');
+  assert.equal(j({ provider: 'B_KEY', model: 'a-only' }).say, 'Pick a model. Nothing spent.', 'the key is set up and ticks something, but not this');
+  assert.equal(j({ provider: 'C_KEY', model: 'x' }).say, 'Tick a model in Settings > Providers. Nothing spent.', 'that key ticks nothing yet');
+  assert.equal(j({ provider: 'GONE_KEY', model: 'x' }).say, 'GONE_KEY is not set up: put its key in your keys file and type its Base URL in Settings > Providers. Nothing spent.');
+  assert.equal(j({ model: '' }).say, 'Pick a model. Nothing spent.');
+  assert.equal(j({ model: '' }, []).say, 'Tick a model in Settings > Providers. Nothing spent.', 'no ticked line anywhere');
 });
 
 test('validateJobCard and buildReuseSpec use the pick: the card carries provider beside model', () => {
   const card = { jobName: 'menu-p8-job', checkType: 'deterministic', provider: 'B_KEY', model: 'shared', jobText: 'fix\n~ nothing else\nit works', inputs: 'repo: /x', destination: 'src/', capUsd: 1 };
-  assert.deepEqual(validateJobCard({ ...card, provider: 'B_KEY', model: 'a-only' }, { rows, jobsDir: '/nonexistent' }), { ok: false, error: 'Pick a model. Nothing was spent.', box: 'model' });
+  assert.deepEqual(validateJobCard({ ...card, provider: 'B_KEY', model: 'a-only' }, { rows, jobsDir: '/nonexistent' }), { ok: false, error: 'Pick a model. Nothing spent.', box: 'model' });
   const origin = { schema: 'job-v1', job: 'x', provider: 'anthropic-api', cadence: { unit: 'day', every: 1 }, budgetUsd: 1, verdictType: 'green', writeScope: ['src/**'], goal: 'g', tools: ['read'], escalation: { mode: 'decision-ready' } };
   const spec = buildReuseSpec(origin, { destination: 'src/', capUsd: 2, provider: 'B_KEY', model: 'shared' }, rows);
   assert.deepEqual([spec.provider, spec.baseUrl, spec.model], ['openai-api', 'https://b.example/v1', 'shared']);
@@ -79,7 +79,7 @@ test('GET /api/author/models: {ok, lines, say}; the empty text; model-check judg
   assert.equal(ok.body.keyStatus, 'found');
   const stale = await get('/api/author/model-check?model=a-only&provider=B_KEY');
   assert.equal(stale.status, 400);
-  assert.equal(stale.body.error, 'Pick a model. Nothing was spent.');
+  assert.equal(stale.body.error, 'Pick a model. Nothing spent.');
 });
 
 test('listModels on a Base URL with 30000 slashes before a last character is linear (the trailing-slash regex was quadratic), and still drops only trailing slashes', async () => {

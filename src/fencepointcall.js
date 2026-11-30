@@ -3,6 +3,7 @@
 // `CheckBlock.applyDelta` like every rubric edit; code proves each (the path is on the listing, the rule's own words name it, it lies outside the write scope). The AI points; code decides.
 // A rule nobody pointed at, or whose point fails the proof, is asked about like any rule code cannot settle. A failed call never stops the draft: its rules go to the questions.
 import { askStructured, makeCostBook } from './ask.js';
+import { askFailReason } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 
 /** the label of the call, as the drafting book and the draft log see it */
@@ -71,6 +72,6 @@ export async function runFencePoint({ jobLines, outside, writeScope = null, gene
   const beforeRaws = book.raws().length;
   const r = await askStructured({ messages: [{ role: 'user', content: fencePointUserText(jobLines, outside, writeScope) }], generate, mode: 'tool', retries: 1, label: FENCE_POINT_LABEL, book, channel: channel() });
   const edits = r.artifact && Array.isArray(r.artifact.edits) ? r.artifact.edits : [];
-  const reason = r.artifact ? null : (r.budget ? 'the spend ceiling was reached' : (r.providerError ?? r.red?.detail ?? 'the answer could not be read'));
+  const reason = r.artifact ? null : askFailReason(r);
   return { edits, reason, calls: book.report().calls.slice(before), raws: book.raws().slice(beforeRaws) };
 }

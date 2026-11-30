@@ -24,8 +24,9 @@ import { ConfigError } from '../config.js';
 import { keysForDoor } from '../keysfile.js';
 import { jobSpecHash, validateJob } from '../job.js';
 import { stopFilePath } from '../legs.js';
-import { panelMoney2 } from '../panelmoney.js';
 import { appendNeedsRemoved } from '../runlist.js';
+import { refusalWords, guardRefusedLine, isPlainRefusalLine, doorRedStagesOf, outsideGapOf, panelMoney2 } from '../refusalwords.js';
+import { sendJson } from './http.js';
 
 /** the tail of an engine log shown to the person when the engine refuses at start (bytes) */
 const LOG_TAIL_BYTES = 4000;
@@ -84,7 +85,7 @@ function readLogTail(file, offset = 0) {
 
 /**
  * RULED 2026-10-16: the person never sees raw engine output. Of the engine's log tail, only a line it
- * owns as a plain sentence passes through (a `Nothing spent.` / `Nothing was spent.` refusal, `DOOR REFUSED (...) — nothing was
+ * owns as a plain sentence passes through (a `Nothing spent.` refusal, `DOOR REFUSED (...) — nothing was
  * recorded...`, `CHECKPOINT EXPIRED — ...`); anything else (validator reds, exit statuses, stack traces, argv) becomes ONE fixed
  * sentence naming the log. The one owner for the Resume and Accept routes.
  * @param {string} tail the log tail
@@ -94,64 +95,35 @@ function readLogTail(file, offset = 0) {
  * @returns {string}
  */
 export function engineRefusalWords(tail, kind, logFile, questionOf = () => null) {
-  const known = /(?:\bNothing (?:was )?spent\.|^DOOR REFUSED \(.*\) — nothing was recorded|^CHECKPOINT EXPIRED — )/;
   const raw = /validateJob|red\(s\)|exit status|node-\d|\bat \S+:\d+|\s--[a-z]|^\s*at |Error:/;
   for (const line of String(tail ?? '').split('\n').map((l) => l.trim())) {
-    if (line !== '' && known.test(line) && !raw.test(line)) {
+    if (line !== '' && isPlainRefusalLine(line) && !raw.test(line)) {
       // RULED 2026-10-16 (A): a refused Accept names each failed check by the panel's own plain question
       const outside = kind === 'accept' ? outsideFilesOf(tail) : null;
-      if (outside !== null) return `Accept did not go through: ${outside}. Nothing was recorded.`;
-      const asked = kind === 'accept' ? doorRedStages(tail).map((n) => questionOf(n)).filter((q) => typeof q === 'string' && q !== '') : [];
+      if (outside !== null) return refusalWords('engine-refusal', 'accept-outside', { outside });
+      const asked = kind === 'accept' ? doorRedStagesOf(tail).map((n) => questionOf(n)).filter((q) => typeof q === 'string' && q !== '') : [];
       if (asked.length > 0) {
         const shown = asked.slice(0, 3).map((q) => `"${q}"`).join('; ');
         const more = asked.length > 3 ? ` and ${asked.length - 3} more` : '';
-        return `Accept did not go through: the check ${shown}${more} said no. Nothing was recorded.`;
+        return refusalWords('engine-refusal', 'accept-checks', { shown, more });
       }
       return line;
     }
   }
-  if (kind === 'resume') return `Resume did not start. Nothing was spent on it. The details are in ${logFile}.`;
-  if (kind === 'rerun') return `Rerun did not start. Nothing was spent on it. The details are in ${logFile}.`;
-  if (kind === 'pause') return `Pause did not go through. Nothing was recorded. The details are in ${logFile}.`;
-  return `Accept did not go through. Nothing was recorded. The details are in ${logFile}.`;
+  if (kind === 'resume') return refusalWords('engine-refusal', 'not-started', { action: 'Resume', logFile });
+  if (kind === 'rerun') return refusalWords('engine-refusal', 'not-started', { action: 'Rerun', logFile });
+  if (kind === 'pause') return refusalWords('engine-refusal', 'pause-failed', { logFile });
+  return refusalWords('engine-refusal', 'accept-failed', { logFile });
 }
 
 /**
- * The real gap of a files-changed refusal, in plain words from the stage's own gap lines (`N changed file(s) lie outside <prefixes>` then one `close:   <path>` per file, src/kinds.js runFilesChanged), or null
+ * The real gap of a files-changed refusal, in plain words from the stage's own gap lines (the table's `files-changed/outside` line, then one `close:   <path>` per file, src/kinds.js runFilesChanged; read by `outsideGapOf` in the table), or null
  * when the refusal carries no such gap. No stage name is read: the gap's own words are the reason.
  * @param {string} tail @returns {string|null}
  */
 function outsideFilesOf(tail) {
-  for (const line of String(tail ?? '').split('\n')) {
-    const m = /(\d+) changed file\(s\) lie outside (\S+?(?:, \S+?)*)(?= close:\s)((?:\s+close:\s+\S[^ ]*)*)/.exec(line);
-    if (!m) continue;
-    const files = [...m[3].matchAll(/close:\s+(\S+)/g)].map((x) => x[1]);
-    const n = Number(m[1]);
-    const shown = files.length > 0 ? `: ${files.join(', ')}${n > files.length ? ` and ${n - files.length} more` : ''}` : '';
-    return `${n === 1 ? 'a file changed' : `${n} files changed`} outside ${m[2]}${shown}`;
-  }
-  return null;
-}
-
-/**
- * The stage names a door-accept-red refusal failed on, read from the engine's own refusal lines (src/userrun.js):
- * the `door-accept-red:stage.<name> — ...` line and the `<name>  <verdict>` lines of "the mechanical re-run, stage by stage"
- * whose verdict is not `satisfied`. Names only — the caller maps them to the panel's plain questions.
- * @param {string} tail
- * @returns {string[]}
- */
-function doorRedStages(tail) {
-  /** @type {string[]} */
-  const names = [];
-  let inList = false;
-  for (const line of String(tail ?? '').split('\n')) {
-    const red = /^\s*door-accept-red:stage\.(.+?) — /.exec(line);
-    if (red) { names.push(red[1]); continue; }
-    if (/^\s*the mechanical re-run, stage by stage:/.test(line)) { inList = true; continue; }
-    const row = inList ? /^\s{4}(\S.*?)\s{2,}(\S+)\s*$/.exec(line) : null;
-    if (row && row[2] !== 'satisfied') names.push(row[1]);
-  }
-  return [...new Set(names)];
+  const gap = outsideGapOf(tail);
+  return gap === null ? null : refusalWords('engine-refusal', 'outside', { n: gap.n, prefixes: gap.prefixes, files: gap.files });
 }
 
 /**
@@ -159,7 +131,7 @@ function doorRedStages(tail) {
  * `resumePlanFor` the Ended block uses, so the page never offers what this refuses):
  * `null` = no such run, else `{row, plan}`.
  * @param {{ port: number, token: string, env?: Record<string,string|undefined>, home?: string,
- *   spawnFn?: typeof realSpawn, bareloopBin?: string, settleMs?: number,
+ *   spawnFn?: typeof realSpawn, bareloopBin?: string, settleMs?: number, now?: () => number,
  *   getResumeContext: (runid: string) => ({row: any, plan: any}|null),
  *   getStopContext?: (runid: string) => ({row: any, live: boolean, spineExists: boolean}|null),
  *   getNeedsContext?: (runid: string) => ({row: any, needs: 'Accept'|'Resume'|null}|null),
@@ -186,15 +158,15 @@ export function createRunRoutes(opts) {
    */
   function handleStop(req, send, runid) {
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
-    if (!guard.ok) { send(403, { ok: false, error: `refused — ${guard.reason}` }); return true; }
+    if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
     if (req.method !== 'POST') { send(405, { ok: false, error: 'POST only' }); return true; }
     const ctx = opts.getStopContext ? opts.getStopContext(runid) : null;
-    if (!ctx) { send(404, { ok: false, error: 'no such run' }); return true; }
-    if (!ctx.live) { send(409, { ok: false, error: 'This run is not running, so there is nothing to stop.' }); return true; }
-    if (!ctx.spineExists) { send(409, { ok: false, error: 'The run is still starting — it has not written its log yet. Try again in a moment.' }); return true; }
+    if (!ctx) { send(404, { ok: false, error: refusalWords('run-route', 'no-such-run', {}) }); return true; }
+    if (!ctx.live) { send(409, { ok: false, error: refusalWords('run-route', 'not-running', {}) }); return true; }
+    if (!ctx.spineExists) { send(409, { ok: false, error: refusalWords('run-route', 'still-starting', {}) }); return true; }
     const file = stopFilePath(ctx.row.spine);
     try { writeFileSync(file, `${new Date().toISOString()}\n`); } catch (e) {
-      send(500, { ok: false, error: `could not write the stop request: ${/** @type {Error} */ (e).message}` });
+      send(500, { ok: false, error: refusalWords('run-route', 'stop-write-failed', { message: /** @type {Error} */ (e).message }) });
       return true;
     }
     send(200, { ok: true, runid, stopping: true });
@@ -217,16 +189,16 @@ export function createRunRoutes(opts) {
    */
   function handleDoor(req, send, runid, decide, body) {
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
-    if (!guard.ok) { send(403, { ok: false, error: `refused — ${guard.reason}` }); return true; }
+    if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
     if (req.method !== 'POST') { send(405, { ok: false, error: 'POST only' }); return true; }
     const ctx = opts.getAcceptContext ? opts.getAcceptContext(runid) : null;
-    if (!ctx) { send(404, { ok: false, error: 'no such run' }); return true; }
-    if (ctx.live) { send(409, { ok: false, error: decide === 'accept' ? 'This run is still running, so there is nothing to accept yet.' : `This run is still running, so there is nothing to ${decide} yet.` }); return true; }
-    if (!ctx.waiting) { send(409, { ok: false, error: decide === 'accept' ? 'This run is not waiting for your Accept (it opened no review door, the door was already answered, or it has expired).' : `This run is not waiting for your answer, so it cannot be ${decide === 'rerun' ? 'rerun' : 'paused'} (it opened no review door, the door was already answered, or it has expired).` }); return true; }
+    if (!ctx) { send(404, { ok: false, error: refusalWords('run-route', 'no-such-run', {}) }); return true; }
+    if (ctx.live) { send(409, { ok: false, error: refusalWords('run-route', 'still-running', { decide }) }); return true; }
+    if (!ctx.waiting) { send(409, { ok: false, error: decide === 'accept' ? refusalWords('run-route', 'not-waiting-accept', {}) : refusalWords('run-route', 'not-waiting-other', { what: decide === 'rerun' ? 'rerun' : 'paused' }) }); return true; }
     // a rerun's words ARE the gap the worker is given: empty words are refused here in plain words (the engine refuses them too, src/kinds.js normalizeHumanRuling)
     const text = decide === 'rerun' && typeof body?.text === 'string' ? body.text.trim() : '';
-    if (decide === 'rerun' && text === '') { send(400, { ok: false, error: 'Write what you want done differently, then press Rerun. Your words are what the next attempt is given.' }); return true; }
-    if (!ctx.specPath || !ctx.specHash) { send(409, { ok: false, error: "The signed job this run was judged by cannot be found on disk, so its door cannot be answered from here. Nothing was recorded." }); return true; }
+    if (decide === 'rerun' && text === '') { send(400, { ok: false, error: refusalWords('run-route', 'rerun-words', {}) }); return true; }
+    if (!ctx.specPath || !ctx.specHash) { send(409, { ok: false, error: refusalWords('run-route', 'no-signed-job', {}) }); return true; }
     // RULED 2026-10-15: an old run whose saved job fails today's checks is refused at $0 in plain words, before any spawn
     /** @type {any} */
     let signed = null;
@@ -256,21 +228,26 @@ export function createRunRoutes(opts) {
     let done = false;
     const finish = (/** @type {number} */ code, /** @type {any} */ obj) => { if (!done) { done = true; send(code, obj); } };
     const answered = { accept: { accepted: true }, rerun: { rerunning: true }, pause: { paused: true } }[decide];
+    // the words the page shows for a pause that was recorded and for an accept or pause still going: said here, once, never written by the page
+    const wordsOf = (/** @type {boolean} */ pending) => {
+      if (decide === 'pause') return { words: pending ? refusalWords('door-answer', 'pause-pending', {}) : refusalWords('door-answer', 'pause-recorded', {}) };
+      return decide === 'accept' && pending ? { words: refusalWords('door-answer', 'accept-pending', {}) } : {};
+    };
     // an accept that outlasts the wait is still going: say so (202), never claim it passed. A rerun is a run: it is "started" once it outlives the settle window.
     const timer = setTimeout(
-      () => (decide === 'rerun' ? finish(200, { ok: true, ...answered, runid, log: logFile }) : finish(202, { ok: true, pending: true, runid, log: logFile })),
+      () => (decide === 'rerun' ? finish(200, { ok: true, ...answered, runid, log: logFile }) : finish(202, { ok: true, pending: true, ...wordsOf(true), runid, log: logFile })),
       decide === 'rerun' ? settleMs : (opts.acceptWaitMs ?? DEFAULT_ACCEPT_WAIT_MS),
     );
     if (typeof timer.unref === 'function') timer.unref();
     if (typeof child?.once === 'function') {
       child.once('exit', (/** @type {number|null} */ code) => {
         clearTimeout(timer);
-        if (code === 0) finish(200, { ok: true, ...answered, runid, log: logFile });
+        if (code === 0) finish(200, { ok: true, ...answered, ...wordsOf(false), runid, log: logFile });
         else finish(409, { ok: false, error: engineRefusalWords(readLogTail(logFile, logFrom), decide, logFile, questionOf), log: logFile });
       });
       child.once('error', (/** @type {Error} */ e) => {
         clearTimeout(timer);
-        finish(500, { ok: false, error: `could not start the engine: ${e.message}` });
+        finish(500, { ok: false, error: refusalWords('run-route', 'engine-start-failed', { message: e.message }) });
       });
     }
     return true;
@@ -287,14 +264,14 @@ export function createRunRoutes(opts) {
    */
   function handleNeedsRemove(req, send, runid) {
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
-    if (!guard.ok) { send(403, { ok: false, error: `refused — ${guard.reason}` }); return true; }
+    if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
     if (req.method !== 'POST') { send(405, { ok: false, error: 'POST only' }); return true; }
     const ctx = opts.getNeedsContext ? opts.getNeedsContext(runid) : null;
-    if (!ctx) { send(404, { ok: false, error: 'no such run' }); return true; }
-    if (ctx.needs === 'Accept') { send(409, { ok: false, error: 'This run is waiting for your Accept, so it stays in Needs you until you answer it.' }); return true; }
-    if (ctx.needs !== 'Resume') { send(409, { ok: false, error: 'This run is not in Needs you, so there is nothing to remove.' }); return true; }
+    if (!ctx) { send(404, { ok: false, error: refusalWords('run-route', 'no-such-run', {}) }); return true; }
+    if (ctx.needs === 'Accept') { send(409, { ok: false, error: refusalWords('run-route', 'waiting-accept', {}) }); return true; }
+    if (ctx.needs !== 'Resume') { send(409, { ok: false, error: refusalWords('run-route', 'not-in-needs', {}) }); return true; }
     try { appendNeedsRemoved(runid, { home: opts.home }); } catch (e) {
-      send(500, { ok: false, error: `could not record it: ${/** @type {Error} */ (e).message}` });
+      send(500, { ok: false, error: refusalWords('run-route', 'record-failed', { message: /** @type {Error} */ (e).message }) });
       return true;
     }
     send(200, { ok: true, runid, removed: true });
@@ -316,11 +293,7 @@ export function createRunRoutes(opts) {
     const pauseM = /^\/api\/runs\/([A-Za-z0-9._~-]+)\/pause$/.exec(pathname);
     const needsM = /^\/api\/runs\/([A-Za-z0-9._~-]+)\/needs-remove$/.exec(pathname);
     if (!m && !stopM && !acceptM && !needsM && !rerunM && !pauseM) return false;
-    const send = (/** @type {number} */ code, /** @type {any} */ obj) => {
-      const text = JSON.stringify(obj);
-      res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(text) });
-      res.end(text);
-    };
+    const send = (/** @type {number} */ code, /** @type {any} */ obj) => sendJson(res, code, obj);
     if (stopM) return handleStop(req, send, stopM[1]);
     if (acceptM) return handleDoor(req, send, acceptM[1], 'accept', body);
     if (rerunM) return handleDoor(req, send, rerunM[1], 'rerun', body);
@@ -328,13 +301,13 @@ export function createRunRoutes(opts) {
     if (needsM) return handleNeedsRemove(req, send, needsM[1]);
     if (!m) return false;
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
-    if (!guard.ok) { send(403, { ok: false, error: `refused — ${guard.reason}` }); return true; }
+    if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
     if (req.method !== 'POST') { send(405, { ok: false, error: 'POST only' }); return true; }
 
     const ctx = opts.getResumeContext(m[1]);
-    if (!ctx) { send(404, { ok: false, error: 'no such run' }); return true; }
+    if (!ctx) { send(404, { ok: false, error: refusalWords('run-route', 'no-such-run', {}) }); return true; }
     const { plan } = ctx;
-    if (!plan.ok) { send(409, { ok: false, error: `Resume is not available for this run (${plan.why}).` }); return true; }
+    if (!plan.ok) { send(409, { ok: false, error: refusalWords('run-route', 'resume-unavailable', { why: plan.why }) }); return true; }
 
     // RULED 2026-10-16: like Accept, an old run whose saved job fails today's checks is refused at $0 in plain words, before any spawn
     {
@@ -348,23 +321,23 @@ export function createRunRoutes(opts) {
     const spec = { ...plan.spec };
     const wantBudget = body?.budgetUsd === undefined || body?.budgetUsd === null || body?.budgetUsd === '' ? spec.budgetUsd : Number(body.budgetUsd);
     if (typeof wantBudget !== 'number' || !Number.isFinite(wantBudget) || wantBudget <= 0) {
-      send(400, { ok: false, error: 'the money cap must be a number above 0' });
+      send(400, { ok: false, error: refusalWords('run-route', 'money-cap-number', {}) });
       return true;
     }
     spec.budgetUsd = wantBudget;
     if (typeof plan.spec.maxWallMs === 'number') {
       const wantMin = body?.maxWallMin === undefined || body?.maxWallMin === null || body?.maxWallMin === '' ? plan.spec.maxWallMs / 60000 : Number(body.maxWallMin);
-      if (!Number.isFinite(wantMin) || wantMin <= 0) { send(400, { ok: false, error: 'the time cap must be a number of minutes above 0' }); return true; }
+      if (!Number.isFinite(wantMin) || wantMin <= 0) { send(400, { ok: false, error: refusalWords('run-route', 'time-cap-number', {}) }); return true; }
       spec.maxWallMs = Math.round(wantMin * 60000);
     }
     // tighten-only: a cap at or below what the run has ALREADY used buys an immediate re-halt
     // (the engine only warns), so it is refused here at $0, before anything is written or spawned
     if (typeof plan.spentUsd === 'number' && spec.budgetUsd <= plan.spentUsd) {
-      send(400, { ok: false, error: `The money cap must be above what is already spent (${plan.spendComplete ? '' : 'at least '}${panelMoney2(plan.spentUsd)}) — raise it, then Resume.` });
+      send(400, { ok: false, error: refusalWords('run-route', 'money-cap-low', { complete: plan.spendComplete, spent: panelMoney2(plan.spentUsd) }) });
       return true;
     }
     if (typeof plan.wallUsedMs === 'number' && typeof spec.maxWallMs === 'number' && spec.maxWallMs <= plan.wallUsedMs) {
-      send(400, { ok: false, error: `The time cap must be above the time already used (${Math.ceil(plan.wallUsedMs / 60000)} min) — raise it, then Resume.` });
+      send(400, { ok: false, error: refusalWords('run-route', 'time-cap-low', { minutes: Math.ceil(plan.wallUsedMs / 60000) }) });
       return true;
     }
     const changed = spec.budgetUsd !== plan.spec.budgetUsd || spec.maxWallMs !== plan.spec.maxWallMs;
@@ -372,10 +345,10 @@ export function createRunRoutes(opts) {
     // the monthly $ limit refuses here too, before anything is spawned — same library call
     // and text as the run-start seam and Sign & run
     try {
-      const refusal = monthlyRefusalText(checkMonthlyRoom({ capUsd: Number(spec.budgetUsd), home: opts.home }));
+      const refusal = monthlyRefusalText(checkMonthlyRoom({ capUsd: Number(spec.budgetUsd), home: opts.home, ...(opts.now ? { now: opts.now } : {}) }));
       if (refusal !== null) { send(400, { ok: false, error: refusal }); return true; }
     } catch (e) {
-      if (e instanceof ConfigError) { send(400, { ok: false, error: `${e.message} — refusing rather than guess the monthly limit` }); return true; }
+      if (e instanceof ConfigError) { send(400, { ok: false, error: refusalWords('run-route', 'monthly-config', { message: e.message }) }); return true; }
       throw e;
     }
 
@@ -427,7 +400,7 @@ export function createRunRoutes(opts) {
       });
       child.once('error', (/** @type {Error} */ e) => {
         clearTimeout(timer);
-        finish(500, { ok: false, error: `could not start the engine: ${e.message}` });
+        finish(500, { ok: false, error: refusalWords('run-route', 'engine-start-failed', { message: e.message }) });
       });
     }
     return true;

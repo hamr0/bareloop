@@ -8,6 +8,7 @@
 // This module is the graduation (a REWRITE, never a copy) of the round-3 POC (F321). Pure except `lastPlaceRead`, which reads earlier runs' spines.
 
 import { existsSync, readFileSync } from 'node:fs';
+import { refusalWords, placeReasonWords } from './refusalwords.js';
 
 /** the two rule kinds on the menu: the version in a heading, and the date on the same heading line */
 export const PLACE_KINDS = Object.freeze(['headingBetween', 'headingDateAfter']);
@@ -18,17 +19,7 @@ export const PLACE_FIELDS = Object.freeze(['kind', 'prefix', 'end', 'shape', 'sk
 /** the closed list of reasons a read can end not found */
 export const PLACE_REASONS = Object.freeze(['mixed-levels', 'no-heading-line', 'first-heading-mismatch', 'end-mark-missing', 'capture-not-shape', 'only-skipped-headings', 'no-date-on-line', 'no-file', 'empty-text']);
 /** plain words for each reason, from code (the person never reads a raw code) */
-export const PLAIN_REASONS = Object.freeze({
-  'mixed-levels': 'the file writes its version headings at more than one level',
-  'no-heading-line': 'the file has no heading at the level the rule reads',
-  'first-heading-mismatch': 'the newest heading does not start the way the rule says',
-  'end-mark-missing': 'the newest heading does not have the mark the rule reads up to',
-  'capture-not-shape': 'the newest heading does not carry a version number',
-  'only-skipped-headings': 'the file has only an Unreleased heading and no release after it',
-  'no-date-on-line': 'the newest heading line carries no date',
-  'no-file': 'the input could not be read',
-  'empty-text': 'the input is empty',
-});
+export const PLAIN_REASONS = Object.freeze(Object.fromEntries(PLACE_REASONS.map((reason) => [reason, placeReasonWords(reason)])));
 
 const SHAPES = /** @type {Record<string, RegExp>} */ ({ semver: /^\d+\.\d+\.\d+$/, 'iso-date': /^\d{4}-\d{2}-\d{2}$/ });
 const DATE_FIND = /\d{4}-\d{2}-\d{2}/;
@@ -46,14 +37,14 @@ const SEMVER_HEADING = /^(#{1,6}) \[?v?(\d+\.\d+\.\d+)(?!\d|\.\d)/;
  * @param {unknown} rule @returns {string|null}
  */
 export function placeRuleProblem(rule) {
-  if (rule === null || typeof rule !== 'object' || Array.isArray(rule)) return 'a place rule is {kind, prefix, end, shape, skip}';
+  if (rule === null || typeof rule !== 'object' || Array.isArray(rule)) return refusalWords('place-rule-red', 'shape', {});
   const r = /** @type {Record<string, any>} */ (rule);
-  for (const k of Object.keys(r)) if (!PLACE_FIELDS.includes(k)) return `"${k}" is not a field of a place rule (fields: ${PLACE_FIELDS.join(', ')})`;
-  if (!PLACE_KINDS.includes(r.kind)) return `kind is one of ${PLACE_KINDS.join(' | ')}`;
-  if (typeof r.prefix !== 'string' || !/^#+ /.test(r.prefix)) return 'prefix starts with # marks and a space';
-  if (typeof r.end !== 'string' || r.end === '') return 'end is the mark the value is read up to (or $EOL)';
-  if (typeof r.shape !== 'string' || !Object.hasOwn(SHAPES, r.shape)) return `shape is one of ${Object.keys(SHAPES).join(' | ')}`;
-  if (!Array.isArray(r.skip) || r.skip.some((/** @type {unknown} */ s) => typeof s !== 'string')) return 'skip is a list of words';
+  for (const k of Object.keys(r)) if (!PLACE_FIELDS.includes(k)) return refusalWords('not-a-field', '', { field: k, what: 'place rule', fields: PLACE_FIELDS.join(', ') });
+  if (!PLACE_KINDS.includes(r.kind)) return refusalWords('place-rule-red', 'kind', { kinds: PLACE_KINDS.join(' | ') });
+  if (typeof r.prefix !== 'string' || !/^#+ /.test(r.prefix)) return refusalWords('place-rule-red', 'prefix', {});
+  if (typeof r.end !== 'string' || r.end === '') return refusalWords('place-rule-red', 'end', {});
+  if (typeof r.shape !== 'string' || !Object.hasOwn(SHAPES, r.shape)) return refusalWords('place-rule-red', 'value-shape', { shapes: Object.keys(SHAPES).join(' | ') });
+  if (!Array.isArray(r.skip) || r.skip.some((/** @type {unknown} */ s) => typeof s !== 'string')) return refusalWords('place-rule-red', 'skip', {});
   return null;
 }
 
@@ -265,7 +256,7 @@ export function valueInWords(rule, words) {
 /**
  * Re-read EVERY place fact against the run's own input text, one by one, before any spend. A row is same / new / notfound. Any notfound stops the run;
  * otherwise the run proceeds with the new words.
- * @param {{fact: PlaceFact, text: string|null, was: string|null}[]} items `text` null = the input could not be read
+ * @param {{fact: PlaceFact, text: string|null, was: string|null}[]} items `text` null = no text to read (no file)
  * @returns {{proceed: boolean, rows: {key: string, name: string, kind: string, found: boolean, value: string|null, was: string|null, reason: string|null}[], values: Record<string, string>}}
  */
 export function readPlaceRules(items) {
@@ -282,7 +273,7 @@ export function readPlaceRules(items) {
 }
 
 /** the end of the stop words: what the person can do, and that nothing ran or was spent */
-export const STOP_TAIL = 'Reuse workflow and adjust the rules, or check the input. The run did not start. Nothing spent.';
+export const STOP_TAIL = refusalWords('place-stop', 'tail', {});
 
 /**
  * The words of the $0 stop, plain words from code. Every rule is listed, found or not: "<name>: found <value>" (with "(was <last>)" when the value is
@@ -291,8 +282,8 @@ export const STOP_TAIL = 'Reuse workflow and adjust the rules, or check the inpu
  */
 export function stopWords(rows) {
   const lines = rows.map((r) => {
-    if (!r.found) return `${r.name}: not found (${PLAIN_REASONS[/** @type {keyof typeof PLAIN_REASONS} */ (r.reason ?? 'no-file')] ?? 'the input could not be read'})`;
-    return `${r.name}: found ${r.value}${r.was !== null && r.was !== r.value ? ` (was ${r.was})` : ''}`;
+    if (!r.found) return refusalWords('place-stop', 'not-found', { name: r.name, reason: placeReasonWords(r.reason ?? 'no-file') });
+    return refusalWords('place-stop', 'found', { name: r.name, value: r.value, was: r.was !== null && r.was !== r.value ? r.was : null });
   });
   return `${lines.join('\n')}\n${STOP_TAIL}`;
 }
@@ -300,7 +291,7 @@ export function stopWords(rows) {
 // ---- the record of a run: what was read, and what the last run read ---------------------------------------------------------------------
 
 /** the plain words of the door's refusal when a place-rule run has no record of the values it read */
-export const NO_PLACE_RECORD_WORDS = 'This run has no record of the values it read, so it cannot be checked again. Use Reuse workflow.';
+export const NO_PLACE_RECORD_WORDS = refusalWords('place-stop', 'no-record', {});
 
 /** the spine event a run writes, once, after job-start */
 export const PLACE_EVENT = 'place-rules';
@@ -349,7 +340,7 @@ export function placeRuleLines(events) {
   if (rec === undefined) return null;
   return rec.rows.filter(isRec).map((/** @type {any} */ r) => {
     const name = String(r.key).split('/').pop();
-    if (r.found !== true) return `${name}: not found (${PLAIN_REASONS[/** @type {keyof typeof PLAIN_REASONS} */ (r.reason)] ?? 'the input could not be read'})`;
+    if (r.found !== true) return refusalWords('place-stop', 'not-found', { name, reason: placeReasonWords(r.reason) });
     return `${name}: ${r.value}${typeof r.was === 'string' && r.was !== r.value ? ` (was ${r.was})` : ''}`;
   });
 }

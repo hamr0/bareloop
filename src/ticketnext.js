@@ -5,6 +5,7 @@
 // A typed number still works and never reaches this file. ONE owner: `run-u` calls it for a fresh Tickets run that names no ticket, whether the CLI or the panel started it.
 import { parseTicketList } from './ticketshape.js';
 import { LOOK_TOOL, lookTickets } from './triggertickets.js';
+import { refusalWords } from './refusalwords.js';
 
 /**
  * The ticket numbers this job's runs have read.
@@ -21,15 +22,14 @@ export function ranTicketNumbers(rows, job) {
  * @returns {Promise<{ok: true, number: number} | {ok: false, say: string, nothingNew?: true}>}
  */
 export async function newestUnrunTicket({ job, rows, inputs, mcp, configPath, look = lookTickets }) {
-  const again = 'Fix that, then start the job again.';
   const list = inputs.map((i) => ({ value: String(i.value).trim(), p: parseTicketList(i.value) })).find((x) => x.p.ok && x.p.kind === 'issue');
-  if (!list) return { ok: false, say: `The newest ticket can only be found on an issues list, so this job cannot pick the newest one. ${again}` };
-  if (!mcp.tools.includes(LOOK_TOOL)) return { ok: false, say: `This job's signed tools do not include ${LOOK_TOOL}, the tool that finds the newest ticket. ${again}` };
+  if (!list) return { ok: false, say: refusalWords('ticket-next', 'not-issues-list', {}) };
+  if (!mcp.tools.includes(LOOK_TOOL)) return { ok: false, say: refusalWords('ticket-next', 'tool-missing', { tool: LOOK_TOOL }) };
   const ran = ranTicketNumbers(rows, job);
   const r = await look({ listUrl: list.value, mcp: { server: mcp.server, tool: LOOK_TOOL }, ...(configPath ? { configPath } : {}), seen: ran.size === 0 ? null : ran, last: new Map(), watch: [] });
   // the cause is the look's own words (a locked pass names itself); one full stop at the end, never a doubled `?.`
-  if (!r.ok) return { ok: false, say: `The newest ticket could not be looked up. The reason: ${/[.?!]$/.test(r.error) ? r.error : `${r.error}.`} ${again}` };
+  if (!r.ok) return { ok: false, say: refusalWords('ticket-next', 'look-failed', { reason: r.error }) };
   const numbers = r.found.map((f) => f.number);
-  if (numbers.length === 0) return ran.size === 0 ? { ok: false, say: `No open ticket at ${list.value}.` } : { ok: false, nothingNew: true, say: `No new ticket since #${Math.max(...ran)}. Nothing to run.` };
+  if (numbers.length === 0) return ran.size === 0 ? { ok: false, say: refusalWords('ticket-next', 'none-open', { list: list.value }) } : { ok: false, nothingNew: true, say: refusalWords('ticket-next', 'nothing-new', { number: Math.max(...ran) }) };
   return { ok: true, number: Math.max(...numbers) };
 }

@@ -11,7 +11,7 @@ import { readDraftSteps, DRAFT_LOG_FILE } from '../src/draftspend.js';
 import { askableFromLook, parseMapAnswer, isDropIt, DROP_IT } from '../src/pagemap.js';
 import { applyPageRules } from '../src/pagerules.js';
 import { normalizeQuestions, MAX_QUESTIONS } from '../src/authorflow.js';
-import { dropRows, dropLine } from '../src/pagedropwords.js';
+import { dropRows, dropLine } from '../src/refusalwords.js';
 import { lineRules } from '../src/jobline.js';
 import { ANTH_CFG } from './helpers.js';
 

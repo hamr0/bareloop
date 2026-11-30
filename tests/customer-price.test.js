@@ -245,7 +245,7 @@ test('a model line with no price, half a price or a bad price is NOT a usable mo
     // eslint-disable-next-line no-await-in-loop
     const r = await runPriced(t, { home: homeWith(t, fields), real: true });
     assert.equal(r.code, 2, JSON.stringify(fields));
-    assert.match(r.errs, /deepseek-flash is not set up: put its key in your keys file and type its Base URL in Settings > Providers\. Nothing was spent\./, JSON.stringify(fields));
+    assert.match(r.errs, /deepseek-flash is not set up: put its key in your keys file and type its Base URL in Settings > Providers\. Nothing spent\./, JSON.stringify(fields));
     assert.equal(r.providerCalls, 0);
     assert.equal(r.row, undefined, 'no run-list row');
     assert.deepEqual(r.spine, []);

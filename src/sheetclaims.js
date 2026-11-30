@@ -10,11 +10,13 @@
 // Throws away: a check with no claim (a `table` check judges the sheet itself) adds no box; two checks with the same claim name share one box; the worker's own sum or count is never read.
 import { rubricVocabulary } from 'bareguard';
 import { bareguardChecks, SHEET_RULES, MAX_SHEET_CHECKS, sheetNoClaimReds } from './sheetchecks.js';
+import { refusalWords } from './refusalwords.js';
 
 const V = /** @type {any} */ (rubricVocabulary);
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const nonEmpty = (/** @type {unknown} */ v) => typeof v === 'string' && v.trim() !== '';
-const sortedJson = (/** @type {unknown} */ v) => JSON.stringify(v, (_k, x) => (isRec(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+/** JSON with every object's keys sorted, so two equal parts compare equal whatever order their keys were written in: the one owner (src/rubricstep.js imports it) */
+export const sortedJson = (/** @type {unknown} */ v) => JSON.stringify(v, (_k, x) => (isRec(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 
 /** the ops whose number the worker does NOT write: it names the rows, and code computes the figure (hamr 2026-11-17, (iii)) */
 export const ROW_MATH_OPS = Object.freeze(['sumIf', 'countIf']);
@@ -152,17 +154,17 @@ export function sheetShapeReds(part, step, w, red) {
     if (!isRec(c)) { red('invalid-value', cw, 'a bareguard cells or table check object'); return; }
     if (!SHEET_RULES.includes(c.rule)) { red('invalid-value', `${cw}.rule`, `one of ${SHEET_RULES.join(' | ')}`); return; }
     if (!nonEmpty(c.id) || c.id.length > 128) red('invalid-value', `${cw}.id`, 'the check\'s name (a non-empty string)');
-    else if (ids.has(c.id)) red('invalid-value', `${cw}.id`, `"${c.id}" names two checks; give each check its own id`);
+    else if (ids.has(c.id)) red('invalid-value', `${cw}.id`, refusalWords('sheet-check', 'id-twice', { id: c.id }));
     else ids.add(c.id);
     if (!nonEmpty(c.table)) red('missing-field', `${cw}.table`, 'the label of the input (the sheet) the check reads');
     const allowed = new Set([...Object.keys(V.rules[c.rule]?.fields ?? {}), 'id', 'rule', 'covers', 'row']);
-    for (const k of Object.keys(c)) if (!allowed.has(k)) red('invalid-value', `${cw}.${k}`, `"${k}" is not a field of a ${c.rule} check`);
+    for (const k of Object.keys(c)) if (!allowed.has(k)) red('invalid-value', `${cw}.${k}`, refusalWords('not-a-field', '', { field: k, what: `${c.rule} check`, fields: '' }));
     if (Object.hasOwn(c, 'covers') && !(Array.isArray(c.covers) && c.covers.every((/** @type {unknown} */ x) => Number.isInteger(x) && /** @type {number} */ (x) >= 1))) red('invalid-value', `${cw}.covers`, 'the numbers of the ~ rules the check carries out (integers, 1 or more)');
     if (Object.hasOwn(c, 'row') && c.row !== 'agent') red('invalid-value', `${cw}.row`, '"agent" (the tag of a check code made its own row) or absent');
     if (c.rule === 'cells') {
       if (!nonEmpty(c.claim)) red('missing-field', `${cw}.claim`, 'the name of the answer box this check reads (a non-empty string)');
       else if (BOX_TYPES.includes(c.claim) || RESERVED_CLAIMS.includes(c.claim)) {
-        red('invalid-value', `${cw}.claim`, `the claim name "${c.claim}" is the name of an answer box or of a step-file key, so the worker would confuse the box with its name; use another name (for example "ageDays", not "days")`);
+        red('invalid-value', `${cw}.claim`, refusalWords('sheet-check', 'claim-is-box', { claim: c.claim }));
       }
     }
   });
@@ -239,7 +241,7 @@ export function sheetTotalLines(checks, claims, tables) {
     }
     out.push(bad === null
       ? `Total of ${list}: ${fmt(sum, Math.min(decimals, 6))} (computed by code from the rows named)`
-      : `Total of ${list}: not computed (row ${bad} has no number in the column "${c.column}")`);
+      : refusalWords('sheet-total', 'not-computed', { list, bad, column: c.column }));
   }
   return out;
 }

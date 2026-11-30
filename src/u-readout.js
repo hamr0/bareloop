@@ -17,9 +17,12 @@
 // one blindness for the other.
 
 import { legsOf } from './legs.js';
+import { minutes } from './replay.js';
+import { refusalWords } from './refusalwords.js';
+import { ACCOUNTED_ROUND_TYPES } from './ledger.js';
 
 /** minutes, at the precision the readout has ever claimed (~90%, hamr's ruling) */
-const min = (/** @type {number} */ ms) => (ms / 60_000).toFixed(1);
+const min = minutes;
 
 /**
  * A token count, k/M-abbreviated — 2 decimals at and above a million (the tail's own
@@ -68,7 +71,7 @@ export function tokensLine({ events }) {
   let unpriced = 0;
   for (const e of list) {
     if (!e || typeof e !== 'object') continue;
-    if (e.type !== 'worker-round' && e.type !== 'judge-round') continue;
+    if (!ACCOUNTED_ROUND_TYPES.includes(e.type)) continue;
     const u = e.usage;
     if (!u || typeof u !== 'object') { unpriced += 1; continue; }
     inputTokens += num(u.inputTokens);
@@ -77,7 +80,7 @@ export function tokensLine({ events }) {
     cacheCreationTokens += num(u.cacheCreationTokens);
   }
   const total = inputTokens + outputTokens + cacheReadTokens + cacheCreationTokens;
-  const note = unpriced > 0 ? ` (${unpriced} round${unpriced === 1 ? '' : 's'} unpriced/no usage)` : '';
+  const note = unpriced > 0 ? ` ${refusalWords('readout', 'tokens-unpriced', { count: unpriced })}` : '';
   return `${fmtTokens(total)} · in ${fmtTokens(inputTokens)} · out ${fmtTokens(outputTokens)} · `
     + `cache-read ${fmtTokens(cacheReadTokens)} · cache-write ${fmtTokens(cacheCreationTokens)}${note}`;
 }
@@ -124,14 +127,14 @@ export function evidencePackage({ pause, diff }) {
   const p = pause ?? {};
   /** @type {string[]} */
   const out = [];
-  out.push('HUMAN REVIEW — this run reached the one stage a machine cannot render, and it is waiting on you.');
-  out.push(`  ask      ${typeof p.ask === 'string' && p.ask.trim() ? p.ask : '(the close declared no question — review the result as it stands)'}`);
+  out.push(refusalWords('readout', 'human-review', {}));
+  out.push(`  ask      ${typeof p.ask === 'string' && p.ask.trim() ? p.ask : refusalWords('readout', 'no-question', {})}`);
 
   const stages = Array.isArray(p.stages) ? p.stages : [];
   if (!stages.length) {
-    out.push('  stages   no stage results on the checkpoint — nothing here can say what the machine judged, so read the diff below and the run\'s own spine');
+    out.push(`  stages   ${refusalWords('readout', 'no-stages', {})}`);
   } else {
-    out.push('  stages   what the machine judged before it stopped, in the order it judged it:');
+    out.push(`  stages   ${refusalWords('readout', 'stages', {})}`);
     const w = Math.max(...stages.map((s) => String(s?.name ?? '?').length));
     for (const s of stages) {
       const name = String(s?.name ?? '?').padEnd(w);
@@ -144,7 +147,7 @@ export function evidencePackage({ pause, diff }) {
         : '';
       // and whatever the stage ANNOUNCED about its own reading (a trim, a scope)
       const notes = typeof s?.notes === 'string' && s.notes.trim() ? `  (${s.notes.trim()})` : '';
-      const waiting = s?.verdict === 'human-pause' ? '  ← waiting on you' : '';
+      const waiting = s?.verdict === 'human-pause' ? `  ${refusalWords('readout', 'waiting-on-you', {})}` : '';
       out.push(`           ${name}  ${verdict}${measured}${notes}${waiting}`.trimEnd());
     }
   }
@@ -153,30 +156,29 @@ export function evidencePackage({ pause, diff }) {
   const paths = Array.isArray(changed.paths) ? changed.paths : [];
   if (typeof changed.unreadable === 'string' && changed.unreadable.trim()) {
     // F6 — an unreadable set is UNKNOWN, and it must never render as a clean tree
-    out.push(`  changed  UNKNOWN — the run could not read its own changed set: ${changed.unreadable.trim()}`);
+    out.push(`  changed  ${refusalWords('readout', 'changed-unreadable', { why: changed.unreadable.trim() })}`);
   } else if (!paths.length) {
-    out.push('  changed  no changed files recorded on the checkpoint');
+    out.push(`  changed  ${refusalWords('readout', 'changed-none', {})}`);
   } else {
-    const more = typeof changed.more === 'number' && changed.more > 0 ? `, and ${changed.more} more not listed` : '';
-    out.push(`  changed  ${paths.length} file(s) this run touched${more}:`);
+    out.push(`  changed  ${refusalWords('readout', 'changed-some', { count: paths.length, more: changed.more })}`);
     for (const f of paths) out.push(`           ${f}`);
   }
 
   if (diff) {
     if (typeof diff.unavailable === 'string' && diff.unavailable) {
-      out.push(`  diff     line-level diff UNAVAILABLE — ${diff.unavailable}`);
+      out.push(`  diff     ${refusalWords('readout', 'diff-unavailable', { why: diff.unavailable })}`);
     } else {
       const lines = Array.isArray(diff.lines) ? diff.lines : [];
       const untracked = Array.isArray(diff.untracked) ? diff.untracked : [];
-      out.push('  diff     the patient AS IT STANDS NOW, against the seed (it can move while a run is paused — that is why accept re-runs the mechanical stages):');
+      out.push(`  diff     ${refusalWords('readout', 'diff', {})}`);
       for (const l of lines) out.push(`           ${l}`);
       if (typeof diff.truncated === 'number' && diff.truncated > 0) {
-        out.push(`           … ${diff.truncated} more diff line(s) not shown — read the patient for the rest`);
+        out.push(`           ${refusalWords('readout', 'diff-truncated', { count: diff.truncated })}`);
       }
       if (untracked.length) {
-        out.push(`           NEW file(s), which have no diff at all: ${untracked.join(', ')}`);
+        out.push(`           ${refusalWords('readout', 'diff-new-files', { files: untracked })}`);
       }
-      if (!lines.length && !untracked.length) out.push('           (the tree matches the seed — nothing to show)');
+      if (!lines.length && !untracked.length) out.push(`           ${refusalWords('readout', 'diff-same', {})}`);
     }
   }
   return out;
@@ -200,9 +202,9 @@ export function reviewDoorPackage({ door, diff }) {
   const held = d.quarantined === true;
   /** @type {string[]} */
   const out = [];
-  out.push(`REVIEW DOOR — this run's close minted ${String(d.outcome ?? 'a verdict')} and it STANDS. Nothing you do here changes it.`);
+  out.push(refusalWords('readout', 'review-door', { outcome: d.outcome }));
   if (held) {
-    out.push('  held     this is a rubric (soft-green) job, so its green earns NO reuse credit until you accept it, whether or not a judge ran');
+    out.push(`  held     ${refusalWords('readout', 'held', {})}`);
   }
   // the body: what the machine judged, what moved, and the lines themselves —
   // rendered by the SAME code the pause screen uses, off the same record shape.
@@ -232,7 +234,7 @@ export function reviewDoorPackage({ door, diff }) {
  */
 function threeDoors(prose, cmd) {
   return [
-    'THREE DOORS — no fourth, and no decision is taken for you: nothing happens without the flag.',
+    refusalWords('readout', 'three-doors', {}),
     `  rerun   ${prose.rerun}:\n            ${cmd.rerun}`,
     `  accept  ${prose.accept}:\n            ${cmd.accept}`,
     `  pause   ${prose.pause}:\n            ${cmd.pause}`,
@@ -253,12 +255,10 @@ function threeDoors(prose, cmd) {
  */
 export function doorTimingRedLines({ names }) {
   return [
-    `CLOSE-TIMING-RED (door) — stage(s) never finished the timing preflight: ${names}. `
-      + 'A close stage did not finish within the timing preflight\'s own ceiling — the close cannot run on this '
-      + 'machine in a boundable time, so nothing was run, nothing was recorded, and nothing was spent.',
-    '  investigate why the stage hangs (infra/network/resource issue)',
-    '  sign an explicit closeTimeoutMs override once the real duration is known',
-    '  abandon the task',
+    refusalWords('readout', 'timing-red', { names }),
+    `  ${refusalWords('readout', 'timing-investigate', {})}`,
+    `  ${refusalWords('readout', 'timing-override', {})}`,
+    `  ${refusalWords('readout', 'timing-abandon', {})}`,
   ];
 }
 
@@ -272,9 +272,9 @@ export function doorTimingRedLines({ names }) {
  */
 export function runDoorLines({ rerun, accept, pause, ttlDays, held }) {
   return threeDoors({
-    rerun: '"I don\'t like it, go again" — your words become the requirement a FRESH engagement plans against (its own clock, what is left of the signed budget)',
-    accept: `${held ? 'releases this run\'s reuse credit' : 'confirms it'} — and the close\'s MECHANICAL stages re-run first, because the tree can move after a run ends`,
-    pause: `not now. Nothing runs and nothing is spent; the door keeps for ${ttlDays} days and then expires on its own, which is all that "cancel" ever meant`,
+    rerun: refusalWords('readout', 'run-door-rerun', {}),
+    accept: refusalWords('readout', 'run-door-accept', { held }),
+    pause: refusalWords('readout', 'run-door-pause', { ttlDays }),
   }, { rerun, accept, pause });
 }
 
@@ -300,9 +300,9 @@ export function runDoorLines({ rerun, accept, pause, ttlDays, held }) {
  */
 export function doorLines({ rerun, accept, pause }) {
   return threeDoors({
-    rerun: 'your words BECOME the gap the worker fixes from, and the run continues under what is left of the budget',
-    accept: 'green — minted on FRESH evidence (the mechanical stages re-run first, since the tree may have moved)',
-    pause: 'not now. Nothing is run and nothing is spent; the checkpoint keeps and this run resumes from the start of its last step whenever you come back',
+    rerun: refusalWords('readout', 'door-rerun', {}),
+    accept: refusalWords('readout', 'door-accept', {}),
+    pause: refusalWords('readout', 'door-pause', {}),
   }, { rerun, accept, pause });
 }
 
@@ -342,10 +342,9 @@ export function deathAtOf({ watchdogAt, events } = {}) {
   // LATEST leg: an earlier leg's job-end says nothing about how the leg now being read stopped, and a
   // watchdog note dated before this leg began is a different leg's note.
   const last = legsOf(list).at(-1) ?? null;
-  const scope = last ? last.records : list;
   // a landed terminal is the run dating its own stop — nothing outside it is better
   // evidence about a run that was never killed
-  if (scope.some((e) => e !== null && typeof e === 'object' && /** @type {any} */ (e).type === 'job-end')) return null;
+  if (last?.jobEnd) return null;
   const at = typeof watchdogAt === 'string' ? Date.parse(watchdogAt) : NaN;
   if (last && last.leg > 1 && last.startMs !== null && Number.isFinite(at) && at < last.startMs) return null;
   // an unreadable stamp is UNKNOWN, never a NaN handed to a fold (F6): the caller's
@@ -383,36 +382,33 @@ export function deathAtOf({ watchdogAt, events } = {}) {
  */
 export function resumeAtLines({ seed, paused }) {
   const at = (/** @type {string} */ s) => `  at       ${s}`;
-  const reloaded = '           the plan is reloaded from that run\'s own spine: no re-scout, no re-draft';
+  const reloaded = `           ${refusalWords('readout', 'resume-reloaded', {})}`;
   if (!seed) {
     // the pause has its OWN cold shape (src/planrun.js's close precheck: every
     // mechanical stage already passed on the untouched tree, so the run asked its
     // person before drafting anything). "the beginning" is where a resume of it
     // starts and is not the phase it stopped in — both facts, in that order.
     if (paused) {
-      return [at('the human review — no plan was ever accepted: this run reached its human stage at the close PRECHECK, '
-        + 'before it drafted anything'),
-      '           an accept re-runs the mechanical stages for no tokens; a rerun starts the plan from the beginning'];
+      return [at(refusalWords('readout', 'resume-cold-paused', {})),
+        `           ${refusalWords('readout', 'resume-cold-paused-note', {})}`];
     }
-    return [at('the beginning — it halted before a plan was accepted, so nothing paid is re-payable')];
+    return [at(refusalWords('readout', 'resume-cold', {}))];
   }
   const total = Array.isArray(seed.plan?.steps) ? seed.plan.steps.length : 0;
   const done = Array.isArray(seed.completedSteps) ? seed.completedSteps.length : 0;
   if (paused) {
-    return [at(`the human review — all ${total} step(s) finished and are SKIPPED; the close reached its human stage, `
-      + 'and it re-runs for no tokens (what your answer costs after that is the door you pick)'), reloaded];
+    return [at(refusalWords('readout', 'resume-paused', { total })), reloaded];
   }
   if (seed.phase === 'close') {
-    return [at(`the close and its fix loop — all ${total} step(s) are done and are SKIPPED; the close re-runs for no tokens`), reloaded];
+    return [at(refusalWords('readout', 'resume-close', { total })), reloaded];
   }
   // the plan is EXHAUSTED but no close was recorded: the halt landed between the last
   // step and the close's first reading. There is no next step to name, and inventing
   // one is what produced `step 3 of 2 "(unknown)"`.
   if (done >= total) {
-    return [at(`the close — all ${total} step(s) finished and are SKIPPED, and the run stopped before the close rendered; `
-      + 'it runs next, for no tokens'), reloaded];
+    return [at(refusalWords('readout', 'resume-before-close', { total })), reloaded];
   }
-  return [at(`step ${done + 1} of ${total} ${JSON.stringify(seed.plan.steps[done]?.id ?? '(unknown)')} — ${done} already finished and SKIPPED, not re-paid`), reloaded];
+  return [at(refusalWords('readout', 'resume-step', { at: done + 1, total, id: seed.plan.steps[done]?.id ?? '(unknown)', done })), reloaded];
 }
 
 /**

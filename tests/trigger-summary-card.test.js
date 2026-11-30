@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { appendRow, readLedger } from '../src/triggerledger.js';
 import { appendRun } from '../src/runlist.js';
-import { SCHEDULE_WORDS } from '../src/schedulewords.js';
+import { SCHEDULE_WORDS } from '../src/refusalwords.js';
 import {
   clock, fireWorld, keysHome, makeRun, panel, specOf, tmp, SLOT, DAILY, waitExec,
 } from './trigger-world.mjs';

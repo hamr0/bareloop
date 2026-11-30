@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { applyPageRules } from '../src/pagerules.js';
 import { parseMapAnswer } from '../src/pagemap.js';
 import { dryReadMoney } from '../src/pagedry.js';
-import { dropSentence } from '../src/pagedropwords.js';
+import { dropSentence } from '../src/refusalwords.js';
 import { loadFixture, JOBS } from './idea-a-fixtures.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));

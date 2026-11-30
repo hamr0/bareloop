@@ -12,14 +12,33 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
+/** the person's git hooks never run for anything bareloop does in their repo: ONE spelling, the leading `git` args every caller spreads in (a belt for `core.hooksPath` set in a copied `.git/config`) */
+export const NO_HOOKS = Object.freeze(['-c', 'core.hooksPath=/dev/null/bareloop-no-hooks']);
+
 /** the line that hides bareloop's own folder from the person's `git status` (anchored at the repo root) */
 export const EXCLUDE_LINE = '/.bareloop/';
 
+/**
+ * git, SYNC, in `dir`: the ONE spelling of `execFileSync('git', ['-C', dir, ...args], ...)` every sync caller wrote by hand.
+ * It decides nothing for a caller: the timeout, the stream wiring, the buffer ceiling and the hooks are the caller's own,
+ * passed in (`timeoutMs: null` = no limit, an open hang risk the caller lives with today). A non-zero exit THROWS, like
+ * `execFileSync`; the output is returned untrimmed.
+ * @param {string} dir the repo (or worktree) root, passed as `-C`
+ * @param {string[]} args
+ * @param {{timeoutMs: number|null, stdio?: import('node:child_process').StdioOptions, maxBuffer?: number, noHooks?: boolean}} o
+ * @returns {string}
+ */
+export function gitSync(dir, args, { timeoutMs, stdio, maxBuffer, noHooks = false }) {
+  return execFileSync('git', [...(noHooks ? NO_HOOKS : []), '-C', dir, ...args], {
+    encoding: 'utf8',
+    ...(stdio === undefined ? {} : { stdio }),
+    ...(maxBuffer === undefined ? {} : { maxBuffer }),
+    ...(timeoutMs === null ? {} : { timeout: timeoutMs }),
+  });
+}
+
 /** the line that hides installed packages at any depth */
 export const NODE_MODULES_LINE = 'node_modules/';
-
-/** the person's git hooks never run for anything bareloop does in their repo: one spelling, used by `addWorktree` and `commitWork` */
-const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null/bareloop-no-hooks'];
 
 /** where a run's worktree lives in the person's repo @param {string} repo @param {string} id */
 export function worktreePath(repo, id) {
@@ -34,7 +53,7 @@ export function worktreePath(repo, id) {
 export function addWorktree(repo, dir) {
   mkdirSync(dirname(dir), { recursive: true });
   try {
-    execFileSync('git', [...NO_HOOKS, '-C', repo, 'worktree', 'add', '--detach', dir, 'HEAD'], { encoding: 'utf8' });
+    gitSync(repo, ['worktree', 'add', '--detach', dir, 'HEAD'], { noHooks: true, timeoutMs: null });
   } catch (e) {
     throw new Error(`git worktree add failed: ${/** @type {Error} */ (e).message}`);
   }
@@ -47,7 +66,7 @@ export function addWorktree(repo, dir) {
  */
 export function uncommittedCount(repo) {
   try {
-    const out = execFileSync('git', ['-C', repo, 'status', '--porcelain'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = gitSync(repo, ['status', '--porcelain'], { stdio: ['ignore', 'pipe', 'ignore'], timeoutMs: null });
     return out.split('\n').filter((l) => l.trim() !== '').length;
   } catch { return 0; }
 }
@@ -55,7 +74,7 @@ export function uncommittedCount(repo) {
 /** the short sha of `repo`'s HEAD, or null @param {string} repo @returns {string|null} */
 export function shortHead(repo) {
   try {
-    return execFileSync('git', ['-C', repo, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+    return gitSync(repo, ['rev-parse', '--short', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'], timeoutMs: null }).trim() || null;
   } catch { return null; }
 }
 
@@ -89,7 +108,7 @@ export function hideTicketInput(dir) {
 
 /** @param {string} repo @param {string[]} lines @returns {boolean} true when any line was added now */
 function addExcludeLines(repo, lines) {
-  const common = execFileSync('git', ['-C', repo, 'rev-parse', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const common = gitSync(repo, ['rev-parse', '--git-common-dir'], { stdio: ['ignore', 'pipe', 'pipe'], timeoutMs: null }).trim();
   const exclude = join(resolve(repo, common), 'info', 'exclude');
   mkdirSync(dirname(exclude), { recursive: true });
   const text = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
@@ -110,7 +129,7 @@ function addExcludeLines(repo, lines) {
  */
 export function removeWorktree(repo, dir) {
   try {
-    execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', dir], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    gitSync(repo, ['worktree', 'remove', '--force', dir], { stdio: ['ignore', 'pipe', 'pipe'], timeoutMs: null });
   } catch { /* fall through: report what is on disk */ }
   return !existsSync(dir);
 }
@@ -128,11 +147,11 @@ export function prRefName(n) {
 export function removePrRef(repo, n) {
   const ref = prRefName(n);
   try {
-    execFileSync('git', [...NO_HOOKS, '-C', repo, 'update-ref', '-d', ref], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    gitSync(repo, ['update-ref', '-d', ref], { noHooks: true, stdio: ['ignore', 'pipe', 'pipe'], timeoutMs: null });
     return true;
   } catch { /* fall through: report what is there */ }
   try {
-    return execFileSync('git', ['-C', repo, 'for-each-ref', ref], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim() === '';
+    return gitSync(repo, ['for-each-ref', ref], { stdio: ['ignore', 'pipe', 'pipe'], timeoutMs: null }).trim() === '';
   } catch { return false; }
 }
 
@@ -156,7 +175,7 @@ const NOT_WORK_GLOB = ':(exclude,glob)**/node_modules/**';
  * @returns {{committed: boolean, sha: string}}
  */
 export function commitWork(dir, message, { exclude = [] } = {}) {
-  const run = (/** @type {string[]} */ args) => execFileSync('git', ['-C', dir, ...COMMIT_CONFIG, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const run = (/** @type {string[]} */ args) => gitSync(dir, [...COMMIT_CONFIG, ...args], { stdio: ['ignore', 'pipe', 'pipe'], timeoutMs: null });
   // `git add` exits 1 when an exclude names a path that exists AND is gitignored (it prints "paths are ignored").
   // An ignored path is never staged without -f, so its exclude is redundant: only exclude what git would otherwise add.
   // check-ignore: 0 = ignored, 1 = not ignored, anything else = a real failure (execFileSync throws on 128).

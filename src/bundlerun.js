@@ -14,7 +14,7 @@
 // `bundleHash` never changes when the runner tightens; `history.jsonl` records both hashes.
 
 import { hostname, userInfo } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { gitSync } from './worktree.js';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -26,15 +26,15 @@ import { askBundle, resolveBundleRef } from './bundleref.js';
 import { rowsForHome, chatLines } from './providerrows.js';
 import { jobSpecHash, oldJobWords } from './job.js';
 import { addWorktree, worktreePath, commitWork } from './worktree.js';
-import { parseJsonl } from './replayio.js';
-import { legsOf } from './legs.js';
+import { legsOf, readSpine } from './legs.js';
 import { isReusableGreen } from './panel/status.js';
 import { startRun, resumeRun } from './userrun.js';
+import { refusalWords } from './refusalwords.js';
 
 /** the plain sentences for a raised cap (ONE spelling: the prompt, the refusal and the record's reader all read them) */
 const raiseWords = (/** @type {{ field: string, old: number, new: number }} */ r) => (r.field === 'budgetUsd'
-  ? `This raises the $ cap from $${r.old} to $${r.new}.`
-  : `This raises the time cap from ${r.old / 60_000} min to ${r.new / 60_000} min.`);
+  ? refusalWords('bundle-run', 'raise-budget', { old: r.old, new: r.new })
+  : refusalWords('bundle-run', 'raise-wall', { old: r.old / 60_000, new: r.new / 60_000 }));
 
 /**
  * `bareloop run <bundle> --repo <path> [--model <id>] [--budget N] [--wall MIN] [--yes] [--approve <bundleHash>]`
@@ -74,7 +74,7 @@ export async function bundleMain(args, {
   let guided = guidedIn;
   if (bundleDirArg === undefined) {
     if (!askable || !ask) return usage();
-    const r = await askBundle({ ask, out, ...(home === undefined ? {} : { home }), none: 'No exported bundles yet. Export one with 7.', cancelled: 'No bundle chosen, nothing run.' });
+    const r = await askBundle({ ask, out, ...(home === undefined ? {} : { home }), none: refusalWords('bundle-run', 'no-bundles', {}), cancelled: refusalWords('bundle-run', 'no-bundle-chosen', {}) });
     if ('end' in r) return 0;
     bundleDirArg = r.ref;
     guided = true;
@@ -85,7 +85,7 @@ export async function bundleMain(args, {
   if (resumeArg === undefined && repoArg === undefined) {
     if (!askable || !ask) return usage();
     const r = await askRequired(ask, 'Repo (a folder that is a git repo with at least one commit): ');
-    if (r === null) { out('No repo chosen, nothing run.'); return 0; }
+    if (r === null) { out(refusalWords('bundle-run', 'no-repo-chosen', {})); return 0; }
     repoArg = r;
     guided = true;
   }
@@ -110,22 +110,22 @@ export async function bundleMain(args, {
   if (guided && askable && ask) {
     // a guided run offers the caps; Enter keeps the signed value
     const budgetAns = (await ask(`$ cap (Enter keeps $${bundle.spec.budgetUsd}${resumeArg === undefined ? '' : '; a higher number adds money'}): `)).trim();
-    if (isQuit(budgetAns)) { out('Nothing chosen, nothing run.'); return 0; }
+    if (isQuit(budgetAns)) { out(refusalWords('bundle-run', 'nothing-chosen', {})); return 0; }
     if (budgetAns !== '') flags.budget = budgetAns;
     if (typeof bundle.spec.maxWallMs === 'number') {
       const wallAns = (await ask(`Time cap in minutes (Enter keeps ${bundle.spec.maxWallMs / 60_000}${resumeArg === undefined ? '' : '; a higher number adds time'}): `)).trim();
-      if (isQuit(wallAns)) { out('Nothing chosen, nothing run.'); return 0; }
+      if (isQuit(wallAns)) { out(refusalWords('bundle-run', 'nothing-chosen', {})); return 0; }
       if (wallAns !== '') flags.wall = wallAns;
     }
   }
   if (flags.budget !== undefined) {
     const n = Number(flags.budget);
-    if (!Number.isFinite(n)) { err(`--budget must be a number, got ${JSON.stringify(flags.budget)}`); return 1; }
+    if (!Number.isFinite(n)) { err(refusalWords('bundle-run', 'bad-budget', { got: JSON.stringify(flags.budget) })); return 1; }
     envelope.budgetUsd = n;
   }
   if (flags.wall !== undefined) {
     const n = Number(flags.wall);
-    if (!Number.isFinite(n)) { err(`--wall must be a number of minutes, got ${JSON.stringify(flags.wall)}`); return 1; }
+    if (!Number.isFinite(n)) { err(refusalWords('bundle-run', 'bad-wall', { got: JSON.stringify(flags.wall) })); return 1; }
     envelope.maxWallMs = n * 60_000;
   }
   const raises = capRaises(bundle.spec, envelope);
@@ -141,11 +141,11 @@ export async function bundleMain(args, {
     if (flags.yes !== undefined) signedRaises = raises;
     else if (askable && ask) {
       const a = (await ask('Type yes to sign it: ')).trim().toLowerCase();
-      if (isQuit(a)) { out('Not signed, nothing run.'); return 0; }
-      if (a !== 'yes') { err('Not signed (only "yes" signs a raise) — the caps stay as signed. Nothing ran.'); return 1; }
+      if (isQuit(a)) { out(refusalWords('bundle-run', 'not-signed-quit', {})); return 0; }
+      if (a !== 'yes') { err(refusalWords('bundle-run', 'raise-not-signed', {})); return 1; }
       signedRaises = raises;
     } else {
-      printReds(raises.map((r) => ({ code: 'envelope-widen', path: r.field, detail: `${r.new} exceeds the bundle's signed ${r.field} (${r.old}) — a raise needs your yes: run it at a terminal and type yes, or pass --yes` })), err);
+      printReds(raises.map((r) => ({ code: 'envelope-widen', path: r.field, detail: refusalWords('bundle-red', 'cap-raise', { value: r.new, field: r.field, signed: r.old }) })), err);
       return 1;
     }
   }
@@ -179,18 +179,18 @@ export async function bundleMain(args, {
       // Flags only: `--approve <hash>` is still the way (`--yes` signs caps, not a bundle).
       if (askable && ask && flags.approve === undefined) {
         const a = (await ask('Type yes to sign it: ')).trim().toLowerCase();
-        if (isQuit(a)) { out('Not signed, nothing run.'); return 0; }
-        if (a !== 'yes') { err('Not signed (only "yes" signs a bundle) — nothing ran.'); return 1; }
+        if (isQuit(a)) { out(refusalWords('bundle-run', 'not-signed-quit', {})); return 0; }
+        if (a !== 'yes') { err(refusalWords('bundle-run', 'bundle-not-signed', {})); return 1; }
         signedBundle = true;
       } else {
-        err(`--approve ${manifest.bundleHash} is required for the first run of an unblessed bundle`);
+        err(refusalWords('bundle-run', 'approve-required', { hash: manifest.bundleHash }));
         return 1;
       }
     }
   } else {
     const vb = verifyBlessing(bundle);
     if (!vb.ok) { printReds(vb.reds, err); return 1; }
-    if (flags.approve) out('already blessed, --approve ignored');
+    if (flags.approve) out(refusalWords('bundle-run', 'approve-ignored', {}));
   }
 
   // 4. the tree — refuse a non-repo, a repo with no commit, or a collision; ALWAYS fresh,
@@ -213,24 +213,24 @@ export async function bundleMain(args, {
   /** the run's own first-leg stamp, kept when a later leg rewrites `run.json` (it is the run's start, not the leg's) @type {string|null} */
   let firstAt = null;
   if (resumeArg !== undefined) {
-    if (!/^[a-z0-9]+$/.test(resumeArg)) { err(`--resume ${JSON.stringify(resumeArg)} is not a run id of this bundle`); return 1; }
+    if (!/^[a-z0-9]+$/.test(resumeArg)) { err(refusalWords('bundle-run', 'resume-bad-id', { id: JSON.stringify(resumeArg) })); return 1; }
     const deadRunJson = join(bundleDir, 'runs', resumeArg, 'run.json');
     /** @type {any} */
     let rec;
     try { rec = JSON.parse(readFileSync(deadRunJson, 'utf8')); } catch {
-      err(`--resume ${resumeArg}: no readable ${deadRunJson} — not a run of this bundle (or one that never started)`);
+      err(refusalWords('bundle-run', 'resume-no-record', { id: resumeArg, file: deadRunJson }));
       return 1;
     }
     if (typeof rec?.worktree !== 'string' || typeof rec?.seed !== 'string' || typeof rec?.repo !== 'string') {
-      err(`--resume ${resumeArg}: ${deadRunJson} does not record a worktree, seed and repo`);
+      err(refusalWords('bundle-run', 'resume-no-tree', { id: resumeArg, file: deadRunJson }));
       return 1;
     }
     if (repoArg !== undefined && resolve(cwd, repoArg) !== rec.repo) {
-      err(`--repo ${repoArg} is not the repo run ${resumeArg} used (${rec.repo}) — a resume re-enters that run's own worktree`);
+      err(refusalWords('bundle-run', 'resume-other-repo', { repo: repoArg, id: resumeArg, used: rec.repo }));
       return 1;
     }
     if (!existsSync(rec.worktree)) {
-      err(`--resume ${resumeArg}: its worktree ${rec.worktree} is gone — a resume needs the tree the halted run left`);
+      err(refusalWords('bundle-run', 'resume-tree-gone', { id: resumeArg, tree: rec.worktree }));
       return 1;
     }
     repo = rec.repo;
@@ -241,13 +241,13 @@ export async function bundleMain(args, {
   } else {
     repo = resolve(cwd, /** @type {string} */ (repoArg));
     try {
-      seed = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+      seed = gitSync(repo, ['rev-parse', 'HEAD'], { timeoutMs: null }).trim();
     } catch (e) {
-      err(`--repo ${repoArg} must be a git repository with at least one commit: ${/** @type {Error} */ (e).message}`);
+      err(refusalWords('bundle-run', 'repo-not-git', { repo: repoArg, message: /** @type {Error} */ (e).message }));
       return 1;
     }
     worktree = worktreePath(repo, runid);
-    if (existsSync(worktree)) { err(`worktree already exists: ${worktree}`); return 1; }
+    if (existsSync(worktree)) { err(refusalWords('bundle-run', 'worktree-exists', { tree: worktree })); return 1; }
   }
 
   // 5. resolve (in-memory $BARELOOP_BUNDLE substitution) + tighten. The envelope tightens
@@ -293,9 +293,9 @@ export async function bundleMain(args, {
       out('This bundle names no model. Models ticked in Settings:');
       lines.forEach((l, i) => out(`  ${i + 1}  ${l.label}`));
       const pick = await askRequired(ask, 'Model (a number): ');
-      if (pick === null) { out('No model chosen, nothing run.'); return 0; }
+      if (pick === null) { out(refusalWords('bundle-run', 'no-model-chosen', {})); return 0; }
       const hit = /^\d+$/.test(pick) ? lines[Number(pick) - 1] : undefined;
-      if (!hit) { err(`"${pick}" is not one of the numbers above.`); return 1; }
+      if (!hit) { err(refusalWords('bundle-run', 'not-a-number', { pick })); return 1; }
       flags.model = hit.model;
       flags.provider = hit.slot;
     }
@@ -337,7 +337,10 @@ export async function bundleMain(args, {
 
   // 7. history + (on a first green) the blessing — off THIS run's own spine, tolerant of
   // a torn line. No job-end (a $0 refusal, a crash) means no history row, as ever.
-  const events = existsSync(spineFile) ? parseJsonl(spineFile).records : [];
+  /** @type {any[]} */
+  let events = [];
+  // the outcome, spend and blessing below are read from this spine: a damaged line stops here rather than record less than happened
+  try { events = existsSync(spineFile) ? readSpine(spineFile, 'throw').records : []; } catch (/** @type {any} */ e) { err(e.message); return 1; }
   // the LATEST leg's terminal: an earlier leg's job-end on the same file is a row already written for it
   const legs = legsOf(events);
   const je = legs.at(-1)?.jobEnd ?? null;
@@ -354,11 +357,11 @@ export async function bundleMain(args, {
       commitLine = fin.committed ? `final commit ${fin.sha}` : 'nothing left to commit';
     } catch (e) {
       commitFailed = true;
-      commitLine = `the final commit FAILED, the work is still in the worktree uncommitted: ${String(/** @type {Error} */ (e).message).split('\n')[0]}`;
+      commitLine = refusalWords('bundle-run', 'commit-failed', { message: String(/** @type {Error} */ (e).message).split('\n')[0] });
     }
   }
   let branch = null;
-  try { branch = execFileSync('git', ['-C', worktree, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* leave null — reported honestly below */ }
+  try { branch = gitSync(worktree, ['rev-parse', '--abbrev-ref', 'HEAD'], { timeoutMs: null }).trim(); } catch { /* leave null — reported honestly below */ }
   appendHistory(bundleDir, {
     runid,
     at: new Date(now()).toISOString(),
@@ -383,7 +386,7 @@ export async function bundleMain(args, {
   }
 
   // 8. the merge hints (the engine printed the outcome/spend readout).
-  out(`branch    ${branch ?? 'UNKNOWN (could not read the worktree branch)'}`);
+  out(`branch    ${branch ?? refusalWords('bundle-run', 'branch-unknown', {})}`);
   out(`worktree  ${worktree}`);
   if (commitLine) out(`commit    ${commitLine}`);
   if (branch) out(`merge     git merge ${branch}   (merge stays human — this CLI never merges)`);

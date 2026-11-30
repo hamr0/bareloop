@@ -29,7 +29,7 @@ const NOW = Date.parse('2026-11-08T12:00:00Z');
 
 function real() {
   const w = makeGridWorld({ skipped: [{ runid: 'sk-12', ticket: 12, at: '2026-11-07T20:00:00.000Z', words: 'the ticket is closed' }] });
-  const grid = getJobGrid('mw3gso0m', { home: w.home, now: NOW });
+  const grid = getJobGrid('mw3gso0m', { home: w.home, now: () => NOW });
   const rd = (id) => getRunResult(id, { home: w.home });
   return { grid, passed: rd('mw3gso0m'), stopped: rd('mw6lmvdg') };
 }
@@ -63,7 +63,7 @@ test('cells: the mark and the server\'s own text; a cell with no text draws the 
 
 test('REAL refused rows (hamr r7-sched): the row reads run-N · the run list\'s words with grey dashes and the recorded $0.00; opened it shows the ending words and the run-N name, no diff or checks line', () => {
   const w = makeGridWorld({ refused: true });
-  const grid = getJobGrid('mw3gso0m', { home: w.home, now: NOW });
+  const grid = getJobGrid('mw3gso0m', { home: w.home, now: () => NOW });
   const row = grid.groups.flatMap((g) => g.rows).find((r) => r.runId === 'mw6skdyk');
   const h = fns.tgRowHTML(row, ui({ rows: { mw6skdyk: true } }), null);
   assert.match(h, /data-testid="grid-name"[^>]*>run-3 · Nothing new: no ticket newer than #17 has come in\./);

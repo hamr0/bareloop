@@ -128,10 +128,10 @@ import { ROW_EDIT_SYSTEM } from './rowedit.js';
 import { moveFile } from './movefile.js';
 import { GATE_AUDIT_FILE } from './kinds.js';
 import { resolveProvider, buildRunnerProviders, apiKeyProblem } from './providers.js';
+import { endNothingSpent, splitReadNotes } from './refusalwords.js';
 import { commandFor } from './invoke.js';
 import { readSourceManifest, missingDependencies, nonRepoSourceMessage, isRubricFilesManifest } from './source.js';
 import { tallyCalls } from './text.js';
-import { splitReadNotes } from './pagedropwords.js';
 import { answerEffectWords } from './questionbox.js';
 import {
   declarationLines, parseCeiling, ceilingLine, crashRecord, phaseLine,
@@ -458,7 +458,7 @@ export async function main(argv, deps = {}) {
       : langResult.kind === 'ambiguous' ? langResult.candidates[0]
         : 'none-detected';
     if (langResult.kind === 'ambiguous') {
-      out(`Source has more than one supported language's manifest at the same (nearest) level: `
+      out(`Source has more than one supported language's project file at the same (nearest) level: `
         + `${langResult.candidates.join(', ')} (in ${langResult.dir}).`);
       out('This will be asked, interactively, in the confirm turn below — before any paid call.');
     }
@@ -538,7 +538,7 @@ export async function main(argv, deps = {}) {
   // built in: a draft naming no model, or a model no row ticks, stops here at $0.
   const keyCfg = rowsForHome(keys.home, env);
   const W = resolveWorker(keyCfg, draft);
-  if (!W.ok) { err(W.say.includes('Nothing was spent') ? W.say : `${W.say} Nothing was spent.`); throw new ExitSignal(2); }
+  if (!W.ok) { err(endNothingSpent(W.say)); throw new ExitSignal(2); }
   const MODEL = W.model;
   const baseUrl = W.baseUrl;
   const AUTHOR_ROW = W.row;

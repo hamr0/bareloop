@@ -63,6 +63,7 @@ import { TRANSPORT_MAX_ATTEMPTS, isTransportFailure } from './transport.js';
 import { sourceOf, defaultsOf } from './sourcedefaults.js';
 import { isRateLimited, rateLimitWaitMs, statedWaitMs } from './ratelimit.js';
 import { setTimeout as sleepMs } from 'node:timers/promises';
+import { refusalWords } from './refusalwords.js';
 import { checkCloseAbsolutePaths, checkCloseByteSignature, checkStageByteSignature, checkCloseDirRequired } from './close-integrity.js';
 import { resolveCloseTimeoutMs, closeTimeoutBanner, TIMING_PREFLIGHT_CEILING_MS } from './closetimeout.js';
 
@@ -462,7 +463,7 @@ const REPLAN_GAP_KEEP = '\\S';
  * fix: `res.gap` is `lastGap`, the join of EVERY failing exit's detail in exit order.
  * With `MAX_EXITS_PER_STEP` at 2 and the mandatory `tree-changed` pairing on a write
  * step, a step that wrote nothing leads the block with the EVALUATOR's own prose
- * (`0 files changed under src/** …`) — captured verbatim from a real replan prompt,
+ * (the `exit-eval/unchanged` row: `0 files changed` under the step's scope) — captured verbatim from a real replan prompt,
  * under a label reading "the verification's own output". The close stage's output is
  * one of the details here, never reliably all of them. The payload is left alone: "the
  * step wrote nothing" is exactly what a replanner should be told, and stripping it to
@@ -599,11 +600,11 @@ export const TEXT_ONLY_NUDGE = 'You ended without writing any file. Make the cha
 export const TEXT_ONLY_MAX = 2000;
 
 /** the recorded reason for a step attempt whose round was cut at the output cap (F122 2A b) */
-export const TRUNCATED_REASON = 'output cut at the token limit (max_tokens)';
+export const TRUNCATED_REASON = refusalWords('attempt-cut', 'truncated', {});
 /** the red fed to the redraft when the first replan answer was cut off (plain words, from code) */
 const REPLAN_CUT_RED = 'Your previous answer was cut off at its length limit before the plan was complete. Answer again with a shorter plan that fits.';
 /** the plain sentence for a replan answer cut off at its length limit (hamr 2026-10-16, run mv9gm796) */
-export const REPLAN_CUT_WORDS = 'The replan answer was cut off at its length limit, so no new plan came back.';
+export const REPLAN_CUT_WORDS = refusalWords('run-ended', 'replan-cut', {});
 
 /**
  * @typedef {{ kind: string, tool: string|null, param?: string, expected?: string, got?: string, argBytes?: number, parsed?: boolean, hasAppend: boolean, round: number|null }} BadCallFact
@@ -697,7 +698,7 @@ export function boundedNote(bounded, rounds) {
   }
   const raw = String(bounded.reason ?? '');
   const shown = raw.length > BOUND_REASON_MAX
-    ? `${raw.slice(0, BOUND_REASON_MAX)} [${GAP_TRIM_MARKER} ${raw.length - BOUND_REASON_MAX} of ${raw.length} characters withheld — the cap is ${BOUND_REASON_MAX}]`
+    ? `${raw.slice(0, BOUND_REASON_MAX)} ${refusalWords('gap', 'trimmed-chars', { marker: GAP_TRIM_MARKER, withheld: raw.length - BOUND_REASON_MAX, total: raw.length, cap: BOUND_REASON_MAX })}`
     : raw;
   return 'Your previous attempt was CUT OFF by the gate: it denied consecutive tool calls '
     + `until the streak guard ended the attempt. The gate recorded: ${shown}. `
@@ -1167,7 +1168,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     const signedCeiling = Array.isArray(job?.tools) ? job.tools : [...TOOL_MENU];
     const short = RETRIEVAL_PAIR.filter((v) => !signedCeiling.includes(v));
     if (short.length) {
-      throw new TypeError(`readShim: this arm caps reads, so a step granting "read" must also grant ${RETRIEVAL_PAIR.join(' and ')} — but the signed ceiling [${signedCeiling.join(', ')}] offers no ${short.join('/')}, so no legal plan exists and every draft would red as "read-blind". Re-sign the spec with ${short.join(' and ')}, or run with the shim off.`);
+      throw new TypeError(`readShim: this arm caps reads, so every step that grants "read" must also grant ${RETRIEVAL_PAIR.join(' and ')} — but the signed ceiling [${signedCeiling.join(', ')}] offers no ${short.join('/')}, so no legal plan exists and every draft would red as "read-blind". Re-sign the spec with ${short.join(' and ')}, or run with the shim off.`);
     }
   }
   // MEMORY-CACHE's own `try`: everything from here on is a run that actually
@@ -1220,8 +1221,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
   if (!stagedClose) {
     emit('escalation', {
       category: 'close-unsupported', decisionReady: true,
-      decision: `The job's close is a ${job.close?.type ?? 'non-command'} close — the plan flow executes commands whose exit codes are truth (a staged close, a single predicate, or an authored declaration).`,
-      options: ['restate the close as a predicate', 'wait for the verdict-classes rung'],
+      decision: refusalWords('run-halt', 'close-unsupported', { type: job.close?.type ?? 'non-command' }),
+      options: [refusalWords('reuse-stop', 'option-restate-close', {}), refusalWords('reuse-stop', 'option-wait-rung', {})],
     });
     return 'close-unsupported';
   }
@@ -1241,8 +1242,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       const detail = integrity.reds.map((r) => `${r.stage}: "${r.literal}"`).join('; ');
       emit('escalation', {
         category: 'close-absolute-path', decisionReady: true,
-        decision: 'A close script bakes in an absolute path that exists on disk — it would judge the wrong tree by construction (F129), so nothing was run and nothing was spent.',
-        options: ['fix the close script to read the cwd it is given, never a baked-in path', 'abandon the task'],
+        decision: refusalWords('run-halt', 'close-absolute-path', {}),
+        options: [refusalWords('run-halt', 'option-fix-close-cwd', {}), 'abandon the task'],
         detail,
       });
       return 'close-absolute-path';
@@ -1266,8 +1267,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       const detail = sig.reds.map((r) => `${r.stage}: expected ${r.expected.slice(0, 12)}… got ${r.actual ? `${r.actual.slice(0, 12)}…` : '<unreadable>'}`).join('; ');
       emit('escalation', {
         category: 'close-tampered', decisionReady: true,
-        decision: "A close script's bytes no longer match its signed sha256 — it would run something other than what was approved, so nothing was run and nothing was spent.",
-        options: ['restore the close script to its signed bytes', 're-sign the close if the change is intentional (a new spec hash needs re-approval)', 'abandon the task'],
+        decision: refusalWords('run-halt', 'close-tampered', {}),
+        options: [refusalWords('run-halt', 'option-restore-close', {}), refusalWords('run-halt', 'option-resign-close', {}), 'abandon the task'],
         detail,
       });
       return 'close-tampered';
@@ -1284,8 +1285,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       const detail = dirCheck.reds.map((r) => `${r.stage}: ${r.path}`).join('; ');
       emit('escalation', {
         category: 'close-dir-required', decisionReady: true,
-        decision: 'A close script reads BARELOOP_CLOSE_DIR (its own books directory, deliberately outside the patient tree) but the runner was given none — nothing was run and nothing was spent.',
-        options: ['run this job through a runner that sets closeDir (run-u.mjs, or the bundle CLI)', 'abandon the task'],
+        decision: refusalWords('run-halt', 'close-dir-required', {}),
+        options: [refusalWords('run-halt', 'option-set-close-dir', {}), 'abandon the task'],
         detail,
       });
       return 'close-dir-required';
@@ -1354,8 +1355,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         emit('close-timing', { perStage: timing.perStage, slowestMs: timing.slowestMs, slowestName: timing.slowestName, ceilingMs: null, source: 'estimated' });
         emit('escalation', {
           category: 'close-timing-red', decisionReady: true,
-          decision: `A close stage did not finish within the timing preflight's own ceiling (${TIMING_PREFLIGHT_CEILING_MS}ms) — the close cannot run on this machine in a boundable time, so nothing was run and nothing was spent.`,
-          options: ['investigate why the stage hangs (infra/network/resource issue)', 'sign an explicit closeTimeoutMs override once the real duration is known', 'abandon the task'],
+          decision: refusalWords('run-stop', 'close-timing-decision', { ms: TIMING_PREFLIGHT_CEILING_MS }),
+          options: [refusalWords('readout', 'timing-investigate', {}), refusalWords('readout', 'timing-override', {}), 'abandon the task'],
           detail,
         });
         return 'close-timing-red';
@@ -1377,8 +1378,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
   if (closeTimeoutSource !== 'check-limit' && typeof job.maxWallMs === 'number' && job.maxWallMs < closeTimeoutMs) {
     emit('escalation', {
       category: 'wall-under-close-timeout', decisionReady: true,
-      decision: `maxWallMs (${job.maxWallMs}ms) is under the effective close timeout (${closeTimeoutMs}ms) — a budget under one close cannot fund its own close, so nothing was run and nothing was spent.`,
-      options: ['raise maxWallMs to at least the printed close timeout and rerun (a spec edit, so the new hash needs re-approval)', 'sign a lower closeTimeoutMs override if the measured duration allows it (same re-approval)', 'abandon the task'],
+      decision: refusalWords('run-halt', 'wall-under-close-timeout', { wallMs: job.maxWallMs, closeMs: closeTimeoutMs }),
+      options: [refusalWords('run-halt', 'option-raise-wall-to-close', {}), refusalWords('run-halt', 'option-lower-close-timeout', {}), 'abandon the task'],
     });
     return 'wall-under-close-timeout';
   }
@@ -1404,9 +1405,9 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
   const decisionRed = (/** @type {string} */ detail) => {
     emit('escalation', {
       category: HITL_DECISION_RED, decisionReady: true,
-      decision: 'The decision handed to this run could not be applied, so nothing was run and nothing was spent.',
+      decision: refusalWords('run-halt', 'decision-red', {}),
       options: [
-        `re-run the resume with one of: ${HUMAN_DECISIONS.join(' | ')} (a rerun carries the text the worker converts)`,
+        refusalWords('run-halt', 'option-rerun-resume', { decisions: HUMAN_DECISIONS.join(' | ') }),
         'abandon the task',
       ],
       detail: scrub(detail),
@@ -1415,9 +1416,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
   };
   if (!ruling.ok) return decisionRed(/** @type {string} */ (ruling.why));
   if (ruling.ruling !== null && !hasHumanStage) {
-    return decisionRed(`this job's close has no ${HUMAN_KIND} stage, so a signer's "${ruling.ruling.decision}" has `
-      + 'nothing to rule on — the verdict class is a promise about the CLOSE, and only a close that asks a person '
-      + 'can be answered by one');
+    return decisionRed(refusalWords('run-halt', 'decision-no-human-stage', { kind: HUMAN_KIND, decision: ruling.ruling.decision }));
   }
   // ── THE RERUN DOOR, one level out (module 8). A previous run ended at the
   // review door, the person said "I don't like it, go again", and this leg IS the
@@ -1433,7 +1432,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
   let doorWords = null;
   if (doorRerun != null) {
     const dn = normalizeHumanRuling({ decision: 'rerun', text: /** @type {any} */ (doorRerun)?.text ?? null });
-    if (!dn.ok) return decisionRed(`the rerun door was taken on a previous run, and ${dn.why}`);
+    if (!dn.ok) return decisionRed(refusalWords('run-halt', 'decision-rerun-door', { why: dn.why }));
     doorWords = {
       text: /** @type {string} */ (/** @type {any} */ (dn.ruling).text),
       fromRunid: typeof (/** @type {any} */ (doorRerun).fromRunid) === 'string' ? /** @type {any} */ (doorRerun).fromRunid : null,
@@ -1540,8 +1539,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       // EXPLICITLY null, never absent: every gap consumer guards with `if (gap)`,
       // and the field states the ruling rather than leaving it to be inferred.
       gap: null,
-      decision: 'The signer looked and paused: nothing was asked for, so nothing was run and nothing was spent. The '
-        + 'checkpoint stands exactly as it was — the work, the plan and the money are where the paused leg left them.',
+      decision: refusalWords('run-halt', 'signer-paused', {}),
       options: [...HUMAN_DECISIONS],
       meaning: 'not a verdict — the run is still paused, the clock is still stopped, and the same three doors are open',
     });
@@ -1556,8 +1554,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
   if (native && typeof nativeProvider !== 'function') {
     emit('escalation', {
       category: 'interpreter-red', decisionReady: true,
-      decision: 'This job declares provider clipipe-subscription (native tool mode), but no native provider factory was wired into the runner.',
-      options: ['wire a native CLIPipeProvider factory (opts.nativeProvider)', 'change the job provider to a Loop-driven one'],
+      decision: refusalWords('run-halt', 'native-factory-missing', {}),
+      options: [refusalWords('run-halt', 'option-wire-native', {}), refusalWords('run-halt', 'option-change-provider', {})],
     });
     return 'interpreter-red';
   }
@@ -1589,8 +1587,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       emit('bridge-gate', { outcome: 'recipe-stale', name, reds: gate.reds });
       emit('escalation', {
         category: 'recipe-stale', decisionReady: true,
-        decision: `The selected workflow${name ? ` "${name}"` : ''} is not the right KIND of recipe for this job, so it was refused before anything was spent. Reusing it is not a decision this run can make for you.`,
-        options: ['rerun COLD (draft a new plan from scratch)', 'select a different workflow from the registry', 'change the job spec so the shapes match (a spec edit — the new hash needs re-approval)'],
+        decision: refusalWords('run-halt', 'recipe-stale', { name }),
+        options: [refusalWords('run-halt', 'option-rerun-cold', {}), refusalWords('run-halt', 'option-select-workflow', {}), refusalWords('run-halt', 'option-match-shapes', {})],
         detail: gate.reds.map((/** @type {any} */ r) => `${r.code}:${r.path}${r.detail ? ` — ${r.detail}` : ''}`).join('\n'),
       });
       return 'recipe-stale';
@@ -1607,8 +1605,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       emit('bridge-gate', { outcome: QUARANTINED_CODE, name, reds });
       emit('escalation', {
         category: 'recipe-stale', decisionReady: true,
-        decision: `The selected workflow${name ? ` "${name}"` : ''} is HELD: its green was rendered by the judged floor and nobody has accepted it yet, so it has earned no reuse. Nothing was spent.`,
-        options: ['accept that run at the review door, then rerun', 'rerun COLD (draft a new plan from scratch)', 'select a different workflow from the registry'],
+        decision: refusalWords('run-halt', 'held-workflow', { name }),
+        options: [refusalWords('run-halt', 'option-accept-then-rerun', {}), refusalWords('run-halt', 'option-rerun-cold', {}), refusalWords('run-halt', 'option-select-workflow', {})],
         detail: reds.map((r) => `${r.code}:${r.path} — ${r.detail}`).join('\n'),
       });
       return 'recipe-stale';
@@ -1770,16 +1768,16 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     cutMidCall: false,
     ...extra,
   });
-  /** the wall's decision-ready levers, BYTE-IDENTICAL to ralph's own `wall-halt`
-   * entry (ralph.js DECISIONS). One category must hand a human ONE option list: which
+  /** the wall's decision-ready levers: the SAME table rows ralph's own `wall-halt`
+   * entry reads (ralph.js DECISIONS). One category must hand a human ONE option list: which
    * site read the clock is an implementation detail, and a shorter list here quietly
    * withheld the second lever (revise the goal) from every stop this file escalates.
    * Both levers are spec edits — a changed spec hash the runner refuses until it is
    * re-approved — which is why each carries its own re-approval note, and why the
    * caller's detail carries the progress trend that says which lever fits. */
   const WALL_OPTIONS = [
-    'raise maxWallMs and rerun (resume-to-cap; a spec edit, so the new hash needs re-approval)',
-    'revise the goal/spec so the work fits the time (same re-approval)',
+    refusalWords('run-halt', 'option-raise-wall', {}),
+    refusalWords('run-halt', 'option-revise-goal-time', {}),
     'abandon the task',
   ];
   /** PRD item 27(c)/F130 — the honest escalation tail. `run-u.mjs` supports
@@ -1787,8 +1785,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
    * that fails if typed. `resumable` (default `true`, `run-u`'s existing
    * lines unchanged) picks which sentence names the resume lever. */
   const resumeToCapNote = resumable
-    ? 'top up budgetUsd and rerun with --resume (resume-to-cap; a spec edit, so the new hash needs re-approval)'
-    : 'resume is `run-u`-only in v1 — top up budgetUsd and re-fire the bundle from the start (a spec edit, so the new hash needs re-approval)';
+    ? refusalWords('run-halt', 'option-top-up-resume', {})
+    : refusalWords('run-halt', 'option-top-up-bundle', {});
   /** MONEY's levers (PRD v1.46 §2), the same three shapes the wall's are, because a
    * money cut is the same KIND of stop: the run is out of an operator-owned
    * allowance, not out of capability, and the last verdict rendered stands. hamr's
@@ -1800,7 +1798,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
    * names the lever, and never adjusts a budget itself (the permanent hard line). */
   const MONEY_OPTIONS = [
     resumeToCapNote,
-    'revise the goal/spec so the work fits the budget (same re-approval)',
+    refusalWords('run-halt', 'option-revise-goal-budget', {}),
     'abandon the task',
   ];
 
@@ -1815,7 +1813,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
   /** the Stop really killed a running check (the close pass came back `killed`); false when the stop landed while nothing was running (saved results, between stages) */
   let stopKilledCheck = false;
   /** the plain words a Stop inside a close ends with: the parenthesis is added only when a check was really killed */
-  const stoppedInCloseWords = () => `stopped at the person's request${stopKilledCheck ? ' (the check that was running was killed)' : ''}`;
+  const stoppedInCloseWords = () => refusalWords('run-halt', 'stopped-in-close', { killed: stopKilledCheck });
   const STOP_POLL_MS = 1000;
   /** D8 — the DECLARED close's seed, filled in below before anything runs.
    * `null` for a command close, which has no baseline to measure against. */
@@ -2020,7 +2018,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         ...(paths.length > shown.length ? { more: paths.length - shown.length } : {}),
         ...(cs.stop === null ? {} : { unreadable: scrub(String(cs.stop)) }),
       },
-      decision: `The close reached its human stage and is waiting on you: ${v.ask ?? 'review the result'}`,
+      decision: refusalWords('run-halt', 'human-stage-waiting', { ask: v.ask ?? refusalWords('run-halt', 'human-ask-default', {}) }),
       options: [...HUMAN_DECISIONS],
       meaning: 'not a verdict — the run is paused, the clock is stopped, and the last thing it did stands until you answer',
     });
@@ -2068,8 +2066,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         ...(cs.stop === null ? {} : { unreadable: scrub(String(cs.stop)) }),
       },
       decisionReady: true,
-      decision: `The close minted ${outcome} and it STANDS. What happens to the work is yours: accept it, rerun it with your own words as the gap, or pause and come back.`
-        + (held ? ' This is a rubric (soft-green) job, so its green earns no reuse until you accept it, whether or not a judge ran.' : ''),
+      decision: refusalWords('run-halt', 'review-door', { outcome, held }),
       options: [...HUMAN_DECISIONS],
       meaning: 'not a verdict — the verdict is already minted and nothing an answer does can change it; this records a disposition',
     });
@@ -2165,10 +2162,10 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       // patient that is not a git checkout is the operator's own state speaking).
       emit('escalation', {
         category: 'branch-red', decisionReady: true,
-        decision: 'The run could not create its own work branch, and no job runs on the branch it was handed (PRD v1.57 §3). Nothing was spent.',
+        decision: refusalWords('run-halt', 'branch-red', {}),
         options: [
-          'make the patient a git checkout with at least one commit',
-          'free the work-branch name (delete or rename the stale branches this run collided with)',
+          refusalWords('reuse-stop', 'option-git-checkout', {}),
+          refusalWords('reuse-stop', 'option-free-branch', {}),
           'abandon the run',
         ],
         detail: scrub(wb.stop),
@@ -2222,8 +2219,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     if (s.stop !== null) {
       emit('escalation', {
         category: CLOSE_FAULTS.failed.category, decisionReady: true,
-        decision: `The authored close measures against this run's own seed, and the seed could not be read. ${CLOSE_FAULTS.failed.decision}`,
-        options: ['check the repository is a git checkout with at least one commit', ...CLOSE_FAULTS.failed.options],
+        decision: refusalWords('run-halt', 'close-seed-unreadable', { fault: CLOSE_FAULTS.failed.decision }),
+        options: [refusalWords('run-halt', 'option-check-git', {}), ...CLOSE_FAULTS.failed.options],
         detail: scrub(s.stop),
       });
       return 'close-red';
@@ -2244,9 +2241,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     if (!v.ok) {
       emit('escalation', {
         category: CLOSE_FAULTS.failed.category, decisionReady: true,
-        decision: 'The authored close does not validate against the repository it is about to judge — a path it names, '
-          + 'or a population it counts, does not match the seed tree. Nothing it rendered would be trustworthy.',
-        options: ['re-author the close against this repository (a new declaration is a new spec hash, and needs re-signing)', ...CLOSE_FAULTS.failed.options],
+        decision: refusalWords('run-halt', 'close-decl-red', {}),
+        options: [refusalWords('run-halt', 'reauthor-close', {}), ...CLOSE_FAULTS.failed.options],
         detail: v.reds.map((/** @type {any} */ r) => `${r.code}:${r.path}${r.detail ? ` — ${scrub(String(r.detail))}` : ''}`).join('\n'),
       });
       return 'close-red';
@@ -2282,7 +2278,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     const at = startUsed.map((e) => e.at).sort().at(-1);
     const d = new Date(/** @type {string} */ (at));
     const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    emit('check-reused', { commands: startUsed.length, savedAt: at, text: `Checks not run again: same files as the last check at ${hhmm}.` });
+    emit('check-reused', { commands: startUsed.length, savedAt: at, text: refusalWords('check-reused', 'note', { time: hhmm }) });
   };
   emit('close-precheck', { ...pre });
   tellReuse();
@@ -2370,7 +2366,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     }
     emit('check-preflight', { name: m.name, verdict: v.verdict, ...(m.run.length > 1 ? { chain: m.run.map((s2) => s2.name) } : {}) });
     if (stoppedInClose) return 'stopped';
-    const preflightEnding = closeFaultEnding(v, { decisionLead: `Close stage "${m.name}" rendered no judgment at preflight — every plan referencing it would fault mid-run. `, detail: `${m.name}: ${v.detail ?? ''}` });
+    const preflightEnding = closeFaultEnding(v, { decisionLead: refusalWords('run-halt', 'preflight-no-judgment', { name: m.name }), detail: `${m.name}: ${v.detail ?? ''}` });
     if (preflightEnding) {
       emit('escalation', preflightEnding.escalation);
       return preflightEnding.outcome ?? 'check-red';
@@ -2400,8 +2396,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
   if (guardSeed.stop !== null || guardListing === null || guardListing.stop !== null) {
     emit('escalation', {
       category: 'interpreter-red', decisionReady: true,
-      decision: 'The write guard needs the files tracked at the start of this leg, and they could not be read. Nothing was spent.',
-      options: ['check the repository is a git checkout with at least one commit', 'retry the run', 'abandon the run'],
+      decision: refusalWords('run-halt', 'write-guard-listing', {}),
+      options: [refusalWords('run-halt', 'option-check-git', {}), 'retry the run', 'abandon the run'],
       detail: scrub(String(guardSeed.stop ?? guardListing?.stop ?? '')),
     });
     return 'interpreter-red';
@@ -2451,7 +2447,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     // proven to be on the menu. Defence in depth against a future second
     // derivation, not a live path; the reachable guard is the validator's, and
     // that one is mutation-covered.
-    if (!chain) return { pass: false, fault: 'failed', gap: `no offered close stage named "${name}"` };
+    if (!chain) return { pass: false, fault: 'failed', gap: refusalWords('check-run', 'no-stage', { name }) };
     const v = await runCloseStages(chain);
     emit('check-run', { name, verdict: v.verdict, ...(v.stage && v.stage !== name ? { stage: v.stage } : {}), ...(v.exitCode !== undefined ? { exitCode: v.exitCode } : {}) });
     // REPORT-ONLY (F399): a red STEP check's shape item reds live only here (evalExits drops the stage entries): written once, where they happen
@@ -2960,7 +2956,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     let stopHit = false;
     const throwIfStopped = () => {
       if (!stopHit) return;
-      const err = /** @type {CategorizedError} */ (new Error('stopped at the person\'s request (a stop request was honoured at a round boundary)'));
+      const err = /** @type {CategorizedError} */ (new Error(refusalWords('run-halt', 'stopped-at-round', {})));
       err.category = 'stopped';
       throw err;
     };
@@ -3139,7 +3135,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         const rawErr = String(r.malformedToolCall.error ?? '');
         const scrubbedErr = scrub(rawErr);
         const shownErr = scrubbedErr.length > BOUND_REASON_MAX
-          ? `${scrubbedErr.slice(0, BOUND_REASON_MAX)} [${GAP_TRIM_MARKER} ${scrubbedErr.length - BOUND_REASON_MAX} of ${scrubbedErr.length} characters withheld — the cap is ${BOUND_REASON_MAX}]`
+          ? `${scrubbedErr.slice(0, BOUND_REASON_MAX)} ${refusalWords('gap', 'trimmed-chars', { marker: GAP_TRIM_MARKER, withheld: scrubbedErr.length - BOUND_REASON_MAX, total: scrubbedErr.length, cap: BOUND_REASON_MAX })}`
           : scrubbedErr;
         emit('worker-malformed-tool-call', {
           phase, iteration: roundIteration, name: scrub(String(r.malformedToolCall.name ?? '')), error: shownErr,
@@ -3306,14 +3302,14 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     }
     if (category === 'wall-halt') emitWallHalt({ cutMidCall: true, phase });
     const DECIDE = {
-      'cap-halt': [`The budget gate tripped during ${phase} — the wallet cannot fund the plan flow.`, MONEY_OPTIONS],
-      'wall-halt': [`The run reached its wall-clock cap during ${phase}. Time ran out, not capability.`, WALL_OPTIONS],
+      'cap-halt': [refusalWords('run-halt', 'phase-cap-halt', { phase }), MONEY_OPTIONS],
+      'wall-halt': [refusalWords('run-halt', 'phase-wall-halt', { phase }), WALL_OPTIONS],
       // A stall OUTSIDE a step (scout, drafting, fix) has no step to replan, so it
       // surfaces — but it is named, never laundered into provider-red. The socket
       // did not fail here; the model stopped answering and reissuing did not help,
       // and those are different diagnoses with different remedies (F45/F48: a
       // casualty is never evidence, and a governance stop is never a casualty).
-      'step-stalled': [`The model stopped producing rounds during ${phase} and reissuing the call did not recover it.`, ['retry the run', 'check provider status', 'abandon the run']],
+      'step-stalled': [refusalWords('run-halt', 'phase-stalled', { phase }), ['retry the run', 'check provider status', 'abandon the run']],
       // A WIRING/INVARIANT fault is not a transport casualty, and the default
       // below would file it as one. The step loop already restores this category
       // verbatim at its own setup site ("the RECORDED outcome must match the
@@ -3322,11 +3318,11 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       // reported as the provider's fault, and an upstream ask aimed at a library
       // for our own missing wiring (the step-stalled lesson).
       // P5 item 5 — the PERSON's stop, honoured at a round boundary outside a step (scout, plan drafting, replan): nothing failed
-      'stopped': [`You stopped the run during ${phase}. Nothing is discarded: the work on disk stands, and a resume continues the run.`, ['resume (the same run continues)', 'abandon the task']],
-      'interpreter-red': [`The ${phase} phase could not be set up — the runner or a primitive it was handed is not correctly bound.`, ['fix the wiring the detail names', 'retry the run', 'abandon the run']],
+      'stopped': [refusalWords('run-halt', 'phase-stopped', { phase }), [refusalWords('run-halt', 'option-resume-same-run', {}), 'abandon the task']],
+      'interpreter-red': [refusalWords('run-halt', 'phase-interpreter-red', { phase }), [refusalWords('reuse-stop', 'option-fix-wiring', {}), 'retry the run', 'abandon the run']],
     };
     const [decision, options] = (Object.hasOwn(DECIDE, category) ? DECIDE[category] : undefined)
-      ?? [`The ${phase} call failed (${category}) — no result exists.`, ['retry the run', 'fix the provider binding', 'abandon the run']];
+      ?? [refusalWords('run-halt', 'phase-call-failed', { phase, category }), ['retry the run', refusalWords('run-halt', 'option-fix-provider-binding', {}), 'abandon the run']];
     emit('escalation', {
       category, decisionReady: true, phase, decision, options, detail,
       ...(typeof e?.lib === 'string' ? { lib: e.lib } : {}),
@@ -3536,10 +3532,10 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       for (const r of reds) emit('plan-red', r);
       emit('escalation', {
         category: 'plan-red', decisionReady: true, phase: 'resume',
-        decision: 'The plan the killed run was executing no longer validates against this job spec, so the resume ran nothing. A reconstruction may re-use a plan; it may never run one the current signature does not admit.',
+        decision: refusalWords('run-halt', 'resume-plan-red', {}),
         options: [
-          'rerun WITHOUT --resume (the run drafts a cold plan against the current spec — the killed run\'s steps are then not inherited)',
-          'restore the spec version the dead run was signed under and resume again',
+          refusalWords('run-halt', 'option-rerun-no-resume', {}),
+          refusalWords('run-halt', 'option-restore-spec', {}),
         ],
         detail: reds.map((r) => `${r.code}:${r.path}${r.detail ? ` — ${r.detail}` : ''}`).join('\n'),
       });
@@ -3562,7 +3558,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       completed: completed.map((/** @type {any} */ c) => c?.id ?? null),
       skipping: skipCount,
       ...(skipCount < completed.length
-        ? { divergence: `${completed.length} step(s) were completed but only ${skipCount} line up with the reloaded plan in order — the rest are RUN, never skipped on an id that does not match` }
+        ? { divergence: refusalWords('run-halt', 'resume-divergence', { completed: completed.length, skipped: skipCount }) }
         : {}),
     });
     // this leg's own plan-accepted: R1 mints a bridge version from the plan AS EXECUTED,
@@ -3743,13 +3739,11 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
             trend: t.trend, motion: t.motion, reading: t.reading, series: t.series,
           });
           const err = /** @type {CategorizedError} */ (new Error(
-            `step "${step.id}" consumed ${Math.round(Math.max(moneyShare, timeShare) * 100)}% of the run's remaining `
-            + `${moneyShare >= VARIANCE_THRESHOLD ? 'money' : 'time'} across ${iteration - 1} attempt(s) with its exits still red. `
             // The escalation `detail` is this message (ralph passes it through), and
             // the replan brief quotes the detail — so this sentence is what a human
             // AND the redrafting planner read. It states what the run achieved; it
             // never states what to do about it, which is the operator's lever list.
-            + `Run progress: ${t.reading}.`));
+            refusalWords('run-halt', 'step-variance', { step: step.id, percent: Math.round(Math.max(moneyShare, timeShare) * 100), axis: moneyShare >= VARIANCE_THRESHOLD ? 'money' : 'time', iteration, reading: t.reading })));
           err.category = 'step-variance';
           throw err;
         }
@@ -3801,9 +3795,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         // and a step that never ran has no grade of its own to compare. The lever the
         // human needs is on the run-level record either way.
         const err = /** @type {CategorizedError} */ (new Error(
-          `the wall-clock cap passed before step "${step.id}" attempt ${iteration} could start — `
-          + `the step was never funded to run. ${idx} of ${plan.steps.length} step(s) completed before it. `
-          + 'Nothing after the deadline is allowed to change the verdict the run already has.'));
+          refusalWords('run-halt', 'wall-before-step', { step: step.id, iteration, done: idx, total: plan.steps.length })));
         err.category = 'wall-halt';
         throw err;
       }
@@ -3934,9 +3926,9 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       emit('escalation', {
         category, decisionReady: true, phase: `step:${step.id}`,
         decision: category === 'cap-halt'
-          ? `The budget gate tripped while building step "${step.id}" — the wallet cannot fund the plan flow.`
-          : `Step "${step.id}" could not be set up (${category}) — the worker, gate, or index failed before the step ran.`,
-        options: category === 'cap-halt' ? ['raise the job budget and rerun', 'abandon the run'] : ['fix the interpreter/environment', 'retry the run', 'abandon the run'],
+          ? refusalWords('run-halt', 'step-setup-cap', { step: step.id })
+          : refusalWords('run-halt', 'step-setup-failed', { step: step.id, category }),
+        options: category === 'cap-halt' ? [refusalWords('run-halt', 'option-raise-budget', {}), 'abandon the run'] : [refusalWords('run-halt', 'option-fix-environment', {}), 'retry the run', 'abandon the run'],
         detail: String(err?.message ?? err),
         ...(typeof err?.lib === 'string' ? { lib: err.lib } : {}),
       });
@@ -3959,7 +3951,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         emitWallHalt({ stepsDone: idx, stepsPlanned: plan.steps.length });
         emit('escalation', {
           category: 'wall-halt', decisionReady: true, phase: `step:${step.id}`,
-          decision: `The run reached its wall-clock cap after ${idx} of ${plan.steps.length} steps. Time ran out, not capability.`,
+          decision: refusalWords('run-halt', 'wall-after-steps', { done: idx, total: plan.steps.length }),
           options: WALL_OPTIONS,
           detail: `requested ${clock.requestedMs}ms, elapsed ${clock.elapsedMs()}ms`,
         });
@@ -4003,9 +3995,9 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     // instrument's MEASURED reading, which is the same reading the `variance` record
     // and the money halt carry. Nothing here asserts a direction the reader did not
     // report: `unknown` says unknown.
-    const replanTrigger = cat === 'cap-halt' ? 'step exhausted its attempts with exits still red'
-      : cat === 'step-variance' ? `the meter stopped a step that was consuming the run — ${stopTrend.reading}`
-      : cat === 'step-stalled' ? 'the model stopped producing rounds and reissuing the call did not recover it'
+    const replanTrigger = cat === 'cap-halt' ? refusalWords('run-halt', 'trigger-exhausted', {})
+      : cat === 'step-variance' ? refusalWords('run-halt', 'trigger-variance', { reading: stopTrend.reading })
+      : cat === 'step-stalled' ? refusalWords('run-halt', 'trigger-stalled', {})
       : null;
     // F85 (C) — the ARBITER's one additional replan. A second `step-variance` after
     // the ceiling is spent used to be a hard stop, and on a run that was still
@@ -4086,18 +4078,15 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       // behind a step that was still shrinking its error count). Time is reported as
       // UNBOUNDED when the operator set no wall — never rendered as a number (F6
       // extends to time).
-      const leftOver = `$${remainingUsd().toFixed(2)} and `
-        + `${clock.bounded ? `${Math.round(clock.remainingMs() / 60_000)} minute(s)` : 'time UNBOUNDED'} `
-        + 'of the run were still unspent when it stopped.';
+      const leftOver = refusalWords('run-halt', 'unspent', { usd: remainingUsd().toFixed(2), minutes: clock.bounded ? Math.round(clock.remainingMs() / 60_000) : null });
       // F85: the meter's branch states the METER's fact and then the run's measured
       // one, in that order and as two separate claims — "it was stopped for eating
       // the run" and "here is what the run achieved" are different things, and the
       // old sentence quietly fused them into a verdict on the work.
       const why = cat === 'step-variance'
-        ? 'It was stopped by the run\'s meter for consuming too large a share of what was left. '
-          + `Its work so far, from the close's own numbers: ${stopTrend.reading}. ${leftOver}`
+        ? refusalWords('run-halt', 'meter-stop', { reading: stopTrend.reading, leftOver })
         : cat === 'step-stalled'
-          ? 'It stalled: the model stopped producing rounds and reissuing the call did not recover it, so its exits were never judged.'
+          ? refusalWords('run-halt', 'stalled-step', { trigger: refusalWords('run-halt', 'trigger-stalled', {}) })
           : `${res.ladder.brief()} ${leftOver}`;
       // F86 — this step's OWN last exit results, verbatim (u-mshcpdg4). Everything
       // above this line is the run's narration of the stop: the meter's share
@@ -4110,10 +4099,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       // file list would reproduce the exact bug it is fixing. Empty gap → empty
       // string → the brief is byte-identical to the pre-F86 one.
       const gapBlock = closeGapBlock(res?.gap);
-      const failure = `Step "${step.id}" (${step.action}) did not reach its exits. `
-        + `${why}\n`
-        + `Last exit state:\n${lastEscalation?.detail ?? '(none)'}\n`
-        + `Steps completed so far: ${artifacts.map((a) => a.id).join(', ') || 'none'}.`
+      const failure = refusalWords('run-halt', 'step-failure', { id: step.id, action: step.action, why, lastState: lastEscalation?.detail ?? '(none)', done: artifacts.map((a) => a.id).join(', ') || 'none' })
         + gapBlock;
       // The progress line IS the adaptation channel (addendum 2): the balance rides
       // in via obtainPlan's live read, and this says where the run got to. Both are
@@ -4125,9 +4111,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       // nothing had been achieved. On u-msh70zla it concluded exactly that and threw
       // three attempts of real convergence away. The structural sentence stays (a
       // plan's shape is what the planner re-allocates); the measured one joins it.
-      const progress = `step ${idx + 1} of ${plan.steps.length} ("${step.id}") did not finish; `
-        + `${artifacts.length} step(s) completed before it; `
-        + `close trend so far: ${stopTrend.reading}`;
+      const progress = refusalWords('run-halt', 'step-progress', { n: idx + 1, total: plan.steps.length, id: step.id, done: artifacts.length, reading: stopTrend.reading });
       let pv;
       try {
         pv = await obtainPlan('replan', failure, progress);
@@ -4140,7 +4124,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         // with the code-owned sentence on the escalation; the panel reads `cause` to say it
         emit('escalation', {
           category: 'plan-red', cause: 'truncated', decisionReady: true, phase: 'replan',
-          decision: REPLAN_CUT_WORDS, options: ['change the job and run it again', 'abandon the run'], detail: TRUNCATED_REASON,
+          decision: REPLAN_CUT_WORDS, options: [refusalWords('run-halt', 'option-change-job-rerun', {}), 'abandon the run'], detail: TRUNCATED_REASON,
         });
         planExecuted();
         return 'plan-red';
@@ -4187,7 +4171,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       emitWallHalt({ cutMidCall: false, phase: `step:${step.id}`, stepsDone: idx, stepsPlanned: plan.steps.length });
       emit('escalation', {
         category: 'wall-halt', decisionReady: true, phase: `step:${step.id}`,
-        decision: `The run reached its wall-clock cap while step "${step.id}" was running. Time ran out, not capability — the verdict the run already has stands.`,
+        decision: refusalWords('run-halt', 'wall-in-step', { step: step.id }),
         options: WALL_OPTIONS,
         detail: `requested ${clock.requestedMs}ms, elapsed ${clock.elapsedMs()}ms. `
           + `${stoppedBy}: ${lastEscalation?.detail ?? '(none)'} `
@@ -4232,7 +4216,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         // is the allowance actually blocking that run and its levers are the ones the
         // human needs (a wall-halt readout there would offer "raise maxWallMs and rerun"
         // into an immediate money cut).
-        if (clock.expired()) return wallHaltTerminal('The ladder ended the step first');
+        if (clock.expired()) return wallHaltTerminal(refusalWords('run-halt', 'ladder-ended-step', {}));
         return `step-red:${step.id}`;
       }
       // v1.46 §2: the money cut is decision-ready HERE too, and for the same reason
@@ -4265,7 +4249,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     // what it was: the step-red is the designed stop, and the stop is the result.
     if (cat === 'step-variance') {
       planExecuted();
-      if (clock.expired()) return wallHaltTerminal('The meter stopped the step first');
+      if (clock.expired()) return wallHaltTerminal(refusalWords('run-halt', 'meter-ended-step', {}));
       return `step-red:${step.id}`;
     }
     // Any OTHER terminal escalation category is NOT a capability failure: a
@@ -4447,7 +4431,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         // what it is and the meter is left untouched; `middle` stops the loop on
         // the next iteration, before anything is bought.
         if (lastCloseVerdict?.verdict === HUMAN_PAUSE) {
-          return { governor: 'close-trend', trend: 'unknown', reading: 'the close is waiting on a person — not a grade', iteration: o.iteration, paused: true };
+          return { governor: 'close-trend', trend: 'unknown', reading: refusalWords('run-halt', 'close-waiting-reading', {}), iteration: o.iteration, paused: true };
         }
         // Same structured-first read as the seed above. `lastCloseVerdict` is THIS
         // iteration's verdict (judge() ran immediately before ralph calls this
@@ -4467,16 +4451,16 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         const t = fixTrend.verdict();
         return {
           decision: rep.blind
-            ? `${rep.iterations - 1} fix iteration(s) spent and the close still red. Its output carries no number this run can compare, so no progress reading exists — the retired iteration count is what bounded the loop. Continue, change approach, or stop?`
-            : `${rep.strikes}/${rep.limit} strikes — the fix loop stopped making progress against the close's own numbers (${t.reading}). Continue, change approach, or stop?`,
+            ? refusalWords('run-halt', 'fix-loop-blind', { spent: rep.iterations - 1 })
+            : refusalWords('run-halt', 'fix-loop-struck-out', { strikes: rep.strikes, limit: rep.limit, reading: t.reading }),
           options: [
-            'revise the goal/spec so the work is reachable (a spec edit, so the new hash needs re-approval)',
+            refusalWords('run-halt', 'option-revise-goal-reachable', {}),
             // F197/mul5fofw — this terminal is ONE exhaustion terminal, and ralph.js
             // hardcodes its outcome as `escalated` (a GRADED RED, src/reuse.js's
             // `REUSE_GRADED_RED`: the close rendered a verdict and it was red).
             // `escalated` is a graded red, never a checkpoint (F197) — `--resume`
             // refuses it, so the sentence states that plainly.
-            'this cannot be resumed — the close already rendered its verdict against the tree; revise the goal/spec and rerun fresh (a new hash needs re-approval)',
+            refusalWords('run-halt', 'option-no-resume-rerun-fresh', {}),
             'abandon the task',
           ],
         };
@@ -4511,8 +4495,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       // done kept, exactly as the first pause did.
       if (lastCloseVerdict?.verdict === HUMAN_PAUSE) {
         const err = /** @type {CategorizedError} */ (new Error(
-          `the close is waiting on the signer at stage "${lastCloseVerdict.stage ?? 'unknown'}" — every mechanical `
-          + `stage passes, so fix attempt ${iteration} could not change the answer`));
+          refusalWords('run-halt', 'fix-waiting-on-signer', { stage: lastCloseVerdict.stage ?? 'unknown', iteration })));
         err.category = HITL_PAUSE;
         throw err;
       }
@@ -4553,11 +4536,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         // trend that says which of the two spec edits fits. It never names a culprit
         // file (F28) — that is the worker's job, not the escalation's.
         const err = /** @type {CategorizedError} */ (new Error(
-          `the wall-clock cap passed before fix attempt ${iteration} could start. `
-          + `The verdict stands as the last close rendered it: ${lastCloseVerdict?.verdict ?? 'unknown'}`
-          + `${lastCloseVerdict?.stage ? ` at stage "${lastCloseVerdict.stage}"` : ''}, `
-          + `after ${iteration - 1} fix iteration(s). `
-          + `Progress trend: ${t.trend} — ${t.reading}; ${t.lever}.`));
+          refusalWords('run-halt', 'fix-wall-before-attempt', { iteration, verdict: lastCloseVerdict?.verdict ?? 'unknown', stage: lastCloseVerdict?.stage ?? null, trend: t.trend, reading: t.reading, lever: t.lever })));
         err.category = 'wall-halt';
         throw err;
       }

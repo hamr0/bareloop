@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageWordsJson } from '../src/refusalwords.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PAGE = readFileSync(join(HERE, '../src/panel/index.html'), 'utf8');
@@ -39,6 +40,7 @@ function renderProgress(){ return false; } function renderQuestionBox(){} functi
 function renderMessages(){} function poll(){} function currentCard(){ return {}; }
 var progressRow = {};
 function authorPost(url, body){ posts.push({url: url, body: body}); return Promise.resolve(ctl.reply); }
+var PW = ${pageWordsJson()};
 ${varSrc('REFUSAL_POINTER')}\n${varSrc('REFUSAL_ERR_IDS')}\nvar refusalKey = "", refusalBoxEl = null, dismissedRefusalId = null, startAttempt = 0;
 ${fnSrc('clearRefusal')}\n${fnSrc('paintRefusal')}\n${fnSrc('renderActions')}\n${fnSrc('doStart')}
 return { paintRefusal: paintRefusal, clearRefusal: clearRefusal, renderActions: renderActions, doStart: doStart, setSession: function(id){ sessionId = id; } };`;

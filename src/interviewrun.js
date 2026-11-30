@@ -115,6 +115,7 @@ import {
 } from './source.js';
 import { parseCeiling, ceilingLine } from './authorreadout.js';
 import { commandFor } from './invoke.js';
+import { withoutNotSpent } from './refusalwords.js';
 
 /** Thrown to unwind `main` to an exit code without ever calling
  * `process.exit()` (constraint: a library function returns a code / throws,
@@ -434,7 +435,7 @@ export async function main(argv, deps = {}) {
       // the real pick; `run-author.mjs`'s own confirm turn resolves it for
       // real, interactively, before the scout (D7), and that pick — not this
       // one — is what lands in `closeDecl.lang`.
-      say(`Source has more than one supported language's manifest at the same (nearest) level: `
+      say(`Source has more than one supported language's project file at the same (nearest) level: `
         + `${langResult.candidates.join(', ')} (in ${langResult.dir}).`);
       say('Which one this job is about will be asked in the confirm turn, before any paid call, when you run run-author.mjs.');
       LANG = langResult.candidates[0];
@@ -795,7 +796,7 @@ export async function main(argv, deps = {}) {
   const worker = resolveWorker(keyRowsNow, { provider: PROVIDER, baseUrl: draft.baseUrl, model: modelArg });
   const providerEnvKey = worker.ok ? worker.row.envName : null;
   say(`  ${providerEnvKey ?? 'YOUR_KEY_NAME'}=... ${commandFor('author', deps.invokedAs)} ${childArgs.join(' ')}`);
-  if (!worker.ok) say(`  (${worker.say.replace(' Nothing was spent.', '')} — scripts/run-author.mjs stops at $0 until it is)`);
+  if (!worker.ok) say(`  (${withoutNotSpent(worker.say)} — scripts/run-author.mjs stops at $0 until it is)`);
   // NO KEY, NO OFFER. `run-author.mjs` refuses without one and exits 2 at its own door, before a spine exists — so with the shell
   // unkeyed this question has exactly one possible outcome for the person, and putting it anyway spends their attention on a choice
   // they do not have. F181 — a key that IS set can still carry a shape run-author will refuse (a line break/control char/stray

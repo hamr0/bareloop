@@ -379,8 +379,8 @@ test('menu: choice 4 runs status through the same code WITHOUT printing the head
   assert.equal(io.lines.at(-1), `pid 48213 · version ${V} · 1 draft open · 3 schedules on`);
   const bad = sink();
   assert.equal(await menuCmd(bad, deps(home, base, { ask: async () => '11' })), 1);
-  assert.match(bad.text(), /unknown choice "11"/);
-  assert.match(bad.text(), /one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, q/);
+  assert.match(bad.text(), /"11" is not one of the choices\./);
+  assert.match(bad.text(), /Type one of: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, q\./);
 });
 
 test('menu: `constructor` and `__proto__` are unknown choices, not a crash, even when the job doors are wired', async () => {
@@ -391,7 +391,7 @@ test('menu: `constructor` and `__proto__` are unknown choices, not a crash, even
   for (const word of ['constructor', '__proto__']) {
     const bad = sink();
     assert.equal(await menuCmd(bad, deps(home, base, { jobs, ask: async () => word })), 1);
-    assert.match(bad.text(), new RegExp(`unknown choice "${word}"`));
+    assert.match(bad.text(), new RegExp(`"${word}" is not one of the choices`));
   }
 });
 

@@ -18,6 +18,7 @@
 // `waiting` is the step-level sign for a step that has not started; no run outcome maps to it.
 
 import { capKindOf, endKindOfWords, endOf } from '../legs.js';
+import { refusalWords } from '../refusalwords.js';
 
 /** the owner's end kind (src/legs.js endOf) -> the status table key; ONE table, no new sign or word */
 export const END_TO_KEY = Object.freeze({
@@ -64,10 +65,10 @@ export const NOT_REACHED = Object.freeze({ sign: '·', word: 'not reached' });
  * @param {string} reason @param {{priority?: string[], labels?: string[]}|undefined} filter @returns {string}
  */
 export function skipWords(reason, filter) {
-  if (reason === 'closed') return 'the ticket is closed';
+  if (reason === 'closed') return refusalWords('skip-words', 'closed', {});
   const m = /^no (.+) label$/.exec(reason);
-  if (m && filter?.priority?.length && m[1] === filter.priority.join(' or ')) return `no ${m[1]} label on the ticket`;
-  if (m) return `label ${m[1]} not on the ticket`;
+  if (m && filter?.priority?.length && m[1] === filter.priority.join(' or ')) return refusalWords('skip-words', 'no-label', { label: m[1] });
+  if (m) return refusalWords('skip-words', 'label-missing', { label: m[1] });
   return reason;
 }
 
@@ -96,7 +97,7 @@ export function statusFor(o) {
  *   drafting, green/satisfied/already-green outcome, or a part that simply happened (scout/plan/replan/judge) -> passed
  *   the live part (`live`: last part of a running run, no outcome, no `stopReason`) -> running
  *   a part its leg's halt (or the run's cap) cut off (`stopReason`) and that did not pass: 'money cap' / 'time cap' -> capped (on ANY outcome, a fix
- *     piece ends `red`, a step `escalated`), 'you stopped it' -> stopped (on an `escalated` step), 'died' -> died
+ *     piece ends `red`, a step `escalated`), 'you pressed Stop' -> stopped (on an `escalated` step), 'died' -> died
  *   a red outcome -> its run-outcome word (failed; a cap/stop outcome keeps capped/stopped)
  *   no outcome, a `stopReason`: provider failed, step stalled, a raw outcome -> failed
  * @param {{kind?: string, outcome?: string|null, stopReason?: string|null}} part
@@ -185,3 +186,14 @@ export function doorViewOf(door) {
 
 /** the marker a part wears for who did its work (PRD v1.106 Part 5 C/G): the model, or a person asked */
 export const ACTOR_MARKER = Object.freeze({ model: '[model]', human: '[human · ask]' });
+
+/**
+ * RULED 2026-10-15: the sign on the head of the Audit's `schedule` section. ONE small rule (hamr may still adjust it): [▶] only while a
+ * run of the job is running (as everywhere in the panel), [✗] when the SCHEDULE row is red, else [·] (on, waiting). RULED 2026-10-18 (v1.106
+ * Part 4): the header reads `[sign] word schedule · ...`, the sign AND the word both from the one status table (src/panel/status.js), never typed here.
+ * @param {{running: boolean, red: boolean}} f @returns {{sign: string, word: string}}
+ */
+export function scheduleSignFor(f) {
+  const { sign, word } = f.running ? STATUS.running : f.red ? STATUS.failed : STATUS.waiting;
+  return { sign, word };
+}

@@ -30,7 +30,7 @@ function detailOf(records, o = {}) {
   writeFileSync(spine, `${records.map((r) => JSON.stringify(r)).join('\n')}\n`);
   n += 1;
   appendRun({ at: records[0].ts, runid: `now${n}`, job: 'job', spine, patient: null, via: 'run-u', ...(o.pid === undefined ? {} : { pid: o.pid }), capUsd: 8 }, { home });
-  return getRunDetail(`now${n}`, { home, ...(o.now === undefined ? {} : { now: o.now }) });
+  return getRunDetail(`now${n}`, { home, ...(o.now === undefined ? {} : { now: () => o.now }) });
 }
 const idx = (seq) => FIXTURE.findIndex((r) => r.seq === seq);
 const at = (rec, secs) => Date.parse(rec.ts) + secs * 1000;

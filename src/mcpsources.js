@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readConfig } from './config.js';
+import { refusalWords } from './refusalwords.js';
 
 export { mcpPathProblem } from './config.js';
 
@@ -31,7 +32,7 @@ export const expandMcpPath = (p, home = homedir()) => (p === '~' ? home : p.star
  */
 export function addedMcpPaths(home) {
   const r = readConfig(home === undefined ? {} : { home });
-  if (r.problem) return { paths: [], problem: 'Your settings file (config.json) cannot be read, so added MCP paths are not used.' };
+  if (r.problem) return { paths: [], problem: refusalWords('mcp-sources', 'config-unreadable', {}) };
   return { paths: Array.isArray(r.config.mcpPaths) ? /** @type {string[]} */ (r.config.mcpPaths) : [], problem: null };
 }
 

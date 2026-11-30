@@ -148,7 +148,7 @@ test('--spec whose manifest carries no seed refuses, naming why', () => {
   const f = buildFixture({ manifest: { kind: 'folder', source: '/dev/null' } });
   const { code, out } = preview(['--spec', f.specPath]);
   assert.equal(code, 2, out);
-  assert.match(out, /carries no seed commit/);
+  assert.match(out, /no starting commit recorded/);
 });
 
 test('--spec whose prepared tree is gone refuses, naming why', () => {

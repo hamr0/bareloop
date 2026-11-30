@@ -9,6 +9,7 @@
 // a leak on the very trail the scrub exists to protect.
 
 import { createRequire } from 'node:module';
+import { refusalWords } from './refusalwords.js';
 import { redactSecrets } from './validate.js';
 
 const require = createRequire(import.meta.url);
@@ -204,7 +205,7 @@ export function callCasualty(err) {
   // Other raw codes (ECONNREFUSED, ENOTFOUND, EPIPE...) reach the same raw path but name a wrong URL / no network, not a
   // connection that DROPPED; they are deliberately not admitted (they re-raise loudly, as before).
   if (e?.code === 'ECONNRESET' || e?.context?.bound === 'transport') {
-    return `the connection to the provider dropped (${String(e?.message ?? e)})`;
+    return refusalWords('call-casualty', 'dropped', { message: String(e?.message ?? e) });
   }
   return null;
 }
@@ -296,6 +297,19 @@ export function scrubRaw({ label, attempt, text, cause = null, reason = null, ca
     cause: null,
     reason: null,
   }, { cause, reason });
+}
+
+/**
+ * Book ONE model call: the priced record goes onto `calls`, the scrubbed raw answer (bounded, secret-masked, addressed by `label` and `attempt`) goes onto `raws` when the caller keeps them, and
+ * `onCall` hears the call with its raw text and thinking status. The one place that books a call's cost and scrubs its raw, for every look-style asker (pointing, notes, review pick, page map, shape look, sheet look).
+ * @param {{label: string, r: any, attempt: number, calls: any[], onCall: (call: any) => void, raws?: any[]}} o
+ */
+export function bookCall({ label, r, attempt, calls, onCall, raws }) {
+  const call = { label, ...priceOf(r) };
+  calls.push(call);
+  const raw = scrubRaw({ label, attempt, text: r?.text });
+  if (raws) raws.push(raw);
+  onCall({ ...call, raw: raw.text, ...(r?.thinkingStatus === undefined ? {} : { thinkingStatus: r.thinkingStatus }) });
 }
 
 /**

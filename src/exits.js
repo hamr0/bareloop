@@ -26,6 +26,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { globToPrefix } from './validate.js';
+import { refusalWords } from './refusalwords.js';
 
 /** The check gap is ALREADY bounded upstream by runClose's boundGap (head +
  * gapKeep block ≤ 8192 + tail ≈ 10KB, with the failing-test NAMES preserved).
@@ -116,11 +117,11 @@ async function evalOne(e, { dir, snapshot, runCheck }) {
   if (e.type === 'artifact-written') {
     let body;
     try { body = await readFile(join(dir, e.path), 'utf8'); } catch {
-      return { type: e.type, pass: false, detail: `${e.path} was not written (does not exist)` };
+      return { type: e.type, pass: false, detail: refusalWords('exit-eval', 'not-written', { path: e.path }) };
     }
-    if (body.length === 0) return { type: e.type, pass: false, detail: `${e.path} is empty — a zero-byte artifact is not progress` };
+    if (body.length === 0) return { type: e.type, pass: false, detail: refusalWords('exit-eval', 'empty', { path: e.path }) };
     if (e.pattern !== undefined && !new RegExp(e.pattern, 'm').test(body)) {
-      return { type: e.type, pass: false, detail: `${e.path} exists but does not match the declared pattern ${e.pattern}` };
+      return { type: e.type, pass: false, detail: refusalWords('exit-eval', 'pattern-mismatch', { path: e.path, pattern: e.pattern }) };
     }
     return { type: e.type, pass: true };
   }
@@ -130,7 +131,7 @@ async function evalOne(e, { dir, snapshot, runCheck }) {
       // fail CLOSED as a FAULT: without the before-side this instrument is
       // blind — it must never read "changed" (F45) and never feed the miss to
       // the worker as if it were inaction
-      return { type: e.type, pass: false, fault: 'failed', detail: `no pre-step snapshot for ${e.scope} — the tree-changed instrument is unwired (instrument fault, not worker inaction)` };
+      return { type: e.type, pass: false, fault: 'failed', detail: refusalWords('exit-eval', 'no-snapshot', { scope: e.scope }) };
     }
     const now = await snapshotScope(dir, e.scope);
     // deletions count only WITHIN this exit's own scope: the step's `snapshot`
@@ -143,28 +144,28 @@ async function evalOne(e, { dir, snapshot, runCheck }) {
     for (const [path, hash] of now) if (snapshot.get(path) !== hash) changed++;
     for (const path of snapshot.keys()) if (underScope(path) && !now.has(path)) changed++; // deletions are real changes
     if (changed === 0) {
-      return { type: e.type, pass: false, detail: `0 files changed under ${e.scope} — the tree is byte-identical to the step start (an identical re-write is not a change)` };
+      return { type: e.type, pass: false, detail: refusalWords('exit-eval', 'unchanged', { scope: e.scope }) };
     }
     // a file-valued writeScope (`src/x.js/**`) snapshots that one file keyed by the prefix itself: name the file,
     // never the glob path that does not exist on disk
     if (snapshot.has(prefix) || now.has(prefix)) return { type: e.type, pass: true, detail: `${prefix} changed` };
-    return { type: e.type, pass: true, detail: `${changed} file(s) changed under ${e.scope}` };
+    return { type: e.type, pass: true, detail: refusalWords('exit-eval', 'files-changed', { changed, scope: e.scope }) };
   }
 
   if (e.type === 'json-valid') {
     let body;
     try { body = await readFile(join(dir, e.path), 'utf8'); } catch {
-      return { type: e.type, pass: false, detail: `${e.path} was not written (does not exist)` };
+      return { type: e.type, pass: false, detail: refusalWords('exit-eval', 'not-written', { path: e.path }) };
     }
     try { JSON.parse(body); } catch (err) {
-      return { type: e.type, pass: false, detail: `${e.path} is not valid JSON: ${String(/** @type {Error} */ (err).message).slice(0, 200)}` };
+      return { type: e.type, pass: false, detail: refusalWords('exit-eval', 'not-json', { path: e.path, message: String(/** @type {Error} */ (err).message).slice(0, 200) }) };
     }
     return { type: e.type, pass: true };
   }
 
   if (e.type === 'check-passes') {
     if (typeof runCheck !== 'function') {
-      return { type: e.type, pass: false, fault: 'failed', detail: `check "${e.name}" cannot run — runCheck is not wired (instrument fault: an unrunnable check is a stop, never a silent pass)` };
+      return { type: e.type, pass: false, fault: 'failed', detail: refusalWords('exit-eval', 'check-unwired', { name: e.name }) };
     }
     try {
       const r = await runCheck(e.name);
@@ -175,13 +176,13 @@ async function evalOne(e, { dir, snapshot, runCheck }) {
       if (typeof (/** @type {any} */ (r).fault) === 'string') {
         return { type: e.type, pass: false, fault: /** @type {any} */ (r).fault, detail: `check "${e.name}": ${(r.gap ?? '').slice(0, CHECK_GAP_MAX)}`, ...(typeof (/** @type {any} */ (r).limitMs) === 'number' ? { limitMs: /** @type {any} */ (r).limitMs } : {}) };
       }
-      return { type: e.type, pass: false, detail: `check "${e.name}" red: ${(r.gap ?? '').slice(0, CHECK_GAP_MAX)}` };
+      return { type: e.type, pass: false, detail: refusalWords('exit-eval', 'check-red', { name: e.name, gap: (r.gap ?? '').slice(0, CHECK_GAP_MAX) }) };
     } catch (err) {
-      return { type: e.type, pass: false, fault: 'failed', detail: `check "${e.name}" crashed the seam: ${String(/** @type {Error} */ (err).message).slice(0, 200)}` };
+      return { type: e.type, pass: false, fault: 'failed', detail: refusalWords('exit-eval', 'check-crashed', { name: e.name, message: String(/** @type {Error} */ (err).message).slice(0, 200) }) };
     }
   }
 
   // belt — the validator already reds unknown types; the evaluator must not
   // silently pass what it cannot judge
-  return { type: String(e.type), pass: false, fault: 'failed', detail: `unknown exit type "${e.type}" — the evaluator cannot judge it (fail closed)` };
+  return { type: String(e.type), pass: false, fault: 'failed', detail: refusalWords('exit-eval', 'unknown-type', { type: e.type }) };
 }

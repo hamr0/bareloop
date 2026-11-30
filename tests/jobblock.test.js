@@ -108,8 +108,8 @@ test('proveInputFiles: line 1 the repo, lines 2+ tracked files inside it; each m
     assert.match(await err(`repo: ${repo}\nsearch: flights to Lisbon`), /line 2: only files inside the repo for now/);
     assert.match(await err(`repo: ${repo}\nu: https://example.com/a`), /line 2: only files inside the repo for now/);
     assert.match(await err(`repo: ${repo}\nenv: .env`), /line 2: .* environment file/);
-    assert.match(await err(`repo: ${repo}\nl: docs/link.md`), /line 2: .* symlink/);
-    assert.match(await err(`repo: ${repo}\nb: docs/bin.dat`), /line 2: .* not a text file/);
+    assert.match(await err(`repo: ${repo}\nl: docs/link.md`), /line 2: .* is a link to another file or folder/);
+    assert.match(await err(`repo: ${repo}\nb: docs/bin.dat`), /line 2: .* not a plain text file/);
     // a secret-shaped CONTENT is masked where recorded, never refused (P6 worktree door ruling); .env by name and symlinks stay refused
     const keyed = await run(`repo: ${repo}\nk: docs/keys.md`);
     assert.equal(keyed.ok, true, JSON.stringify(keyed));
@@ -139,7 +139,7 @@ test('proveInputFiles: a repo reached through a symlinked parent still proves it
     const ok = await run(`repo: ${viaLink}\nfile: a.txt`);
     assert.equal(ok.ok, true, JSON.stringify(ok));
     assert.match(/** @type {any} */ (await run(`repo: ${viaLink}\nx: ../outside.txt`)).error, /line 2: only files inside the repo for now/);
-    assert.match(/** @type {any} */ (await run(`repo: ${viaLink}\nl: link.txt`)).error, /line 2: .* symlink/);
+    assert.match(/** @type {any} */ (await run(`repo: ${viaLink}\nl: link.txt`)).error, /line 2: .* is a link to another file or folder/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

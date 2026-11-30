@@ -1,16 +1,14 @@
 import { createHash } from 'node:crypto';
+import { refusalWords, claimCountText, OFFERED, plainWords, stageQuestionsByName, guardQuestionText, fenceQuestionText, fencePlace, dropRows, dropLine } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 import { repoListingText } from './repocite.js';
 import { readFile, lstat } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { createRubric, checkStep, renderGaps, numbersInQuote, tableSha } from 'bareguard';
-import { dropRows, dropLine } from './pagedropwords.js';
 import { signedReasonWords } from './checklist.js';
-import { OFFERED, plainWords } from './checkwords.js';
 import { GUARD_DESCRIPTIONS } from './guarddescriptions.js';
-import { stageQuestionsByName, guardQuestionText, fenceQuestionText, fencePlace } from './stagewords.js';
 import { factPartOf, factShapeReds, factDecides, factClaims, factRows, plainFactItem, factBrief, writtenSpans } from './facts.js';
-import { sheetPartOf, sheetChecksOf, sheetRolesOfParams, sheetShapeReds, sheetBrief, sheetViewRel, gradedChecks } from './sheetclaims.js';
+import { sortedJson, sheetPartOf, sheetChecksOf, sheetRolesOfParams, sheetShapeReds, sheetBrief, sheetViewRel, gradedChecks } from './sheetclaims.js';
 import { sheetRowsOf } from './sheetrows.js';
 import { plainShapeGap, shapeGapCount } from './shapewords.js';
 import { shapeRowsOf, shapePartOf, shapePartOfLine, shapeShapeReds, shapeItemCheck, shapeFieldSentence, shapeExampleItem } from './shaperows.js';
@@ -33,6 +31,27 @@ export const STEP_DIR = 'output/steps';
 export const stepFileRel = (n) => `${STEP_DIR}/${n}.json`;
 /** the largest step file the close reads: a bigger one is a stop, never silently truncated (bareguard's own source cap) */
 export const STEP_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * The ONE read of a step's answer file (`output/steps/<n>.json`): a regular file, read once, bounded. It says what it found and
+ * decides nothing; each caller maps the state itself (the close STOPS on `over-limit`, `not-regular` and `unreadable`; the readers that
+ * list what was judged SKIP anything that is not `ok`). An over-limit or not-regular file is never read.
+ * @param {string} workdir @param {string} rel the file's path under `workdir` (`stepFileRel(n)`)
+ * @returns {Promise<{state: 'ok'|'missing'|'not-regular'|'over-limit'|'unreadable', bytes: Buffer|null, message: string|null}>}
+ */
+export async function stepFileOf(workdir, rel) {
+  const abs = join(workdir, rel);
+  try {
+    const ls = await lstat(abs);
+    if (!ls.isFile()) return { state: 'not-regular', bytes: null, message: null };
+    if (ls.size > STEP_MAX_BYTES) return { state: 'over-limit', bytes: null, message: null };
+    return { state: 'ok', bytes: await readFile(abs), message: null };
+  } catch (e) {
+    return /** @type {any} */ (e)?.code === 'ENOENT'
+      ? { state: 'missing', bytes: null, message: null }
+      : { state: 'unreadable', bytes: null, message: String(/** @type {any} */ (e)?.message ?? e) };
+  }
+}
 
 /**
  * The one statement of the step-file shape, in plain words. The worker's goal and the composer's prompt both carry it.
@@ -279,8 +298,6 @@ const PART_FIELDS = Object.freeze(['text', 'class', 'check', 'value', 'names', '
 
 /** @param {unknown} v @returns {v is Record<string, any>} */
 const isRec = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-/** @param {unknown} v @returns {string} JSON with every object's keys sorted, so two equal parts compare equal whatever order their keys were written in */
-const sortedJson = (v) => JSON.stringify(v, (_k, x) => (isRec(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 /** @param {unknown} a @param {unknown} b */
 const sameJson = (a, b) => sortedJson(a) === sortedJson(b);
 /** @param {unknown} v @returns {v is string} */
@@ -306,7 +323,7 @@ export function rubricStepShapeReds(p, at) {
     const w = `${at}.parts[${i}]`;
     if (!isRec(part)) { red('invalid-value', w, '{text, class, ...}'); return; }
     for (const k of Object.keys(part)) {
-      if (!PART_FIELDS.includes(k)) red('invalid-value', `${w}.${k}`, `"${k}" is not a field of a part — fields: ${PART_FIELDS.join(', ')}`);
+      if (!PART_FIELDS.includes(k)) red('invalid-value', `${w}.${k}`, refusalWords('not-a-field', '', { field: k, what: 'part', fields: PART_FIELDS.join(', ') }));
     }
     if (!nonEmpty(part.text)) red('missing-field', `${w}.text`, 'the part, in the person\'s own words (a non-empty string)');
     if (!PART_CLASSES.includes(part.class)) { red('invalid-value', `${w}.class`, `one of ${PART_CLASSES.join(' | ')}`); return; }
@@ -458,13 +475,9 @@ export async function outputJudgedRecords(closeDecl, workdir, exits) {
     for (const rel of judgedFilesOf(closeDecl, e.name)) {
       if (seen.has(rel)) continue;
       seen.add(rel);
-      try {
-        const abs = join(workdir, rel);
-        const ls = await lstat(abs);
-        if (!ls.isFile() || ls.size > STEP_MAX_BYTES) continue;
-        const buf = await readFile(abs);
-        out.push({ path: rel, bytes: buf.length, sha256: sha256Of(buf) });
-      } catch { /* not there: nothing was judged */ }
+      const f = await stepFileOf(workdir, rel);
+      if (f.state !== 'ok' || f.bytes === null) continue; // not there, not a regular file, too big or unreadable: nothing was judged
+      out.push({ path: rel, bytes: f.bytes.length, sha256: sha256Of(f.bytes) });
     }
   }
   return out;
@@ -534,48 +547,47 @@ export function plainStepGap(step, why, g, params = null) {
   const at = `line ${step}`;
   const fact = params ? factPartOf(params) : null;
   if (fact && g.check === 'cited') {
-    if (g.kind === 'missing' || g.kind === 'no-claims') return `${at}: ${file} has no results — add one result per thing you found: {"quote": ..., "values": {...}}`;
+    if (g.kind === 'missing' || g.kind === 'no-claims') return refusalWords('step-gap', 'no-results', { at, file });
     if (g.kind === 'unsupported') return (g.items ?? []).map((/** @type {string} */ it) => `${at}: ${plainFactItem(it, fact)}`).join('\n');
-    if (g.kind === 'too-many') return `${at}: the results hold too many different quotes to check (${g.measured} against a limit of ${g.limit})`;
-    return `${at}: the results cannot be checked (${g.kind})`;
+    if (g.kind === 'too-many') return refusalWords('step-gap', 'too-many-quotes', { at, measured: g.measured, limit: g.limit });
+    return refusalWords('step-gap', 'results-cannot-be-checked', { at, kind: g.kind });
   }
   if (fact && (g.check === 'min' || g.check === 'max') && String(g.field ?? '').startsWith('claims:')) {
-    return g.check === 'min' ? `${at}: ${g.measured ?? 0} result(s) are listed, at least ${g.limit} are required` : `${at}: ${g.measured} results are listed, at most ${g.limit} are allowed`;
+    return g.check === 'min' ? refusalWords('step-gap', 'results-min', { at, measured: g.measured ?? 0, limit: g.limit }) : refusalWords('step-gap', 'results-max', { at, measured: g.measured, limit: g.limit });
   }
   // shape jobs (clause 7): a bareguard `itemShape` gap says which item and which field, in plain words (the items are `results`, the shape answer's one list)
   if (g.check === 'itemShape') return plainShapeGap({ at, file }, g);
   if (g.check === 'happened' || g.id === 'happened') {
-    const reason = why === 'missing' ? 'does not exist' : why === 'not-json' ? 'is not valid JSON (was it cut off?)' : why === 'not-object' ? 'is not a JSON object' : 'is empty';
-    return `${at}: ${file} ${reason}`;
+    return refusalWords('step-gap', 'file', { at, file, why });
   }
-  if (g.check === 'nonEmpty') return `${at}: "text" is missing or empty in ${file}`;
-  if (g.check === 'maxWords') return `${at}: "text" has ${g.measured} words, at most ${g.limit} are allowed`;
-  if (g.check === 'minWords') return `${at}: "text" has ${g.measured} words, at least ${g.limit} are required`;
-  if (g.check === 'maxLines') return `${at}: "text" has ${g.measured} lines, at most ${g.limit} are allowed`;
-  if (g.check === 'sections') return `${at}: "text" is missing section(s): ${(g.items ?? []).join(', ')}`;
-  if (g.check === 'maxListItems') return `${at}: "text" has ${g.measured} list items, at most ${g.limit} are allowed`;
-  if (g.check === 'minListItems') return `${at}: "text" has ${g.measured} list items, at least ${g.limit} are required`;
-  if (g.check === 'listItems') return `${at}: "text" has ${g.measured} list items, exactly ${g.limit} are required`;
-  if (g.check === 'sectionOrder') return `${at}: "text" does not hold its sections in the asked order (${(g.items ?? []).map((/** @type {string} */ x) => x.replace(/^[^:]*:/, '')).join(', ')} out of place)`;
-  if (g.check === 'mustCarry') return `${at}: "text" does not carry: ${(g.items ?? []).join(', ')}`;
-  if (g.check === 'blockLines') return `${at}: "text" is not in blocks of ${g.limit} lines each carrying the asked words (${(g.items ?? []).join(', ')})`;
+  if (g.check === 'nonEmpty') return refusalWords('step-gap', 'text-empty', { at, file });
+  if (g.check === 'maxWords') return refusalWords('step-gap', 'text-max-words', { at, measured: g.measured, limit: g.limit });
+  if (g.check === 'minWords') return refusalWords('step-gap', 'text-min-words', { at, measured: g.measured, limit: g.limit });
+  if (g.check === 'maxLines') return refusalWords('step-gap', 'text-max-lines', { at, measured: g.measured, limit: g.limit });
+  if (g.check === 'sections') return refusalWords('step-gap', 'text-sections', { at, items: (g.items ?? []).join(', ') });
+  if (g.check === 'maxListItems') return refusalWords('step-gap', 'text-max-items', { at, measured: g.measured, limit: g.limit });
+  if (g.check === 'minListItems') return refusalWords('step-gap', 'text-min-items', { at, measured: g.measured, limit: g.limit });
+  if (g.check === 'listItems') return refusalWords('step-gap', 'text-exact-items', { at, measured: g.measured, limit: g.limit });
+  if (g.check === 'sectionOrder') return refusalWords('step-gap', 'text-order', { at, items: (g.items ?? []).map((/** @type {string} */ x) => x.replace(/^[^:]*:/, '')).join(', ') });
+  if (g.check === 'mustCarry') return refusalWords('step-gap', 'text-must-carry', { at, items: (g.items ?? []).join(', ') });
+  if (g.check === 'blockLines') return refusalWords('step-gap', 'text-blocks', { at, limit: g.limit, items: (g.items ?? []).join(', ') });
   if ((g.check === 'min' || g.check === 'max') && String(g.field ?? '').startsWith('claims:')) {
     const label = String(g.field).slice('claims:'.length);
     return g.check === 'min'
-      ? `${at}: only ${g.measured ?? 0} claim(s) are listed under "${label}" in "cites", at least ${g.limit} are required`
-      : `${at}: ${g.measured} claims are listed under "${label}" in "cites", at most ${g.limit} are allowed`;
+      ? refusalWords('step-gap', 'cites-min', { at, measured: g.measured ?? 0, label, limit: g.limit })
+      : refusalWords('step-gap', 'cites-max', { at, measured: g.measured, label, limit: g.limit });
   }
   if (g.check === 'cited' && params && shapePartOf(params)?.cite !== undefined) {
     // a shape part's cite names the ITEM (bareguard's `#<n>` is the 0-based item) and what to do
-    if (g.kind === 'unsupported') return (g.items ?? []).map((/** @type {string} */ it) => { const m = /^#(\d+)/.exec(it); return `${at}: item ${m ? Number(m[1]) + 1 : '?'}: its quote is not found word for word in the files the items name - copy the quote exactly from the file the item names`; }).join('\n');
-    return `${at}: the items' quotes cannot be checked (${g.kind})`;
+    if (g.kind === 'unsupported') return (g.items ?? []).map((/** @type {string} */ it) => { const m = /^#(\d+)/.exec(it); return refusalWords('step-gap', 'item-quote-not-found', { at, n: m ? Number(m[1]) + 1 : '?' }); }).join('\n');
+    return refusalWords('step-gap', 'items-cannot-be-checked', { at, kind: g.kind });
   }
   if (g.check === 'cited') {
     const label = String(g.field ?? '').replace(/^cites:/, '');
-    if (g.kind === 'missing') return `${at}: "cites" has nothing under "${label}" — list each claim with a quote copied from that input`;
-    if (g.kind === 'no-claims') return `${at}: "cites.${label}" is empty — list each claim with a quote copied from that input`;
-    if (g.kind === 'unsupported') return `${at}: ${g.measured} of ${g.limit} quotes under "${label}" are not found word for word in that input, or carry a number the quote lacks: ${(g.items ?? []).join(', ')}`;
-    return `${at}: "cites.${label}" cannot be checked (${g.kind})`;
+    if (g.kind === 'missing') return refusalWords('step-gap', 'cites-nothing', { at, label });
+    if (g.kind === 'no-claims') return refusalWords('step-gap', 'cites-empty', { at, label });
+    if (g.kind === 'unsupported') return refusalWords('step-gap', 'cites-unsupported', { at, measured: g.measured, limit: g.limit, label, items: (g.items ?? []).join(', ') });
+    return refusalWords('step-gap', 'cites-cannot-be-checked', { at, label, kind: g.kind });
   }
   return `${at}: ${renderGaps([g])}`;
 }
@@ -599,7 +611,7 @@ export function plainStepGap(step, why, g, params = null) {
 export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes = {}, factMissing = [], tables = {}, extraReds = [] }, inputShas) {
   let rubric;
   try { rubric = createRubric(buildStepSpec(params, inputShas)); } catch (e) {
-    return { verdict: 'stopped', gapLines: [], fault: `the rubric for job line ${params.step} could not be built: ${/** @type {Error} */ (e).message}`, detail: {} };
+    return { verdict: 'stopped', gapLines: [], fault: refusalWords('step-stop', 'rubric-not-built', { step: params.step, message: /** @type {Error} */ (e).message }), detail: {} };
   }
   const parsed = parseStepFile(bytes);
   const countLabels = [...new Set(params.parts.filter((/** @type {any} */ x) => x.class === 'countable' && (x.check === 'minClaims' || x.check === 'maxClaims')).map((/** @type {any} */ x) => String(x.source)))];
@@ -633,7 +645,7 @@ export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes
   if (tie) {
     for (const n of factMissing) {
       extraCount += 1;
-      extra.push(`line ${n}'s answer is not there yet (${stepFileRel(n)}), so the numbers in line ${params.step}'s text cannot be tied to it`);
+      extra.push(refusalWords('step-stop', 'tie-not-there', { n, file: stepFileRel(n), step: params.step }));
     }
   }
   if (tie && parsed.obj !== null && typeof parsed.obj.text === 'string') {
@@ -641,7 +653,7 @@ export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes
     const t = numbersInQuote(parsed.obj.text, quotes.join('\n'));
     if (!t.ok) {
       extraCount = t.missing.length || 1;
-      extra.push(`line ${params.step}: "text" has number(s) ${t.missing.join(', ')} that no checked quote of line ${tie.from.join(', ')} holds — use only numbers from those quotes, written as they write them`);
+      extra.push(refusalWords('step-stop', 'tie-numbers', { step: params.step, missing: t.missing.join(', '), from: tie.from.join(', ') }));
     }
   }
   // the stage's ONE trend number for the fix-loop governor (F192 e, mirrored): failing CLAIMS under a `cited` check (bareguard's
@@ -649,7 +661,7 @@ export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes
   // best so far through the same `closeGrade` {stage, value} path numeric stages use
   if (claimsMissing) {
     extraCount += 1;
-    extra.push(`line ${params.step}: answer the claim boxes - ${stepFileRel(params.step)} has no "claims" object; add one box for each name the brief for this line lists under "fields"`);
+    extra.push(refusalWords('step-stop', 'claim-boxes', { step: params.step, file: stepFileRel(params.step) }));
     r = { ...r, gaps: r.gaps.filter((/** @type {any} */ g) => !sheetIds.has(g.id)), full: { ...r.full, gaps: r.full.gaps.filter((/** @type {any} */ g) => !sheetIds.has(g.id)) } };
   }
   const redCount = extraCount + r.full.gaps.reduce((/** @type {number} */ n, /** @type {any} */ g) => n + (g.check === 'cited' && g.kind === 'unsupported' && typeof g.measured === 'number' ? g.measured : g.check === 'itemShape' ? shapeGapCount(g) : 1), 0);
@@ -657,8 +669,8 @@ export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes
   if (r.verdict === 'stopped') {
     // S3: a sheet that no longer gives the table the run recorded at its start is named by its input, before any other word
     const moved = sheetRolesOfParams(params).filter((role) => !isRec(tables[role]) || tableSha(tables[role]) !== inputShas[role]);
-    if (moved.length > 0) return { verdict: 'stopped', gapLines: [], fault: `input ${moved.map((m) => `"${m}"`).join(', ')} - the saved sheet no longer gives the table this run recorded at its start`, detail };
-    return { verdict: 'stopped', gapLines: [], fault: r.fault ? `${r.fault.kind}: ${r.fault.detail}` : 'the rubric stopped', detail };
+    if (moved.length > 0) return { verdict: 'stopped', gapLines: [], fault: refusalWords('step-stop', 'sheet-moved', { names: moved.map((m) => `"${m}"`).join(', ') }), detail };
+    return { verdict: 'stopped', gapLines: [], fault: r.fault ? `${r.fault.kind}: ${r.fault.detail}` : refusalWords('step-stop', 'rubric-stopped', {}), detail };
   }
   const seen = {
     ...(Array.isArray(r.full.evidence) && r.full.evidence.length > 0 ? { evidence: r.full.evidence } : {}),
@@ -763,11 +775,11 @@ export function checkRubricParts(stages, { inputLabels = null, red, picks = null
     const label = nonEmpty(st.name) ? st.name : at;
     const line = Number.isInteger(step) ? step : '?';
     if (Array.isArray(st.fromLine) && !(st.fromLine.length === 1 && st.fromLine[0] === step)) {
-      red('rubric-step-line', `${at}.fromLine`, `line ${line}: stage "${label}" reads the file for job line ${line} but says it serves line(s) ${st.fromLine.join(', ')}. One rubric-step stage serves exactly its own line.`, { stage: label });
+      red('rubric-step-line', `${at}.fromLine`, refusalWords('rubric-red', 'line-mismatch', { line, label, serves: st.fromLine.join(', ') }), { stage: label });
     }
     if (Number.isInteger(step)) {
       const twin = owner.get(step);
-      if (twin !== undefined) red('rubric-step-twice', `${at}.params.step`, `line ${line}: stages "${twin}" and "${label}" both read the file for job line ${line}. Give each job line one stage.`, { stage: label, twin });
+      if (twin !== undefined) red('rubric-step-twice', `${at}.params.step`, refusalWords('rubric-red', 'stage-twice', { line, twin, label }), { stage: label, twin });
       else owner.set(step, label);
     }
     if (!Array.isArray(p.parts)) return;
@@ -778,7 +790,7 @@ export function checkRubricParts(stages, { inputLabels = null, red, picks = null
       const wantFrom = [...factAt].filter(([, idx]) => idx < i).map(([n]) => n);
       const tied = p.parts.find((/** @type {any} */ x) => isRec(x) && x.class === 'countable' && x.check === 'numbersFromFacts');
       if (wantFrom.length > 0 && !(tied && Array.isArray(tied.from) && wantFrom.every((n) => tied.from.includes(n)))) {
-        red('rubric-numbers-unbound', `${at}.params.parts`, `line ${line}: this text step comes after the fact line(s) ${wantFrom.join(', ')}, so every number in its text must be tied to their checked quotes. Nothing spent.`, { line: step, stage: label });
+        red('rubric-numbers-unbound', `${at}.params.parts`, refusalWords('rubric-red', 'numbers-unbound', { line, facts: wantFrom.join(', ') }), { line: step, stage: label });
       }
     }
     p.parts.forEach((/** @type {any} */ part, /** @type {number} */ j) => {
@@ -786,29 +798,29 @@ export function checkRubricParts(stages, { inputLabels = null, red, picks = null
       const w = `${at}.params.parts[${j}]`;
       const said = sayText(part.text ?? '');
       if (part.class === 'none') {
-        red('rubric-part-unsortable', w, `line ${line}: '${said}' can't be counted or checked against a quote. Say it as a count (words, sections, rows) or as something a quote must show.` + (factLine ? ' This line lists facts: a limit you can say as a time, number, date or money fact goes INSIDE its fact part (add the fact, list the rule\'s number in that part\'s "rules"); anything else goes in "refused", never a part of its own.' : ''), { line: step, stage: label });
+        red('rubric-part-unsortable', w, refusalWords('rubric-red', 'part-unsortable', { line, said, factLine }), { line: step, stage: label });
       } else if (part.class === 'judged') {
-        red('rubric-part-judged', w, `line ${line}: this rule needs the judge, which arrives in the next build. Nothing spent.` + (factLine ? ' This line lists facts: a limit you can say as a time, number, date or money fact goes INSIDE its fact part (add the fact, list the rule\'s number in that part\'s "rules"); anything else goes in "refused", never a part of its own.' : ''), { line: step, stage: label });
+        red('rubric-part-judged', w, refusalWords('rubric-red', 'part-judged', { line, factLine }), { line: step, stage: label });
       } else if (part.class === 'guard') {
-        red('rubric-part-guard', w, `line ${line}: '${said}' is about web sources, and this job has no web input. Nothing spent.`, { line: step, stage: label });
+        red('rubric-part-guard', w, refusalWords('rubric-red', 'part-guard', { line, said }), { line: step, stage: label });
       } else if (part.class === 'sheet') {
         if (Array.isArray(inputLabels)) {
           for (const role of sheetRolesOfParams({ parts: [part] })) {
-            if (!inputLabels.includes(role)) red('rubric-part-source', `${w}.checks`, `line ${line}: '${said}' reads the sheet "${sayText(role)}", but the job's inputs are ${inputLabels.map((l) => `"${l}"`).join(', ')}.`, { line: step, stage: label });
+            if (!inputLabels.includes(role)) red('rubric-part-source', `${w}.checks`, refusalWords('rubric-red', 'sheet-source', { line, said, role: sayText(role), labels: inputLabels.map((l) => `"${l}"`).join(', ') }), { line: step, stage: label });
           }
         }
       } else if (part.class === 'fact') {
         if (Array.isArray(inputLabels) && !inputLabels.includes(part.source)) {
-          red('rubric-part-source', `${w}.source`, `line ${line}: '${said}' asks for quotes from "${sayText(part.source ?? '')}", but the job's inputs are ${inputLabels.map((l) => `"${l}"`).join(', ')}.`, { line: step, stage: label });
+          red('rubric-part-source', `${w}.source`, refusalWords('rubric-red', 'fact-source', { line, said, source: sayText(part.source ?? ''), labels: inputLabels.map((l) => `"${l}"`).join(', ') }), { line: step, stage: label });
         }
         if (p.parts.filter((/** @type {any} */ x) => isRec(x) && x.class === 'fact').length > 1) {
-          red('rubric-fact-twice', w, `line ${line}: '${said}' is a second fact list on the same line. One line has one list of facts; put them all in one. Nothing spent.`, { line: step, stage: label, hint: `Example of ONE part holding two facts: ${JSON.stringify(factTwiceExample(part.source))}` });
+          red('rubric-fact-twice', w, refusalWords('rubric-red', 'fact-twice', { line, said }), { line: step, stage: label, hint: `Example of ONE part holding two facts: ${JSON.stringify(factTwiceExample(part.source))}` });
         }
       } else if (part.class === 'countable') {
         if (part.check === 'numbersFromFacts') {
           const bad = Array.isArray(part.from) ? part.from.filter((/** @type {number} */ n) => !(factAt.has(n) && /** @type {number} */ (factAt.get(n)) < i)) : [];
           if (factLine || bad.length > 0) {
-            red('rubric-numbers-source', `${w}.from`, `line ${line}: the numbers in the text are tied to line(s) ${bad.length ? bad.join(', ') : part.from}, which are not fact lines checked before this one. Nothing spent.`, { line: step, stage: label });
+            red('rubric-numbers-source', `${w}.from`, refusalWords('rubric-red', 'numbers-source', { line, tied: bad.length ? bad.join(', ') : part.from }), { line: step, stage: label });
           }
           return;
         }
@@ -816,11 +828,11 @@ export function checkRubricParts(stages, { inputLabels = null, red, picks = null
         const isNote = factLine && isDefaultNote(part, step);
         const isPick = isNote || factLine && Array.isArray(picks) && picks.some((x) => isRec(x) && x.line === step && sameJson(x.part, part)) && OFFERED.includes(part.check) && Array.isArray(part.rules);
         if (factLine && !isPick) {
-          red('rubric-fact-text', w, `line ${line}: '${said}' counts or quotes free text, but this line lists facts and has no text. Say it as a fact (a shape and a rule) or remove it. Nothing spent.`, { line: step, stage: label });
+          red('rubric-fact-text', w, refusalWords('rubric-red', 'fact-text', { line, said }), { line: step, stage: label });
           return;
         }
         if (part.check === 'cited' && Array.isArray(inputLabels) && !inputLabels.includes(part.source)) {
-          red('rubric-part-source', `${w}.source`, `line ${line}: '${said}' asks for a quote from "${sayText(part.source ?? '')}", but the job's inputs are ${inputLabels.map((l) => `"${l}"`).join(', ')}.`, { line: step, stage: label });
+          red('rubric-part-source', `${w}.source`, refusalWords('rubric-red', 'cited-source', { line, said, source: sayText(part.source ?? ''), labels: inputLabels.map((l) => `"${l}"`).join(', ') }), { line: step, stage: label });
         }
         const range = wordRange(part);
         if (range) ranges.push({ part, range });
@@ -831,7 +843,7 @@ export function checkRubricParts(stages, { inputLabels = null, red, picks = null
       // it would refuse at run time is a red the drafter can fix now
       try { createRubric(buildStepSpec(/** @type {{step: number, parts: any[]}} */ (p), Object.fromEntries(citedLabels(p).map((l) => [l, '0'.repeat(64)])))); } catch (e) {
         const twins = dupUnitWords(/** @type {{step: number, parts: any[]}} */ (p), /** @type {{path?: unknown}} */ (e).path);
-        red('rubric-fact-invalid', `${at}.params.parts`, twins ? `line ${line}: the fact '${twins.name}' lists the same unit twice ('${twins.a}' and '${twins.b}' are the same once marks and spaces are removed). Keep one. Nothing spent.` : `line ${line}: the facts cannot be signed: ${/** @type {Error} */ (e).message}`, { line: step, stage: label });
+        red('rubric-fact-invalid', `${at}.params.parts`, twins ? refusalWords('rubric-red', 'fact-unit-twice', { line, name: twins.name, a: twins.a, b: twins.b }) : refusalWords('rubric-red', 'fact-unsignable', { line, message: /** @type {Error} */ (e).message }), { line: step, stage: label });
       }
     }
     for (let a = 0; a < ranges.length; a += 1) {
@@ -840,7 +852,7 @@ export function checkRubricParts(stages, { inputLabels = null, red, picks = null
         const lo = Math.max(x.range.min ?? -Infinity, y.range.min ?? -Infinity);
         const hi = Math.min(x.range.max ?? Infinity, y.range.max ?? Infinity);
         if (lo > hi) {
-          red('rubric-contradiction', `${at}.params.parts`, `line ${line}: '${sayText(x.part.text)}' (${x.range.say}) and '${sayText(y.part.text)}' (${y.range.say}) cannot both be met — no text has between ${lo} and ${hi} words. Change one of them. Nothing spent.`, { line: step, stage: label });
+          red('rubric-contradiction', `${at}.params.parts`, refusalWords('rubric-red', 'contradiction', { line, first: sayText(x.part.text), firstSays: x.range.say, second: sayText(y.part.text), secondSays: y.range.say, lo, hi }), { line: step, stage: label });
         }
       }
     }
@@ -904,7 +916,7 @@ export function checkRubricRules(stages, { jobLines = null, refused = null, red 
     rules.forEach((text, k) => {
       const n = k + 1;
       if (wholeLine || carried.has(n) || refusedList.some((r) => r.line === l.n && r.rule === n)) return;
-      red('rubric-rule-dropped', `jobLines[${l.n - 1}].rules[${k}]`, `line ${l.n}: your rule "${sayText(text)}" is neither checked nor listed under Not checked. Make it a check (list ${n} in the part's "rules") or list it in "refused" as {"line": ${l.n}, "rule": ${n}, "reason": "..."}. Nothing spent.`, { line: l.n, rule: n });
+      red('rubric-rule-dropped', `jobLines[${l.n - 1}].rules[${k}]`, refusalWords('rubric-red', 'rule-dropped', { line: l.n, rule: sayText(text), n }), { line: l.n, rule: n });
     });
   }
   for (const { st, i } of rubric) {
@@ -917,10 +929,10 @@ export function checkRubricRules(stages, { jobLines = null, refused = null, red 
       const w = `stages[${i}].params.parts[${st.params.parts.indexOf(fp)}].facts[${j}]`;
       const bounds = f.rule.op === 'between' ? [f.rule.lo, f.rule.hi] : [f.rule.value];
       if (said !== null && !f.aiProposal && bounds.some((b) => !boundInWords(b, said))) {
-        red('rubric-fact-unmarked', w, `line ${st.params.step}: the limit on fact "${f.name}" (${bounds.join(' to ')}) is not in the words the person wrote, so it is the AI's own number. Set "aiProposal": true on that fact so the card says "AI's proposal — check it". Nothing spent.`, { line: st.params.step });
+        red('rubric-fact-unmarked', w, refusalWords('rubric-red', 'fact-unmarked', { line: st.params.step, name: f.name, bounds: bounds.join(' to ') }), { line: st.params.step });
       }
       if (f.aiProposal && f.shape === 'time' && f.rule.op !== 'between') {
-        red('rubric-fact-onesided', w, `line ${st.params.step}: fact "${f.name}" is a time limit the AI made up, and a one-sided limit lets the other end through (a 10 PM flight passes "not a red-eye"). Use a range: "op": "between" with "lo" and "hi". Nothing spent.`, { line: st.params.step });
+        red('rubric-fact-onesided', w, refusalWords('rubric-red', 'fact-onesided', { line: st.params.step, name: f.name }), { line: st.params.step });
       }
     });
   }
@@ -968,7 +980,7 @@ export function holdsManyBounds(shape, text) {
 }
 
 /** the plain reason a rule's amount is in a currency the page fact does not use; `readLimit` gives it and the check list reads it, one spelling */
-export const WHY_OTHER_CURRENCY = 'the amount is in another currency than the page fact';
+export const WHY_OTHER_CURRENCY = refusalWords('limit-read', 'other-currency', {});
 
 /**
  * The limit the person's own words give a fact of this shape: `{reading}` or `{why}` (a plain reason; the rule then stays Not checked).
@@ -978,31 +990,31 @@ export const WHY_OTHER_CURRENCY = 'the amount is in another currency than the pa
 export function readLimit(shape, text, fact = {}) {
   const t = String(text ?? '');
   if (shape === 'time') {
-    if (NEGATING_RE.test(t)) return { why: 'a one-sided or negated time (before, after, not) is not a range code can read' };
-    if (/\b\d{1,2}(?::\d{2})?\s?[ap]\.?m\b/i.test(t)) return { why: 'a 12-hour time (am or pm) is not read, write it like 06:00' };
-    if (holdsManyBounds('time', t)) return { why: 'more than one time range in the rule' };
+    if (NEGATING_RE.test(t)) return { why: refusalWords('limit-read', 'time-negated', {}) };
+    if (/\b\d{1,2}(?::\d{2})?\s?[ap]\.?m\b/i.test(t)) return { why: refusalWords('limit-read', 'time-twelve-hour', {}) };
+    if (holdsManyBounds('time', t)) return { why: refusalWords('limit-read', 'time-many', {}) };
     const m = TIME_RANGE_RE.exec(t);
-    if (!m) return { why: 'no range between two times in the rule' };
+    if (!m) return { why: refusalWords('limit-read', 'time-none', {}) };
     const lo = hhmm(String(m[1])), hi = hhmm(String(m[2]));
-    if (!lo || !hi) return { why: 'a 12-hour time (am or pm) is not read, write it like 06:00' };
-    if (lo >= hi) return { why: 'a range whose end is not after its start is not read' };
+    if (!lo || !hi) return { why: refusalWords('limit-read', 'time-twelve-hour', {}) };
+    if (lo >= hi) return { why: refusalWords('limit-read', 'time-backwards', {}) };
     return { reading: { op: 'between', lo, hi } };
   }
   if (shape === 'money') {
-    if (/\b(?:not|never|outside|except|without)\b/i.test(t)) return { why: 'a negated limit (not, except, without) is not read' };
+    if (/\b(?:not|never|outside|except|without)\b/i.test(t)) return { why: refusalWords('limit-read', 'money-negated', {}) };
     const amts = [...t.matchAll(AMOUNT_ALL_RE)];
-    if (!amts.length) return { why: 'no amount with a currency sign or word in the rule' };
+    if (!amts.length) return { why: refusalWords('limit-read', 'money-none', {}) };
     for (const a of amts) if (!currencyFits(a[0], fact)) return { why: WHY_OTHER_CURRENCY };
-    if (holdsManyBounds('money', t)) return { why: 'more than one amount in the rule' };
+    if (holdsManyBounds('money', t)) return { why: refusalWords('limit-read', 'money-many', {}) };
     const b = MONEY_BETWEEN_RE.exec(t);
-    if (b) { const lo = num(b[1], b[2]), hi = num(b[3], b[4]); return lo < hi ? { reading: { op: 'between', lo, hi } } : { why: 'a range whose end is not above its start is not read' }; }
+    if (b) { const lo = num(b[1], b[2]), hi = num(b[3], b[4]); return lo < hi ? { reading: { op: 'between', lo, hi } } : { why: refusalWords('limit-read', 'money-backwards', {}) }; }
     const d = MONEY_DIRECTION_RE.exec(t);
     if (d) return { reading: { op: /** @type {'lt'|'lte'|'gt'|'gte'} */ (DIRECTION_OP[String(d[1]).toLowerCase()]), value: num(d[2], d[3]) } };
     const o = MONEY_OR_LESS_RE.exec(t);
     if (o) return { reading: { op: /^(less|fewer|under|below|lower)$/i.test(String(o[3])) ? 'lte' : 'gte', value: num(o[1], o[2]) } };
-    return { why: 'the rule gives an amount but no direction (under, over, at most, at least, between)' };
+    return { why: refusalWords('limit-read', 'money-no-direction', {}) };
   }
-  return { why: 'code reads a limit only for money or time' };
+  return { why: refusalWords('limit-read', 'shape', {}) };
 }
 
 /** the words a list row of kind `$cited` / `$numbers` carries no text for */
@@ -1038,10 +1050,10 @@ export function ruleNotCheckedItems(closeDecl, jobLines, ledger = null, o = {}) 
     const text = Number.isInteger(r.rule) ? lineRules((jobLines ?? []).find((/** @type {any} */ l) => isRec(l) && l.n === r.line))[/** @type {number} */ (r.rule) - 1] : (r.label ?? null);
     const by = r.by ? { by: r.by } : {};
     // a list row that is not a fact or a rule is named by its words, as the Job tab names it (one owner: listRowName)
-    // a `prose` row is said by its own reason alone ("line N: what the text says — you judge it at Accept")
+    // a `prose` row is said by its own reason alone ("line N: <the row's reason>")
     if (r.kind === 'prose' || (r.kind === 'stage' && !Number.isInteger(r.rule))) return { text: `line ${r.line}: ${r.reason}`, ...by };
     if (!text && r.fromList && r.key) return { text: `line ${r.line}: ${listRowName(r.kind, r.key, ledger?.find((x) => x.key === r.key)?.words)} — ${r.reason}`, ...by };
-    return { text: `line ${r.line}: ${text ? `"${text}"` : `rule ${r.rule ?? r.kind}`} — ${r.reason}`, ...by };
+    return { text: refusalWords('rule-not-checked', 'rule', { line: r.line, text, rule: r.rule ?? r.kind, reason: r.reason }), ...by };
   });
 }
 
@@ -1061,7 +1073,7 @@ function refusedRaw(closeDecl) {
   const old = (isRec(closeDecl) && Array.isArray(closeDecl.refused) ? closeDecl.refused : []).filter((/** @type {any} */ r) => isRec(r) && Number.isInteger(r.line) && typeof r.reason === 'string');
   const list = isRec(closeDecl) && Array.isArray(closeDecl.list) ? closeDecl.list : null;
   if (list === null) return old.map((/** @type {any} */ r) => ({ line: r.line, ...(Number.isInteger(r.rule) ? { rule: r.rule } : {}), reason: r.reason, fromList: false }));
-  // a `$` default that does not apply to a line kind is not a Not checked item: a facts line's cited default ("this line finds facts, so it has no text to quote") is said by the line's floor row (one-list closes)
+  // a `$` default that does not apply to a line kind is not a Not checked item: a facts line's cited default (the one-per-line reason of the words table) is said by the line's floor row (one-list closes)
   const factLines = new Set((Array.isArray(closeDecl.stages) ? closeDecl.stages : []).filter((/** @type {any} */ st) => isRec(st) && st.kind === 'rubric-step' && isRec(st.params) && factPartOf(st.params)).map((/** @type {any} */ st) => st.params.step));
   const notApplicable = (/** @type {any} */ r) => carriesOneList(closeDecl) && r.kind === 'cited' && r.by === 'default' && factLines.has(r.line);
   const rows = list.filter((/** @type {any} */ r) => isRec(r) && r.state === 'not-checked' && Number.isInteger(r.line) && typeof r.reason === 'string' && r.kind !== 'floor' && !notApplicable(r)).map((/** @type {any} */ r) => ({
@@ -1115,8 +1127,8 @@ export function partSentence(part) {
     case 'mustCarry': return `the text carries ${list(part.phrases)}`;
     case 'blockLines': return `the text is in blocks of ${n(part.size, 'line')}, each carrying ${list(part.phrases)}`;
     case 'cited': return `every claim is backed by a quote copied from "${part.source}"`;
-    case 'minClaims': return `at least ${part.value} claim(s) are listed under "${part.source}"`;
-    case 'maxClaims': return `at most ${part.value} claim(s) are listed under "${part.source}"`;
+    case 'minClaims': return claimCountText('at least', part.value, part.source);
+    case 'maxClaims': return claimCountText('at most', part.value, part.source);
     case 'numbersFromFacts': return `every number in the text is in a quote checked on line ${list(part.from)}`;
     default: return String(part.text ?? part.check);
   }
@@ -1156,10 +1168,10 @@ export const guardNameOfKey = (key) => (typeof key === 'string' && key.startsWit
 export const stageKeyOf = (/** @type {string} */ name) => `S.${name}`;
 export const stageNameOfKey = (/** @type {unknown} */ key) => (typeof key === 'string' && key.startsWith('S.') ? key.slice(2) : '');
 /** the words of a text line's `prose` row: the person judges what the text says at Accept (the same words the stage-derived line always used) */
-export const PROSE_WORDS = 'what the text says — you judge it at Accept';
+export const PROSE_WORDS = refusalWords('not-checked', 'prose', {});
 /** the key of the job-level write fence row (the one list, hamr 2026-11-15: the fence is a `$` row like every other rule) */
 export const FENCE_KEY = 'J.$fence';
-/** the words of the fence row: its plain question (src/stagewords.js, the one owner) @param {string[]} scope @returns {string} */
+/** the words of the fence row: its plain question (src/refusalwords.js, the one owner) @param {string[]} scope @returns {string} */
 export const fenceRowText = (scope) => fenceQuestionText(scope);
 /** the fence a close's row names: `closeDecl.fence` (the confirm card's view of it) or the allowed prefixes its own `changed-from-seed` guard stage signs @param {any} closeDecl @returns {string[]|null} */
 export function fenceOfClose(closeDecl) {
@@ -1168,7 +1180,7 @@ export function fenceOfClose(closeDecl) {
   const g = (Array.isArray(closeDecl.stages) ? closeDecl.stages : []).find((/** @type {any} */ st) => isRec(st) && st.name === 'changed-from-seed' && isRec(st.params));
   return g && Array.isArray(g.params.allowPrefixes) && g.params.allowPrefixes.length ? g.params.allowPrefixes.map(String) : null;
 }
-/** the words of a guard row: its plain question (src/stagewords.js, the one owner); a guard with none keeps its name and its one frozen line (GUARD_DESCRIPTIONS) @param {string} name @returns {string} */
+/** the words of a guard row: its plain question (src/refusalwords.js, the one owner); a guard with none keeps its name and its one frozen line (GUARD_DESCRIPTIONS) @param {string} name @returns {string} */
 export const guardRowText = (name) => guardQuestionText(name) ?? `${name} — ${GUARD_DESCRIPTIONS[name] ?? name}`;
 
 /**
@@ -1215,13 +1227,13 @@ export function checksOfClose(closeDecl, jobLines = null) {
     return r ? [{ line: st.params.step, text: floorText(closeDecl, st.params.step), by: /** @type {'default'} */ ('default'), key: String(r.key) }] : [];
   };
   // a repo job's own row kinds (the list is built by the one CheckBlock, src/checkblock.js `repo` type): the `!` work stages in the order the close runs them, then the `~` rules the write fence keeps, each on its line
-  // an `!` stage row reads the stage's plain question (src/stagewords.js, the one owner the Audit and the Result tab read), the stage's own name only when no honest question exists
+  // an `!` stage row reads the stage's plain question (src/refusalwords.js, the one owner the Audit and the Result tab read), the stage's own name only when no honest question exists
   const questions = stageQuestionsByName({ closeDecl });
   const repoRows = [
     ...list.filter((/** @type {any} */ x) => x.kind === 'stage' && stageNameOfKey(x.key) !== '').map((/** @type {any} */ x) => ({ line: Number(x.line), text: questions.get(stageNameOfKey(x.key)) ?? stageNameOfKey(x.key), by: /** @type {'agent'} */ ('agent'), key: String(x.key) })),
     ...list.filter((/** @type {any} */ x) => x.kind === 'rule' && typeof x.fence === 'string').map((/** @type {any} */ x) => {
       const said = lineRules((jobLines ?? []).find((/** @type {any} */ l) => isRec(l) && l.n === x.line))[Number(x.rule) - 1];
-      return { line: Number(x.line), text: `${said ? `"${said}"` : `rule ${x.rule}`} \u2014 kept by the write fence: ${fencePlace(String(x.fence))} is outside the places the run may change`, by: /** @type {'you'} */ ('you'), key: String(x.key), fence: String(x.fence) };
+      return { line: Number(x.line), text: refusalWords('fence-row', '', { said, rule: x.rule, place: fencePlace(String(x.fence)) }), by: /** @type {'you'} */ ('you'), key: String(x.key), fence: String(x.fence) };
     }),
   ].sort((a, b) => a.line - b.line);
   // the job-level `$` guard rows (piece 2): once for the whole job, line 0, after every line's rows
@@ -1316,9 +1328,9 @@ export function listMatchesClose(closeDecl) {
       || (r.kind === 'rule' && r.line === n && Array.isArray(p.rules) && p.rules.includes(r.rule))));
   if (bad.length === 0 && bare.length === 0) return { ok: true };
   const parts = [];
-  if (bad.length) parts.push(`a row points at a check the close does not run: ${bad.map((/** @type {any} */ r) => r.key).join('; ')}`);
-  if (bare.length) parts.push(`a check in the close has no row: line ${bare.map(({ n, i }) => `${n} part ${i + 1}`).join('; ')}`);
-  return { ok: false, error: `The list of checks does not match the signed close (${parts.join(' | ')}). Nothing was signed — draft again.` };
+  if (bad.length) parts.push(refusalWords('list-mismatch', 'row-no-check', { keys: bad.map((/** @type {any} */ r) => r.key).join('; ') }));
+  if (bare.length) parts.push(refusalWords('list-mismatch', 'check-no-row', { where: bare.map(({ n, i }) => `${n} part ${i + 1}`).join('; ') }));
+  return { ok: false, error: refusalWords('list-mismatch', 'list', { parts: parts.join(' | ') }) };
 }
 
 /**
@@ -1335,16 +1347,16 @@ export function planMatchesClose(shown, closeDecl, jobLines = null) {
   const onlyRan = ran.filter((k) => !saw.includes(k));
   if (onlyShown.length === 0 && onlyRan.length === 0 && saw.length === ran.length) return { ok: true };
   const parts = [];
-  if (onlyShown.length) parts.push(`shown to you but not in the signed close: ${onlyShown.join('; ')}`);
-  if (onlyRan.length) parts.push(`in the signed close but not shown to you: ${onlyRan.join('; ')}`);
-  return { ok: false, error: `The checks you were shown do not match the checks the signed close would run (${parts.join(' | ')}). Nothing was signed — draft again.` };
+  if (onlyShown.length) parts.push(refusalWords('list-mismatch', 'shown-not-signed', { what: onlyShown.join('; ') }));
+  if (onlyRan.length) parts.push(refusalWords('list-mismatch', 'signed-not-shown', { what: onlyRan.join('; ') }));
+  return { ok: false, error: refusalWords('list-mismatch', 'shown', { parts: parts.join(' | ') }) };
 }
 
 /** a repo source's drafting-time texts: every asked label reads the repo's tracked-path listing (paths only, never file contents). Never throws @param {string} workdir @param {string[]} labels @returns {{ok: true, texts: Record<string, string>}|{ok: false, why: string}} */
 function repoTexts(workdir, labels) {
   /** @type {string} */
   let listing;
-  try { listing = repoListingText(workdir); } catch (e) { return { ok: false, why: `the repo's files could not be listed: ${/** @type {Error} */ (e).message.split('\n')[0]}` }; }
+  try { listing = repoListingText(workdir); } catch (e) { return { ok: false, why: refusalWords('recorded-inputs', 'repo-listing', { message: /** @type {Error} */ (e).message.split('\n')[0] }) }; }
   return { ok: true, texts: Object.fromEntries(labels.map((l) => [l, listing])) };
 }
 
@@ -1361,17 +1373,17 @@ export async function readFrozenInputs(workdir, labels, source = 'files') {
   /** @type {any} */
   let manifest;
   try { manifest = JSON.parse(await readFile(join(dirname(workdir), 'source.json'), 'utf8')); } catch (e) {
-    return { ok: false, why: `the source record could not be read: ${/** @type {Error} */ (e).message}` };
+    return { ok: false, why: refusalWords('source-record', 'unreadable', { message: /** @type {Error} */ (e).message }) };
   }
   const recorded = Array.isArray(manifest?.inputs) ? manifest.inputs : [];
   /** @type {Record<string, string>} */
   const texts = {};
   for (const label of labels) {
     const row = recorded.find((/** @type {any} */ r) => r && r.label === label);
-    if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return { ok: false, why: `the source record has no input labelled "${label}"` };
+    if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string') return { ok: false, why: refusalWords('recorded-inputs', 'no-input', { label }) };
     let buf;
-    try { buf = await readFile(join(workdir, row.rel)); } catch (e) { return { ok: false, why: `input "${label}" could not be read: ${/** @type {Error} */ (e).message}` }; }
-    if (sha256Of(buf) !== row.sha256) return { ok: false, why: `input "${label}" no longer matches the bytes frozen at the source door` };
+    try { buf = await readFile(join(workdir, row.rel)); } catch (e) { return { ok: false, why: refusalWords('recorded-inputs', 'unreadable', { label, message: /** @type {Error} */ (e).message }) }; }
+    if (sha256Of(buf) !== row.sha256) return { ok: false, why: refusalWords('input-changed', '', { label, rel: row.rel }) };
     texts[label] = buf.toString('utf8');
   }
   return { ok: true, texts };

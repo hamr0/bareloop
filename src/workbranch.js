@@ -38,6 +38,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { refusalWords } from './refusalwords.js';
 
 const exec = promisify(execFile);
 
@@ -186,7 +187,7 @@ async function branchExists(cwd, name) {
 export async function prepareWorkBranch(workdir, { name, resume = null }) {
   const wanted = String(name ?? '');
   if (!WORK_BRANCH_RE.test(wanted)) {
-    return { stop: `the work branch name ${JSON.stringify(wanted)} is not a bareloop work branch (${WORK_BRANCH_RE.source}) — a run never works on a branch it was handed`, branch: null };
+    return { stop: refusalWords('work-branch', 'name-not-ours', { name: wanted, pattern: WORK_BRANCH_RE.source }), branch: null };
   }
 
   // Is there a repository at all? Asked FIRST and by its own question, so "this
@@ -201,7 +202,7 @@ export async function prepareWorkBranch(workdir, { name, resume = null }) {
   // not be is invisible, and the record names the repository that got the branch.
   const inside = await git(workdir, ['rev-parse', '--show-toplevel']);
   if (!inside.ok) {
-    return { stop: `the work branch cannot be created in ${workdir}: ${inside.err || 'not a git repository'}`, branch: null };
+    return { stop: refusalWords('work-branch', 'no-repo', { workdir, err: inside.err || 'not a git repository' }), branch: null };
   }
   const repo = inside.out.trim().split('\n')[0].trim() || workdir;
 
@@ -216,10 +217,10 @@ export async function prepareWorkBranch(workdir, { name, resume = null }) {
   if (resume !== null && resume !== undefined) {
     const own = String(resume);
     if (!WORK_BRANCH_RE.test(own)) {
-      return { stop: `the recorded work branch ${JSON.stringify(own)} is not a bareloop work branch (${WORK_BRANCH_RE.source}) — this resume would continue on a branch the run does not own`, branch: null };
+      return { stop: refusalWords('work-branch', 'recorded-not-ours', { name: own, pattern: WORK_BRANCH_RE.source }), branch: null };
     }
     if (!await branchExists(workdir, own)) {
-      return { stop: `the work branch ${JSON.stringify(own)} this run was killed on no longer exists in ${workdir} — the resume stops rather than starting a new branch beside work it cannot see`, branch: null };
+      return { stop: refusalWords('work-branch', 'gone', { name: own, workdir }), branch: null };
     }
     // Already standing on it (the ordinary case — a kill leaves the tree where it
     // was) is a NO-OP, deliberately: `git checkout` onto the current branch is
@@ -227,7 +228,7 @@ export async function prepareWorkBranch(workdir, { name, resume = null }) {
     // tree out of git's hands entirely.
     if (from !== own) {
       const co = await git(workdir, ['checkout', own]);
-      if (!co.ok) return { stop: `could not return to the work branch ${JSON.stringify(own)} in ${workdir}: ${co.err}`, branch: null };
+      if (!co.ok) return { stop: refusalWords('work-branch', 'cannot-return', { name: own, workdir, err: co.err }), branch: null };
     }
     return { stop: null, branch: own, created: false, resumed: true, from, base, repo, collided: 0 };
   }
@@ -248,14 +249,14 @@ export async function prepareWorkBranch(workdir, { name, resume = null }) {
   while (await branchExists(workdir, candidate)) {
     collided += 1;
     if (collided >= MAX_BRANCH_COLLISIONS) {
-      return { stop: `every work-branch name from ${JSON.stringify(wanted)} through ${JSON.stringify(`${wanted}-${MAX_BRANCH_COLLISIONS}`)} is already taken in ${workdir} — sweep the patient's old work branches rather than letting the runner walk further`, branch: null };
+      return { stop: refusalWords('work-branch', 'all-taken', { from: wanted, through: `${wanted}-${MAX_BRANCH_COLLISIONS}`, workdir }), branch: null };
     }
     candidate = `${wanted}-${collided + 1}`;
   }
 
   const co = await git(workdir, ['checkout', '-b', candidate]);
   if (!co.ok) {
-    return { stop: `could not create the work branch ${JSON.stringify(candidate)} in ${workdir}: ${co.err}`, branch: null };
+    return { stop: refusalWords('work-branch', 'cannot-create', { name: candidate, workdir, err: co.err }), branch: null };
   }
   return { stop: null, branch: candidate, created: true, resumed: false, from, base, repo, collided };
 }

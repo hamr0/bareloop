@@ -12,6 +12,7 @@ import {
 } from './ticketmcp.js';
 import { parseTicketList, isTicketNumber, TICKET_MAX } from './ticketshape.js';
 import { appendSeen, queueOf, readSeen } from './triggerfiles.js';
+import { refusalWords, endNothingChanged } from './refusalwords.js';
 
 /** A look every 15 minutes, fixed (item 8). */
 export const TICKET_LOOK_MS = 15 * 60_000;
@@ -34,8 +35,8 @@ export function reasonFor(prev, cur, watch) {
   const r = [];
   if (watch.includes('state') && prev.state !== cur.state) r.push(`state ${prev.state}→${cur.state}`);
   if (watch.includes('labels')) {
-    for (const l of cur.labels) if (!prev.labels.includes(l)) r.push(`label added: ${l}`);
-    for (const l of prev.labels) if (!cur.labels.includes(l)) r.push(`label removed: ${l}`);
+    for (const l of cur.labels) if (!prev.labels.includes(l)) r.push(refusalWords('ticket-look', 'label-added', { label: l }));
+    for (const l of prev.labels) if (!cur.labels.includes(l)) r.push(refusalWords('ticket-look', 'label-removed', { label: l }));
   }
   return r.join('; ');
 }
@@ -54,34 +55,34 @@ export async function lookTickets({
 }) {
   const parsed = parseTicketList(listUrl);
   if (!parsed.ok) return parsed;
-  if (parsed.kind !== 'issue') return { ok: false, error: `${listUrl} is a pull request list; the new-ticket look reads an issues list` };
+  if (parsed.kind !== 'issue') return { ok: false, error: refusalWords('ticket-look', 'pull-list', { url: listUrl }) };
   const { owner, repo } = parsed;
   const { server } = mcp;
   const tool = mcp.tool ?? LOOK_TOOL;
   const { file: configPath, remote } = configForServer(server, explicitConfig);
-  if (!discoverServers([configPath]).has(server)) return { ok: false, error: `${server} is not in ~/.mcp.json` };
+  if (!discoverServers([configPath]).has(server)) return { ok: false, error: refusalWords('ticket-line', 'not-in-config', { server }) };
   if (remote) return { ok: false, error: remoteRefusal(server) };
   const first = seen === null;
   let bridge;
   try {
     bridge = await createMCPBridge({ configPaths: [configPath], ...mcpStartOpts(), timeout: timeoutMs, callTimeout: timeoutMs, confirmServer: () => true, allow: { [server]: [tool] } });
     const failed = bridge.errors.find((/** @type {any} */ e) => e.server === server);
-    if (failed) return { ok: false, error: `${server} did not start: ${firstLine(failed.error)}` };
-    if (bridge.missing?.[0]) return { ok: false, error: `${server} does not offer ${bridge.missing[0].tool}` };
+    if (failed) return { ok: false, error: refusalWords('ticket-mcp', 'not-started', { server, why: firstLine(failed.error) }) };
+    if (bridge.missing?.[0]) return { ok: false, error: refusalWords('ticket-mcp', 'not-offered', { server, tool: bridge.missing[0].tool, pullNote: false }) };
     const list = bridge.tools.find((/** @type {any} */ t) => t.name === mcpToolName(server, tool));
-    if (!list) return { ok: false, error: `${server} does not offer ${tool}` };
+    if (!list) return { ok: false, error: refusalWords('ticket-mcp', 'not-offered', { server, tool, pullNote: false }) };
 
     /** @param {Record<string, unknown>} args @returns {Promise<{issues: any[], pageInfo?: any}|{error: string}>} one page; a page with no list is asked for once more (F103) */
     const page = async (args) => {
-      let cause = 'no ticket list in the answer';
+      let cause = refusalWords('ticket-look', 'no-list', {});
       for (let n = 0; n < 2; n++) {
         let text;
-        try { text = textOf(await list.execute(args)); } catch (e) { cause = `${server}: ${tool} failed: ${firstLine(e)}`; continue; }
-        if (isDeviceLogin(text)) return { error: 'GitHub token unavailable — is pass locked?' };
+        try { text = textOf(await list.execute(args)); } catch (e) { cause = refusalWords('ticket-mcp', 'tool-failed', { server, tool, why: firstLine(e) }); continue; }
+        if (isDeviceLogin(text)) return { error: refusalWords('ticket-mcp', 'no-token', {}) };
         let o;
         try { o = JSON.parse(text); } catch { o = null; }
         if (o && Array.isArray(o.issues)) return o;
-        cause = text.trim() === '' ? 'no ticket list in the answer (it was empty)' : `no ticket list in the answer: ${firstLine(text)}`;
+        cause = text.trim() === '' ? refusalWords('ticket-look', 'no-list-empty', {}) : refusalWords('ticket-look', 'no-list-text', { text: firstLine(text) });
         if (/^\S*Could not|error/i.test(text)) break; // an error text will not change by asking again
       }
       return { error: cause };
@@ -108,7 +109,7 @@ export async function lookTickets({
       const r = await page(args);
       if ('error' in r) return { ok: false, error: r.error };
       pages++;
-      if (pages === 1 && r.issues.length === 0) return { ok: false, error: `the list at ${listUrl} came back empty; an empty list is unreadable, not "no new tickets"` };
+      if (pages === 1 && r.issues.length === 0) return { ok: false, error: refusalWords('ticket-look', 'list-empty', { url: listUrl }) };
       let lowest = Infinity;
       for (const i of r.issues) {
         const n = i.number;
@@ -131,7 +132,7 @@ export async function lookTickets({
       if (first && (cut === undefined || lowest <= cut)) break;
       const done = (hitSeen || lowest <= maxSeen) && (watch.length === 0 || stillNeeded.size === 0 || lowest < oldestTracked);
       if (done || !r.pageInfo?.hasNextPage || !r.pageInfo?.endCursor) break;
-      if (pages >= MAX_PAGES) return { ok: false, error: `more than ${MAX_PAGES} pages of new tickets in one look` };
+      if (pages >= MAX_PAGES) return { ok: false, error: refusalWords('ticket-look', 'too-many-pages', { max: MAX_PAGES }) };
       after = r.pageInfo.endCursor;
     }
     return {
@@ -165,7 +166,7 @@ export const hasBaseline = (ledger, sig) => readSeen(ledger, sig).some((r) => r.
  */
 export function lookProblemOf(rows) {
   const last = /** @type {any[]} */ (rows).findLast((r) => r.kind === 'unreadable' || r.kind === 'looked' || r.kind === 'baseline' || r.kind === 'arrived');
-  return last?.kind === 'unreadable' ? { at: last.at, why: String(last.why ?? 'it could not read the list') } : null;
+  return last?.kind === 'unreadable' ? { at: last.at, why: String(last.why ?? refusalWords('ticket-look', 'unreadable', {})) } : null;
 }
 
 /**
@@ -184,7 +185,7 @@ export function recordLook(ledger, sig, look, at) {
     return { arrived: [], unreadable: look.error };
   }
   // a look that read, after one that could not: one `looked` row ends the problem even when nothing is new; ticket numbers over the cap were ignored by the look, ONE reason is recorded on the same row
-  const note = look.ignored?.length ? `ignored ${look.ignored.length} ticket number${look.ignored.length === 1 ? '' : 's'} over ${TICKET_MAX.toLocaleString('en-US')}: ${look.ignored.slice(0, 5).join(', ')}` : null;
+  const note = look.ignored?.length ? refusalWords('ticket-look', 'ignored', { count: look.ignored.length, max: TICKET_MAX.toLocaleString('en-US'), numbers: look.ignored.slice(0, 5).join(', ') }) : null;
   if (note !== null || lookProblemOf(readSeen(ledger, sig))) appendSeen(ledger, /** @type {any} */ ({ id: `looked:${at}`, kind: 'looked', sha: `looked:${at}`, name: '', size: 0, at, ...(note !== null ? { why: note } : {}) }), sig);
   const arrived = [];
   if (look.first) {
@@ -234,7 +235,7 @@ export const recordTicketRan = (ledger, sig, item, at) => appendSeen(ledger, { i
  */
 export function recordAnyway(ledger, sig, a, at) {
   const rows = readSeen(ledger, sig);
-  if (queueOf(rows).some((q) => /** @type {any} */ (q).number === a.number)) return { ok: false, say: `Ticket #${a.number} is already queued. Nothing more was queued.` };
+  if (queueOf(rows).some((q) => /** @type {any} */ (q).number === a.number)) return { ok: false, say: endNothingChanged(refusalWords('ticket-look', 'already-queued', { number: a.number })) };
   const n = rows.filter((r) => r.kind === 'arrived' && /** @type {any} */ (r).number === a.number).length;
   const watch = lastSeen(ledger, sig).get(a.number);
   appendSeen(ledger, /** @type {any} */ ({

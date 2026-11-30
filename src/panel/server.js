@@ -32,11 +32,12 @@ import {
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
-  dirname, join, basename, relative, isAbsolute, sep,
+  dirname, join, basename, relative,
 } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readRunList, readNeedsRemovals, DIED_MTIME_MS, runIsAlive, atMs, runNumbers, runNameOf } from '../runlist.js';
+import { readRunList, readNeedsRemovals, DIED_MTIME_MS, runIsAlive, atMs, newestFirst, runNumbers, runNameOf, legOf } from '../runlist.js';
 import { checkExportable } from '../runexport.js';
+import { relEscapes } from '../movefile.js';
 import { sourceNearSpine, signedSpecForRun } from '../runfiles.js';
 import { readManifestDestination } from '../source.js';
 import { webFetchState } from '../source.js';
@@ -44,15 +45,16 @@ import { isWebUrl } from '../pagefetch.js';
 import { jobTypeLine, sourceOf } from '../sourcedefaults.js';
 import { rangeTokens } from '../rangereview.js';
 import { draftingPartFor, sessionDirForRow, readDraftSteps, readDraftLedger, mmss, stepped } from '../draftspend.js';
-import { readingOfQuestion, isAgree } from '../pagemap.js';
+import { isAgree } from '../pagemap.js';
+import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduledWords, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS, withResume, panelMoney2 } from '../refusalwords.js';
 import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
 } from '../replayio.js';
-import { summarizeForAllLine, auditWindowsOf, replayRun } from '../replay.js';
-import { legsOf, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
+import { summarizeForAllLine, auditWindowsOf, replayRun, duration } from '../replay.js';
+import { stampMs, legsOf, latestJobStart, firstJobStart, readSpine, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
 import { chainSpend } from '../ledger.js';
 import { runBehaviour, writesBlocked } from '../behaviour.js';
-import { SPEND_RECORD_TYPES, floorsFromRecords } from '../ledger.js';
+import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, floorsFromRecords, spendRoundsIn } from '../ledger.js';
 import { jobSpecHash, workflowKey, flowTypeOf, FLOW_TYPE_LABELS } from '../job.js';
 import { attachMemos, learningsHanded, attachLearnings } from './handed.js';
 import { confirmProtections } from '../authorflow.js';
@@ -61,12 +63,10 @@ import { buildJobGrid } from './jobgrid.js';
 import { TICKET_LOOK_MS } from '../triggertickets.js';
 import { createStarter } from './schedulestart.js';
 import { createScheduler } from './scheduler.js';
-import {
-  catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduleSignFor, scheduledWords, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS,
-} from '../schedulewords.js';
 import { doorWaiting, heldScheduled } from '../reviewdoor.js';
-import { createAuthorRoutes, mintToken, checkHostGuard, panelMoney2 } from './authorroutes.js';
+import { createAuthorRoutes, mintToken, checkHostGuard } from './authorroutes.js';
 import { createRunRoutes } from './runroutes.js';
+import { clockOf, clockFnOf } from '../clockof.js';
 import { createImportRoutes, readImports, bundleStatus, IMPORT_CHANGED_LINE } from './importroutes.js';
 import { parseImportedRunId, safeSpinePath, spineStartedAt } from './importrun.js';
 import { checkBundleDeps, resolveBundleSpec } from '../bundle.js';
@@ -78,7 +78,7 @@ import { resolveProvider } from '../providers.js';
 import { readResume, checkpointAgeGate, CHECKPOINT_OUTCOMES } from '../reuse.js';
 import { checkTimeoutWords } from '../kinds.js';
 import {
-  statusFor, partStatusFor, attemptStatusFor, GOAL_MET_LINE, doorViewOf, ACTOR_MARKER, DOOR_WORDS, isReusableGreen, STATUS, NOT_REACHED,
+  statusFor, partStatusFor, attemptStatusFor, GOAL_MET_LINE, doorViewOf, ACTOR_MARKER, DOOR_WORDS, isReusableGreen, STATUS, NOT_REACHED, scheduleSignFor,
 } from './status.js';
 import { thinkingJobText } from '../thinking.js';
 import { ticketFilterWords } from '../ticketfilter.js';
@@ -86,13 +86,13 @@ import { filterUnsure } from '../ticketlabels.js';
 import { sheetRowsOf, sheetFoundLine } from '../sheetrows.js';
 import { shapePartOf, SHAPE_TRUTH_WORDS } from '../shaperows.js';
 import { shapeResultModel } from '../shaperesult.js';
-import { checksOf as readChecks, outputOf as readOutput, fileState } from '../runread.js';
+import { checksOf as readChecks, outputOf as readOutput, fileState, rubricStagesOf } from '../runread.js';
 import { judgedFilesOf, stepFileRel, proseNotCheckedItems, carriesOneList, checksOfClose } from '../rubricstep.js';
 import { lineRules } from '../jobline.js';
 import { factPartOf, factSentence, ruleWords, moneyAs, quotedWords } from '../facts.js';
 import { createSettingsRoutes } from './settingsroutes.js';
 import { planFromSpec, auditChecksOf } from './jobplan.js';
-import { stageQuestionsByName } from '../stagewords.js';
+import { sendJson } from './http.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -224,6 +224,7 @@ export { DIED_MTIME_MS };
  * @returns {string}
  */
 function describeLastRecord(r) {
+  // the three-type test below is the LABEL idea (any model-call record, incl. the unpriced `worker-turn`), not ACCOUNTED_ROUND_TYPES or SPEND_RECORD_TYPES
   if (!r || typeof r !== 'object') return 'nothing (no record at all)';
   const type = typeof r.type === 'string' ? r.type : 'unknown';
   if (type === 'worker-round' || type === 'worker-turn' || type === 'judge-round') {
@@ -324,27 +325,11 @@ function deriveDeath(row, records, outcome) {
   const last = withTs.length ? withTs[withTs.length - 1] : null;
   const when = last ? formatTimestamp(last.ts) : 'an unknown time';
   const lastThing = `${describeLastRecord(last)} at ${when}`;
-  const why = `died — no ending was recorded (killed, crashed, or the machine slept). Last thing it did: ${lastThing}.`;
+  const why = refusalWords('run-died', 'why', { lastThing });
 
   return {
     died: true, why, lastThing, ...floors,
   };
-}
-
-/**
- * `duration()`'s own local twin (replay.js keeps its copy private) — used
- * ONLY for the died-row "at least …" wall figure, so this formatting can
- * never silently drift from the row's own normal wall column shape (`6m08s`).
- * @param {number} ms
- * @returns {string}
- */
-function formatDurationMs(ms) {
-  const s = ms / 1000;
-  if (s < 60) return `${s.toFixed(1)}s`;
-  let m = Math.floor(s / 60);
-  let rem = Math.round(s - m * 60);
-  if (rem === 60) { m += 1; rem = 0; }
-  return `${m}m${String(rem).padStart(2, '0')}s`;
 }
 
 /**
@@ -367,25 +352,24 @@ function formatDurationMs(ms) {
  *   draftSpentUsd: number|null, draftSpendComplete: boolean|null, wallUsedMs: number|null}|{ok: false, why: string}}
  */
 export function resumePlanFor(row, records) {
-  if (runIsAlive(row)) return { ok: false, why: 'it is still running' };
+  if (runIsAlive(row)) return { ok: false, why: refusalWords('resume-plan', 'running', {}) };
   // P5-R: a resumed run is one file of several legs. What may be resumed again is the LATEST leg, under the spec
   // THAT leg ran with (its `job-start.specHash` — a leg resumed under raised caps carries the re-signed hash), so
   // resume #2 is offered under the latest signed caps, never the first leg's.
-  const legs = legsOf(records);
-  const jobStart = (legs.findLast((l) => l.jobStart !== null) ?? null)?.jobStart ?? null;
-  if (!jobStart) return { ok: false, why: 'its log has no start record' };
+  const jobStart = latestJobStart(records);
+  if (!jobStart) return { ok: false, why: refusalWords('resume-plan', 'no-start', {}) };
   const dead = readResume(records, { direct: true, resumableOutcomes: CHECKPOINT_OUTCOMES });
-  if (!dead.started) return { ok: false, why: 'its log has no start record' };
-  if (dead.greened) return { ok: false, why: 'it already met its goal' };
-  if (dead.ended) return { ok: false, why: 'it ended with an answer, not a stop' };
-  if (!dead.restart) return { ok: false, why: 'it never opened an attempt to continue' };
+  if (!dead.started) return { ok: false, why: refusalWords('resume-plan', 'no-start', {}) };
+  if (dead.greened) return { ok: false, why: refusalWords('resume-plan', 'greened', {}) };
+  if (dead.ended) return { ok: false, why: refusalWords('resume-plan', 'ended', {}) };
+  if (!dead.restart) return { ok: false, why: refusalWords('resume-plan', 'no-attempt', {}) };
   const age = checkpointAgeGate(records);
-  if (!age.ok) return { ok: false, why: String(age.detail ?? 'its checkpoint has expired') };
+  if (!age.ok) return { ok: false, why: String(age.detail ?? refusalWords('resume-plan', 'expired', {})) };
   const near = sourceNearSpine(row.spine);
-  if (!near.specPath) return { ok: false, why: 'the signed job file is not beside this run' };
+  if (!near.specPath) return { ok: false, why: refusalWords('resume-plan', 'no-spec', {}) };
   // P6 item 1: a worktree run resumes IN its worktree — a folder that is gone is a resume the engine would refuse
   const wt = worktreeOfRun(row, records);
-  if (wt && !wt.exists) return { ok: false, why: `its worktree folder ${wt.folder} is gone` };
+  if (wt && !wt.exists) return { ok: false, why: refusalWords('resume-plan', 'worktree-gone', { folder: wt.folder }) };
   const dir = dirname(near.specPath);
   /** @type {string[]} */
   let names = [];
@@ -412,7 +396,7 @@ export function resumePlanFor(row, records) {
       wallUsedMs: typeof dead.restart.priorWallMs === 'number' && Number.isFinite(dead.restart.priorWallMs) ? dead.restart.priorWallMs : null,
     };
   }
-  return { ok: false, why: 'no signed job file beside this run matches the hash it ran under' };
+  return { ok: false, why: refusalWords('resume-plan', 'no-matching-spec', {}) };
 }
 
 /**
@@ -439,14 +423,14 @@ export function legDividersFor(spineRecords, parts) {
     // the kind of ending comes from the owner (src/legs.js endOf); only the sentence is spelled here
     const e = endOf({ leg: { outcome: a === 'died' || a === null ? null : a, records: [] }, cutBy: 'leg' });
     let stopped;
-    if (e.end === 'capped-money') stopped = `money cap reached (${money})`;
-    else if (e.end === 'capped-time') stopped = 'time cap reached';
+    if (e.end === 'capped-money') stopped = refusalWords('leg-stop', 'money-cap', { money });
+    else if (e.end === 'capped-time') stopped = refusalWords('leg-stop', 'time-cap', {});
     else if (e.end === 'provider') stopped = END_WORDS.provider;
-    else if (e.end === 'check-timeout') stopped = 'your tests did not finish';
-    else if (e.end === 'stalled') stopped = 'a step stopped making progress';
-    else if (e.end === 'stopped') stopped = 'you stopped it';
-    else if (a === 'hitl-pause') stopped = 'paused for a decision';
-    else if (e.end === 'died') stopped = 'no ending was recorded';
+    else if (e.end === 'check-timeout') stopped = refusalWords('leg-stop', 'tests', {});
+    else if (e.end === 'stalled') stopped = refusalWords('leg-stop', 'stalled', {});
+    else if (e.end === 'stopped') stopped = refusalWords('leg-stop', 'you-stopped', {});
+    else if (a === 'hitl-pause') stopped = refusalWords('leg-stop', 'paused', {});
+    else if (e.end === 'died') stopped = refusalWords('leg-stop', 'no-ending', {});
     else stopped = String(a);
     const at = typeof l.start?.at === 'string' ? l.start.at : (typeof l.start?.ts === 'string' ? l.start.ts : null);
     const hasParts = parts.some((p) => typeof p.leg === 'number' && p.leg === l.leg);
@@ -562,6 +546,11 @@ function withReuseAction(ended) {
   return { ...ended, actions: [...ended.actions, { id: 'reuse', label: 'Reuse workflow' }] };
 }
 
+/** the spend and the cap a money-cap ending names, when the run recorded both @param {any} summary @returns {{spent?: string, budget?: string}} */
+function capFacts(summary) {
+  return typeof summary.spentUsd === 'number' && typeof summary.budgetUsd === 'number' ? { spent: panelMoney2(summary.spentUsd), budget: panelMoney2(summary.budgetUsd) } : {};
+}
+
 /** @param {any} summary @param {any} death @param {any} o */
 function endedBase(summary, death, o) {
   const resumeOk = !!(o.resume && o.resume.ok);
@@ -576,15 +565,15 @@ function endedBase(summary, death, o) {
     return s.length > 120 ? `${s.slice(0, 120)}…` : s;
   };
   /** a resumable ending whose Resume the engine would refuse: say so, never offer the button */
-  const resumeOr = (/** @type {string} */ okNext) => ({ next: resumeOk ? okNext : `Resume is not available for this run${o.resume && o.resume.why ? ` (${o.resume.why})` : ''}. ${CHANGE}` });
+  const resumeOr = (/** @type {string} */ okNext) => ({ next: resumeOk ? okNext : `${refusalWords('resume-plan', 'unavailable', { why: o.resume && o.resume.why ? o.resume.why : '' })} ${CHANGE}` });
   /** the same, for a two-step ending: rows when the engine would accept the resume, else the one "not available" sentence */
   const resumeRows = (/** @type {[string, string][]} */ rows) => (resumeOk ? splitNext(rows) : resumeOr(''));
 
   if (death.died) {
     return {
-      reason: `Stopped with no ending recorded${death.lastThing ? ` (last thing it did: ${death.lastThing})` : ''}.`,
+      reason: refusalWords('run-died', 'why', { lastThing: death.lastThing }),
       ...resumeOr('Resume.'),
-      line: resumeOk ? 'no ending recorded — resume' : 'no ending recorded',
+      line: withResume(refusalWords('run-line', 'no-ending', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
@@ -598,14 +587,10 @@ function endedBase(summary, death, o) {
   // (`badCall`), so the sentence names what the model did instead of the raw code
   const refused = esc?.badCall;
   if (refused && typeof refused === 'object' && typeof refused.param === 'string' && (outcome === 'interpreter-red' || outcome === 'escalated')) {
-    const what = `${refused.param} of ${refused.tool ?? 'a tool'}`;
-    const how = refused.kind === 'arg-missing'
-      ? `leaving out the ${what}`
-      : `sending the ${what} as ${refused.got === 'object' || refused.got === 'array' ? `a JSON ${refused.got}` : `a ${refused.got ?? 'wrong type'}`}${refused.expected ? ` instead of ${/^[aeiou]/.test(refused.expected) ? 'an' : 'a'} ${refused.expected}` : ''}`;
     return {
-      reason: `The model kept ${how}, and the tool refused it every time, so the step stopped.`,
+      reason: refused.kind === 'arg-missing' ? refusalWords('run-ended', 'arg-missing', { param: refused.param, tool: refused.tool }) : refusalWords('run-ended', 'arg-wrong', { param: refused.param, tool: refused.tool, got: refused.got, expected: refused.expected }),
       next: CHANGE,
-      line: 'tool call refused',
+      line: refusalWords('run-line', 'tool-refused', {}),
       actions: [],
     };
   }
@@ -620,27 +605,25 @@ function endedBase(summary, death, o) {
     // the kind of ending comes from the owner (src/legs.js endOf): a money cap, the strike ladder, a time cap, a provider failure
     const e = endOf({ own: { green: false, outcome }, trip: { category: cat }, legCap: capKindOf({ outcome, category: cat, moneyHalt: o.moneyHalt }) });
     if (e.end === 'capped-money') {
-      const money = typeof summary.spentUsd === 'number' && typeof summary.budgetUsd === 'number'
-        ? ` (${panelMoney2(summary.spentUsd)} of ${panelMoney2(summary.budgetUsd)})` : '';
       return {
-        reason: `Money cap reached${money}.`, next: CHANGE, line: 'money cap', actions: [],
+        reason: refusalWords('run-ended', 'money-cap', { ...capFacts(summary) }), next: CHANGE, line: refusalWords('run-line', 'money-cap', {}), actions: [],
       };
     }
     if (e.ladder && typeof strikes === 'number' && typeof limit === 'number') {
       return {
-        reason: `The fix loop stopped improving (${strikes} of ${limit} tries, no check got better).`,
+        reason: refusalWords('run-ended', 'fix-loop', { strikes, limit }),
         next: CHANGE,
-        line: 'stopped improving',
+        line: refusalWords('run-line', 'stopped-improving', {}),
         actions: [],
       };
     }
     if (e.end === 'capped-time') {
-      return { reason: 'Time cap reached.', next: CHANGE, line: 'time cap', actions: [] };
+      return { reason: refusalWords('run-ended', 'time-cap', {}), next: CHANGE, line: refusalWords('run-line', 'time-cap', {}), actions: [] };
     }
     if (e.end === 'provider') {
       const d = detailOf(summary.stopReason);
       return {
-        reason: `The model provider failed${d ? ` (${d})` : ''}.`, next: CHANGE, line: 'the model provider failed', actions: [],
+        reason: refusalWords('run-ended', 'provider', { detail: d }), next: CHANGE, line: refusalWords('run-line', 'provider-failed', {}), actions: [],
       };
     }
   }
@@ -651,9 +634,9 @@ function endedBase(summary, death, o) {
       // (withReuseAction adds it) and is told to change the job
       const earned = isReusableGreen(outcome);
       return {
-        reason: 'Goal met, but the output could not be delivered.',
+        reason: refusalWords('run-ended', 'not-delivered', {}),
         ...(earned ? splitNext([['fix the destination:', 'the Destination'], ['then:', 'press Reuse workflow']]) : { next: CHANGE }),
-        line: `${GOAL_MET_LINE} — not delivered`,
+        line: refusalWords('run-line', 'not-delivered', { goalMet: GOAL_MET_LINE }),
         actions: earned ? REUSE : [],
       };
     }
@@ -663,29 +646,27 @@ function endedBase(summary, death, o) {
     return { reason: 'Goal met.', next: 'Nothing to do.', line: GOAL_MET_LINE, actions: REUSE };
   }
   if (outcome === 'cap-halt') {
-    const money = typeof summary.spentUsd === 'number' && typeof summary.budgetUsd === 'number'
-      ? ` (${panelMoney2(summary.spentUsd)} of ${panelMoney2(summary.budgetUsd)})` : '';
     return {
-      reason: `Money cap reached${money}.`,
+      reason: refusalWords('run-ended', 'money-cap', { ...capFacts(summary) }),
       ...resumeRows([['raise the cap:', 'Cap $ on the Chat card'], ['then:', 'press Resume']]),
-      line: resumeOk ? 'money cap — resume' : 'money cap',
+      line: withResume(refusalWords('run-line', 'money-cap', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
   if (outcome === 'wall-halt') {
     return {
-      reason: 'Time cap reached.',
+      reason: refusalWords('run-ended', 'time-cap', {}),
       ...resumeRows([['raise the time:', 'Time cap (min) on the Chat card'], ['then:', 'press Resume']]),
-      line: resumeOk ? 'time cap — resume' : 'time cap',
+      line: withResume(refusalWords('run-line', 'time-cap', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
   if (outcome === 'stopped') {
     // P5 item 5: the PERSON ended the leg (Stop). Nothing failed; the finished steps stand.
     return {
-      reason: 'You stopped it.',
+      reason: refusalWords('run-ended', 'you-stopped', {}),
       ...resumeOr('Resume.'),
-      line: resumeOk ? 'you pressed Stop — resume' : 'you pressed Stop',
+      line: withResume(refusalWords('leg-stop', 'you-stopped', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
@@ -694,24 +675,24 @@ function endedBase(summary, death, o) {
     return {
       reason: checkTimeoutWords(esc?.limitMs),
       ...resumeOr('Resume.'),
-      line: resumeOk ? 'tests did not finish — resume' : 'tests did not finish',
+      line: withResume(refusalWords('leg-stop', 'tests', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
   if (outcome === 'provider-red') {
     const d = detailOf(summary.stopReason);
     return {
-      reason: `The model provider failed${d ? ` (${d})` : ''}.`,
+      reason: refusalWords('run-ended', 'provider', { detail: d }),
       ...resumeOr('Resume.'),
-      line: resumeOk ? 'the model provider failed — resume' : 'the model provider failed',
+      line: withResume(refusalWords('run-line', 'provider-failed', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
   if (outcome === 'step-stalled') {
     return {
-      reason: 'A step stopped making progress.',
+      reason: refusalWords('run-ended', 'stalled', {}),
       ...resumeRows([['resume:', 'press Resume'], ['or change the job:', 'press Reuse workflow']]),
-      line: resumeOk ? 'step stalled — resume' : 'step stalled',
+      line: withResume(refusalWords('run-line', 'step-stalled', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
@@ -719,34 +700,34 @@ function endedBase(summary, death, o) {
   // provider's fault and not "the checks said no" (the engine files it as a plan-red escalation with cause 'truncated')
   if (outcome === 'plan-red' && esc?.cause === 'truncated' && esc?.phase === 'replan') {
     return {
-      reason: 'The replan answer was cut off at its length limit, so no new plan came back.',
+      reason: refusalWords('run-ended', 'replan-cut', {}),
       next: CHANGE,
-      line: 'replan cut off',
+      line: refusalWords('run-line', 'replan-cut', {}),
       actions: [],
     };
   }
   if (GOAL_NOT_MET.has(outcome)) {
     const d = detailOf(summary.stopReason);
     return {
-      reason: `Goal not met — the checks said no${d ? ` (${d})` : ''}.`,
+      reason: refusalWords('run-ended', 'goal-not-met', { detail: d }),
       next: CHANGE,
-      line: 'checks said no',
+      line: refusalWords('run-line', 'checks-said-no', {}),
       actions: [],
     };
   }
   if (outcome === 'close-red') {
     return {
-      reason: 'The check itself broke (instrument fault), not your goal.',
+      reason: refusalWords('run-ended', 'check-broke', {}),
       next: CHANGE,
-      line: 'check broke',
+      line: refusalWords('run-line', 'check-broke', {}),
       actions: [],
     };
   }
   // the raw engine detail is never shown here (it can name retired surfaces); the code is enough
   return {
-    reason: `Stopped before or outside the work (code: ${outcome}).`,
+    reason: refusalWords('run-ended', 'other', { code: outcome }),
     next: CHANGE,
-    line: 'stopped before the work',
+    line: refusalWords('run-line', 'before-work', {}),
     actions: [],
   };
 }
@@ -815,14 +796,24 @@ function lastRecordTs(/** @type {any[]} */ records) {
 }
 
 /**
+ * When the run's latest leg ended (its `job-end` stamp), else, for a died run, when it went quiet; null otherwise. The ONE spelling of the
+ * time a run "stopped at" (the list row, the Ended line, the Needs-you state).
+ * @param {any[]} records raw parsed spine records @param {{died: boolean}} death
+ * @returns {string|null}
+ */
+function stoppedAtOf(records, death) {
+  return currentLegView(records)?.endedTs ?? (death.died ? lastRecordTs(records) : null);
+}
+
+/**
  * A live run's plain "why" for the runs list: `step N of M` (the step it is on, of the plan's steps), or null while no plan is accepted yet
  * (the card then says only `running`). Same words the Run tab's header uses.
  * @param {any[]} records @param {any} summary
  * @returns {string|null}
  */
 function liveStepWhy(records, summary) {
-  const plan = records.findLast((r) => r && r.type === 'plan-accepted');
-  const total = Array.isArray(plan?.plan?.steps) ? plan.plan.steps.length : 0;
+  const plan = legsOf(records).at(-1)?.plan ?? null;
+  const total = Array.isArray(plan?.steps) ? plan.steps.length : 0;
   if (total === 0) return null;
   const done = new Set((summary.steps ?? []).filter((/** @type {any} */ u) => u && u.outcome !== null && u.outcome !== undefined && !u.stopReason).map((/** @type {any} */ u) => u.id)).size;
   return `step ${Math.min(done + 1, total)} of ${total}`;
@@ -838,7 +829,7 @@ function endedForRow(row, records, summary, death, withWorktree = false, /** @ty
   const ended = endedFor(summary, death, {
     resume,
     moneyHalt,
-    destinationRefused: refused ? String(refused.detail ?? refused.code ?? 'the destination refused it') : null,
+    destinationRefused: refused ? String(refused.detail ?? refused.code ?? refusalWords('run-row', 'destination-refused', {})) : null,
     worktree: withWorktree ? worktreeOfRun(row, records) : null,
     exportName,
   });
@@ -922,7 +913,7 @@ function refusedStub(row, words, outcome = 'refused-before-start', reuseOffered 
 
 /** the plain words of a run that settled as "refused before start" (leg 1), or null @param {any[]} events @param {{runid: string}} row */
 function refusalWordsOf(events, row) {
-  const e = events.find((x) => x && x.type === 'settled' && x.runid === row.runid && x.reason === 'refused before start' && !(x.leg > 1));
+  const e = events.find((x) => x && x.type === 'settled' && x.runid === row.runid && x.reason === 'refused before start' && legOf(x) === 1);
   return e && typeof e.words === 'string' && e.words !== '' ? e.words : null;
 }
 
@@ -931,7 +922,7 @@ function refusalWordsOf(events, row) {
  * @param {any[]} events @param {{runid: string}} row
  */
 function skipWordsOf(events, row) {
-  const e = events.find((x) => x && x.type === 'settled' && x.runid === row.runid && x.reason === 'skipped' && !(x.leg > 1));
+  const e = events.find((x) => x && x.type === 'settled' && x.runid === row.runid && x.reason === 'skipped' && legOf(x) === 1);
   return e && typeof e.words === 'string' && e.words !== '' ? e.words : null;
 }
 
@@ -943,7 +934,7 @@ function skipWordsOf(events, row) {
  */
 export function neverRanPlan(events, row) {
   if (existsSync(row.spine)) return false;
-  return events.some((x) => x && x.type === 'settled' && x.runid === row.runid && !(x.leg > 1)
+  return events.some((x) => x && x.type === 'settled' && x.runid === row.runid && legOf(x) === 1
     && (x.reason === 'refused before start' || x.reason === 'skipped') && x.spentUsd === 0 && x.spendComplete !== false);
 }
 
@@ -990,7 +981,7 @@ function summarizeRow(row, nowMs = Date.now(), removals = undefined, events = []
   let rawRecords;
   try {
     summary = replayOne(row.spine, { skipAudit: true });
-    rawRecords = parseJsonl(row.spine).records;
+    rawRecords = readSpine(row.spine, 'view').records;
   } catch (e) {
     return {
       runid: row.runid, job: row.job, at: row.at, via: row.via, fileMissing: false, readError: String(/** @type {Error} */ (e).message),
@@ -1002,7 +993,7 @@ function summarizeRow(row, nowMs = Date.now(), removals = undefined, events = []
   const { ended, status, resume } = endedForRow(row, rawRecords, summary, death);
   // P9 v2: the server decides every state the runs list draws (the page works out nothing).
   const live = !death.died && (summary.outcome === null || summary.outcome === undefined) && runIsAlive(row);
-  const stoppedAt = live ? null : (currentLegView(rawRecords)?.endedTs ?? (death.died ? lastRecordTs(rawRecords) : null));
+  const stoppedAt = live ? null : stoppedAtOf(rawRecords, death);
   const legs = legsOf(rawRecords);
   const priorWall = legs.length <= 1 ? { ms: 0, complete: true } : legsWallMs(legs.slice(0, -1));
   const liveStart = live ? legs.at(-1)?.startMs ?? null : null;
@@ -1036,8 +1027,8 @@ function summarizeRow(row, nowMs = Date.now(), removals = undefined, events = []
     // `--all`'s CLI listing reads the same `summarizeForAllLine`, F: "do not
     // change the library's CLI output"). The panel page renders its own
     // 2-decimal text off the numeric fields below instead of this string.
-    spend: death.died ? (death.spendFloorUsd !== null ? `at least $${death.spendFloorUsd.toFixed(4)}` : 'unknown') : line.spend,
-    wall: death.died ? (death.wallFloorMs !== null ? `at least ${formatDurationMs(death.wallFloorMs)}` : 'unknown') : line.wall,
+    spend: death.died ? (death.spendFloorUsd !== null ? `at least ${panelMoney2(death.spendFloorUsd)}` : 'unknown') : line.spend,
+    wall: death.died ? (death.wallFloorMs !== null ? `at least ${duration(death.wallFloorMs)}` : 'unknown') : line.wall,
     date: typeof row.at === 'string' ? row.at.slice(0, 10) : null,
     // numeric fields for the panel's own 2-decimal render (hamr's ruling
     // 2026-09-28, "panel money 2-decimals") — `spentUsd`/`spendComplete` are
@@ -1069,7 +1060,7 @@ export function getResumeContext(runid, opts = {}) {
   const { rows } = readRunList(opts);
   const row = rows.find((r) => r && r.runid === runid);
   if (!row || !existsSync(row.spine)) return null;
-  return { row, plan: resumePlanFor(row, parseJsonl(row.spine).records) };
+  return { row, plan: resumePlanFor(row, readSpine(row.spine, 'view').records) };
 }
 
 /**
@@ -1091,14 +1082,14 @@ export function getStopContext(runid, opts = {}) {
  * The Remove-from-Needs-you route's reader (RULED 2026-10-15): the listed row and the Needs-you tag the runs list shows for it right now
  * (`summarizeRow`, the one rule). `null` when the runid is not listed.
  * @param {string} runid
- * @param {{ home?: string, now?: number }} [opts]
+ * @param {{ home?: string, now?: () => number }} [opts]
  * @returns {{row: any, needs: 'Accept'|'Resume'|null}|null}
  */
 export function getNeedsContext(runid, opts = {}) {
   const { rows } = readRunList(opts);
   const row = rows.find((r) => r && r.runid === runid);
   if (!row) return null;
-  const nowMs = typeof opts.now === 'number' ? opts.now : Date.now();
+  const nowMs = clockOf(opts);
   return { row, needs: summarizeRow(row, nowMs, readNeedsRemovals(opts)).needs ?? null };
 }
 
@@ -1129,7 +1120,7 @@ export function needsTag(resume, stoppedAt, nowMs) {
 export function summarizeJobs(rows, nowMs) {
   /** @type {Map<string, {head: any, headMs: number, act: number|null, live: boolean}>} */
   const by = new Map();
-  const ms = (/** @type {any} */ x) => { const t = typeof x === 'string' ? Date.parse(x) : NaN; return Number.isFinite(t) ? t : null; };
+  const ms = stampMs;
   for (const r of rows) {
     if (!r || typeof r.job !== 'string') continue;
     const e = by.get(r.job) ?? { head: null, headMs: -Infinity, act: null, live: false };
@@ -1166,28 +1157,28 @@ export function summarizeJobs(rows, nowMs) {
  * SAME payload by job client-side (`groupRunsByJob` in `index.html`) rather
  * than a second server-side endpoint, so the glyph/checkType mapping is
  * still computed in exactly one place.
- * @param {{ home?: string, now?: number }} [opts] `now` (ms) is injectable for the Needs-you age rule
+ * @param {{ home?: string, now?: () => number }} [opts] `now` (a function returning ms) is injectable for the Needs-you age rule
  * @returns {any[]}
  */
 export function listRuns(opts = {}) {
   const { rows, events } = readRunList(opts);
-  const nowMs = typeof opts.now === 'number' ? opts.now : Date.now();
+  const nowMs = clockOf(opts);
   const nos = runNumbers(rows);
   const removals = readNeedsRemovals(opts);
   return rows
     .map((row, index) => ({ row, index })) // index: stable tie-break, see doc above
-    .sort((a, b) => (atMs(b.row) - atMs(a.row)) || (a.index - b.index))
+    .sort((a, b) => newestFirst(a.row, b.row) || (a.index - b.index))
     .map(({ row }) => ({ ...summarizeRow(row, nowMs, removals, events), runNo: nos.get(row.runid) }));
 }
 
 /**
  * `GET /api/runs` (P9 v2 F): `{runs, jobs, limits}`. The server decides every state the left list draws — `live`, `needs`, each job's head run and
  * quiet flag, the limits — and the page works out nothing. `scheduled` is the triggers piece (PRD v1.99, T Part 7).
- * @param {{ home?: string, now?: number, schedules?: ReturnType<typeof createScheduleDoor> }} [opts]
+ * @param {{ home?: string, now?: () => number, schedules?: ReturnType<typeof createScheduleDoor> }} [opts]
  */
 export function runsListPayload(opts = {}) {
-  const nowMs = typeof opts.now === 'number' ? opts.now : Date.now();
-  const runs = listRuns({ ...opts, now: nowMs });
+  const nowMs = clockOf(opts);
+  const runs = listRuns({ ...opts, now: () => nowMs });
   const jobs = summarizeJobs(runs, nowMs);
   // T Part 7: the Scheduled section, `[{job, at, in, words, runId}]`; runId = the job's HEAD run by time (summarizeJobs), never the first in server order
   const scheduled0 = opts.schedules ? opts.schedules.listScheduled(new Map(jobs.map((j) => [j.job, j.headRunid]))) : [];
@@ -1203,7 +1194,7 @@ export function runsListPayload(opts = {}) {
 /**
  * The runs list as the panel builds it, for a caller with no panel running (the launcher header): the same `runsListPayload` over a
  * schedule door built read-only (no scheduler, no timer), so Needs you = the rows tagged `needs` + the schedules that gave up, ONE owner.
- * @param {{ home?: string, now?: number, env?: Record<string, string|undefined> }} [opts]
+ * @param {{ home?: string, now?: () => number, env?: Record<string, string|undefined> }} [opts]
  * @returns {{ runs: any[], gaveUp: any[] }}
  */
 export function runsListForCount(opts = {}) {
@@ -1248,7 +1239,7 @@ function draftingShift(row, summary, opts) {
 function findRunRow(runid, opts) {
   const imp = parseImportedRunId(runid);
   if (imp) {
-    const bundle = readImports(opts.home).find((x) => x.id === imp.importId);
+    const bundle = readImports(opts.home).rows.find((x) => x.id === imp.importId);
     const spine = bundle ? safeSpinePath(bundle.dir, imp.runid) : null;
     if (!bundle || !spine) return undefined;
     return { runid, job: bundle.job, at: spineStartedAt(spine), via: 'import', spine, patient: null };
@@ -1266,10 +1257,10 @@ function scheduleDetailFor(job, rows, nos, opts) {
   try {
     const door = /** @type {ReturnType<typeof createScheduleDoor>} */ (opts.schedules);
     let newest = null;
-    for (const r of rows) if (r && r.job === job && (newest === null || atMs(r) >= atMs(newest))) newest = r;
+    for (const r of rows) if (r && r.job === job && (newest === null || newestFirst(r, newest) <= 0)) newest = r;
     let waitingRunNo = null;
     if (newest && existsSync(newest.spine) && door.readSchedule(job) && !runIsAlive(newest)) {
-      const records = parseJsonl(newest.spine).records;
+      const records = readSpine(newest.spine, 'view').records;
       if (doorWaiting(records)) waitingRunNo = nos.get(newest.runid) ?? null;
     }
     return door.view(job, { waitingRunNo });
@@ -1296,19 +1287,13 @@ export function getAcceptContext(runid, opts = {}) {
   const row = findRunRow(runid, opts);
   if (!row || row.via === 'import') return null;
   if (!existsSync(row.spine)) return { row, live: runIsAlive(row), waiting: false, specPath: null, specHash: null };
-  const records = parseJsonl(row.spine).records;
+  const records = readSpine(row.spine, 'view').records;
   const signed = signedSpecForRun(row, records);
   return { row, live: runIsAlive(row), waiting: doorWaiting(records), specPath: signed ? signed.specPath : null, specHash: signed ? signed.specHash : null };
 }
 
 // ── PRD v1.107 Part 6: the Result tab (rubric jobs only) ─────────────────────────────────────────────────────────────────────────────
 
-
-/** @param {any} spec @returns {any[]} the signed close's rubric-step stages, in declared order */
-function rubricStagesOf(spec) {
-  const stages = Array.isArray(spec?.closeDecl?.stages) ? spec.closeDecl.stages : [];
-  return stages.filter((/** @type {any} */ s) => s && s.kind === 'rubric-step' && s.params && Number.isInteger(s.params.step));
-}
 
 
 
@@ -1324,13 +1309,13 @@ function checksReadOf(row, records, spec) {
 export const RESULT_DOOR_ASK = 'the checks passed; is this what you wanted?';
 
 /** the two sentences for a delivered file that is no longer what the run wrote (code-owned, one spelling) */
-export const RESULT_FILE_GONE = 'the saved file is gone';
-export const RESULT_FILE_CHANGED = 'the saved file changed after the run';
+export const RESULT_FILE_GONE = refusalWords('panel-reply', 'file-gone', {});
+export const RESULT_FILE_CHANGED = refusalWords('panel-reply', 'file-changed', {});
 /** the note for a plain .md saved under a new name because the name paired with its JSON was already taken (code-owned; the page types no words) @param {string} taken */
 export const RESULT_MD_RENAMED = (taken) => `saved under a new name because ${taken} was already taken`;
 /** the same two states for a red run's file, which is the last one the check read (not a delivered file) */
-export const RESULT_JUDGED_GONE = 'the file is gone';
-export const RESULT_JUDGED_CHANGED = 'the file changed after the check';
+export const RESULT_JUDGED_GONE = refusalWords('panel-reply', 'judged-gone', {});
+export const RESULT_JUDGED_CHANGED = refusalWords('panel-reply', 'judged-changed', {});
 /** what a red run's rows are, said once above them */
 export const RESULT_JUDGED_NOTE = 'a red run delivers nothing; these rows are the last file the check read';
 
@@ -1456,7 +1441,7 @@ function cellText(v) {
  * @returns {'rubric'|'generic'|null}
  */
 function resultKindOf(row, records, spec) {
-  const start = records.findLast((r) => r && r.type === 'job-start');
+  const start = latestJobStart(records);
   if (checkTypeLabel(typeof start?.verdictType === 'string' ? start.verdictType : null, row.at ?? null) === 'rubric' && rubricStagesOf(spec).length > 0) return 'rubric';
   return currentLegView(records)?.jobEnd ? 'generic' : null;
 }
@@ -1531,8 +1516,8 @@ function changedOf(out, writeScope) {
     const outside = paths.filter((p) => !inside(p));
     const allowed = prefixes.map((x) => (writeScope.includes(`${x}/**`) || writeScope.includes(`${x}/*`) ? `${x}/` : x)).join(', ');
     scopeLine = outside.length === 0
-      ? `only ${allowed} was allowed; the run wrote ${paths.length} file${paths.length === 1 ? '' : 's'}, no other.`
-      : `only ${allowed} was allowed, but the run wrote ${outside.join(', ')}.`;
+      ? refusalWords('result-scope', 'inside', { allowed, count: paths.length })
+      : refusalWords('result-scope', 'outside', { allowed, outside: outside.join(', ') });
   }
   return {
     head, files: paths.length, paths, plus, minus, edits: edits.length, anyCut, byFile: [...byPath.values()],
@@ -1746,12 +1731,12 @@ function ranOf(detail) {
  * @param {string} runid @param {any} row @param {any[]} records @param {any} spec @param {any} opts
  */
 function genericResultOf(runid, row, records, spec, opts) {
-  const start = records.findLast((r) => r && r.type === 'job-start') ?? null;
+  const start = latestJobStart(records);
   const writeScope = Array.isArray(spec?.writeScope) && spec.writeScope.every((/** @type {any} */ x) => typeof x === 'string') ? spec.writeScope : null;
   const t0 = ticketOfStart(start);
   const ticket = t0 ? { number: t0.number, title: t0.title ?? '', url: t0.url } : null;
   const detail = getRunDetailBody(runid, opts);
-  const plan = records.findLast((r) => r && r.type === 'plan-executed' && Array.isArray(r.steps)) ?? null;
+  const plan = legsOf(records).at(-1)?.planExecuted ?? null;
   const spentUsd = detail && typeof detail.spentUsd === 'number' ? detail.spentUsd : null;
   const complete = detail ? detail.spendComplete !== false : true;
   const ids = plan ? plan.steps.map((/** @type {any} */ x) => String(x?.id)) : [];
@@ -1771,7 +1756,7 @@ function genericResultOf(runid, row, records, spec, opts) {
     run: {
       spent: spentUsd === null ? 'unknown' : `${complete ? '' : 'at least '}${panelMoney2(spentUsd)}`,
       spentNote: spentUsd !== null && !complete ? 'a floor: some rounds were unpriced' : null,
-      time: detail && typeof detail.wallMs === 'number' ? formatDurationMs(detail.wallMs) : 'unknown',
+      time: detail && typeof detail.wallMs === 'number' ? duration(detail.wallMs) : 'unknown',
       steps: plan ? `${ids.length} step${ids.length === 1 ? '' : 's'}${ids.length ? ` (${ids.join(', ')})` : ''}, ${replans === 0 ? 'no replan' : `${replans} replan${replans === 1 ? '' : 's'}`}` : null,
     },
     // R8: why the run ended, in the Run tab's own words (`detail.ended.reason`): the ticket grid's opened row says it for a run that did not pass
@@ -1784,7 +1769,7 @@ function genericResultOf(runid, row, records, spec, opts) {
  * R8 (piece 10): the ticket grid of the job a run belongs to, or `null` when that job is not a Tickets job (no run of it read a ticket) or the run is unknown. ONE row per run of the job, from
  * the run list's own entry (`summarizeRow`: status, needs, money, wall, ending words), the ticket from `job-start` ({@link ticketOfStart}), the checks from {@link checksOf} and the steps from
  * the run's `plan-executed` record. The page opens a row through `GET /api/runs/:runid/result` (the generic payload, one owner): this reads no diff and no branch.
- * @param {string} runid @param {{ home?: string, now?: number, schedules?: ReturnType<typeof createScheduleDoor> }} [opts]
+ * @param {string} runid @param {{ home?: string, now?: () => number, schedules?: ReturnType<typeof createScheduleDoor> }} [opts]
  */
 export function getJobGrid(runid, opts = {}) {
   const list = readRunList(opts);
@@ -1801,31 +1786,31 @@ export function getJobGrid(runid, opts = {}) {
 function rowReadTicket(row) {
   if (Number.isInteger(row.ticket)) return true;
   if (!existsSync(row.spine)) return false;
-  try { return ticketOfStart(parseJsonl(row.spine).records.findLast((/** @type {any} */ r) => r && r.type === 'job-start')) !== null; } catch { return false; }
+  try { return ticketOfStart(latestJobStart(readSpine(row.spine, 'view').records)) !== null; } catch { return false; }
 }
 
 /**
- * @param {string} job @param {{rows: any[], events: any[]}} list @param {{ home?: string, now?: number, schedules?: ReturnType<typeof createScheduleDoor> }} opts
+ * @param {string} job @param {{rows: any[], events: any[]}} list @param {{ home?: string, now?: () => number, schedules?: ReturnType<typeof createScheduleDoor> }} opts
  */
 function ticketGridOfJob(job, list, opts) {
   const mine = list.rows.filter((r) => r && r.job === job);
   if (!mine.some((r) => rowReadTicket(r))) return null;
-  const nowMs = typeof opts.now === 'number' ? opts.now : Date.now();
+  const nowMs = clockOf(opts);
   const removals = readNeedsRemovals(opts);
   const nos = runNumbers(list.rows);
   const entries = mine.map((r) => {
     const e = summarizeRow(r, nowMs, removals, list.events);
     /** @type {any[]|null} */
     let records = null;
-    if (existsSync(r.spine)) { try { records = parseJsonl(r.spine).records; } catch { records = null; } }
-    const startRec = records ? records.findLast((/** @type {any} */ x) => x && x.type === 'job-start') : null;
+    if (existsSync(r.spine)) { try { records = readSpine(r.spine, 'view').records; } catch { records = null; } }
+    const startRec = records ? latestJobStart(records) : null;
     const t = records ? ticketOfStart(startRec) : null;
     const rc = records ? readChecks(records, null, { spec: resolveSpecForRow(r) }) : null;
     const checks = rc ? checksBoxOf(rc, resolveSpecForRow(r)) : null;
-    const plan = records ? records.findLast((/** @type {any} */ x) => x && x.type === 'plan-executed' && Array.isArray(x.steps)) : null;
+    const plan = records ? (legsOf(records).at(-1)?.planExecuted ?? null) : null;
     const status = e.status ?? { key: 'failed', ...STATUS.failed };
     return {
-      runId: r.runid, runNo: nos.get(r.runid) ?? null, at: Number.isFinite(atMs(r)) ? atMs(r) : null,
+      runId: r.runid, runNo: nos.get(r.runid) ?? null, at: atMs(r),
       statusKey: status.key, sign: status.sign, word: status.word, needs: e.needs ?? null,
       unsure: filterUnsure({ filter: startRec?.ticketFilter }),
       number: t ? t.number : (Number.isInteger(r.ticket) ? r.ticket : null), title: t ? t.title : null, url: t ? t.url : null,
@@ -1833,7 +1818,7 @@ function ticketGridOfJob(job, list, opts) {
       checks: checks ? { passed: checks.passed, total: checks.total } : null,
       spentUsd: typeof e.spentUsd === 'number' ? e.spentUsd : null, spendComplete: e.spendComplete === true, spendFloorUsd: typeof e.spendFloorUsd === 'number' ? e.spendFloorUsd : null,
       wall: typeof e.wall === 'string' && e.wall !== '' ? e.wall : null,
-      reason: typeof e.endedLine === 'string' && e.endedLine !== '' ? e.endedLine : (e.fileMissing === true ? 'the run\'s log is no longer on disk' : null),
+      reason: typeof e.endedLine === 'string' && e.endedLine !== '' ? e.endedLine : (e.fileMissing === true ? refusalWords('run-row', 'log-gone', {}) : null),
     };
   });
   let scheduleLine = null;
@@ -1846,7 +1831,7 @@ function ticketGridOfJob(job, list, opts) {
 
 /**
  * Is ticket `number` a skipped ticket of `job` that nobody has run since? The ONE check behind `POST /api/author/ticket-anyway`: the grid's own skipped row says so.
- * @param {string} job @param {number} number @param {{ home?: string, now?: number }} [opts]
+ * @param {string} job @param {number} number @param {{ home?: string, now?: () => number }} [opts]
  */
 export function isSkippedTicket(job, number, opts = {}) {
   return skippedRunOf(job, number, opts) !== null;
@@ -1855,7 +1840,7 @@ export function isSkippedTicket(job, number, opts = {}) {
 /**
  * The run id of the skipped row {@link isSkippedTicket} means (the newest one of that ticket, with Run it anyway on it), or null. The no-schedule "Run it anyway" (am3) starts from that
  * run's own saved signed job.
- * @param {string} job @param {number} number @param {{ home?: string, now?: number }} [opts]
+ * @param {string} job @param {number} number @param {{ home?: string, now?: () => number }} [opts]
  */
 export function skippedRunOf(job, number, opts = {}) {
   const list = readRunList(opts);
@@ -1877,7 +1862,7 @@ export function skippedRunOf(job, number, opts = {}) {
 export function getRunResult(runid, /** @type {{ home?: string, sessionsRoot?: string }} */ opts = {}) {
   const row = findRunRow(runid, opts);
   if (!row || row.via === 'import' || !existsSync(row.spine)) return null;
-  const records = parseJsonl(row.spine).records;
+  const records = readSpine(row.spine, 'view').records;
   const spec = resolveSpecForRow(row);
   const kind = resultKindOf(row, records, spec);
   if (kind === 'generic') return genericResultOf(runid, row, records, spec, opts);
@@ -2043,10 +2028,10 @@ const DOWNLOAD_TYPES = { '.json': 'application/json', '.md': 'text/plain', '.txt
  */
 export function getRunDownload(runid, index, opts = {}, view = false) {
   const row = findRunRow(runid, opts);
-  if (!row || row.via === 'import' || !existsSync(row.spine)) return { ok: false, code: 404, error: 'no such run' };
-  const delivered = readOutput(parseJsonl(row.spine).records, null)?.delivered ?? [];
+  if (!row || row.via === 'import' || !existsSync(row.spine)) return { ok: false, code: 404, error: refusalWords('panel-reply', 'no-such-run', {}) };
+  const delivered = readOutput(readSpine(row.spine, 'view').records, null)?.delivered ?? [];
   const i = typeof index === 'string' && /^\d{1,6}$/.test(index) ? Number(index) : -1;
-  if (i < 0 || i >= delivered.length) return { ok: false, code: 404, error: 'this run saved no such file' };
+  if (i < 0 || i >= delivered.length) return { ok: false, code: 404, error: refusalWords('panel-reply', 'no-such-file', {}) };
   const got = fileState(delivered[i]);
   if (got.state !== 'ok') return { ok: false, code: 409, error: got.state === 'gone' ? RESULT_FILE_GONE : RESULT_FILE_CHANGED };
   const name = basename(delivered[i].path);
@@ -2094,7 +2079,7 @@ function scheduleExtrasFor(runid, job, rows, events, nos, opts, view) {
         let lastWords = null;
         if (lastRow) {
           if (lastRow.kind === 'started') {
-            const mine = rows.filter((r) => r && r.job === job).sort((a, b) => atMs(b) - atMs(a)).slice(0, 25);
+            const mine = rows.filter((r) => r && r.job === job).sort(newestFirst).slice(0, 25);
             let hit = null; let fallback = null;
             for (const r of mine) {
               const rec = triggerRecordOf(r);
@@ -2130,12 +2115,15 @@ function scheduleExtrasFor(runid, job, rows, events, nos, opts, view) {
     const { sign, word } = scheduleSignFor({ running, red: !!(view && view.problem) });
     const words = scheduledWords(cur.trigger, door.userHome);
     const head = [lowerFirst(words ?? ''), originNo === null ? null : `from run-${originNo}`, door.isWaiting(job) ? lowerFirst(SCHEDULE_WORDS.waiting) : null, triesTailWords(tries.length) || null].filter(Boolean).join(' · ');
-    const when = row ? dateTimeWords(atMs(row)) : '';
+    const startedAt = row ? atMs(row) : null;
+    const when = row ? (startedAt === null ? 'unknown' : dateTimeWords(startedAt)) : '';
     const thisRun = rec ? sectionThisRunWords(rec) : `by hand.${runid === cur.originRunid ? ' The schedule was set from this run.' : ''}`;
     const shown = tries.slice(0, 7).map((x, i) => ({ label: i === 0 ? 'tries' : '', text: x.line }));
+    const lost = door.skippedLines(job);
+    const lostRow = lost > 0 ? [{ label: 'note', text: refusalWords('jsonl-read', 'store-note', { skipped: lost, store: 'schedule' }) }] : [];
     const scheduleSection = {
       title: SCHEDULE_WORDS.scheduleGroup, sign, word, head,
-      rows: [{ label: 'this run', text: `${when}  ${thisRun}` }, ...(shown.length > 0 ? shown : [{ label: 'tries', text: 'none' }])],
+      rows: [{ label: 'this run', text: `${when}  ${thisRun}` }, ...(shown.length > 0 ? shown : [{ label: 'tries', text: 'none' }]), ...lostRow],
     };
     return { ...(schedule ? { schedule } : {}), audit: { scheduleSection } };
   } catch { return {}; }
@@ -2143,7 +2131,7 @@ function scheduleExtrasFor(runid, job, rows, events, nos, opts, view) {
 
 /**
  * @param {string} runid
- * @param {{ home?: string, now?: number }} opts
+ * @param {{ home?: string, now?: () => number }} opts
  * @returns {any|null}
  */
 function getRunDetailBody(runid, opts) {
@@ -2169,7 +2157,8 @@ function getRunDetailBody(runid, opts) {
   // "unknown" even though the SAME run's Run-tab tools/cache summary and
   // Audit tab (both driven through `resolveAuditPathsForRow` already) can
   // see the during-run sidecar just fine.
-  const rawSpineRecords = parseJsonl(row.spine).records;
+  const rawSpine = readSpine(row.spine, 'view');
+  const rawSpineRecords = rawSpine.records;
   const auditPaths = resolveAuditPathsForRow(row, rawSpineRecords);
   const summary = replayOne(row.spine, { auditPathOverride: auditPaths.length > 0 ? auditPaths : null });
   const timelineKind = summary.timelineKind;
@@ -2314,7 +2303,7 @@ function getRunDetailBody(runid, opts) {
   const auditChecksAll = auditChecksFor(row, rawSpineRecords, specForParts, opts, checksRead);
   const auditChecks = auditChecksAll === null ? null : { checks: auditChecksAll.checks, notChecked: auditChecksAll.notChecked, always: auditChecksAll.always, lines: auditChecksAll.lines, jobNotChecked: auditChecksAll.jobNotChecked, ...(auditChecksAll.shapeHead ? { shapeHead: auditChecksAll.shapeHead } : {}), ...(auditChecksAll.suggested ? { suggested: auditChecksAll.suggested } : {}) };
   /** the NOW row's words, only while the run is live (null once it ends or when no stretch is being counted) */
-  const nowText = row.via !== 'import' && runIsAlive(row) && !death.died && summary.outcome === null ? nowOf(rawSpineRecords, typeof opts.now === 'number' ? opts.now : Date.now()) : null;
+  const nowText = row.via !== 'import' && runIsAlive(row) && !death.died && summary.outcome === null ? nowOf(rawSpineRecords, clockOf(opts)) : null;
   return {
     // build item (2026-09-26): the LISTED runid (this function's own
     // `runid` parameter, from `runlist`'s row) is the identity — never
@@ -2348,7 +2337,7 @@ function getRunDetailBody(runid, opts) {
     ended,
     // aligned with fwdloop M9 am7: `MM/DD HH:MM · <outcome word> · <reason>` (local end time); null while the run is live
     endedText: (() => {
-      const ts = currentLegView(rawSpineRecords)?.endedTs ?? (death.died ? lastRecordTs(rawSpineRecords) : null);
+      const ts = stoppedAtOf(rawSpineRecords, death);
       const ms = ts === null ? NaN : Date.parse(ts);
       return ended && Number.isFinite(ms) ? `${dateTimeWords(ms)} · ${status.word} · ${ended.reason}` : null;
     })(),
@@ -2358,7 +2347,7 @@ function getRunDetailBody(runid, opts) {
     stopping: row.via !== 'import' && runIsAlive(row) && existsSync(stopFilePath(row.spine)),
     // hamr 2026-11-24 (D1-D2): the NOW row, only while the run is live: "Running your tests · M:SS" / "AI working · M:SS" / "Drafting · M:SS" (see nowOf); null once it ends
     now: nowText,
-    // D3: this leg's "Checks not run again: same files as the last check at 14:05." - the current leg's own `check-reused` record, shown above the NOW text (so only while NOW shows)
+    // D3: this leg's check-reused line (the words are the table's `check-reused/note`) - the current leg's own `check-reused` record, shown above the NOW text (so only while NOW shows)
     nowReused: nowText ? checkReusedOf(rawSpineRecords) : null,
     // P5-R: the run's legs in order (`after` = how the leg before ended) and the resume count — the Audit tab's
     // dividers and the map's connectors read these; never a second derivation of where a leg starts
@@ -2421,6 +2410,8 @@ function getRunDetailBody(runid, opts) {
     at: row.at,
     via: row.via,
     skipped: summary.skipped,
+    // one plain note when a line of the run's record could not be read: the page shows what it can read, never an empty page (B1)
+    spineNote: rawSpine.skipped > 0 ? refusalWords('jsonl-read', 'view-note', { skipped: rawSpine.skipped }) : null,
     // item 7 (2026-09-25), corrected item 2 (2026-09-25): the Run summary's
     // tools/cache rows. `behaviour` is {@link scopedBehaviour} — the SAME
     // gate-audit rows the Audit tab now shows (this run's own job-start..
@@ -2460,9 +2451,9 @@ function getRunDetailBody(runid, opts) {
     })(),
     // RULED 2026-10-15 (Remove from Needs you): the server says whether the button shows (a Resume card only, never a live Accept) and the Audit line
     ...(() => {
-      const nowMs = typeof opts.now === 'number' ? opts.now : Date.now();
+      const nowMs = clockOf(opts);
       const live = !death.died && (summary.outcome === null || summary.outcome === undefined) && runIsAlive(row);
-      const stoppedAt = live ? null : (currentLegView(rawSpineRecords)?.endedTs ?? (death.died ? lastRecordTs(rawSpineRecords) : null));
+      const stoppedAt = live ? null : stoppedAtOf(rawSpineRecords, death);
       const st = needsStateFor({ live, records: rawSpineRecords, resume, stoppedAt, nowMs, removedMs: readNeedsRemovals(opts).get(row.runid) });
       /** @type {string|null} */
       let needsAudit = null;
@@ -2739,7 +2730,7 @@ function shortenPath(path, root) {
   if (typeof path !== 'string' || path.length === 0 || !root) return path;
   const rel = relative(root, path);
   if (rel === '') return '.';
-  if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return path;
+  if (relEscapes(rel)) return path;
   return rel;
 }
 
@@ -2782,7 +2773,7 @@ export function getRunAudit(runid, opts = {}) {
       runid, rows: [], raw: '', empty: true, reason: 'no-sidecar',
     };
   }
-  const { records: spineRecords, skipped: spineSkipped } = parseJsonl(row.spine);
+  const { records: spineRecords, skipped: spineSkipped } = readSpine(row.spine, 'view');
   // {@link resolveAuditPathsForRow} needs `spineRecords` (to know whether this
   // run has reached `job-end` yet) before it can decide whether the LIVE
   // during-run fallback is even worth trying — so the spine is parsed once,
@@ -2941,10 +2932,9 @@ export function getRunRounds(runid, query = {}, opts = {}) {
   };
   const stepLabel = partDisplayLabel(part);
 
-  const { records: spineRecords } = parseJsonl(row.spine);
+  const { records: spineRecords } = readSpine(row.spine, 'view');
   const roundOf = makeRoundLookup(spineRecords);
-  const roundRecordsInWindow = spineRecords
-    .filter((r) => r && SPEND_RECORD_TYPES.includes(r.type) && typeof r.seq === 'number' && r.seq > window.startSeq && r.seq <= window.endSeq)
+  const roundRecordsInWindow = spendRoundsIn(spineRecords, window.startSeq, window.endSeq)
     .sort((a, b) => a.seq - b.seq);
 
   const auditResult = getRunAudit(runid, opts);
@@ -3013,10 +3003,9 @@ function stepRoundsPage(runid, row, part, q, opts) {
   const lo = windows[0].startSeq;
   const hi = windows[windows.length - 1].endSeq;
   const tryOfSeq = (/** @type {number} */ seq) => windows.find((w) => seq > w.startSeq && seq <= w.endSeq)?.n ?? windows[windows.length - 1].n;
-  const { records: spineRecords } = parseJsonl(row.spine);
+  const { records: spineRecords } = readSpine(row.spine, 'view');
   const roundOf = makeRoundLookup(spineRecords);
-  const spend = spineRecords
-    .filter((/** @type {any} */ r) => r && SPEND_RECORD_TYPES.includes(r.type) && typeof r.seq === 'number' && r.seq > lo && r.seq <= hi)
+  const spend = spendRoundsIn(spineRecords, lo, hi)
     .sort((/** @type {any} */ a, /** @type {any} */ b) => a.seq - b.seq);
   const auditResult = getRunAudit(runid, opts);
   const toolLogSaved = !!auditResult && auditResult.reason !== 'no-sidecar';
@@ -3049,7 +3038,7 @@ function stepRoundsPage(runid, row, part, q, opts) {
     blocks.push({ seq: r.seq, rows });
   });
   for (const w of windows) {
-    if (!w.a) continue; // a try cut off before its checks ran has no check row
+    if (!w.a) continue; // a try that was cut off before any check has no check row
     const passed = w.a.checks.filter((/** @type {any} */ c) => c.pass).length;
     const failed = w.a.checks.length - passed;
     const named = w.a.checks.find((/** @type {any} */ c) => c.type === 'check-passes');
@@ -3299,11 +3288,11 @@ function enrichPartsWithStageKind(parts, kindMeta, spec = null) {
 }
 
 /** the words for a try the wall (or a cap, or a stop) ended before any of its checks ran (D2) */
-const CUT_OFF_WORDS = 'cut off before its checks ran';
+const CUT_OFF_WORDS = refusalWords('audit-try', 'cut-off', {});
 
 /** the words for a try no check ran in and that the person stopped, or that died (the Audit grid's "?" row) */
-const STOPPED_WORDS = 'you stopped it, no check ran';
-const DIED_WORDS = 'died, no check ran';
+const STOPPED_WORDS = refusalWords('audit-try', 'you-stopped', {});
+const DIED_WORDS = refusalWords('audit-try', 'died', {});
 
 /**
  * The Audit grid's "?" row words for a fix try that ended with no verdict (`attempt.stop`, src/replay.js): ONE table, code-owned.
@@ -3315,7 +3304,7 @@ const DIED_WORDS = 'died, no check ran';
 function noVerdictWords(stop) {
   // the kind of ending comes from the owner (src/legs.js endOf); the provider failure has ONE wording (hamr 2026-11-26, ruling 4)
   const e = endOf({ own: { green: false, outcome: 'escalated' }, trip: { category: stop.what } });
-  if (e.end === 'provider') return stop.detail ? `${END_WORDS.provider} (${stop.detail}), no check ran` : `${END_WORDS.provider}, no check ran`;
+  if (e.end === 'provider') return stop.detail ? refusalWords('audit-try', 'provider-detail', { provider: END_WORDS.provider, detail: stop.detail }) : refusalWords('audit-try', 'provider', { provider: END_WORDS.provider });
   if (stop.by === 'run-end' && e.end === 'stopped') return STOPPED_WORDS;
   return CUT_OFF_WORDS;
 }
@@ -3388,7 +3377,7 @@ function fixTryWords(a) {
  * @returns {string}
  */
 export function callsLineOf(records, behaviour) {
-  const model = records.filter((r) => r && (r.type === 'worker-round' || r.type === 'judge-round')).length;
+  const model = records.filter((r) => r && ACCOUNTED_ROUND_TYPES.includes(r.type)).length;
   return behaviour
     ? `${model} model · ${behaviour.totalCalls} tool · ${behaviour.denied} denied`
     : `${model} model · tool calls: no log saved`;
@@ -3417,7 +3406,7 @@ function ordinal(n) {
 
 /**
  * The step card's extra line (PRD v1.106 Part 5 G): "5 tries · last try: 1 check passed, 1 failed", with the cut-off try named when there is one
- * ("4 tries (the 4th cut off before its checks ran) · last try: no checks ran"). Words for what passed and failed, never a fraction. `null`
+ * (the table's audit-try rows: how many tries, whether the last was cut off, what its checks did). Words for what passed and failed, never a fraction. `null`
  * when the step has no graded try (an old spine).
  * @param {Array<{n: number, cutOff: boolean, passed: number, failed: number, ran: number}>} tries
  * @returns {string|null}
@@ -3428,7 +3417,7 @@ export function triesLineOf(tries) {
   const count = `${tries.length} ${tries.length === 1 ? 'try' : 'tries'}${last.cutOff ? ` (the ${ordinal(last.n)} ${CUT_OFF_WORDS})` : ''}`;
   const checks = (/** @type {number} */ n) => `${n} ${n === 1 ? 'check' : 'checks'}`;
   let lastWords;
-  if (last.cutOff || last.ran === 0) lastWords = 'no checks ran';
+  if (last.cutOff || last.ran === 0) lastWords = refusalWords('audit-try', 'none-ran', {});
   else if (last.failed === 0) lastWords = `${checks(last.passed)} passed`;
   else if (last.passed === 0) lastWords = `${checks(last.failed)} failed`;
   else lastWords = `${checks(last.passed)} passed, ${last.failed} failed`;
@@ -3456,7 +3445,7 @@ export function toolsTallyLine(byTool, blocked) {
 }
 
 /**
- * A step's tries in order: each graded try (it ran checks) and, last, the one cut off before its checks ran (D2). `ran` is how many checks ran,
+ * A step's tries in order: each graded try (it ran checks) and, last, the one cut off with no check run (D2). `ran` is how many checks ran,
  * `passed`/`failed` how they went; a cut-off try ran none. The Audit, the step card and the Run summary all read this one list.
  * @param {any[]} attempts @param {any} cutOffTry
  * @returns {Array<{words?: string, n: number, cutOff: boolean, outcome: string|null, iteration: number|null, ran: number, passed: number, failed: number, thinking: string|null}>}
@@ -3806,7 +3795,7 @@ function withThinkingRow(body, runid, opts) {
   let recorded = false;
   try {
     const row = findRunRow(runid, opts);
-    recorded = !!row && existsSync(row.spine) && parseJsonl(row.spine).records.some((/** @type {any} */ r) => r?.type === 'thinking-decision');
+    recorded = !!row && existsSync(row.spine) && readSpine(row.spine, 'view').records.some((/** @type {any} */ r) => r?.type === 'thinking-decision');
   } catch { /* an unreadable spine has no records: the row reads — */ }
   return { ...rest, thinking: thinkingJobText(thinkingTick === true, recorded) };
 }
@@ -3835,15 +3824,19 @@ function getRunJobBody(runid, opts) {
     return 'not recorded';
   };
 
-  // Read this run's own job-start record once — feeds the model fallback
-  // below, (b)'s hash comparison, and (d)'s own fallback.
+  // Read this run's job-start records once: the FIRST (when the run began: the Signed row's time) and the LATEST leg's (what the run ended
+  // under: the hash, the caps, the model). A resume under raised caps is a re-signed spec on its latest leg (`latestJobStart`, src/legs.js).
   let jobStart = null;
+  /** @type {any[]|null} the spine's records, read once for the Signed row too */
+  let spineRecords = null;
   if (existsSync(row.spine)) {
     try {
-      const { records } = parseJsonl(row.spine);
-      jobStart = records.find((r) => r && typeof r === 'object' && r.type === 'job-start') ?? null;
+      const { records } = readSpine(row.spine, 'view');
+      spineRecords = records;
+      jobStart = firstJobStart(records);
     } catch { jobStart = null; }
   }
+  const latestStart = spineRecords ? latestJobStart(spineRecords) : null;
   // A spec is a repeatable SHAPE and may legally omit `model` (resolved at
   // run time — `resolveWorkerModel`, e.g. `resolved-spec.json` for run
   // mu2p83go carries no `model` key at all, `deepseek-flash` was resolved and
@@ -3853,14 +3846,11 @@ function getRunJobBody(runid, opts) {
   // specific of two real fields.
   const modelDisplay = (/** @type {any} */ spec) => notRecorded(
     typeof spec.model === 'string' && spec.model.length > 0 ? spec.model
-      : (typeof jobStart?.model === 'string' ? jobStart.model : null),
+      : (typeof latestStart?.model === 'string' ? latestStart.model : null),
   );
 
   // the Signed row: the run's FIRST job-start, local time (P7)
-  let firstStart = null;
-  if (existsSync(row.spine)) {
-    try { firstStart = parseJsonl(row.spine).records.find((r) => r && typeof r === 'object' && r.type === 'job-start') ?? null; } catch { firstStart = null; }
-  }
+  let firstStart = jobStart;
   // the check list's rows as the drafting ended, from the run's own session folder (none for a CLI or imported run: the plan then names a row from its key)
   const ledgerOf = () => { const dir = sessionDirForRow(row, opts); return dir ? readDraftLedger(dir) : null; };
   /** @param {any} spec @param {boolean} resolved @param {string} resolvedFrom @param {string|null} note */
@@ -3870,8 +3860,8 @@ function getRunJobBody(runid, opts) {
     jobLines: Array.isArray(spec.jobLines) ? spec.jobLines : null,
     inputs: Array.isArray(spec.inputs) && spec.inputs.length ? spec.inputs : [{ n: 1, label: 'repo', value: sourceDisplay() }],
     signedAt: typeof firstStart?.ts === 'string' ? firstStart.ts : null,
-    specHash: typeof jobStart?.specHash === 'string' ? jobStart.specHash : null,
-    signed: signedLine(firstStart?.ts, typeof jobStart?.specHash === 'string' ? jobStart.specHash : null),
+    specHash: typeof latestStart?.specHash === 'string' ? latestStart.specHash : null,
+    signed: signedLine(firstStart?.ts, typeof latestStart?.specHash === 'string' ? latestStart.specHash : null),
     runid,
     job: typeof spec.job === 'string' ? spec.job : row.job,
     resolved,
@@ -3913,7 +3903,7 @@ function getRunJobBody(runid, opts) {
     tools: 'not recorded',
     toolsList: null,
     thinkingTick: false,
-    note: 'no resolvable spec for this run (only bareloop-run bundle-layout runs carry one; a run-u run has none on disk)',
+    note: refusalWords('run-spec', 'none', {}),
   });
 
   // (a) bundle spec.json — unchanged path, still tried first.
@@ -3935,20 +3925,22 @@ function getRunJobBody(runid, opts) {
     let spec = null;
     try { spec = JSON.parse(readFileSync(jobsSpecPath, 'utf8')); } catch { spec = null; }
     if (spec && typeof spec === 'object') {
-      const specHash = typeof jobStart?.specHash === 'string' ? jobStart.specHash : null;
+      const specHash = typeof latestStart?.specHash === 'string' ? latestStart.specHash : null;
       let mismatch = false;
       if (specHash) {
         try { mismatch = jobSpecHash(spec) !== specHash; } catch { mismatch = false; }
       }
-      const note = mismatch ? 'this job was edited after this run (spec hash differs)' : null;
+      const note = mismatch ? refusalWords('run-spec', 'edited', {}) : null;
       return fromSpec(spec, true, `jobs/${row.job}.json`, note);
     }
   }
 
   // (c) NEW — the run's own resolved-spec.json, found beside the spine.
   if (near.specPath) {
-    let spec = null;
-    try { spec = JSON.parse(readFileSync(near.specPath, 'utf8')); } catch { spec = null; }
+    // the spec the LATEST leg ran under (`signedSpecForRun`), else the original file: a resume under raised caps is a re-signed spec beside it
+    const signed = spineRecords ? signedSpecForRun(row, spineRecords) : null;
+    let spec = signed ? signed.spec : null;
+    if (spec === null) { try { spec = JSON.parse(readFileSync(near.specPath, 'utf8')); } catch { spec = null; } }
     if (spec && typeof spec === 'object') {
       return fromSpec(spec, true, "the run's own resolved-spec.json", null);
     }
@@ -3956,21 +3948,23 @@ function getRunJobBody(runid, opts) {
 
   // (d) the run's own job-start record — narrower, unsigned.
   if (jobStart) {
+    // the leg that ran last decides the hash, the cap and the rest; the run's FIRST job-start only says when it began
+    const ls = latestStart ?? jobStart;
     return {
       plan: null, jobLines: null, inputs: [{ n: 1, label: 'repo', value: sourceDisplay() }],
       signedAt: typeof jobStart.ts === 'string' ? jobStart.ts : null,
-      specHash: typeof jobStart.specHash === 'string' ? jobStart.specHash : null,
-      signed: signedLine(jobStart.ts, jobStart.specHash),
+      specHash: typeof ls.specHash === 'string' ? ls.specHash : null,
+      signed: signedLine(jobStart.ts, ls.specHash),
       runid,
-      job: typeof jobStart.job === 'string' ? jobStart.job : row.job,
+      job: typeof ls.job === 'string' ? ls.job : row.job,
       resolved: false,
       resolvedFrom: "the run's own start record",
-      checkType: checkTypeLabel(typeof jobStart.verdictType === 'string' ? jobStart.verdictType : null, row.at),
-      checkTypeTitle: checkTypeTitle(typeof jobStart.verdictType === 'string' ? jobStart.verdictType : null, row.at),
-      model: notRecorded(typeof jobStart.model === 'string' ? jobStart.model : null),
+      checkType: checkTypeLabel(typeof ls.verdictType === 'string' ? ls.verdictType : null, row.at),
+      checkTypeTitle: checkTypeTitle(typeof ls.verdictType === 'string' ? ls.verdictType : null, row.at),
+      model: notRecorded(typeof ls.model === 'string' ? ls.model : null),
       description: null,
-      goal: notRecorded(typeof jobStart.goal === 'string' ? jobStart.goal : null),
-      budgetUsd: typeof jobStart.budgetUsd === 'number' ? jobStart.budgetUsd : null,
+      goal: notRecorded(typeof ls.goal === 'string' ? ls.goal : null),
+      budgetUsd: typeof ls.budgetUsd === 'number' ? ls.budgetUsd : null,
       maxWallMs: null,
       source: sourceDisplay(),
       destination: destDisplay(),
@@ -4055,7 +4049,7 @@ export function trackRecordFor(key, opts = {}) {
   for (const row of rows) {
     if (!row || !existsSync(row.spine)) continue;
     let records;
-    try { records = parseJsonl(row.spine).records; } catch { continue; }
+    try { records = readSpine(row.spine, 'view').records; } catch { continue; }
     const legs = legsOf(records);
     const signed = signedSpecForRun(row, records);
     if (!signed || workflowKey(signed.spec) !== key) continue;
@@ -4123,10 +4117,10 @@ export function getStartFrom(runid, opts = {}) {
   // a ticket the job's filter SKIPPED has no log (R5) but its session kept the signed job beside where the log would be: the no-schedule "Run it anyway" (am3) starts from it
   // R9 (9b.2): so does a run refused before its first step (a refused run-start fetch, a locked-token look): it has no log either, and its session kept the signed job the same way
   const skipped = neverRanPlan(events, row);
-  if (!existsSync(row.spine) && !skipped) return { ok: false, error: 'this run has no log on disk — nothing to reuse' };
-  const records = skipped ? [] : parseJsonl(row.spine).records;
+  if (!existsSync(row.spine) && !skipped) return { ok: false, error: refusalWords('reuse-refused', 'no-log', {}) };
+  const records = skipped ? [] : readSpine(row.spine, 'view').records;
   const signed = skipped ? skippedSignedSpec(row) : signedSpecForRun(row, records);
-  if (!signed) return { ok: false, error: "this run's signed job is not on disk — nothing to reuse (change the job: Clear the card and draft a new one)" };
+  if (!signed) return { ok: false, error: refusalWords('reuse-refused', 'no-signed-job', {}) };
   const near = sourceNearSpine(row.spine);
   const spec = signed.spec;
   /** @type {Record<string, any>} */
@@ -4139,7 +4133,7 @@ export function getStartFrom(runid, opts = {}) {
   }
   let manifest = null;
   if (near.sourceJsonPath) { try { manifest = JSON.parse(readFileSync(near.sourceJsonPath, 'utf8')); } catch { manifest = null; } }
-  const jobStart = records.find((r) => r && r.type === 'job-start') ?? null;
+  const jobStart = latestJobStart(records);
   const card = reuseCardFromSpec(spec, {
     model: typeof saved.model === 'string' && saved.model ? saved.model
       : (rowModelOf(findRow(rowsForHome(keysHome(opts.home)), { provider: spec.provider, baseUrl: spec.baseUrl, model: spec.model }), spec.model)
@@ -4213,7 +4207,7 @@ export function jobRunsOf(job, opts = {}) {
     const row = rows[i];
     if (!row || row.job !== job || !existsSync(row.spine)) continue;
     let records;
-    try { records = parseJsonl(row.spine).records; } catch { continue; }
+    try { records = readSpine(row.spine, 'view').records; } catch { continue; }
     const outcome = legsOf(records).at(-1)?.outcome ?? null;
     // T D.2: a scheduled run's green is HELD until accepted, so it is not a good run for the schedule gate either
     out.push({
@@ -4243,7 +4237,7 @@ export function listReuseJobs(opts = {}) {
     const row = rows[i];
     if (!row || !existsSync(row.spine)) continue;
     let records;
-    try { records = parseJsonl(row.spine).records; } catch { continue; }
+    try { records = readSpine(row.spine, 'view').records; } catch { continue; }
     const outcome = legsOf(records).at(-1)?.outcome ?? null;
     // a real green or an already-green (hamr 2026-10-15: if it is already fixed and nothing is to be done, it is green and can be reused)
     if (!isReusableGreen(outcome)) continue;
@@ -4322,16 +4316,16 @@ function describeSpec(spec) {
  *   specPath: null, trackRecord: ReturnType<typeof trackRecordFor>, line: string}|{ok: false, error: string}|null}
  */
 export function getStartFromImport(id, opts = {}) {
-  const row = readImports(opts.home).find((r) => r.id === id);
+  const row = readImports(opts.home).rows.find((r) => r.id === id);
   if (!row) return null;
   const st = bundleStatus(row);
   if (st.status === 'changed') return { ok: false, error: IMPORT_CHANGED_LINE };
-  if (st.status !== 'ok') return { ok: false, error: `${st.statusText ?? 'this imported job cannot be read'} — re-import it before reusing it` };
+  if (st.status !== 'ok') return { ok: false, error: refusalWords('reuse-refused', 'import-unreadable', { status: st.statusText }) };
   const deps = checkBundleDeps(row.dir);
-  if (!deps.ok) return { ok: false, error: deps.reds[0]?.detail ?? 'the imported job cannot resolve its own dependency' };
+  if (!deps.ok) return { ok: false, error: deps.reds[0]?.detail ?? refusalWords('reuse-refused', 'import-dependency', {}) };
   const { spec } = resolveBundleSpec(st.bundle, row.dir);
   const bytes = checkCloseByteSignature(spec, row.dir);
-  if (!bytes.ok) return { ok: false, error: `a close script of this imported job does not match its signed bytes (${bytes.reds.map((r) => r.stage).join(', ')}) — refusing to reuse it` };
+  if (!bytes.ok) return { ok: false, error: refusalWords('reuse-refused', 'import-close-bytes', { stages: bytes.reds.map((r) => r.stage).join(', ') }) };
   // the bundle's provider is no longer forced: Model is open on a reuse, so the person's chosen Settings row is the worker.
   // The card opens on the row matching the bundle's own provider when there is one, else blank (the page's menu picks).
   const rows = rowsForHome(keysHome(opts.home));
@@ -4344,7 +4338,7 @@ export function getStartFromImport(id, opts = {}) {
     origin: { runid: null, job: row.job, importId: id },
     card,
     from: 'imported job',
-    note: 'a Source is needed — an exported job carries none; it is checked and signed on this machine',
+    note: refusalWords('run-spec', 'source-needed', {}),
     specHash: jobSpecHash(spec),
     workflowKey: key,
     spec,
@@ -4352,13 +4346,6 @@ export function getStartFromImport(id, opts = {}) {
     trackRecord,
     line: reuseLine(trackRecord),
   };
-}
-
-/** @param {any} res @param {number} code @param {any} body */
-function sendJson(res, code, body) {
-  const text = JSON.stringify(body);
-  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(text) });
-  res.end(text);
 }
 
 /** @param {any} res @param {number} code @param {string} text */
@@ -4402,7 +4389,7 @@ export function handleRequest(req, res, opts) {
   try {
     url = new URL(/** @type {string} */ (req.url), 'http://127.0.0.1');
   } catch {
-    sendText(res, 400, 'bad request');
+    sendText(res, 400, refusalWords('panel-reply', 'bad-request', {}));
     return;
   }
   const { pathname } = url;
@@ -4410,7 +4397,7 @@ export function handleRequest(req, res, opts) {
   // every read names the panel's own address as Host — no token needed to read, but another origin's
   // page (a rebound DNS name) must not be able to fetch the run list
   if ((method === 'GET' || method === 'HEAD') && !checkHostGuard(req, { port: opts.port }).ok) {
-    sendText(res, 403, 'wrong Host — this panel answers only at its own 127.0.0.1 address');
+    sendText(res, 403, refusalWords('panel-reply', 'wrong-host', {}));
     return;
   }
 
@@ -4428,7 +4415,7 @@ export function handleRequest(req, res, opts) {
           raw = '';
           res.once('finish', () => { req.destroy(); });
           res.setHeader('connection', 'close');
-          sendText(res, 413, `request body over ${MAX_BODY_BYTES} bytes`);
+          sendText(res, 413, refusalWords('panel-reply', 'body-too-big', { max: MAX_BODY_BYTES }));
           return;
         }
         raw += c;
@@ -4445,12 +4432,12 @@ export function handleRequest(req, res, opts) {
           routes.handle(req, res, pathname, body);
         } catch (e) {
           if (res.headersSent) { res.end(); return; }
-          sendJson(res, 500, { ok: false, error: `internal error: ${/** @type {Error} */ (e)?.message ?? String(e)}` });
+          sendJson(res, 500, { ok: false, error: refusalWords('panel-reply', 'internal', { message: /** @type {Error} */ (e)?.message ?? String(e) }) });
         }
       });
       return;
     }
-    sendText(res, 405, 'method not allowed — this route does not accept this method (GET/HEAD only)');
+    sendText(res, 405, refusalWords('panel-reply', 'method-not-allowed', {}));
     return;
   }
   const getRoutes = routesFor(opts, pathname);
@@ -4475,7 +4462,7 @@ export function handleRequest(req, res, opts) {
     try {
       html = readFileSync(indexPath, 'utf8');
     } catch {
-      sendText(res, 500, 'panel page missing on disk');
+      sendText(res, 500, refusalWords('panel-reply', 'page-missing', {}));
       return;
     }
     html = html.replace(/__BARELOOP_PANEL_PORT__/g, String(opts.port));
@@ -4487,6 +4474,8 @@ export function handleRequest(req, res, opts) {
     // caller (no `opts.token`), which is fine: the page's own JS only reads
     // it to send on a POST, and there are none to send without P3's routes.
     html = html.replace(/__BARELOOP_PANEL_TOKEN__/g, String(opts.token ?? ''));
+    // the page's own plain sentences: written by the words table, never by the page
+    html = html.split('__BARELOOP_PAGE_WORDS__').join(pageWordsJson());
     // the New job card's Schedule row (R7): its words come from the schedule words table, never from the page
     for (const [token, words] of Object.entries(scheduleCardFill())) html = html.split(token).join(words);
     if (method === 'HEAD') {
@@ -4520,25 +4509,25 @@ export function handleRequest(req, res, opts) {
     if (!RUNID_RE.test(runid)) { sendText(res, 400, 'bad runid'); return; }
     if (sub === 'audit') {
       const result = getRunAudit(runid, { home: opts.home });
-      if (!result) { sendText(res, 404, 'no such run'); return; }
+      if (!result) { sendText(res, 404, refusalWords('panel-reply', 'no-such-run', {})); return; }
       send(200, result);
       return;
     }
     if (sub === 'job') {
       const result = getRunJob(runid, { home: opts.home, schedules: opts.schedules });
-      if (!result) { sendText(res, 404, 'no such run'); return; }
+      if (!result) { sendText(res, 404, refusalWords('panel-reply', 'no-such-run', {})); return; }
       send(200, result);
       return;
     }
     if (sub === 'result') {
       const result = getRunResult(runid, { home: opts.home, sessionsRoot: opts.sessionsRoot });
-      if (!result) { sendText(res, 404, 'no such run, or it has no result tab'); return; }
+      if (!result) { sendText(res, 404, refusalWords('panel-reply', 'no-result-tab', {})); return; }
       send(200, result);
       return;
     }
     if (sub === 'grid') {
       const result = getJobGrid(runid, { home: opts.home, schedules: opts.schedules });
-      if (!result) { sendText(res, 404, 'no such run, or its job is not a Tickets job'); return; }
+      if (!result) { sendText(res, 404, refusalWords('panel-reply', 'not-tickets-job', {})); return; }
       send(200, result);
       return;
     }
@@ -4567,12 +4556,12 @@ export function handleRequest(req, res, opts) {
         limit: num(url.searchParams.get('limit')),
       };
       const result = getRunRounds(runid, query, { home: opts.home });
-      if (!result) { sendText(res, 404, 'no such run/part/attempt'); return; }
+      if (!result) { sendText(res, 404, refusalWords('panel-reply', 'no-such-part', {})); return; }
       send(200, result);
       return;
     }
     const result = getRunDetail(runid, { home: opts.home, schedules: opts.schedules });
-    if (!result) { sendText(res, 404, 'no such run'); return; }
+    if (!result) { sendText(res, 404, refusalWords('panel-reply', 'no-such-run', {})); return; }
     send(200, result);
     return;
   }
@@ -4621,6 +4610,8 @@ export function createPanelServer(opts = {}) {
   // when THIS process started, ISO, set once here (`GET /api/whoami`'s `startedAt`: the launcher shows it)
   const startedAt = new Date().toISOString();
   return new Promise((resolve, reject) => {
+    // the schedule clock is a function; a number or a Date is refused HERE, at start, not silently ignored until the first tick
+    clockFnOf(opts.scheduleNow);
     // Bound port is resolved from the live socket (`server.address().port`)
     // once listening starts, not the requested value — this is what makes
     // `port: 0` (OS-assigned ephemeral port) work for callers such as the
@@ -4645,7 +4636,7 @@ export function createPanelServer(opts = {}) {
           home, sessionsRoot: opts.sessionsRoot, port: boundPort, token, authorRoutes, settingsRoutes, runRoutes, importRoutes, version, startedAt, packageJsonPath: opts.packageJsonPath, schedules: schedulesRef,
         });
       } catch (e) {
-        sendText(res, 500, `internal error: ${/** @type {Error} */ (e).message}`);
+        sendText(res, 500, refusalWords('panel-reply', 'internal', { message: /** @type {Error} */ (e).message }));
       }
     });
     server.once('error', (e) => {
@@ -4677,6 +4668,7 @@ export function createPanelServer(opts = {}) {
         port: boundPort,
         token,
         env: opts.env,
+        ...(opts.scheduleNow ? { now: opts.scheduleNow } : {}),
         sessionsRoot: opts.sessionsRoot,
         spawnFn: opts.spawnFn,
         bareloopBin: opts.bareloopBin,
@@ -4709,6 +4701,7 @@ export function createPanelServer(opts = {}) {
         port: boundPort,
         token,
         home,
+        ...(opts.scheduleNow ? { now: opts.scheduleNow } : {}),
         env: opts.env,
         spawnFn: opts.spawnFn,
         bareloopBin: opts.bareloopBin,
@@ -4751,7 +4744,7 @@ export async function panelMain(argv, ctx) {
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--port') {
       const v = Number(argv[i + 1]);
-      if (!Number.isInteger(v) || v <= 0 || v > 65535) { ctx.err(`--port must be a valid TCP port, got ${JSON.stringify(argv[i + 1])}`); return 1; }
+      if (!Number.isInteger(v) || v <= 0 || v > 65535) { ctx.err(refusalWords('panel-start', 'bad-port', { got: JSON.stringify(argv[i + 1]) })); return 1; }
       port = v;
       i += 1;
     }
@@ -4766,10 +4759,10 @@ export async function panelMain(argv, ctx) {
   } catch (e) {
     const err = /** @type {any} */ (e);
     if (err && err.code === 'EADDRINUSE') {
-      ctx.err(`bareloop panel: port ${port} is already in use — pass --port to use a different one (never picked automatically)`);
+      ctx.err(refusalWords('panel-start', 'port-in-use', { port }));
       return 1;
     }
-    ctx.err(`bareloop panel: failed to start — ${err && err.message ? err.message : String(err)}`);
+    ctx.err(refusalWords('panel-start', 'failed', { message: err && err.message ? err.message : String(err) }));
     return 1;
   }
 }

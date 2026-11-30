@@ -73,6 +73,7 @@
 // src/ralph.js; the public surface is settled once at M4, not piecemeal.
 
 import { normalizeParser } from './kinds.js';
+import { refusalWords } from './refusalwords.js';
 import { rubricStepShapeReds, checkRubricParts, checkRubricRules } from './rubricstep.js';
 import { isObj, isNonEmptyString, hasNestedQuantifier, globToPrefix } from './validate.js';
 
@@ -474,16 +475,12 @@ export function deniedCommandReason(cmd) {
   // basename floor, which had never heard of it. MONOTONIC — this only ever adds
   // a rejection, which is the direction F49's precedent licenses.
   if (raw.startsWith('/') || raw.startsWith('\\') || /^[a-zA-Z]:/.test(raw) || segments.includes('..')) {
-    return `"${raw}" names a program outside the repository — a declared close runs the patient's own tools, `
-      + 'reached relatively or through the project\'s runner, never an absolute path (which grades a different '
-      + 'machine than the one that signed it)';
+    return refusalWords('command-floor', 'outside-repo', { cmd: raw });
   }
   const base = /** @type {string} */ (segments.at(-1)).toLowerCase();
   const denied = DENIED_COMMANDS.includes(base) || base.startsWith('mkfs.');
   if (!denied) return null;
-  return `"${raw}" resolves to "${base}", which is on the deny floor — shells, destructive and system commands, `
-    + 'fetch-and-run vectors and program indirection are blocked outright (PRD v1.57 §3). A close names the '
-    + 'patient\'s own instrument; it never names a program that can undo the patient';
+  return refusalWords('command-floor', 'denied', { cmd: raw, base });
 }
 
 // ── 2. THE TYPES GENRE ───────────────────────────────────────────────────────
@@ -816,7 +813,7 @@ function language(lang) {
   // An unknown language THROWS rather than returning an empty battery: a genre
   // we have not admitted must not read as "this genre needs no guards" (F59's
   // shape — `{}` meaning "the scout did not complete", never "no facts needed").
-  if (!l) throw new Error(`no TYPES genre data for language "${lang}" — one of ${GENRE_LANGUAGES.join(', ')}`);
+  if (!l) throw new Error(refusalWords('genre-unsupported', '', { lang, langs: GENRE_LANGUAGES }));
   return l;
 }
 
@@ -1195,13 +1192,8 @@ const AT_MOST_ONCE_KINDS = Object.freeze(['files-changed', 'human-confirms']);
  * reason here is a red nobody can act on, and this fails loudly instead.
  * @type {Record<string, (label: string, owner: string) => string>} */
 const AT_MOST_ONCE_REASON = Object.freeze({
-  'files-changed': (label, owner) => `stage "${label}" is a second files-changed stage — "${owner}" already declares `
-    + 'which files this job may change. Stages are ANDed, so two of them mean the intersection of two prefix sets, '
-    + 'which is itself a prefix set and already says the same thing in one stage; what a second one does add is a '
-    + 'second answer to what this job\'s scope IS',
-  'human-confirms': (label, owner) => `stage "${label}" is a second human-confirms stage — "${owner}" already asks the `
-    + 'person. One signer, one judge (ruling 4), asked ONCE at the end: a second door is a second verdict, and the run '
-    + 'has no way to say which of them was the one it stopped for',
+  'files-changed': (label, owner) => refusalWords('declaration-red', 'second-files-changed', { label, owner }),
+  'human-confirms': (label, owner) => refusalWords('declaration-red', 'second-human-confirms', { label, owner }),
 });
 
 /** the kinds NO ONE runs as an in-run ruler — ruling 5's law, as data. A
@@ -1294,20 +1286,16 @@ export function validateDeclaration(declaration, opts = {}) {
 
   const haveListing = Array.isArray(listing) && listing.length > 0 && listing.every(isNonEmptyString);
   if (!haveListing && !deferListing) {
-    red('listing-absent', 'listing', 'a non-empty seed file listing (git ls-tree -r --name-only <seed>) — '
-      + 'without it nothing can tell a real path from an invented one, and a validator that skips that check '
-      + 'reports a declaration it never examined');
+    red('listing-absent', 'listing', refusalWords('declaration-red', 'listing-absent', {}));
   }
   if (haveListing && deferListing) {
-    red('listing-conflict', 'listing', 'deferListing was declared AND a listing was supplied — a caller that both '
-      + 'defers the tree-grounded half and hands over a tree does not know which gate it is running');
+    red('listing-conflict', 'listing', refusalWords('declaration-red', 'listing-conflict', {}));
   }
   const idx = indexListing(haveListing ? /** @type {string[]} */ (listing) : []);
 
   const haveGuards = Array.isArray(guards) && guards.length > 0;
   if (!haveGuards) {
-    red('guards-absent', 'guards', 'the picked class\'s mandatory guards (classGuards) — D5 is the load-bearing '
-      + 'decision of this design and it cannot be validated away by handing the validator nothing to check against');
+    red('guards-absent', 'guards', refusalWords('declaration-red', 'guards-absent', {}));
   }
 
   // THE PICK, and it is required for the same reason the guards are: it is the
@@ -1316,8 +1304,7 @@ export function validateDeclaration(declaration, opts = {}) {
   // enumerated — never a prose rule about what a legal class would look like.
   const picked = VERDICT_CLASSES.includes(String(verdictType)) ? String(verdictType) : null;
   if (picked === null) {
-    red('class-absent', 'verdictType', `the verdict class the user picked — one of ${VERDICT_CLASSES.join(' | ')}. `
-      + 'It is what a composition promises to stay at or below, and nothing derives it from the declaration');
+    red('class-absent', 'verdictType', refusalWords('declaration-red', 'class-absent', { classes: VERDICT_CLASSES }));
   }
 
   // absent is not empty: `[]` is a genre that owns no environment (JS), and a
@@ -1325,8 +1312,7 @@ export function validateDeclaration(declaration, opts = {}) {
   // axis round 2's arm B failed (F59's distinction, in the shape it bites here)
   const owned = Array.isArray(envOwned) ? envOwned : null;
   if (owned === null) {
-    red('env-ownership-absent', 'envOwned', 'the env names this genre injects (genreOwnedEnvNames) — pass [] for a '
-      + 'genre that owns none; omitting it leaves a model-authored MYPYPATH-class variable unexamined');
+    red('env-ownership-absent', 'envOwned', refusalWords('declaration-red', 'env-ownership-absent', {}));
   }
   // The arbiter's OWN injection, when this is a POST-injection re-validation.
   // ABSENT (the default) is the PRE-injection form the authoring loop validates,
@@ -1347,17 +1333,16 @@ export function validateDeclaration(declaration, opts = {}) {
   // never shown. One spelling of the rule, at the gate that can still revise it.
   if (declaration.notes !== undefined
       && !(Array.isArray(declaration.notes) && declaration.notes.every(isNonEmptyString))) {
-    red('invalid-value', 'notes', 'an array of non-empty strings — what the author could not express, kept with '
-      + 'the artefact it is about');
+    red('invalid-value', 'notes', refusalWords('declaration-red', 'notes', {}));
   }
 
   const stages = declaration.stages;
   if (!Array.isArray(stages) || stages.length === 0) {
-    red('missing-field', 'stages', 'a non-empty ORDERED array of stages — they run in the order you declare them');
+    red('missing-field', 'stages', refusalWords('declaration-red', 'stages-missing', {}));
     return { ok: false, reds, declaration: null, grounded: haveListing, scoped: { scoped: false, via: null }, ceiling: null };
   }
   if (stages.length > MAX_STAGES) {
-    red('invalid-value', 'stages', `${stages.length} stages exceeds the ceiling of ${MAX_STAGES}`);
+    red('invalid-value', 'stages', refusalWords('declaration-red', 'too-many-stages', { count: stages.length, max: MAX_STAGES }));
   }
 
   const scoped = scopeOfJob(declaration, idx, guards);
@@ -1378,10 +1363,9 @@ export function validateDeclaration(declaration, opts = {}) {
     if (!isObj(s)) { red('invalid-value', at, 'a stage is an object {name, kind, params}'); return; }
 
     if (!isNonEmptyString(s.name)) red('missing-field', `${at}.name`, 'a non-empty stage name');
-    else if (!NAME_RE.test(s.name)) red('invalid-value', `${at}.name`, `"${s.name}" is not a lowercase-hyphenated slug`);
+    else if (!NAME_RE.test(s.name)) red('invalid-value', `${at}.name`, refusalWords('declaration-red', 'stage-name-slug', { name: s.name }));
     else if (seen.has(s.name)) {
-      red('duplicate-name', `${at}.name`, `stage name "${s.name}" is declared twice — two stages under one name are `
-        + 'one trend series over two populations (F84)');
+      red('duplicate-name', `${at}.name`, refusalWords('declaration-red', 'stage-name-twice', { name: s.name }));
     } else seen.add(s.name);
     const label = isNonEmptyString(s.name) ? s.name : at;
 
@@ -1392,13 +1376,12 @@ export function validateDeclaration(declaration, opts = {}) {
       // HERE at the emit site (the typed-lib rule): a locked KIND is demand
       // against bareloop's own catalogue, and filing it against a bare-suite
       // package is the BA-2 misattribution that rule exists to prevent.
-      red('locked-kind', `${at}.kind`, `"${s.kind}" is a named but LOCKED kind — declaring it is recorded demand, `
-        + 'never an admission; it does not run in v1', { kind: s.kind, verb: s.kind, lib: 'bareloop', stage: label });
+      red('locked-kind', `${at}.kind`, refusalWords('declaration-red', 'locked-kind', { kind: s.kind }), { kind: s.kind, verb: s.kind, lib: 'bareloop', stage: label });
       return;
     }
     const spec = catalogue[s.kind];
     if (!spec) {
-      red('unknown-kind', `${at}.kind`, `"${s.kind}" is not in the catalogue — kinds: ${kindNames}`, { kind: s.kind });
+      red('unknown-kind', `${at}.kind`, refusalWords('declaration-red', 'unknown-kind', { kind: s.kind, kinds: kindNames }), { kind: s.kind });
       return;
     }
     // THE CEILING (PRD v1.57 §1): composition may only use kinds AT OR BELOW the
@@ -1406,10 +1389,7 @@ export function validateDeclaration(declaration, opts = {}) {
     // counted-demand red and returned — so a kind refused as unavailable is never
     // ALSO redded for its class: one problem, one red, in one vocabulary.
     if (picked !== null && CLASS_RANK[spec.verdictClass] > CLASS_RANK[picked]) {
-      red('class-ceiling', `${at}.kind`, `stage "${label}" uses "${s.kind}", which can only render a `
-        + `${spec.verdictClass} verdict, and this job is declared ${picked}. The class the user picked is a PROMISE: a `
-        + 'composition may use kinds at or below it and never above it, because a judgment ruler running under a '
-        + 'machine-checkable promise is a fake-hard verdict — refused here rather than upgraded silently',
+      red('class-ceiling', `${at}.kind`, refusalWords('declaration-red', 'class-over-pick', { label, kind: s.kind, kindClass: spec.verdictClass, picked }),
       { kind: s.kind, stage: label, kindClass: spec.verdictClass, picked });
     }
     if (AT_MOST_ONCE_KINDS.includes(s.kind)) {
@@ -1433,9 +1413,7 @@ export function validateDeclaration(declaration, opts = {}) {
     // use a person as an in-run ruler, and a silent normalization would leave
     // the signer reading one thing while the runner stored another.
     if (NEVER_OFFERED_KINDS.includes(s.kind) && Object.hasOwn(s, 'offer') && s.offer !== false) {
-      red('human-stage-offered', `${at}.offer`, `stage "${label}" is a ${s.kind} stage and offers itself as an in-run `
-        + 'check. A person (or a paid judge) is never an in-run ruler (ruling 5): the agent may never use one to '
-        + 'decide a step, and this is refused rather than quietly rewritten to offer: false',
+      red('human-stage-offered', `${at}.offer`, refusalWords('declaration-red', 'human-stage-offered', { label, kind: s.kind }),
       { kind: s.kind, stage: label });
     }
     // ── THE COMPOSITION LAW's ordering half (2026-08-07: *mechanical first,
@@ -1444,22 +1422,18 @@ export function validateDeclaration(declaration, opts = {}) {
     // middle silently deletes the mechanical stages behind it AND empties the
     // evidence package ruling 2 requires the person to be shown.
     if (s.kind === 'human-confirms' && i !== stages.length - 1) {
-      red('human-stage-not-last', `${at}.kind`, `stage "${label}" asks a person and is not the LAST stage. The close `
-        + 'is first-red-wins, so every stage after this one would never run: the person would be shown an incomplete '
-        + 'evidence package and the mechanical stages behind them would be silently deleted (the composition law: '
-        + 'mechanical first, human last)', { kind: s.kind, stage: label, at: i, last: stages.length - 1 });
+      red('human-stage-not-last', `${at}.kind`, refusalWords('declaration-red', 'human-stage-not-last', { label }), { kind: s.kind, stage: label, at: i, last: stages.length - 1 });
     }
     const p = s.params;
     if (!isObj(p)) { red('missing-field', `${at}.params`, `an object carrying: ${spec.required.join(', ')}`); return; }
     for (const k of spec.required) {
       if (!Object.hasOwn(p, k) || p[k] === null || p[k] === undefined) {
-        red('missing-field', `${at}.params.${k}`, `${s.kind} requires ${k} (${spec.shape})`);
+        red('missing-field', `${at}.params.${k}`, refusalWords('declaration-red', 'param-required', { kind: s.kind, param: k, shape: spec.shape }));
       }
     }
     for (const k of Object.keys(p)) {
       if (!spec.required.includes(k) && !spec.optional.includes(k)) {
-        red('invalid-value', `${at}.params.${k}`, `"${k}" is not a parameter of ${s.kind} — the catalogue is the `
-          + 'only source of parameter names');
+        red('invalid-value', `${at}.params.${k}`, refusalWords('declaration-red', 'param-unknown', { param: k, kind: s.kind }));
       }
     }
 
@@ -1516,17 +1490,16 @@ function checkJobLines({ declaration, stages, jobLines, guards, red }) {
     const guard = isNonEmptyString(s.name) && guardNames.has(s.name);
     if (Object.hasOwn(s, 'fromLine')) {
       if (guard) {
-        red('invalid-value', at, `stage "${label}" is a mandatory guard and carries no fromLine — to say it covers a job line, list it in "guardLines" as {"guard": "${label}", "lines": [N]}`);
+        red('invalid-value', at, refusalWords('declaration-red', 'guard-has-fromline', { label }));
       } else if (!Array.isArray(s.fromLine) || s.fromLine.length === 0 || !s.fromLine.every((/** @type {any} */ x) => Number.isInteger(x) && x >= 1)) {
-        red('invalid-value', at, `stage "${label}" has fromLine ${JSON.stringify(s.fromLine)} — a non-empty array of job line numbers, e.g. [1] or [1, 3]`);
+        red('invalid-value', at, refusalWords('declaration-red', 'fromline-shape', { label, fromLine: JSON.stringify(s.fromLine) }));
       } else if (new Set(s.fromLine).size !== s.fromLine.length) {
-        red('invalid-value', at, `stage "${label}" lists a job line twice in fromLine ${JSON.stringify(s.fromLine)}`);
+        red('invalid-value', at, refusalWords('declaration-red', 'fromline-twice', { label, fromLine: JSON.stringify(s.fromLine) }));
       } else if (known !== null && s.fromLine.some((/** @type {number} */ x) => !known.includes(x))) {
-        red('invalid-value', at, `stage "${label}" has fromLine ${JSON.stringify(s.fromLine)}, but the job has lines ${known.join(', ')} only`);
+        red('invalid-value', at, refusalWords('declaration-red', 'fromline-unknown-line', { label, fromLine: JSON.stringify(s.fromLine), known }));
       } else for (const x of s.fromLine) served.add(x);
     } else if (known !== null && !guard) {
-      red('missing-field', at, `stage "${label}" does not say which job lines it serves — give it fromLine: [N, ...] (${known.join(', ')}); `
-        + 'only a mandatory guard carries none');
+      red('missing-field', at, refusalWords('declaration-red', 'fromline-missing', { label, known }));
     }
   });
   // a mandatory guard says which job lines its always-on check already covers, beside the stage (the guard's own object stays
@@ -1543,13 +1516,13 @@ function checkJobLines({ declaration, stages, jobLines, guards, red }) {
             || !g.lines.every((/** @type {any} */ x) => Number.isInteger(x) && x >= 1)) {
           red('invalid-value', at, '{guard, lines}: the name of a mandatory guard and a non-empty array of job line numbers, e.g. {"guard": "<a mandatory guard name>", "lines": [2]}');
         } else if (!guardNames.has(g.guard)) {
-          red('invalid-value', `${at}.guard`, `"${g.guard}" is not a mandatory guard${guardNames.size ? ` — the always-on guards are ${[...guardNames].join(', ')}` : ''}`);
+          red('invalid-value', `${at}.guard`, refusalWords('declaration-red', 'guard-not-mandatory', { guard: g.guard, names: [...guardNames] }));
         } else if (seenGuards.has(g.guard)) {
-          red('invalid-value', `${at}.guard`, `guard "${g.guard}" is listed twice in guardLines — give it one entry with all its lines`);
+          red('invalid-value', `${at}.guard`, refusalWords('declaration-red', 'guard-listed-twice', { guard: g.guard }));
         } else if (new Set(g.lines).size !== g.lines.length) {
-          red('invalid-value', `${at}.lines`, `guard "${g.guard}" lists a job line twice in ${JSON.stringify(g.lines)}`);
+          red('invalid-value', `${at}.lines`, refusalWords('declaration-red', 'guard-line-twice', { guard: g.guard, lines: JSON.stringify(g.lines) }));
         } else if (known !== null && g.lines.some((/** @type {number} */ x) => !known.includes(x))) {
-          red('invalid-value', `${at}.lines`, `guard "${g.guard}" has lines ${JSON.stringify(g.lines)}, but the job has lines ${known.join(', ')} only`);
+          red('invalid-value', `${at}.lines`, refusalWords('declaration-red', 'guard-unknown-line', { guard: g.guard, lines: JSON.stringify(g.lines), known }));
         } else {
           seenGuards.add(g.guard);
           for (const x of g.lines) served.add(x);
@@ -1568,7 +1541,7 @@ function checkJobLines({ declaration, stages, jobLines, guards, red }) {
         if (!isObj(r) || !Number.isInteger(r.line) || r.line < 1 || !isNonEmptyString(r.reason) || (Object.hasOwn(r, 'rule') && !(Number.isInteger(r.rule) && r.rule >= 1))) {
           red('invalid-value', at, '{line, rule?, reason}: a job line number, optionally the number of one of its ~ rules, and a plain-words reason');
         } else if (known !== null && !known.includes(r.line)) {
-          red('invalid-value', `${at}.line`, `refused line ${r.line}, but the job has lines ${known.join(', ')} only`);
+          red('invalid-value', `${at}.line`, refusalWords('declaration-red', 'refused-unknown-line', { line: r.line, known }));
         } else if (!Object.hasOwn(r, 'rule')) refused.add(r.line);
       });
     }
@@ -1576,8 +1549,7 @@ function checkJobLines({ declaration, stages, jobLines, guards, red }) {
   if (known !== null) {
     for (const n of known) {
       if (!served.has(n) && !refused.has(n)) {
-        red('job-line-uncovered', 'stages', `job line ${n} has no stage and no refusal. Give it a stage whose fromLine lists ${n}, or list `
-          + `it in "refused" as {"line": ${n}, "reason": "..."} — a note does not cover a line`, { line: n });
+        red('job-line-uncovered', 'stages', refusalWords('declaration-red', 'line-uncovered', { line: n }), { line: n });
       }
     }
   }
@@ -1615,10 +1587,7 @@ function checkEnvComplete({ params: p, at, red, kind, catalogue, envInjected }) 
   if (Object.hasOwn(p, 'env') && !isObj(p.env)) return;
   for (const name of names) {
     if (isObj(p.env) && Object.hasOwn(p.env, name)) continue;
-    red('genre-env-missing', `${at}.params.env.${name}`, `${name} is recorded as the genre's own injection and this `
-      + 'stage spawns a process, so it must carry it — the arbiter injects into every env-capable stage, and a stage '
-      + 'that comes back without it grades whatever the ambient environment resolves to, silently and with no number '
-      + 'that moves', { name, expected: envInjected[name] });
+    red('genre-env-missing', `${at}.params.env.${name}`, refusalWords('declaration-red', 'genre-env-missing', { name }), { name, expected: envInjected[name] });
   }
 }
 
@@ -1644,13 +1613,13 @@ function checkKind({ kind, params: p, at, red, scoped, label, populations, envOw
    * input-bounding is theatre and a static reject is not. The detector itself is
    * never touched from here (monotonic-only doctrine). */
   const regex = (/** @type {any} */ v, /** @type {string} */ path) => {
-    if (!isNonEmptyString(v)) { red('invalid-value', path, 'a regular expression, as a string'); return; }
+    if (!isNonEmptyString(v)) { red('invalid-value', path, refusalWords('parser-red', 'regex-string', {})); return; }
     if (hasNestedQuantifier(v)) {
-      red('invalid-value', path, `/${v}/ carries a nested quantifier — rejected statically (F49); rewrite it without one`);
+      red('invalid-value', path, refusalWords('declaration-red', 'nested-quantifier', { pattern: v }));
       return;
     }
     try { new RegExp(v); } catch (e) {
-      red('invalid-value', path, `/${v}/ is not a valid regular expression: ${String(/** @type {any} */ (e)?.message ?? e)}`);
+      red('invalid-value', path, refusalWords('declaration-red', 'bad-regex', { pattern: v, message: String(/** @type {any} */ (e)?.message ?? e) }));
     }
   };
   const command = () => {
@@ -1685,10 +1654,8 @@ function checkKind({ kind, params: p, at, red, scoped, label, populations, envOw
           // flow sets it from genre data. A value that is not the one the arbiter
           // builds is the model's guess or a corrupted artefact, either way a red.
           red('genre-owned-env', `${at}.params.env.${name}`, injected
-            ? `${name} is the genre's own variable and its value is fixed by the genre, not by the declaration: `
-              + `expected ${JSON.stringify(envInjected[name])}, declared ${JSON.stringify(p.env[name])}`
-            : `${name} is set by the genre, not by the declaration — this is a fact the interview cannot supply `
-              + 'and the repository does not state',
+            ? refusalWords('declaration-red', 'genre-env-fixed', { name, expected: envInjected[name], declared: p.env[name] })
+            : refusalWords('declaration-red', 'genre-env-not-ours', { name }),
           { name, ...(injected ? { expected: envInjected[name], declared: p.env[name] } : {}) });
         }
       }
@@ -1708,9 +1675,7 @@ function checkKind({ kind, params: p, at, red, scoped, label, populations, envOw
       if (k !== 'includePrefixes' && k !== 'excludePrefixes') red('invalid-value', `${path}.${k}`, 'a scope takes includePrefixes and excludePrefixes only');
     }
     if (inc === null && exc === null && scoped.scoped) {
-      red('one-population', path, `stage "${label}" counts over a scoped job (${scoped.via}) with no include/exclude `
-        + 'filter — that mixes the job\'s own population with everything else under one stage name, and the two land '
-        + 'in one trend series (F84)', { rule: 'unnamed-population', stage: label });
+      red('one-population', path, refusalWords('declaration-red', 'unnamed-population', { label, via: scoped.via }), { rule: 'unnamed-population', stage: label });
     }
   };
 
@@ -1734,8 +1699,7 @@ function checkKind({ kind, params: p, at, red, scoped, label, populations, envOw
       }
       if (!DIRECTIONS.includes(p.direction)) red('invalid-value', `${at}.params.direction`, `one of ${DIRECTIONS.join(' | ')}`);
       if (!BASELINES.includes(p.baseline)) {
-        red('invalid-value', `${at}.params.baseline`, `one of ${BASELINES.map((b) => JSON.stringify(b)).join(' | ')} — `
-          + 'the close stores the counting rule, never a number you measured (D12)');
+        red('invalid-value', `${at}.params.baseline`, refusalWords('declaration-red', 'baseline', { baselines: BASELINES.map((b) => JSON.stringify(b)) }));
       }
       populationNamed(`${at}.params.scope`);
       // the law's second half: the SAME command, parser and scope declared twice
@@ -1744,9 +1708,7 @@ function checkKind({ kind, params: p, at, red, scoped, label, populations, envOw
         const key = JSON.stringify([p.cmd, p.args ?? [], norm.terms, canonicalScope(p.scope)]);
         const owner = populations.get(key);
         if (owner !== undefined) {
-          red('one-population', `${at}.params`, `stage "${label}" measures the same population as "${owner}" — same `
-            + 'command, same parser, same scope. One population is one stage (F84); two names over one number are two '
-            + 'trend series that can never disagree', { rule: 'duplicate-population', stage: label, twin: owner });
+          red('one-population', `${at}.params`, refusalWords('declaration-red', 'duplicate-population', { label, owner }), { rule: 'duplicate-population', stage: label, twin: owner });
         } else populations.set(key, label);
       }
       break;
@@ -1779,12 +1741,11 @@ function checkKind({ kind, params: p, at, red, scoped, label, populations, envOw
       // person verbatim, so an empty one is a bare "approve?" — ruling 2's
       // named failure mode, refused here rather than rendered.
       if (!isNonEmptyString(p.ask)) {
-        red('invalid-value', `${at}.params.ask`, 'the plain question the signer answers while looking at the finished '
-          + 'result — a human stage with nothing to ask is the bare "approve?" ruling 2 forbids');
+        red('invalid-value', `${at}.params.ask`, refusalWords('declaration-red', 'human-ask', {}));
       }
       break;
     default:
-      red('unknown-kind', `${at}.kind`, `"${kind}" is in the catalogue but has no checker`, { kind });
+      red('unknown-kind', `${at}.kind`, refusalWords('declaration-red', 'no-checker', { kind }), { kind });
   }
 }
 
@@ -1825,13 +1786,12 @@ function checkPaths({ spec, params: p, at, red, idx, haveListing, engineDirs = [
       const isDir = idx.dirs.has(norm);
       if (isDir) return;
       if (isFile && wantsDir) {
-        red('path-not-in-listing', path, `"${raw}" is spelled as a directory but the seed tree says ${norm} is a file`,
+        red('path-not-in-listing', path, refusalWords('declaration-red', 'path-is-file', { raw, norm }),
           { declared: raw, resolved: norm, found: 'file', wanted: 'directory' });
         return;
       }
       if (isFile) return;
-      red('path-not-in-listing', path, `"${raw}" matches nothing in the seed tree${nearby(norm, idx)} — a path is `
-        + 'read off the repository, never derived from what a file sounds like it should be called',
+      red('path-not-in-listing', path, refusalWords('declaration-red', 'path-not-in-listing', { raw, nearby: nearby(norm, idx) }),
         { declared: raw, resolved: norm, found: null, wanted: wantsDir ? 'directory' : 'any' });
     });
   }
@@ -1847,8 +1807,7 @@ function nearby(norm, idx) {
     .sort();
   if (under.length === 0) return '';
   const shown = under.slice(0, 8);
-  const tail = under.length > shown.length ? `, and ${under.length - shown.length} more` : '';
-  return ` (under ${parent === '' ? 'the repository root' : parent} the seed tree has: ${shown.join(', ')}${tail})`;
+  return refusalWords('declaration-red', 'path-nearby', { parent, shown, more: under.length > shown.length ? under.length - shown.length : 0 });
 }
 
 /**
@@ -1864,28 +1823,25 @@ function checkGuards({ declaration, guards, red }) {
   for (const g of guards) {
     const i = stages.findIndex((/** @type {any} */ s) => isObj(s) && s.name === g.name);
     if (i === -1) {
-      red('guard-missing', 'stages', `the genre's "${g.name}" guard is not in the declaration — mandatory guards are `
-        + 'shown to the user and cannot be removed (D5)', { guard: g.name, kind: g.kind });
+      red('guard-missing', 'stages', refusalWords('declaration-red', 'guard-missing', { guard: g.name }), { guard: g.name, kind: g.kind });
       continue;
     }
     const s = stages[i];
     const at = `stages[${i}]`;
     if (s.kind !== g.kind) {
-      red('guard-weakened', `${at}.kind`, `the "${g.name}" guard is a ${g.kind}; this declares ${String(s.kind)}`,
+      red('guard-weakened', `${at}.kind`, refusalWords('declaration-red', 'guard-kind', { guard: g.name, guardKind: g.kind, declaredKind: String(s.kind) }),
         { guard: g.name, param: 'kind' });
       continue;
     }
     const params = isObj(s.params) ? s.params : {};
     for (const [k, want] of Object.entries(g.params)) {
       if (!deepEqual(params[k], want)) {
-        red('guard-weakened', `${at}.params.${k}`, `the "${g.name}" guard's ${k} is genre property and is fixed: `
-          + `expected ${JSON.stringify(want)}`, { guard: g.name, param: k, expected: want, declared: params[k] });
+        red('guard-weakened', `${at}.params.${k}`, refusalWords('declaration-red', 'guard-param-fixed', { guard: g.name, param: k, expected: want }), { guard: g.name, param: k, expected: want, declared: params[k] });
       }
     }
     for (const k of Object.keys(params)) {
       if (Object.hasOwn(g.params, k) || g.fill.includes(k)) continue;
-      red('guard-weakened', `${at}.params.${k}`, `the "${g.name}" guard does not take ${k} — adding one narrows what `
-        + 'the guard covers, and a guard that covers less is not a stricter guard', { guard: g.name, param: k, declared: params[k] });
+      red('guard-weakened', `${at}.params.${k}`, refusalWords('declaration-red', 'guard-param-extra', { guard: g.name, param: k }), { guard: g.name, param: k, declared: params[k] });
     }
   }
 }

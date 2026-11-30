@@ -76,7 +76,7 @@ test('(b2) landStagedReport: a same-day name already taken lands as -2, never ov
   assert.match(path.basename(two.file.path), /^r-\d{4}-\d{2}-\d{2}-2\.md$/);
   assert.equal(readFileSync(one.file.path, 'utf8'), 'mine\n');
   const bad = await landStagedReport({ tree, destination: '../x', staged: path.join(tree, 'output', 'r.md') });
-  assert.match(String(bad.stop), /leaves the repo/);
+  assert.match(String(bad.stop), /goes outside the repo/);
 });
 
 test('(c) a refused Accept (the tree moved) and a Pause leave Destination untouched and commit nothing', async () => {

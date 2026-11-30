@@ -35,23 +35,24 @@ import { proveInputFiles, looksLikeRubricInput, webFetchState } from '../source.
 import { validateJob, flowTypeOf, oldJobWords } from '../job.js';
 import { ticketAnyway } from './tickets.js';
 import { cardScheduleOf } from '../cardschedule.js';
+import { refusalWords, guardRefusedLine, panelMoney2 } from '../refusalwords.js';
 
 /** plain words for a run whose saved job no longer passes today's `validateJob` (RULED 2026-10-15): never the raw red codes */
-export const OLD_JOB_REUSE_WORDS = "This run was made by an older bareloop. Its saved job doesn't pass today's checks, so it can't be reused. Start a new job instead.";
-export const OLD_JOB_RESUME_WORDS = "This run was made by an older bareloop. Its saved job doesn't pass today's checks, so it can't be resumed. Use Reuse workflow on a newer run, or start a new job.";
-export const OLD_JOB_ACCEPT_WORDS = "This run was made by an older bareloop. Its saved job doesn't pass today's checks, so it can't be accepted. Use Reuse workflow on a newer run, or start a new job.";
-export const OLD_JOB_RERUN_WORDS = "This run was made by an older bareloop. Its saved job doesn't pass today's checks, so it can't be rerun. Use Reuse workflow on a newer run, or start a new job.";
-export const OLD_JOB_PAUSE_WORDS = "This run was made by an older bareloop. Its saved job doesn't pass today's checks, so it can't be paused from here. Use Reuse workflow on a newer run, or start a new job.";
+export const OLD_JOB_REUSE_WORDS = refusalWords('old-run', 'reuse', {});
+export const OLD_JOB_RESUME_WORDS = refusalWords('old-run', 'other', { what: 'resumed' });
+export const OLD_JOB_ACCEPT_WORDS = refusalWords('old-run', 'other', { what: 'accepted' });
+export const OLD_JOB_RERUN_WORDS = refusalWords('old-run', 'other', { what: 'rerun' });
+export const OLD_JOB_PAUSE_WORDS = refusalWords('old-run', 'other', { what: 'paused from here' });
 import { checkMonthlyRoom, monthlyRefusalText } from '../monthly.js';
 import { ConfigError } from '../config.js';
 import { keysForDoor, keysHome } from '../keysfile.js';
 import { endpointOf, judgePick, keyValueOf, rowsForHome, tickedLines } from '../providerrows.js';
 import { thinkingForLine } from '../thinking.js';
-import { panelMoney2 } from '../panelmoney.js';
 import { apiKeyProblem, checkProviderReachable } from '../providers.js';
 import { reviseRefusal, sessionsRootOf } from '../revises.js';
 import { CHOICE_SAYS } from '../questionbox.js';
 import { withDraftTimes } from '../draftspend.js';
+import { sendJson } from './http.js';
 
 /** @returns {string} a fresh per-process token — never persisted, never logged */
 export function mintToken() {
@@ -86,13 +87,13 @@ export function checkHostGuard(req, { port }) {
  */
 export function checkHumanGuard(req, { token, port }) {
   const got = req.headers['x-bareloop-token'];
-  if (got !== token) return { ok: false, reason: 'missing or wrong token' };
+  if (got !== token) return { ok: false, reason: refusalWords('guard', 'token', {}) };
   const want = bindAddress(port);
   const origin = req.headers.origin;
   if (typeof origin === 'string' && origin.length > 0) {
-    if (origin !== `http://${want}` && origin !== `https://${want}`) return { ok: false, reason: 'wrong Origin' };
+    if (origin !== `http://${want}` && origin !== `https://${want}`) return { ok: false, reason: refusalWords('guard', 'origin', {}) };
   } else if (!checkHostGuard(req, { port }).ok) {
-    return { ok: false, reason: 'wrong Host (and no Origin header)' };
+    return { ok: false, reason: refusalWords('guard', 'host', {}) };
   }
   return { ok: true };
 }
@@ -119,14 +120,21 @@ export function settleFetchingStep(state) {
 const TERMINAL_PHASES = new Set(['refused', 'abandoned', 'error', 'signed', 'signing-failed']);
 
 /**
+ * The schedule door as this file uses it (a typedef of its own, so no panel file names another in a type: import-cycles test B).
+ * `createScheduleDoor` in schedules.js returns it.
+ * @typedef {{readSchedule: (job: string) => any, read: (job: string) => any, cardFor: (job: string) => any, prepare: (b: any) => any, set: (b: any) => any,
+ *   signWithJob: (a: any) => any, cancel: (job: string) => any, arriveAnyway: (a: {job: string, number: number, reason: string, runid?: string}) => Promise<any>}} ScheduleDoorSeam
+ */
+
+/**
  * Builds this file's own request handler, holding its session store in a
  * closure (one per `createPanelServer` call, exactly like `handleRequest`'s
  * own module holds none — this file owns the state `src/panel/server.js`
  * deliberately has none of).
  * @param {{ port: number, token: string, env?: Record<string,string|undefined>,
  *   sessionsRoot?: string, spawnFn?: typeof realSpawn, bareloopBin?: string,
- *   jobsDir?: string, fetchImpl?: typeof fetch, home?: string, mcpHome?: string, newestUnrunTicket?: typeof newestUnrunTicket,
- *   schedules?: ReturnType<typeof import('./schedules.js').createScheduleDoor>,
+ *   jobsDir?: string, fetchImpl?: typeof fetch, home?: string, mcpHome?: string, now?: () => number, newestUnrunTicket?: typeof newestUnrunTicket,
+ *   schedules?: ScheduleDoorSeam,
  *   isSkippedTicket?: (job: string, number: number) => boolean, skippedRunOf?: (job: string, number: number) => string|null,
  *   sessionDeps?: Record<string, any>,
  *   runJobNames?: () => string[],
@@ -176,7 +184,7 @@ export function createAuthorRoutes(opts) {
     if (reuse) card = { ...card, checkType: rubric ? 'rubric' : 'deterministic' };
     // hamr 2026-11-14 (piece 6): a job made with PASS/FAIL examples or the old judge is not reused, nor fired by a schedule; old runs are not repaired
     const oldJob = reuse ? oldJobWords(reuse.spec) : null;
-    if (oldJob !== null) return Promise.resolve({ ok: /** @type {false} */ (false), status: 400, error: `${oldJob} Nothing spent.`, box: null });
+    if (oldJob !== null) return Promise.resolve({ ok: /** @type {false} */ (false), status: 400, error: refusalWords('start-session', 'old-job', { words: oldJob }), box: null });
     // piece 8: the card's Flow type and MCP pick, decided at $0 before any session (a reuse keeps the signed spec's own MCP). Nothing is started: the pick reads the check log.
     /** @type {ReturnType<typeof resolveFlowCard>} */
     const flow = reuse
@@ -197,7 +205,7 @@ export function createAuthorRoutes(opts) {
     /** @typedef {{ok: true, session: ReturnType<typeof createSession>}|{ok: false, status: number, error: string, box: import('./refusal.js').RefusalBox|null}} StartResult */
     return (filesJob ? Promise.resolve(/** @type {{ok: true}} */ ({ ok: true })) : proveInputFiles(inputs, flow.pick ? { mcp: flow.pick } : {})).then(/** @returns {Promise<StartResult>|StartResult} */ (proof) => {
       if (!proof.ok) return { ok: /** @type {false} */ (false), status: 400, error: proof.error, box: BOX.inputs };
-      if (!o.headless && hasLiveSession()) return { ok: /** @type {false} */ (false), status: 409, error: 'an authoring session is already live — one at a time', box: null };
+      if (!o.headless && hasLiveSession()) return { ok: /** @type {false} */ (false), status: 409, error: refusalWords('start-session', 'live', {}), box: null };
       // the SAME Destination check the session runs, at $0, BEFORE the session (and its folder) exists
       const destProblem = startDestinationProblem(card);
       if (destProblem !== null) return { ok: /** @type {false} */ (false), status: 400, error: destProblem, box: BOX.dest };
@@ -210,14 +218,14 @@ export function createAuthorRoutes(opts) {
         })
         : Promise.resolve({ ok: /** @type {true} */ (true) })
       ).then(/** @returns {StartResult} */ (picked) => {
-        if (!picked.ok) return { ok: /** @type {false} */ (false), status: 400, error: `${/** @type {any} */ (picked).say} Nothing spent.`, box: BOX.inputs };
+        if (!picked.ok) return { ok: /** @type {false} */ (false), status: 400, error: refusalWords('start-session', 'no-new-ticket', { say: /** @type {any} */ (picked).say }), box: BOX.inputs };
         const session = createSession(cardFields(card), {
           env: envNow(), sessionsRoot: opts.sessionsRoot, ...(opts.home !== undefined ? { home: opts.home } : {}), ...(reuse ? { reuse } : {}), flow: { flowType: flow.flowType, pick: flow.pick }, ...(typeof card.carryFrom === 'string' ? { carryFrom: card.carryFrom, carryKind: card.carryKind } : {}), ...(sch.trigger ? { schedule: sch.trigger } : {}), ...(opts.sessionDeps ?? {}),
         });
         (o.headless ? headless : sessions).set(session.id, session);
         return { ok: /** @type {true} */ (true), session };
       });
-    }).catch((e) => ({ ok: /** @type {false} */ (false), status: 500, error: `could not check the inputs: ${/** @type {Error} */ (e)?.message ?? e}`, box: null }));
+    }).catch((e) => ({ ok: /** @type {false} */ (false), status: 500, error: refusalWords('start-session', 'inputs-check-failed', { message: /** @type {Error} */ (e)?.message ?? e }), box: null }));
   }
 
   /**
@@ -230,14 +238,10 @@ export function createAuthorRoutes(opts) {
   function handle(req, res, pathname, body) {
     if (!pathname.startsWith('/api/author')) return false;
 
-    const send = (code, obj) => {
-      const text = JSON.stringify(obj);
-      res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(text) });
-      res.end(text);
-    };
+    const send = (code, obj) => sendJson(res, code, obj);
 
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
-    if (!guard.ok) { send(403, { ok: false, error: `refused — ${guard.reason}` }); return true; }
+    if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
 
     // ── build item 7: model readiness, BEFORE drafting, $0/no tokens ──────
     // ONE server-side function (`checkProviderReachable`, src/providers.js)
@@ -259,7 +263,7 @@ export function createAuthorRoutes(opts) {
       if (keyStatus !== 'found') {
         send(200, {
           ok: true, envKey: keyName, keyStatus, keyProblem: problem,
-          reachability: { checked: false, reachable: null, modelListed: null, status: null, note: 'no usable key to check reachability with' },
+          reachability: { checked: false, reachable: null, modelListed: null, status: null, note: refusalWords('provider-probe', 'no-usable-key', {}) },
         });
         return true;
       }
@@ -294,7 +298,7 @@ export function createAuthorRoutes(opts) {
       const lines = tickedLines(rowsForHome(keysHome(opts.home), envNow())).map(({ row, line }) => ({
         slot: row.envName, model: line.model, label: `${row.envName} · ${line.model}`, shape: row.provider, endpoint: endpointOf(row.provider, row.baseUrl), thinking: thinkingForLine(row.provider, line.model, row.baseUrl),
       }));
-      send(200, { ok: true, lines, say: lines.length === 0 ? 'Tick a model in Settings > Providers.' : '' });
+      send(200, { ok: true, lines, say: lines.length === 0 ? refusalWords('author-route', 'no-models', {}) : '' });
       return true;
     }
 
@@ -304,7 +308,7 @@ export function createAuthorRoutes(opts) {
       const cap = Number(q.get('cap'));
       if (!Number.isFinite(cap) || cap <= 0) { send(200, { ok: true, refusal: null }); return true; }
       try {
-        const room = checkMonthlyRoom({ capUsd: cap, home: opts.home, sessionsRoot: opts.sessionsRoot });
+        const room = checkMonthlyRoom({ capUsd: cap, home: opts.home, sessionsRoot: opts.sessionsRoot, ...(opts.now ? { now: opts.now } : {}) });
         send(200, { ok: true, refusal: monthlyRefusalText(room), leftUsd: room.leftUsd, atLeast: room.atLeast });
       } catch (e) {
         if (!(e instanceof ConfigError)) throw e;
@@ -323,7 +327,7 @@ export function createAuthorRoutes(opts) {
       // `model` = the card's Model box right now: the estimate line counts only runs on that worker
       const asModel = sp.has('model') ? { model: sp.get('model') ?? '', provider: sp.get('provider') ?? '' } : {};
       const pre = sp.has('import') ? opts.startFrom.getImport(sp.get('import') ?? '', asModel) : opts.startFrom.get(runid, asModel);
-      if (pre === null) { send(404, { ok: false, error: 'no such run' }); return true; }
+      if (pre === null) { send(404, { ok: false, error: refusalWords('run-route', 'no-such-run', {}) }); return true; }
       if (!pre.ok) { send(409, pre); return true; }
       // the card of a SCHEDULED job opens with the folder that schedule delivers to (a plain-files job keeps it on the schedule, not in the spec)
       const sched = sp.get('mode') === 'schedule' && opts.schedules ? opts.schedules.readSchedule(pre.origin.job) : null;
@@ -372,7 +376,7 @@ export function createAuthorRoutes(opts) {
       if (req.method !== 'POST') { send(405, { ok: false, error: 'POST only' }); return true; }
       ticketAnyway({ body, isSkipped: opts.isSkippedTicket, door: opts.schedules, ...(opts.skippedRunOf ? { skippedRunOf: opts.skippedRunOf } : {}) })
         .then((r) => send(r.status, r.body))
-        .catch((e) => send(500, { ok: false, error: `could not run it anyway: ${/** @type {Error} */ (e).message}. Nothing started.` }));
+        .catch((e) => send(500, { ok: false, error: refusalWords('author-route', 'run-anyway-failed', { message: /** @type {Error} */ (e).message }) }));
       return true;
     }
 
@@ -388,7 +392,7 @@ export function createAuthorRoutes(opts) {
 
     if (pathname === '/api/author/start') {
       if (req.method !== 'POST') { send(405, { ok: false, error: 'POST only' }); return true; }
-      if (hasLiveSession()) { send(409, { ok: false, error: 'an authoring session is already live — one at a time', box: null }); return true; }
+      if (hasLiveSession()) { send(409, { ok: false, error: refusalWords('start-session', 'live', {}), box: null }); return true; }
       const card = body ?? {};
       const rows = rowsForHome(keysHome(opts.home), envNow());
       // Reuse workflow, ONE DOOR (v1.101): every box is open; the CARD's job boxes (job text, check type, thinking) are compared with
@@ -405,7 +409,7 @@ export function createAuthorRoutes(opts) {
       const fromImport = typeof from?.importId === 'string' ? from.importId : null;
       if (fromRunid !== null || fromImport !== null) {
         const pre = opts.startFrom ? (fromImport !== null ? opts.startFrom.getImport(fromImport) : opts.startFrom.get(fromRunid)) : null;
-        if (pre === null || pre === undefined) { send(404, { ok: false, error: 'no such run to reuse', box: null }); return true; }
+        if (pre === null || pre === undefined) { send(404, { ok: false, error: refusalWords('author-route', 'no-such-run-to-reuse', {}), box: null }); return true; }
         if (!pre.ok) { send(409, pre); return true; }
         const changed = jobBoxesChanged(card, pre.card);
         if (changed) {
@@ -416,7 +420,7 @@ export function createAuthorRoutes(opts) {
           }
         } else {
           // a scheduled run's green waits for the person's Accept (quarantine): its plan is neither reused nor re-drafted until then
-          if (pre.outcome === 'green-held') { send(409, { ok: false, error: 'This run was started by a schedule and is waiting for your Accept. Accept it first, then it can be reused.', box: null }); return true; }
+          if (pre.outcome === 'green-held') { send(409, { ok: false, error: refusalWords('author-route', 'held-by-schedule', {}), box: null }); return true; }
           card.jobName = pre.origin.job; // an unchanged job keeps its name; a typed one is ignored
           if (fromImport !== null || isReusableGreen(pre.outcome) || pre.neverRan === true) {
             const rv = validateReuseCard(card, { rows });
@@ -450,7 +454,7 @@ export function createAuthorRoutes(opts) {
     const m = /^\/api\/author\/([A-Za-z0-9]+)(\/(send|sign-prepare|sign|check-deps|abandon|row-edit))?$/.exec(pathname);
     if (!m) { send(404, { ok: false, error: 'not found' }); return true; }
     const session = sessions.get(m[1]);
-    if (!session) { send(404, { ok: false, error: 'no such session' }); return true; }
+    if (!session) { send(404, { ok: false, error: refusalWords('author-route', 'no-such-session', {}) }); return true; }
     const sub = m[3] ?? null;
 
     if (sub === null) {
@@ -486,7 +490,7 @@ export function createAuthorRoutes(opts) {
       // the FINAL repo card's Drop (hamr 2026-11-15): the signing gates run again, so the answer comes when they have
       // a sheet job's FINAL card takes a Drop and an Add (S4): the live check block edits the row, the gates run again
       if (session.state.phase === 'prepared' && isRowChoice(body?.op)) {
-        session.finalEdit(body?.op, body?.key).then((r) => send(r.ok ? 200 : 400, { ...r, state: viewOf(session) }), () => send(500, { ok: false, error: 'could not change that check' }));
+        session.finalEdit(body?.op, body?.key).then((r) => send(r.ok ? 200 : 400, { ...r, state: viewOf(session) }), () => send(500, { ok: false, error: refusalWords('author-route', 'check-change-failed', {}) }));
         return true;
       }
       const r = session.rowEdit(body?.op, body?.key);
@@ -500,7 +504,7 @@ export function createAuthorRoutes(opts) {
     }
     if (sub === 'sign') {
       const claimedHash = String(body?.specHash ?? '');
-      const r = signRun(session, claimedHash, { env: envNow(), spawnFn, bareloopBin, sessionsRoot: opts.sessionsRoot, home: opts.home, ...(opts.schedules ? { schedules: opts.schedules } : {}) });
+      const r = signRun(session, claimedHash, { env: envNow(), spawnFn, bareloopBin, sessionsRoot: opts.sessionsRoot, home: opts.home, ...(opts.now ? { now: opts.now } : {}), ...(opts.schedules ? { schedules: opts.schedules } : {}) });
       send(r.ok ? 200 : 400, r);
       return true;
     }
@@ -515,7 +519,6 @@ export function createAuthorRoutes(opts) {
   };
 }
 
-export { panelMoney2 };
 
 /**
  * THE ONLY function in this file (or anywhere in the panel) that spawns a
@@ -525,25 +528,25 @@ export { panelMoney2 };
  * it to sign"), and this is where it is checked, not trusted.
  * @param {ReturnType<typeof createSession>} session
  * @param {string} claimedHash
- * @param {{env: any, spawnFn: typeof realSpawn, bareloopBin: string, sessionsRoot?: string, home?: string, reviewDoor?: boolean, onSpawnError?: (e: Error) => void, onExit?: (code: number|null) => void, anyway?: boolean, schedules?: ReturnType<typeof import('./schedules.js').createScheduleDoor>}} o
+ * @param {{env: any, spawnFn: typeof realSpawn, bareloopBin: string, sessionsRoot?: string, home?: string, reviewDoor?: boolean, onSpawnError?: (e: Error) => void, onExit?: (code: number|null) => void, anyway?: boolean, now?: () => number, schedules?: ScheduleDoorSeam}} o
  *   `schedules` (R7, piece 9): the schedule door. A session whose card picked a Schedule has it signed WITH the job here, written OFF, before the run is spawned; a refusal spawns nothing.
  * @returns {{ok: boolean, error?: string, job?: string}}
  */
 export function signRun(session, claimedHash, o) {
-  if (session.state.phase !== 'prepared') return { ok: false, error: `session is not prepared (phase=${session.state.phase}) — nothing to sign` };
-  if (!session.state.specHash || claimedHash !== session.state.specHash) return { ok: false, error: 'spec hash mismatch — refusing to sign' };
-  if (!session.state.resolvedSpecPath) return { ok: false, error: 'no resolved spec on disk — refusing to sign' };
+  if (session.state.phase !== 'prepared') return { ok: false, error: refusalWords('sign-refused', 'not-prepared', { phase: session.state.phase }) };
+  if (!session.state.specHash || claimedHash !== session.state.specHash) return { ok: false, error: refusalWords('sign-refused', 'hash-mismatch', {}) };
+  if (!session.state.resolvedSpecPath) return { ok: false, error: refusalWords('sign-refused', 'no-spec', {}) };
   // P4a — the monthly $ limit REFUSES here too, server-side, before anything is spawned
   // (the page's note is a courtesy; this is the check). Same library call, same text as
   // the run-start seam in src/userrun.js. The session stays `prepared`, so the person can
   // lower nothing (the cap is signed in) but may raise the limit in Settings and sign again.
   try {
     const spec = JSON.parse(readFileSync(session.state.resolvedSpecPath, 'utf8'));
-    const refusal = monthlyRefusalText(checkMonthlyRoom({ capUsd: Number(spec.budgetUsd), home: o.home, sessionsRoot: o.sessionsRoot }));
+    const refusal = monthlyRefusalText(checkMonthlyRoom({ capUsd: Number(spec.budgetUsd), home: o.home, sessionsRoot: o.sessionsRoot, ...(o.now ? { now: o.now } : {}) }));
     if (refusal !== null) return { ok: false, error: refusal };
   } catch (e) {
-    if (e instanceof ConfigError) return { ok: false, error: `${e.message} — refusing rather than guess the monthly limit` };
-    return { ok: false, error: 'could not read the signed spec to check the monthly limit — refusing to sign' };
+    if (e instanceof ConfigError) return { ok: false, error: refusalWords('run-route', 'monthly-config', { message: e.message }) };
+    return { ok: false, error: refusalWords('sign-refused', 'monthly-unreadable', {}) };
   }
   // PART 1a, the sign-vs-run invariant: the checks on the plan card the person saw are exactly the checks of the close about to be
   // signed, per line. A mismatch is refused in plain words and nothing is spawned.
@@ -555,21 +558,21 @@ export function signRun(session, claimedHash, o) {
       // B2: a close that carries the one check list must agree with it: every built row points at a check the close runs, and every check has a row
       const lm = listMatchesClose(spec.closeDecl);
       if (!lm.ok) return { ok: false, error: lm.error };
-    } catch { return { ok: false, error: 'could not read the signed spec to compare it with the plan you were shown — refusing to sign' }; }
+    } catch { return { ok: false, error: refusalWords('sign-refused', 'plan-unreadable', {}) }; }
   }
   // PIECE 9 (R7): the Schedule the card picked is signed WITH the job it is a field of (`spec.trigger`), written OFF beside the run about to start; the first green run turns it on. Before the
   // spawn, so a refusal starts nothing and a run is never left without the schedule the person signed it with.
   /** @type {string|null} the job whose waiting schedule this sign wrote */
   let scheduledJob = null;
   if (session.state.schedule) {
-    if (!o.schedules) return { ok: false, error: 'this panel cannot keep a schedule, so the job was not signed' };
+    if (!o.schedules) return { ok: false, error: refusalWords('sign-refused', 'no-schedule-door', {}) };
     try {
       const spec = JSON.parse(readFileSync(session.state.resolvedSpecPath, 'utf8'));
       const dest = recordedDestination(session.state).trim();
       const made = o.schedules.signWithJob({ spec, specHash: session.state.specHash, trigger: spec.trigger, inputsText: typeof session.state.card?.inputs === 'string' ? session.state.card.inputs : '', destination: /^(\/|[a-zA-Z]:[\\/])/.test(dest) ? dest : null });
       if (!made.ok) return { ok: false, error: made.say };
       scheduledJob = spec.job;
-    } catch { return { ok: false, error: 'could not read the signed spec to sign its schedule — refusing to sign' }; }
+    } catch { return { ok: false, error: refusalWords('sign-refused', 'schedule-unreadable', {}) }; }
   }
   const logFile = join(session.state.outDir, 'run.log');
   // array argv, never a shell string — `--approve <hash>` is a literal

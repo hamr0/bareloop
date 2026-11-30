@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { applyPageRules } from '../src/pagerules.js';
 import { dryReadMoney } from '../src/pagedry.js';
-import { dropSentence } from '../src/pagedropwords.js';
+import { dropSentence } from '../src/refusalwords.js';
 
 const dell = readFileSync(new URL('./fixtures/pageforms/dell-de.txt', import.meta.url), 'utf8');
 const jobLines = [{ n: 1, text: 'List every laptop on the page with its name and price.', rules: ['price is under 1500 euros'] }];

@@ -146,12 +146,12 @@ test('the chosen door is echoed back before it is signed — including the words
 test('a door whose run left NO job-end reads as a FLOOR, never as complete at $0 (F6)', () => {
   // the crash between the door record and the job-end, and every legacy spine that
   // predates the field: the FIGURE is unknown, so the completeness that would
-  // certify it cannot be true either. Rendering $0.0000 exact here would tell a
+  // certify it cannot be true either. Rendering $0.00 exact here would tell a
   // signer a rerun has the whole signed budget left.
   const f = spineFile(doorSpine({ end: false }));
   const { code, out } = preview(['--door', f]);
   assert.equal(code, 0, out);
-  assert.match(out, /≥\$0\.0000 spent/, 'an absent job-end is an unknown floor, not an exact zero');
+  assert.match(out, /≥\$0\.00 spent/, 'an absent job-end is an unknown floor, not an exact zero');
 });
 
 // ══ every refusal that must land before a signature ════════════════════════════

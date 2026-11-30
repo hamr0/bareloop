@@ -36,6 +36,7 @@ import {
   join, dirname, basename, resolve,
 } from 'node:path';
 import { parseJsonl, isSidecarByName, looksLikeSpine, resolveSiblings } from './replayio.js';
+import { readSpine, stampMs, firstJobStart } from './legs.js';
 
 /**
  * `~/.config/bareloop` (or the injected override) — the one home directory
@@ -124,10 +125,7 @@ export function appendRun(row, opts = {}) {
  * @returns {void}
  */
 export function appendRunEvent(event, opts = {}) {
-  const path = runlistPath(opts.home);
-  mkdirSync(runlistHome(opts.home), { recursive: true, mode: 0o700 });
-  appendFileSync(path, `${JSON.stringify(event)}\n`);
-  try { chmodSync(path, 0o600); } catch { /* best-effort perms */ }
+  appendRow(event.type, event, opts);
 }
 
 /**
@@ -140,10 +138,7 @@ export function appendRunEvent(event, opts = {}) {
  */
 export function appendNeedsRemoved(runid, opts = {}) {
   const at = new Date((opts.now ?? Date.now)()).toISOString();
-  const path = runlistPath(opts.home);
-  mkdirSync(runlistHome(opts.home), { recursive: true, mode: 0o700 });
-  appendFileSync(path, `${JSON.stringify({ runid, type: 'needs-removed', at })}\n`);
-  try { chmodSync(path, 0o600); } catch { /* best-effort perms */ }
+  appendRow('needs-removed', { runid, type: 'needs-removed', at }, opts); // `type` sits in the row too: the line keeps its key order (runid, type, at)
   return at;
 }
 
@@ -173,16 +168,25 @@ export function readNeedsRemovals(opts = {}) {
  */
 
 /**
+ * Append one typed row (`{...row, type}`) to the run list: the directory made, one line appended, the file owner-only. Not locked: one short line, one append. THROWS on IO failure.
+ * @param {string} type @param {Record<string, any>} row @param {{ home?: string }} opts
+ * @returns {void}
+ */
+function appendRow(type, row, opts) {
+  const path = runlistPath(opts.home);
+  mkdirSync(runlistHome(opts.home), { recursive: true, mode: 0o700 });
+  appendFileSync(path, `${JSON.stringify({ ...row, type })}\n`);
+  try { chmodSync(path, 0o600); } catch { /* best-effort perms */ }
+}
+
+/**
  * Append one {@link ExportedRow}. THROWS on IO failure.
  * @param {Omit<ExportedRow, 'type'>} row
  * @param {{ home?: string }} [opts]
  * @returns {void}
  */
 export function appendExported(row, opts = {}) {
-  const path = runlistPath(opts.home);
-  mkdirSync(runlistHome(opts.home), { recursive: true, mode: 0o700 });
-  appendFileSync(path, `${JSON.stringify({ ...row, type: 'exported' })}\n`);
-  try { chmodSync(path, 0o600); } catch { /* best-effort perms */ }
+  appendRow('exported', row, opts);
 }
 
 /**
@@ -209,10 +213,7 @@ export function readExported(opts = {}) {
  * @returns {void}
  */
 export function appendLegStart(entry, opts = {}) {
-  const path = runlistPath(opts.home);
-  mkdirSync(runlistHome(opts.home), { recursive: true, mode: 0o700 });
-  appendFileSync(path, `${JSON.stringify({ ...entry, type: 'leg-start' })}\n`);
-  try { chmodSync(path, 0o600); } catch { /* best-effort perms */ }
+  appendRow('leg-start', entry, opts);
 }
 
 /**
@@ -220,7 +221,7 @@ export function appendLegStart(entry, opts = {}) {
  * @param {{ leg?: number }} e
  * @returns {number}
  */
-const legOf = (e) => (Number.isInteger(e.leg) && /** @type {number} */ (e.leg) >= 1 ? /** @type {number} */ (e.leg) : 1);
+export const legOf = (e) => (Number.isInteger(e.leg) && /** @type {number} */ (e.leg) >= 1 ? /** @type {number} */ (e.leg) : 1);
 
 /**
  * Has this row's LATEST leg been settled? The ONE spelling (the monthly limit and the settle writer share it).
@@ -459,7 +460,7 @@ export function backfillRuns(dir, opts = {}) {
     if (knownPaths.has(resolvedPath)) { alreadyListed += 1; continue; }
     let parsed;
     try {
-      parsed = parseJsonl(spinePath);
+      parsed = readSpine(spinePath, 'view');
     } catch {
       skipped += 1;
       continue;
@@ -472,7 +473,7 @@ export function backfillRuns(dir, opts = {}) {
       while (knownRunids.has(`${baseRunid}~${n}`)) n += 1;
       runid = `${baseRunid}~${n}`;
     }
-    const jobStart = parsed.records.find((r) => r && r.type === 'job-start') ?? null;
+    const jobStart = firstJobStart(parsed.records);
     const job = typeof jobStart?.job === 'string' ? jobStart.job : '(unknown job)';
     // `at`: the job-start record's own `ts` (stamped by src/spine.js's
     // `makeSpine`) when present; else the earliest timestamped record on the
@@ -517,12 +518,24 @@ export function formatRunRow(row) {
 }
 
 /**
+ * When a listed run started (its row's `at`), in ms; `null` when the stamp is not readable (never epoch 0).
  * @param {any} r
+ * @returns {number|null}
+ */
+export function atMs(r) { return stampMs(r?.at); }
+
+/**
+ * Newest first, for `Array.sort`: a row whose time is unknown goes last. Equal times compare 0 (the caller breaks ties).
+ * @param {any} a @param {any} b
  * @returns {number}
  */
-export function atMs(r) {
-  const t = typeof r?.at === 'string' ? Date.parse(r.at) : NaN;
-  return Number.isFinite(t) ? t : 0;
+export function newestFirst(a, b) {
+  const x = atMs(a);
+  const y = atMs(b);
+  if (x === y) return 0;
+  if (x === null) return 1;
+  if (y === null) return -1;
+  return y - x;
 }
 
 /**
@@ -551,7 +564,7 @@ export function runNumbers(rows) {
   /** @type {Map<string, number>} */
   const out = new Map();
   for (const g of byJob.values()) {
-    g.sort((a, b) => (atMs(a.row) - atMs(b.row)) || (a.index - b.index));
+    g.sort((a, b) => ((atMs(a.row) ?? 0) - (atMs(b.row) ?? 0)) || (a.index - b.index));
     g.forEach(({ row }, i) => out.set(row.runid, i + 1));
   }
   return out;

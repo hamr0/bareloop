@@ -11,21 +11,21 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { sourceNearSpine } from './runfiles.js';
 import { GATE_AUDIT_FILE } from './kinds.js';
+import { jsonOf } from './runread.js';
+import { readAdvisoryJsonl } from './jsonlread.js';
 
-/** @param {string} p */
-const readJson = (p) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
-
-/** the ticket-read records of one run: `[{server, tool, at}]` @param {string} spine @returns {Array<{server: string, tool: string, at: string}>} */
+/** the ticket-read records of one run: `[{server, tool, at}]`, and how many of its job-start lines could not be read @param {string} spine @returns {{calls: Array<{server: string, tool: string, at: string}>, skipped: number}} */
 function ticketCalls(spine) {
   /** @type {Array<{server: string, tool: string, at: string}>} */
   const out = [];
+  let skipped = 0;
   const near = sourceNearSpine(spine);
   const add = (/** @type {any} */ m, /** @type {string} */ at) => {
     if (!m || typeof m.server !== 'string') return;
     for (const c of Array.isArray(m.calls) ? m.calls : []) if (c && typeof c === 'object' && Object.hasOwn(c, 'tool') && typeof c.tool === 'string') out.push({ server: m.server, tool: c.tool, at });
   };
   if (near.sourceJsonPath) {
-    const j = readJson(near.sourceJsonPath);
+    const j = jsonOf(near.sourceJsonPath);
     let at = '';
     try { at = statSync(near.sourceJsonPath).mtime.toISOString(); } catch { /* no time */ }
     if (j && typeof j === 'object') {
@@ -34,16 +34,16 @@ function ticketCalls(spine) {
     }
   }
   let text = '';
-  try { text = readFileSync(spine, 'utf8'); } catch { return out; }
+  try { text = readFileSync(spine, 'utf8'); } catch { return { calls: out, skipped }; }
   for (const line of text.split('\n')) {
     if (!line.includes('"type":"job-start"')) continue;
     let r;
-    try { r = JSON.parse(line); } catch { continue; }
+    try { r = JSON.parse(line); } catch { skipped += 1; continue; }
     if (r?.type !== 'job-start') continue;
     if (r.ticket?.mcp) add(r.ticket.mcp, typeof r.ts === 'string' ? r.ts : '');
     break; // the first leg's job-start only
   }
-  return out;
+  return { calls: out, skipped };
 }
 
 /** the gate-audit files of one run's work folder(s) @param {string} spine @returns {string[]} */
@@ -51,7 +51,7 @@ function auditFiles(spine) {
   const near = sourceNearSpine(spine);
   if (!near.sourceJsonPath) return [];
   const files = [join(dirname(near.sourceJsonPath), 'tree', GATE_AUDIT_FILE)];
-  const wt = readJson(near.sourceJsonPath)?.worktree;
+  const wt = jsonOf(near.sourceJsonPath)?.worktree;
   if (typeof wt === 'string' && wt !== '') files.push(join(wt, GATE_AUDIT_FILE));
   return files;
 }
@@ -59,7 +59,7 @@ function auditFiles(spine) {
 /**
  * @param {Array<{ spine?: string, runid?: string }>} rows the run list's rows (`readRunList().rows`)
  * @param {string[]} servers the server names to count for; a step tool row belongs to the LONGEST name that prefixes it with `_`
- * @returns {Map<string, { calls: number, runs: number, last: string|null, denied: number, tools: Map<string, number> }>}
+ * @returns {{use: Map<string, { calls: number, runs: number, last: string|null, denied: number, tools: Map<string, number> }>, skipped: number}} `skipped` counts the record lines that could not be read (left out of the counts)
  */
 export function countMcpUse(rows, servers) {
   const byLength = [...servers].sort((a, b) => b.length - a.length);
@@ -73,19 +73,20 @@ export function countMcpUse(rows, servers) {
     if (at && at > a.last) a.last = at;
   };
   const seenRuns = new Set();
+  let skipped = 0;
   for (const row of rows) {
     if (typeof row?.spine !== 'string') continue;
     const key = String(row.runid ?? row.spine);
     if (seenRuns.has(key)) continue;
     seenRuns.add(key);
-    for (const c of ticketCalls(row.spine)) use(c.server, c.tool, key, c.at, false);
+    const ticket = ticketCalls(row.spine);
+    skipped += ticket.skipped;
+    for (const c of ticket.calls) use(c.server, c.tool, key, c.at, false);
     for (const file of auditFiles(row.spine)) {
-      let text;
-      try { text = readFileSync(file, 'utf8'); } catch { continue; }
-      for (const line of text.split('\n')) {
-        if (!line.includes('"phase":"gate"')) continue;
-        let r;
-        try { r = JSON.parse(line); } catch { continue; }
+      let read;
+      try { read = readAdvisoryJsonl(file); } catch { continue; }
+      skipped += read.skipped;
+      for (const r of read.records) {
         const type = r?.action?.type;
         if (r?.phase !== 'gate' || typeof type !== 'string') continue;
         const server = byLength.find((s) => type.startsWith(`${s}_`) && type.length > s.length + 1);
@@ -93,5 +94,5 @@ export function countMcpUse(rows, servers) {
       }
     }
   }
-  return new Map([...acc].map(([s, a]) => [s, { calls: a.calls, runs: a.runSet.size, last: a.last || null, denied: a.denied, tools: a.tools }]));
+  return { use: new Map([...acc].map(([s, a]) => [s, { calls: a.calls, runs: a.runSet.size, last: a.last || null, denied: a.denied, tools: a.tools }])), skipped };
 }

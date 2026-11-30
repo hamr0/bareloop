@@ -159,7 +159,7 @@ test('refused: the stored spec no longer matches what was signed; the model line
   const tampered = JSON.parse(good);
   tampered.spec.goal = 'something else';
   writeFileSync(sf, JSON.stringify(tampered));
-  assert.match((await w.door.fire('sched-job', CLOCK())).why, /no longer matches what you signed/);
+  assert.match((await w.door.fire('sched-job', CLOCK())).why, /no longer matches what was signed/);
   writeFileSync(sf, good);
   const cfgPath = join(w.home, 'config.json');
   const cfg = readFileSync(cfgPath, 'utf8');

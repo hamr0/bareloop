@@ -22,6 +22,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, append
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { closeStagesOf } from '../src/plan.js';
+import { refusalWords } from '../src/refusalwords.js';
 
 const WATCHDOG = new URL('../src/u-watchdog.mjs', import.meta.url).pathname;
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
@@ -430,11 +431,11 @@ test('neither caller can hand the guard a zero wall: both REFUSE the launch abov
   // end to end), and run-reuse's needs a registry, a signed envelope and a dead reuse
   // spine. What this locks is the ORDER — a refusal below the spawn is a guard armed
   // with the number the refusal exists to reject.
-  for (const [file, guard] of [
+  for (const [file, guard, said] of [
     // PANEL-BUILD.md P0 — this refusal moved off scripts/run-u.mjs (now a
     // thin adapter) into src/userrun.js's one shared execute() engine.
-    ['../src/userrun.js', /RESUME_WALL_MS !== null && RESUME_WALL_MS <= 0/],
-    ['../scripts/run-reuse.mjs', /if \(plannedWallMs <= 0\) \{/],
+    ['../src/userrun.js', /RESUME_WALL_MS !== null && RESUME_WALL_MS <= 0/, /refusalWords\('wall-exhausted', 'head'/],
+    ['../scripts/run-reuse.mjs', /if \(plannedWallMs <= 0\) \{/, /WALL ALREADY EXHAUSTED/],
   ]) {
     const src = readFileSync(new URL(file, import.meta.url), 'utf8');
     const refusalAt = src.search(guard);
@@ -442,8 +443,9 @@ test('neither caller can hand the guard a zero wall: both REFUSE the launch abov
     assert.ok(refusalAt > 0, `${file}: the wall-exhausted refusal is gone`);
     assert.ok(spawnAt > 0, `${file}: the guard's wall flag is gone`);
     assert.ok(refusalAt < spawnAt, `${file}: the refusal must sit ABOVE the spawn — below it, the run is already paying`);
-    assert.match(src, /WALL ALREADY EXHAUSTED/, `${file}: the stop is decision-ready and says so in words`);
+    assert.match(src, said, `${file}: the stop is decision-ready and says so in words`);
   }
+  assert.match(refusalWords('wall-exhausted', 'head', {}), /WALL ALREADY EXHAUSTED/, 'the table row says it in words');
 });
 
 // ── F72 park B: kill-CHECKS-before-kill, on the record.

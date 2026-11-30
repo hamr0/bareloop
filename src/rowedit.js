@@ -5,7 +5,7 @@
 // the look's report, an input the drafter already had, and the person's own job lines.
 import { lineRules } from './jobline.js';
 import { renderLookReport } from './inputlook.js';
-import { OFFERED } from './checkwords.js';
+import { OFFERED } from './refusalwords.js';
 import { rubricVocabulary } from 'bareguard';
 import { TICKET_FILTER_SCHEMA_WORDS } from './ticketfilter.js';
 

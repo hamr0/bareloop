@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyPageRules, tieOf, numberAtEnd } from '../src/pagerules.js';
-import { dropSentence } from '../src/pagedropwords.js';
+import { dropSentence } from '../src/refusalwords.js';
 import { loadFixture, JOBS } from './idea-a-fixtures.js';
 
 const sfo = loadFixture('sfo1');

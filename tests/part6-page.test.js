@@ -134,6 +134,8 @@ test('page behaviour: Rerun posts trimmed non-empty words to the rerun route onl
   assert.match(w, /words === ""\)\{ say\("resume-err"/);
   assert.match(w, /"\/rerun", \{text: words\}/);
   assert.match(w, /"\/pause", \{\}/);
+  assert.match(w, /res\.body\.words/, 'the page shows the server\'s words for a pause');
+  assert.doesNotMatch(w, /Paused\.|still recording the pause/, 'and writes none of its own');
   assert.match(w, /acceptDoor\(detail, accept, msg\)/);
   assert.match(src('renderRunActions'), /acceptDoor\(detail, accBtn, bar\)/);
   assert.match(PAGE, /"\/api\/runs\/" \+ encodeURIComponent\(detail\.runid\) \+ "\/accept"/);

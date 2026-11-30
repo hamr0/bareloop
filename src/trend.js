@@ -128,6 +128,8 @@
 // taught to tell two prose shapes apart (the same F49 precedent as above — a
 // per-close sharpening is how this reader stops being one reader).
 
+import { refusalWords } from './refusalwords.js';
+
 /** The strikes that end the close-fix loop. Shell-owned, exactly where the fixed
  * count was, and the SAME number the step ladder uses — hamr's 2. Validated by a
  * $0 replay over all 8 archived fix loops: 0 greens harmed (every historical
@@ -381,20 +383,11 @@ export function createTrend({ stageOrder = [], limit = FIX_STRIKE_LIMIT, blindCa
         // an absent comparison, and reporting that as "unchanged" would be the
         // same rounding-up of an absence this branch exists to refuse.
         const motion = lastGaps.length < 2 ? null : (lastGaps[0] === lastGaps[1] ? 'unchanged' : 'changed');
-        const base = advancedEver
-          ? 'no stage reported a comparable number twice — nothing the instrument can compare, though the close did reach a later stage than it had before'
-          : 'no stage reported a comparable number twice — nothing the instrument can compare, so the direction is unknown rather than assumed';
         return {
           trend: 'unknown',
           motion,
-          reading: motion === 'unchanged'
-            ? `${base}; the close's output was byte-identical the last 2 times, so the previous attempt moved nothing the close can see`
-            : motion === 'changed'
-              ? `${base}; the close's output was still changing between grades, so something moved that the numbers cannot see`
-              : base,
-          lever: motion === 'unchanged'
-            ? 'a frozen close output strongly suggests the goal, not the allowance: revise the goal/spec first (a spec edit, so the new hash needs re-approval)'
-            : 'read the last close output before choosing between a top-up and a different goal',
+          reading: refusalWords('trend', 'unknown-reading', { advanced: advancedEver, motion }),
+          lever: refusalWords('trend', 'unknown-lever', { motion }),
           series: rows,
         };
       }
@@ -405,15 +398,15 @@ export function createTrend({ stageOrder = [], limit = FIX_STRIKE_LIMIT, blindCa
         ? {
           trend: 'converging',
           motion: null,
-          reading: `still progressing — ${render}`,
-          lever: 'top up budgetUsd and resume; the work was still converging when the money ran out (a spec edit, so the new hash needs re-approval)',
+          reading: refusalWords('trend', 'progressing-reading', { render }),
+          lever: refusalWords('trend', 'progressing-lever', {}),
           series: rows,
         }
         : {
           trend: 'flat',
           motion: null,
-          reading: `no stage improved — ${render}`,
-          lever: 'more money is unlikely to help; revise the goal/spec first (same re-approval)',
+          reading: refusalWords('trend', 'flat-reading', { render }),
+          lever: refusalWords('trend', 'flat-lever', {}),
           series: rows,
         };
     },

@@ -2,6 +2,7 @@
 // the check limits, the stop-fault vocabulary and `git`. A leaf: it imports nothing from kinds.js, so kinds.js and src/source.js can both reach it.
 import { spawn, execFile } from 'node:child_process';
 import { CLOSE_ENV_DENY } from './ralph.js';
+import { refusalWords } from './refusalwords.js';
 
 /**
  * THE one limit for an AI-drafted check (hamr, 2026-11-21): 30 minutes per command, at drafting, at the signing gates and
@@ -27,7 +28,7 @@ export const MAX_BUFFER = 16 * 1024 * 1024;
  * pre-typed spines only).
  *
  * The rows are kept apart for the reason `CLOSE_FAULTS` keeps them apart: they
- * are DIFFERENT HUMAN DECISIONS. "raise the close timeout", "fix the argv" and
+ * are DIFFERENT HUMAN DECISIONS. "raise the timeout", "fix the argv" and
  * "re-run, it was OOM-killed" are three answers, and a declared close that
  * pooled all three into `failed` would hand every one of them the same option
  * list. `failed` is the default because "the close cannot run" is the safe
@@ -152,7 +153,7 @@ export function boxMembers(pgid) {
  * @param {number[]} pids @returns {string}
  */
 export function survivorsText(pids) {
-  return `Some test processes did not stop: pid ${pids.join(', ')}. To stop them: kill ${pids.join(' ')}`;
+  return refusalWords('processes-left', '', { pids });
 }
 /** after a kill: look for the box to empty, a moment at a time (SIGKILL lands asynchronously); what is still there is a survivor
  * @param {number} pgid @param {(pgid: number) => Promise<number[]>} list @returns {Promise<number[]>} */
@@ -259,13 +260,13 @@ export async function sh(cmd, args, { cwd, env: declared = {}, timeoutMs = DEFAU
     const code = /** @type {any} */ (r.error).code;
     // AFTER A KILL, the box is checked: a process still in it is named in the stop (said only then)
     const left = boxPid !== null && (code === 'ETIMEDOUT' || code === 'ENOBUFS' || code === 'ABORTED') ? await boxSurvivors(boxPid, listBox) : [];
-        if (code === 'ABORTED') return { stop: `INSTRUMENT: "${cmd}" was stopped before it finished`, fault: STOP_FAULTS.KILLED, ...(left.length ? { survivors: left } : {}) };
-    if (code === 'ETIMEDOUT') return { stop: `INSTRUMENT: "${cmd}" did not finish inside ${timeoutMs}ms`, fault: STOP_FAULTS.TIMED_OUT, ...(left.length ? { survivors: left } : {}) };
-    if (code === 'ENOBUFS') return { stop: `INSTRUMENT: "${cmd}" output exceeded the ${maxBuffer}B ceiling — the output is truncated, so any number read from it is unknown, not zero`, fault: STOP_FAULTS.CRASHED, ...(left.length ? { survivors: left } : {}) };
-    return { stop: `INSTRUMENT: "${argv}" could not be run (${code ?? String(r.error.message)})`, fault: STOP_FAULTS.FAILED };
+        if (code === 'ABORTED') return { stop: refusalWords('instrument', 'stopped', { cmd }), fault: STOP_FAULTS.KILLED, ...(left.length ? { survivors: left } : {}) };
+    if (code === 'ETIMEDOUT') return { stop: refusalWords('instrument', 'not-finished', { cmd, timeoutMs }), fault: STOP_FAULTS.TIMED_OUT, ...(left.length ? { survivors: left } : {}) };
+    if (code === 'ENOBUFS') return { stop: refusalWords('instrument', 'too-much-output', { cmd, maxBuffer }), fault: STOP_FAULTS.CRASHED, ...(left.length ? { survivors: left } : {}) };
+    return { stop: refusalWords('instrument', 'not-run', { argv, cause: code ?? String(r.error.message) }), fault: STOP_FAULTS.FAILED };
   }
-  if (r.status === null) return { stop: `INSTRUMENT: "${cmd}" returned a null exit code (killed by ${r.signal ?? 'an unknown signal'})`, fault: STOP_FAULTS.KILLED };
-  if (typeof r.stdout !== 'string' || typeof r.stderr !== 'string') return { stop: `INSTRUMENT: "${cmd}" produced unreadable output`, fault: STOP_FAULTS.CRASHED };
+  if (r.status === null) return { stop: refusalWords('instrument', 'null-exit', { cmd, signal: r.signal }), fault: STOP_FAULTS.KILLED };
+  if (typeof r.stdout !== 'string' || typeof r.stderr !== 'string') return { stop: refusalWords('instrument', 'unreadable-output', { cmd }), fault: STOP_FAULTS.CRASHED };
   return { stop: null, code: r.status, out: `${r.stdout}${r.stderr}`, dropped, ms: Date.now() - t0 };
 }
 

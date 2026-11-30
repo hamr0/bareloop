@@ -19,6 +19,7 @@ import { homedir } from 'node:os';
 import { redactSecrets } from './validate.js';
 import { currentLegView } from './legs.js';
 import { isReusableGreen } from './panel/status.js';
+import { refusalWords } from './refusalwords.js';
 
 // ── constants (every number here is a ruling, not a tuning knob) ─────────────────────────────────
 /** The block the planner reads is never longer than this many characters (RULING 7). */
@@ -283,7 +284,7 @@ const NOISE_CATEGORIES = new Set(['provider-red', 'close-crashed']);
  * fence) and the REAL gate audit's allow write/edit rows relative to `workdir` — never `git status`, and never a
  * reader that drops a path it cannot place under a known patient prefix (the POC defect: a rubric job's writes read
  * as none).
- * `questions` is the check catalogue (stage name -> plain question, src/stagewords.js) the caller resolved from the signed
+ * `questions` is the check catalogue (stage name -> plain question, src/refusalwords.js) the caller resolved from the signed
  * spec; a check with none reads `(not in the record)`.
  * @param {{runid: string, events: any[], audit?: any[]|null, workdir?: string|null, spec?: any, model?: string|null, questions?: Map<string, string|null>}} o
  * @returns {CardBuild}
@@ -917,7 +918,7 @@ const HINT_HEAD_RE = /^(\d+)\. \[(this job|this place|all jobs), seen (\d+) time
  */
 export function hintsErrorLine(reason, userHome = homedir()) {
   const short = userHome.length > 1 ? reason.split(`${userHome}/`).join('~/') : reason;
-  return `The learnings file could not be read, so no lessons were given: ${short}`;
+  return refusalWords('learn-hints', 'unreadable', { reason: short });
 }
 
 /**

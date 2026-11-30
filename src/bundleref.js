@@ -2,17 +2,15 @@
 // `exported` rows `bareloop export` appends to runs.jsonl, numbered by the panel's own `runNumbers`. Also: which stopped bundle runs
 // can be resumed (the menu's Resume list). $0, read-only.
 
-import { existsSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { askRequired } from './prompts.js';
 
 import { readRunList, readExported, runNumbers, runNameOf, runIsAlive } from './runlist.js';
-import { parseJsonl } from './replayio.js';
-import { legsOf } from './legs.js';
+import { legsOf, readSpine, stampMs } from './legs.js';
 import { readResume, checkpointAgeGate, CHECKPOINT_OUTCOMES } from './reuse.js';
-
-/** @param {string} p @returns {boolean} */
-const isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } };
+import { refusalWords } from './refusalwords.js';
+import { isDir } from './bridges.js';
 
 /** how many bundles a pick list shows; older ones stay reachable by typing their run name or folder */
 export const RECENT_BUNDLES = 10;
@@ -26,7 +24,7 @@ export const RECENT_BUNDLES = 10;
 export function knownBundles(opts = {}) {
   const { rows } = readRunList(opts);
   const nos = runNumbers(rows);
-  const ms = (/** @type {any} */ x) => { const t = typeof x === 'string' ? Date.parse(x) : NaN; return Number.isFinite(t) ? t : 0; };
+  const ms = (/** @type {any} */ x) => stampMs(x) ?? 0; // sort key only: a bundle with no readable time sorts last, and no time is ever shown from it
   /** @type {Map<string, { name: string, dir: string, label: string, atMs: number }>} */
   const byDir = new Map();
   const put = (/** @type {string} */ dir, /** @type {string} */ name, /** @type {number} */ atMs, /** @type {boolean} */ named) => {
@@ -74,7 +72,7 @@ export function resolveBundleRef(ref, { home, cwd }) {
   if (isDir(asPath)) return { ok: true, dir: asPath };
   const hit = knownBundles(home === undefined ? {} : { home }).find((b) => b.name === ref);
   if (hit) return { ok: true, dir: hit.dir };
-  return { ok: false, why: `"${ref}" is neither a bundle folder nor the name of a bundle you exported (bareloop export makes one)` };
+  return { ok: false, why: refusalWords('bundle-ref', 'unknown', { ref }) };
 }
 
 /**
@@ -92,7 +90,7 @@ export function listResumableBundleRuns(opts = {}) {
     if (runIsAlive(row)) continue;
     const bundleDir = dirname(dirname(dirname(row.spine))); // <bundle>/runs/<runid>/spine.jsonl
     if (!isDir(bundleDir)) continue;
-    const records = parseJsonl(row.spine).records;
+    const records = readSpine(row.spine, 'view').records;
     const dead = readResume(records, { direct: true, resumableOutcomes: CHECKPOINT_OUTCOMES });
     if (!dead.started || dead.greened || dead.ended || !dead.restart) continue;
     if (!checkpointAgeGate(records).ok) continue;

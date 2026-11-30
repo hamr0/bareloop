@@ -105,8 +105,8 @@
 
 import { runBehaviour, formatBehaviour } from './behaviour.js';
 import { shortSha } from './codeversion.js';
-import { SPEND_RECORD_TYPES, chainSpend } from './ledger.js';
-import { legsOf, endOf, currentLegView, finalCloseOf } from './legs.js';
+import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, chainSpend, spendRoundsIn } from './ledger.js';
+import { legsOf, firstJobStart, legIndexOfSeq, endOf, currentLegView, finalCloseOf } from './legs.js';
 import { isReusableGreen } from './panel/status.js';
 import { thinkingWordsFrom } from './thinking.js';
 
@@ -183,7 +183,7 @@ export function auditWindow(jobStart, jobEnd) {
 export function auditWindowsOf(spineRecords) {
   const legs = legsOf(spineRecords);
   if (legs.length <= 1) {
-    const jobStart = spineRecords.find((e) => e && e.type === 'job-start') ?? null;
+    const jobStart = firstJobStart(spineRecords);
     const jobEnd = legs.at(-1)?.jobEnd ?? null;
     return [auditWindow(jobStart, jobEnd)];
   }
@@ -358,7 +358,7 @@ function floorReasons(spine, jobStart, spendComplete) {
   const reasons = [];
   const transportRetryCount = spine.filter((e) => e.type === 'transport-retry').length;
   if (transportRetryCount > 0) reasons.push(`transport retry ×${transportRetryCount}`);
-  const unpricedRoundCount = spine.filter((e) => (e.type === 'worker-round' || e.type === 'judge-round')
+  const unpricedRoundCount = spine.filter((e) => ACCOUNTED_ROUND_TYPES.includes(e.type)
     && !(typeof e.costUsd === 'number' && Number.isFinite(e.costUsd))).length;
   if (unpricedRoundCount > 0) reasons.push('unpriced round(s)');
   if (spine.some((e) => e.type === 'wall-halt' && e.cutMidCall === true)) reasons.push('cut mid-call');
@@ -462,7 +462,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
   // under now); `jobEnd` the run's terminal — the LAST leg's, never an earlier leg's. A spine with no marker is
   // one leg and every figure below reads exactly as it always did.
   const legs = legsOf(spine);
-  const jobStart = spine.find((e) => e.type === 'job-start') ?? null;
+  const jobStart = firstJobStart(spine);
   const latestStart = legs.at(-1)?.jobStart ?? jobStart;
   const jobEnd = legs.at(-1)?.jobEnd ?? null;
 
@@ -534,11 +534,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
   // leg that died has no terminal, so its window ends at its last record (a floor); the LATEST leg without a
   // terminal is unknown, as a one-leg run without one always was.
   /** @param {import('./legs.js').Leg} l @param {boolean} isLast */
-  const legWallMs = (l, isLast) => {
-    const a = parseTs((l.jobStart ?? l.start)?.ts);
-    const b = l.jobEnd ? parseTs(l.jobEnd.ts) : (isLast ? null : parseTs(l.end?.ts));
-    return windowWallMs(a, b);
-  };
+  const legWallMs = (l, isLast) => windowWallMs(l.startMs, l.jobEnd || !isLast ? l.endMs : null);
   const wallMs = legs.length > 1
     ? (() => {
       let sum = 0;
@@ -549,7 +545,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
       }
       return sum;
     })()
-    : windowWallMs(parseTs(jobStart?.ts), parseTs(jobEnd?.ts));
+    : (legs.length === 1 ? legWallMs(legs[0], true) : null);
 
   // chainClock: the SIGNED wall, read off the run's own clock record —
   // src/planrun.js:1203 (`wall-clock`) or `emitWallHalt` (src/planrun.js:1269)
@@ -595,7 +591,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
   // re-spelled so the two can never drift apart.
   const spendRecords = spine.filter((e) => SPEND_RECORD_TYPES.includes(e.type));
   // the model calls inside one try's window, counted the way the Audit rounds endpoint pages them (`seq` in (lo, hi])
-  const countRoundsIn = (/** @type {number} */ lo, /** @type {number} */ hi) => spendRecords.filter((r) => typeof r.seq === 'number' && r.seq > lo && r.seq <= hi).length;
+  const countRoundsIn = (/** @type {number} */ lo, /** @type {number} */ hi) => spendRoundsIn(spine, lo, hi).length;
   const exitEvals = spine.filter((e) => e.type === 'exit-eval');
   // PRD v1.106 Part 5 (D1): which check each `check-passes` result was — the `check-run` record just before its exit-eval
   const checkRuns = spine.filter((e) => e.type === 'check-run');
@@ -667,7 +663,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
   };
 
   /** the leg a record's `seq` belongs to (the one leg of an unresumed run) @param {number|undefined} seq */
-  const legOfSeq = (seq) => (legs.length > 1 && typeof seq === 'number' ? legs.reduce((acc, l) => (typeof l.start?.seq === 'number' && seq >= l.start.seq ? l : acc), legs[0]) : (legs[0] ?? null));
+  const legOfSeq = (seq) => legs[legIndexOfSeq(legs, seq)] ?? null;
 
   /** @param {any} e */
   const tripOf = (e) => (e ? {
@@ -1170,8 +1166,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
   // `phase:'replan'` (src/planrun.js:2520, one per replan draft) rather than
   // guessing 0. Both are real counts of a discrete recorded event, never
   // "unknown" — a run that never replanned really did replan 0 times.
-  const planExecutedRecords = spine.filter((e) => e.type === 'plan-executed');
-  const lastPlanExecuted = planExecutedRecords.length ? planExecutedRecords[planExecutedRecords.length - 1] : null;
+  const lastPlanExecuted = legs.at(-1)?.planExecuted ?? null;
   const replans = lastPlanExecuted && typeof lastPlanExecuted.replans === 'number'
     ? lastPlanExecuted.replans
     : spine.filter((e) => e.type === 'materials' && e.phase === 'replan').length;
@@ -1441,26 +1436,23 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
     // holding exactly that leg's rounds/attempts. Before this the whole part sat in one row dated by its last attempt, so an earlier leg
     // (a scout the person stopped, a fix try the provider killed) read empty. A piece the leg's halt cut off carries that leg's own stop words.
     if (legs.length > 1) {
-      /** @param {number} seq */
-      const legIdxOfSeq = (seq) => {
-        let n = 0;
-        legs.forEach((l, i) => { if (typeof l.start?.seq === 'number' && seq >= l.start.seq) n = i; });
-        return n;
-      };
       /** @param {number} i @returns {number|null} */
       const legStartTs = (i) => parseTs(legs[i].start?.ts);
+      /** is this timestamp inside leg `k` (its start up to the next leg's start)? @param {number|null} ts @param {number} k */
+      const inLeg = (ts, k) => ts !== null && ts >= /** @type {number} */ (legStartTs(k)) && (k === legs.length - 1 || ts <= /** @type {number} */ (legStartTs(k + 1)));
       // scout / plan: rounds grouped by the leg that ran them
       /**
        * @param {string} id @param {any[]} rounds
-       * @param {{wallLo: number|null, wallHi: number|null, behLo: number|null, behHi: number|null}} w
+       * @param {{wallHi: number|null, behLo: number|null, behHi: number|null}} w the whole part's own far edges; a piece uses one only when it lies in the piece's own leg
+       * @param {any[]} prevRounds the rounds of the phase before this one: a piece's wall starts at the last of them in its own leg, else at its leg's start
        */
-      const splitRounds = (id, rounds, w) => {
+      const splitRounds = (id, rounds, w, prevRounds) => {
         const at = parts.findIndex((p) => p.id === id);
         if (at === -1) return;
         /** @type {Map<number, any[]>} */
         const groups = new Map();
         for (const r of rounds) {
-          const k = legIdxOfSeq(r.seq);
+          const k = legIndexOfSeq(legs, r.seq);
           groups.set(k, [...(groups.get(k) ?? []), r]);
         }
         if (groups.size < 2) return;
@@ -1476,7 +1468,12 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
           const endSeq = lastPiece ? old.attempts[0].endSeq : group[group.length - 1].seq;
           const endTs = lastPiece ? old.attempts[0].endTs : lastRoundTs;
           const { spentUsd, unpricedRounds } = windowSpend(group);
-          const b = partBehaviour(first ? w.behLo : legStartTs(k), lastPiece ? w.behHi : legStartTs(idxs[n + 1]));
+          // every window below is bounded by the piece's OWN leg: a whole-part edge from another leg never reaches it
+          const prevInLeg = prevRounds.filter((r) => legIndexOfSeq(legs, r.seq) === k);
+          const wallLo = prevInLeg.length ? parseTs(prevInLeg[prevInLeg.length - 1].ts) : (k === 0 ? jobStartTs : legStartTs(k));
+          const behLo = first && inLeg(w.behLo, k) ? w.behLo : legStartTs(k);
+          const behHi = !lastPiece ? legStartTs(idxs[n + 1]) : (inLeg(w.behHi, k) ? w.behHi : lastRoundTs);
+          const b = partBehaviour(behLo, behHi);
           splitPartIds.add(`${id}:L${legs[k].leg}`);
           return {
             ...old,
@@ -1485,22 +1482,20 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
             toolCalls: b ? b.totalCalls : null,
             byTool: b ? b.byTool : null,
             blocked: b ? b.denied : null,
-            wallMs: windowWallMs(first ? w.wallLo : legStartTs(k), lastPiece ? w.wallHi : lastRoundTs),
+            wallMs: windowWallMs(wallLo, lastPiece && inLeg(w.wallHi, k) ? w.wallHi : lastRoundTs),
             spentUsd,
             unpricedRounds,
-            ...(lastPiece ? {} : { stopReason: endOf({ leg: legs[k], cutBy: 'leg' }).words }),
             attempts: wholePartAttempt(startSeq, startTs, endSeq, endTs),
           };
         });
         parts.splice(at, 1, ...pieces);
       };
-      splitRounds('scout', scoutRoundsArr, { wallLo: jobStartTs, wallHi: scoutTsHi, behLo: jobStartTs, behHi: scoutTsHi });
+      splitRounds('scout', scoutRoundsArr, { wallHi: scoutTsHi, behLo: jobStartTs, behHi: scoutTsHi }, []);
       splitRounds('plan', planRoundsInitialArr, {
-        wallLo: scoutRoundsArr.length ? parseTs(scoutRoundsArr[scoutRoundsArr.length - 1].ts) : jobStartTs,
         wallHi: planRoundsInitialArr.length ? parseTs(planRoundsInitialArr[planRoundsInitialArr.length - 1].ts) : null,
         behLo: scoutTsHi,
         behHi: firstTs,
-      });
+      }, scoutRoundsArr);
       // fix: attempts grouped by the leg of the record each one is (an outer-close at its own seq, an iteration at its start)
       const fixAt = parts.findIndex((p) => p.id === 'fix');
       if (fixAt !== -1 && fixLoop) {
@@ -1508,7 +1503,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
         /** @type {Map<number, number[]>} */
         const groups = new Map();
         fl.attempts.forEach((a, n) => {
-          const k = legIdxOfSeq(a.source === 'outer-close' ? a.windowEndSeq : a.windowStartSeq);
+          const k = legIndexOfSeq(legs, a.source === 'outer-close' ? a.windowEndSeq : a.windowStartSeq);
           groups.set(k, [...(groups.get(k) ?? []), n]);
         });
         if (groups.size > 1) {
@@ -1535,7 +1530,6 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
               spentUsd: unpricedRounds > 0 ? null : as.reduce((acc, a) => acc + (a.spentUsd ?? 0), 0),
               unpricedRounds,
               outcome: as[as.length - 1].outcome,
-              ...(n === idxs.length - 1 ? {} : { stopReason: endOf({ leg: legs[k], cutBy: 'leg' }).words }),
               attempts: ix.map((i, at) => ({ ...old.attempts[i], n: at + 1 })),
             };
           });
@@ -1556,9 +1550,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
     for (const p of parts) {
       for (const a of p.attempts) {
         if (typeof a.startSeq === 'number' && typeof a.endSeq === 'number') {
-          for (const r of spendRecords) {
-            if (typeof r.seq === 'number' && r.seq > a.startSeq && r.seq <= a.endSeq) consumedSeqs.add(r.seq);
-          }
+          for (const r of spendRoundsIn(spine, a.startSeq, a.endSeq)) consumedSeqs.add(r.seq);
         }
       }
     }
@@ -1660,12 +1652,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
   // near edge, then to leg 1. `resumedNext` marks the part a leg ENDED at: the next part is the leg after.
   if (legs.length > 1) {
     /** @param {number|null|undefined} seq */
-    const legOfSeq = (seq) => {
-      let n = 1;
-      if (typeof seq !== 'number' || !Number.isFinite(seq)) return n;
-      for (const l of legs) if (typeof l.start?.seq === 'number' && seq >= l.start.seq) n = l.leg;
-      return n;
-    };
+    const legOfSeq = (seq) => legs[legIndexOfSeq(legs, seq)].leg;
     for (const p of parts) {
       const atts = Array.isArray(p.attempts) ? p.attempts : [];
       const finiteEnds = atts.map((a) => a.endSeq).filter((v) => typeof v === 'number' && Number.isFinite(v));
@@ -1673,10 +1660,17 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
       if (p.kind === 'step') p.leg = legOfSeq(firstStart);
       else if (p.kind === 'replan' && typeof p.markerSeq === 'number') p.leg = legOfSeq(p.markerSeq);
       else if (finiteEnds.length) p.leg = legOfSeq(Math.max(...finiteEnds));
-      else p.leg = legOfSeq(firstStart);
+      else if (typeof firstStart === 'number' && Number.isFinite(firstStart)) p.leg = legOfSeq(firstStart);
+      else p.leg = null; // no seq to date it by (the door): it stands in the leg of the part before it
     }
-    // legs never go backwards along the part list (a part is dated by file order)
-    for (let i = 1; i < parts.length; i += 1) if (parts[i].leg < parts[i - 1].leg) parts[i].leg = parts[i - 1].leg;
+    parts.forEach((p, i) => { if (p.leg === null) p.leg = i > 0 ? parts[i - 1].leg : 1; });
+    // the part list runs leg-major (a part that spans legs was split in place, part by part): stable, so inside a leg the part order is kept
+    parts.sort((a, b) => a.leg - b.leg);
+    // a leg that ended inside a part that spans legs says so on that leg's LAST part, and only there (the earlier pieces of the leg passed)
+    for (const l of legs.slice(0, -1)) {
+      const lastOfLeg = parts.findLast((p) => p.leg === l.leg);
+      if (lastOfLeg && splitPartIds.has(lastOfLeg.id)) lastOfLeg.stopReason = endOf({ leg: l, cutBy: 'leg' }).words;
+    }
     for (let i = 0; i < parts.length - 1; i += 1) if (parts[i + 1].leg > parts[i].leg) parts[i].resumedNext = true;
   }
 
@@ -1704,10 +1698,10 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
     // spine)"; `code: {version, sha}` with `sha: null` means "recorded, but
     // this process had no `.git` to read a sha from" — the two are never
     // conflated.
-    code: jobStart && jobStart.code && typeof jobStart.code === 'object'
+    code: latestStart && latestStart.code && typeof latestStart.code === 'object'
       ? {
-          version: typeof jobStart.code.version === 'string' ? jobStart.code.version : null,
-          sha: typeof jobStart.code.sha === 'string' ? jobStart.code.sha : null,
+          version: typeof latestStart.code.version === 'string' ? latestStart.code.version : null,
+          sha: typeof latestStart.code.sha === 'string' ? latestStart.code.sha : null,
         }
       : null,
     goal: typeof jobStart?.goal === 'string' ? jobStart.goal : null,
@@ -1862,8 +1856,13 @@ function toolsCell(n) {
   return n === null ? 'unknown tools' : `${n} tool${n === 1 ? '' : 's'}`;
 }
 
-/** @param {number|null} ms */
-function duration(ms) {
+/**
+ * A span of time for a person: `12.3s`, `4m05s`; `unknown` for no reading or a negative one (an out-of-order stamp pair is never shown as a time).
+ * The ONE spelling; the panel's `formatDurationMs` calls it.
+ * @param {number|null} ms
+ * @returns {string}
+ */
+export function duration(ms) {
   if (ms === null) return 'unknown';
   if (ms < 0) return 'unknown'; // a malformed/out-of-order ts pair — never render a negative time
   const s = ms / 1000;
@@ -1872,6 +1871,15 @@ function duration(ms) {
   let rem = Math.round(s - m * 60);
   if (rem === 60) { m += 1; rem = 0; } // a remainder that rounds up to a full minute carries, never prints "Xm60s"
   return `${m}m${String(rem).padStart(2, '0')}s`;
+}
+
+/**
+ * Minutes with one decimal (`4.5`), the unit written by the caller. The ONE spelling of `(ms / 60000).toFixed(1)`.
+ * @param {number} ms
+ * @returns {string}
+ */
+export function minutes(ms) {
+  return (ms / 60_000).toFixed(1);
 }
 
 /** 1 → '1st', 2 → '2nd', 3 → '3rd', 4 → '4th', 11/12/13 → '11th'/'12th'/'13th', … */

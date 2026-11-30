@@ -27,6 +27,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { replayRun, summarizeForAllLine } from './replay.js';
+import { readJsonl, readSpine, firstJobStart } from './legs.js';
 
 /**
  * Parse one JSONL file into records, tolerant of a malformed line (counted
@@ -36,19 +37,7 @@ import { replayRun, summarizeForAllLine } from './replay.js';
  * @returns {{records: any[], skipped: number}}
  */
 export function parseJsonl(file) {
-  const raw = readFileSync(file, 'utf8');
-  const lines = raw.split('\n').filter((l) => l.trim() !== '');
-  /** @type {any[]} */
-  const records = [];
-  let skipped = 0;
-  for (const line of lines) {
-    try {
-      records.push(JSON.parse(line));
-    } catch {
-      skipped += 1;
-    }
-  }
-  return { records, skipped };
+  return readJsonl(file, 'skip');
 }
 
 /**
@@ -69,7 +58,7 @@ export function isSidecarByName(name) {
  * @param {any[]} records
  */
 export function looksLikeSpine(records) {
-  return records.some((r) => r && (r.type === 'job-start' || r.type === 'run-start'));
+  return firstJobStart(records) !== null || records.some((r) => r && r.type === 'run-start');
 }
 
 /**
@@ -122,7 +111,7 @@ export function replayOne(spinePath, opts = {}) {
   const { preParsedSpine, skipAudit = false, auditPathOverride } = opts;
   const { runId, auditPath: resolvedAuditPath } = resolveSiblings(spinePath);
   const auditPath = auditPathOverride !== undefined ? auditPathOverride : resolvedAuditPath;
-  const spine = preParsedSpine ?? parseJsonl(spinePath);
+  const spine = preParsedSpine ?? readSpine(spinePath, 'view');
   // P5-R: a RESUMED run still being written has TWO homes for its tool log — the finished legs' file and the
   // live leg's file in the patient tree — so a caller may hand every path the run's log is in
   const auditPaths = Array.isArray(auditPath) ? auditPath : (auditPath ? [auditPath] : []);

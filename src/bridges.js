@@ -32,9 +32,10 @@
 // Demoted and failed-since entries are never deleted — the ledger runs both
 // directions (PRD §2: the green that minted it AND the contrast that attributed it).
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { writeFileAtomic } from './movefile.js';
 import { join } from 'node:path';
-import { isObj, isNonEmptyString, sweepNestedQuantifiers } from './validate.js';
+import { isObj, isNonEmptyString, sweepNestedQuantifiers, makeRed } from './validate.js';
 import { TOOL_MENU, LOCKED_TOOLS, VERDICT_TYPES } from './job.js';
 import { closeStagesOf } from './plan.js';
 // the three doors, in their ONE spelling. A second copy of "what a person may
@@ -43,6 +44,7 @@ import { closeStagesOf } from './plan.js';
 // already in this module's transitive graph (job → declaredclose → kinds), so
 // this costs nothing at load and buys a single source for the door names.
 import { HUMAN_DECISIONS } from './kinds.js';
+import { refusalWords } from './refusalwords.js';
 
 export const BRIDGE_SCHEMA = 'bridge-v1';
 
@@ -185,8 +187,7 @@ function nullableString(o, key, at, red) {
 export function validateBridge(input) {
   /** @type {Red[]} */
   const reds = [];
-  /** @type {(code: string, path: string, detail?: string) => void} */
-  const red = (code, path, detail) => { reds.push(detail ? { code, path, detail } : { code, path }); };
+  const red = makeRed(reds);
 
   let b = input;
   if (typeof b === 'string') {
@@ -252,7 +253,7 @@ export function validateBridge(input) {
   if (reds.length === 0) {
     const greenRows = e.history.filter((/** @type {any} */ h) => h.outcome === 'green');
     if (greenRows.length !== e.versions.length) {
-      red('history-mismatch', 'history', `${greenRows.length} green row(s) but ${e.versions.length} version(s) — a green mints exactly one version and a red mints none (R1)`);
+      red('history-mismatch', 'history', refusalWords('bridge-red', 'history-mismatch', { greens: greenRows.length, versions: e.versions.length }));
     } else {
       // THE HOLD HAS TWO HALVES AND THEY ARE ONE FACT (softgreen module 6). The
       // version carries it because the version is what INHERITS; the row carries
@@ -263,8 +264,7 @@ export function validateBridge(input) {
       // each reader would answer the credit question differently.
       const holds = (/** @type {any[]} */ rows) => rows.filter((r) => r.quarantined === true).map((r) => r.runid).sort().join(',');
       if (holds(e.versions) !== holds(greenRows)) {
-        red('quarantine-mismatch', 'history', `the versions hold [${holds(e.versions) || '—'}] and the green rows hold [${holds(greenRows) || '—'}]`
-          + ' — one hold, two halves: they are minted together and released together, so a difference is not a state this record can be in');
+        red('quarantine-mismatch', 'history', refusalWords('bridge-red', 'quarantine-mismatch', { versions: holds(e.versions) || '—', greens: holds(greenRows) || '—' }));
       }
     }
   }
@@ -328,7 +328,7 @@ function validateHistoryRow(h, at, red) {
   }
   if (typeof o.spendComplete !== 'boolean') red('invalid-value', `${at}spendComplete`, 'boolean — it travels with the spend on every row (F44)');
   else if (o.costUsd === null && o.spendComplete === true) {
-    red('invalid-value', `${at}spendComplete`, 'an UNKNOWN cost cannot be a COMPLETE spend — a bare floor that reads as exact is F6 in an honest coat');
+    red('invalid-value', `${at}spendComplete`, refusalWords('bridge-red', 'unknown-cost-complete', {}));
   }
 }
 
@@ -348,7 +348,7 @@ function validateRunRecord(record, red) {
   nullableNumber(o, 'wallMs', '', red, true);
   nullableNumber(o, 'rounds', '', red, true);
   if (typeof o.spendComplete !== 'boolean') red('invalid-value', 'spendComplete', 'boolean — it travels with the spend (F44)');
-  else if (o.costUsd === null && o.spendComplete === true) red('invalid-value', 'spendComplete', 'an unknown cost cannot be a complete spend (F6)');
+  else if (o.costUsd === null && o.spendComplete === true) red('invalid-value', 'spendComplete', refusalWords('bridge-red', 'unknown-cost-complete', {}));
 }
 
 /**
@@ -390,8 +390,7 @@ function validateGreenRecord(record, red) {
   // judged green with its credit already released is exactly the failure this
   // whole module exists to prevent, and it must never be a silent one.
   if (o.verdictType !== undefined && !VERDICT_TYPES.includes(o.verdictType)) {
-    red('invalid-value', 'verdictType', `the class this run was signed under, one of ${VERDICT_TYPES.join(' | ')} `
-      + '— it decides whether this green is held; an unrecognised one is a typo, and a typo must not mint an unheld judged green');
+    red('invalid-value', 'verdictType', refusalWords('bridge-red', 'verdict-class', { classes: VERDICT_TYPES }));
   }
 }
 
@@ -408,8 +407,7 @@ function validateGreenRecord(record, red) {
 export function mintBridge(meta, record) {
   /** @type {Red[]} */
   const reds = [];
-  /** @type {(code: string, path: string, detail?: string) => void} */
-  const red = (code, path, detail) => { reds.push(detail ? { code, path, detail } : { code, path }); };
+  const red = makeRed(reds);
   if (!isObj(meta)) return { ok: false, reds: [{ code: 'invalid-value', path: 'meta', detail: 'a bridge label is an object { name, goal, specHash, closeStageNames, toolsUsed }' }], bridge: null };
   const m = /** @type {Record<string, any>} */ (meta);
   validateGreenRecord(record, red);
@@ -442,8 +440,7 @@ export function mintBridge(meta, record) {
 export function appendGreen(bridge, record) {
   /** @type {Red[]} */
   const reds = [];
-  /** @type {(code: string, path: string, detail?: string) => void} */
-  const red = (code, path, detail) => { reds.push(detail ? { code, path, detail } : { code, path }); };
+  const red = makeRed(reds);
   const base = validateBridge(bridge);
   if (!base.ok) return { ok: false, reds: [{ code: 'bridge-invalid', path: 'bridge', detail: base.reds.map((r) => `${r.code}:${r.path}`).join(', ') }], bridge: null };
   validateGreenRecord(record, red);
@@ -463,8 +460,7 @@ export function appendGreen(bridge, record) {
 export function appendRed(bridge, record) {
   /** @type {Red[]} */
   const reds = [];
-  /** @type {(code: string, path: string, detail?: string) => void} */
-  const red = (code, path, detail) => { reds.push(detail ? { code, path, detail } : { code, path }); };
+  const red = makeRed(reds);
   const base = validateBridge(bridge);
   if (!base.ok) return { ok: false, reds: [{ code: 'bridge-invalid', path: 'bridge', detail: base.reds.map((r) => `${r.code}:${r.path}`).join(', ') }], bridge: null };
   validateRunRecord(record, red);
@@ -517,9 +513,8 @@ export function reuseEligibility(bridge) {
   return {
     ok: false,
     reason: held
-      ? `held: ${held === 1 ? 'its green was' : `all ${held} of its greens were`} rendered by the judged floor and no signer has accepted `
-        + 'one yet — a judged green earns no reuse until a person takes the door and accepts it'
-      : 'no version to reuse',
+      ? refusalWords('bridge-red', 'held', { held })
+      : refusalWords('bridge-red', 'no-version', {}),
   };
 }
 
@@ -575,8 +570,7 @@ export function recordDoor(bridge, door) {
       reds: [{
         code: 'no-row-for-run',
         path: 'runid',
-        detail: `this workflow holds no GREEN row for run "${d.runid}", so there is no disposition to record and nothing to release. `
-          + 'A door answers a run that earned a row — an already-green run, a red and a casualty all earned none, and accept mints nothing',
+        detail: refusalWords('bridge-red', 'no-row-for-run', { runid: d.runid }),
       }],
       bridge: null,
       released: false,
@@ -690,30 +684,30 @@ export function loadGate(bridge, job) {
   const reds = [];
   /** @type {(path: string, detail: string) => void} */
   const red = (path, detail) => { reds.push({ code: 'recipe-stale', path, detail }); };
-  if (!isObj(bridge)) return { ok: false, reds: [{ code: 'recipe-stale', path: 'bridge', detail: 'not a bridge entry' }] };
-  if (!isObj(job)) return { ok: false, reds: [{ code: 'recipe-stale', path: 'job', detail: 'not a job spec' }] };
+  if (!isObj(bridge)) return { ok: false, reds: [{ code: 'recipe-stale', path: 'bridge', detail: refusalWords('bridge-red', 'not-a-bridge', {}) }] };
+  if (!isObj(job)) return { ok: false, reds: [{ code: 'recipe-stale', path: 'job', detail: refusalWords('bridge-red', 'not-a-job', {}) }] };
   const b = /** @type {Record<string, any>} */ (bridge);
   const j = /** @type {Record<string, any>} */ (job);
 
   // 1. verdict type
   if (j.verdictType !== 'green') {
-    red('verdictType', `this job declares ${JSON.stringify(j.verdictType)}; a v1 bridge is minted by a green verdict only`);
+    red('verdictType', refusalWords('bridge-red', 'verdict-not-green', { verdictType: j.verdictType }));
   }
 
   // 2. close-stage kinds (v1: names in order)
   const stages = (closeStagesOf(j) ?? []).map((/** @type {any} */ s) => (isObj(s) ? s.name : null));
   const stored = Array.isArray(b.closeStageNames) ? b.closeStageNames : null;
   if (!stored || stored.length !== stages.length || !stored.every((/** @type {unknown} */ n, /** @type {number} */ i) => n === stages[i])) {
-    red('closeStageNames', `bridge close [${(stored ?? ['<none>']).join(' → ')}] vs this job's close [${(stages.length ? stages : ['<none>']).join(' → ')}] — same names in the same order is v1's definition of the same kinds`);
+    red('closeStageNames', refusalWords('bridge-red', 'close-names', { stored: (stored ?? ['<none>']).join(' → '), stages: (stages.length ? stages : ['<none>']).join(' → ') }));
   }
 
   // 3. verbs within the signed menu (MED-1: an omitted `tools` IS the full menu)
   const menu = Array.isArray(j.tools) ? j.tools : TOOL_MENU;
   const used = Array.isArray(b.toolsUsed) ? b.toolsUsed : null;
-  if (!used) red('toolsUsed', 'the bridge does not record the verbs it used, so they cannot be judged against the signed menu');
+  if (!used) red('toolsUsed', refusalWords('bridge-red', 'no-verbs', {}));
   else {
     const outside = used.filter((/** @type {string} */ t) => !menu.includes(t));
-    if (outside.length) red('toolsUsed', `${outside.join(', ')} outside this job's signed menu [${menu.join('|')}] — the agent never widens its own grant`);
+    if (outside.length) red('toolsUsed', refusalWords('bridge-red', 'verbs-outside', { outside: outside.join(', '), menu: menu.join('|') }));
   }
 
   return { ok: reds.length === 0, reds };
@@ -721,8 +715,8 @@ export function loadGate(bridge, job) {
 
 // --- storage (D1): plain files in an operator-supplied directory ------------
 
-/** @param {string} dir @returns {boolean} */
-function isDir(dir) {
+/** is `dir` a directory (false on any error): the one owner (src/bundle.js imports it) @param {string} dir @returns {boolean} */
+export function isDir(dir) {
   try { return statSync(dir).isDirectory(); } catch { return false; }
 }
 
@@ -751,7 +745,7 @@ export function loadBridge(file) {
  * @returns {{ ok: boolean, reds: Red[], bridges: any[] }}
  */
 export function loadRegistry(dir) {
-  if (!isDir(dir)) return { ok: false, reds: [{ code: 'registry-missing', path: dir, detail: 'the registry path is operator-supplied and is never conjured — create it, or point at the right one' }], bridges: [] };
+  if (!isDir(dir)) return { ok: false, reds: [{ code: 'registry-missing', path: dir, detail: refusalWords('bridge-red', 'registry-missing', {}) }], bridges: [] };
   /** @type {Red[]} */
   const reds = [];
   /** @type {any[]} */
@@ -782,14 +776,11 @@ export function loadRegistry(dir) {
 export function saveBridge(dir, bridge) {
   const v = validateBridge(bridge);
   if (!v.ok) return { ok: false, reds: v.reds, file: null };
-  if (!isDir(dir)) return { ok: false, reds: [{ code: 'registry-missing', path: dir, detail: 'the registry path is operator-supplied and is never conjured' }], file: null };
+  if (!isDir(dir)) return { ok: false, reds: [{ code: 'registry-missing', path: dir, detail: refusalWords('bridge-red', 'registry-missing', {}) }], file: null };
   const file = join(dir, `${v.bridge.name}.json`);
-  const tmpFile = `${file}.${process.pid}.tmp`;
   try {
-    writeFileSync(tmpFile, `${JSON.stringify(v.bridge, null, 2)}\n`);
-    renameSync(tmpFile, file);
+    writeFileAtomic(file, `${JSON.stringify(v.bridge, null, 2)}\n`);
   } catch (err) {
-    rmSync(tmpFile, { force: true });
     return { ok: false, reds: [{ code: 'write-error', path: file, detail: String(/** @type {Error} */ (err).message) }], file: null };
   }
   return { ok: true, reds: [], file };

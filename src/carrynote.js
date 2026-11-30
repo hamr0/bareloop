@@ -5,7 +5,7 @@
 // inventory) and `isCarryExcluded` (below: arbiter books, .git, .bareloop, outside the root).
 import { jaccard, JACCARD_MIN } from './learn.js';
 import { redactSecrets } from './validate.js';
-import { isAbsolute } from 'node:path';
+import { relEscapes } from './movefile.js';
 import { isArbiterBook } from './kinds.js';
 
 export const CAP = 12000;
@@ -16,7 +16,7 @@ export const CAP = 12000;
  * @param {string} rel
  */
 export function isCarryExcluded(rel) {
-  if (rel === '' || rel === '..' || rel.startsWith('../') || isAbsolute(rel)) return true;
+  if (rel === '' || relEscapes(rel)) return true;
   if (isArbiterBook(rel) !== null) return true;
   return rel.split('/').some((seg) => seg === '.git' || seg === '.bareloop');
 }

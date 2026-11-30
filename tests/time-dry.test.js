@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dryReadTimes, dryReadMoney } from '../src/pagedry.js';
 import { runPageMap } from '../src/pagemap.js';
-import { dropSentence, dropRows, dropLine } from '../src/pagedropwords.js';
+import { dropSentence, dropRows, dropLine } from '../src/refusalwords.js';
 import { lineRules } from '../src/jobline.js';
 import { CheckBlock } from '../src/checkblock.js';
 import { reply } from './helpers.js';

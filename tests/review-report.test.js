@@ -48,7 +48,7 @@ test('copyOut in-repo door: a Destination that is not inside the repo, a place t
   const outside = tmp('outside-');
   symlinkSync(outside, path.join(tree, 'docs', 'escape'));
   /** @type {[string, RegExp][]} */
-  const cases = [['/etc', /not a path inside the repo/], ['../elsewhere', /leaves the repo/], ['docs/../../x', /leaves the repo/], ['.git', /place the run keeps for itself \(\.git\/\)/], ['output/', /\(output\/\)/], ['.bareloop/wt', /\(\.bareloop\/\)/], ['docs/escape', /reaches outside the repo through a link/], ['docs/keep.md', /is a file; Destination for a review is the FOLDER/], ['', /no Destination/]];
+  const cases = [['/etc', /not a path inside the repo/], ['../elsewhere', /goes outside the repo/], ['docs/../../x', /goes outside the repo/], ['.git', /place bareloop keeps for its own use \(\.git\/\)/], ['output/', /\(output\/\)/], ['.bareloop/wt', /\(\.bareloop\/\)/], ['docs/escape', /reaches outside the repo through a link/], ['docs/keep.md', /is a file\. For a review, Destination is the folder/], ['', /no Destination/]];
   for (const [dest, re] of cases) {
     const co = await copyOut({ tree, destination: dest, inRepo: true, report: report() });
     assert.notEqual(co.stop, null, dest);
@@ -57,7 +57,7 @@ test('copyOut in-repo door: a Destination that is not inside the repo, a place t
   assert.deepEqual(readdirSync(outside), [], 'nothing was written outside the repo');
   const noAnswer = repo();
   const none = await copyOut({ tree: noAnswer, destination: 'docs/', inRepo: true, report: report() });
-  assert.match(String(none.stop), /no non-empty file exists under/);
+  assert.match(String(none.stop), /there is no non-empty file under/);
 });
 
 test('a Destination that does not exist yet is made inside the repo (the report lands in a new folder), still contained', async () => {

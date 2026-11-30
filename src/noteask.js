@@ -3,15 +3,13 @@
 // (src/checkblock.js buildNote). The AI sees the numbered line text only (no `~` rules). Wording and reply shape are the POC's (.claude/scratch/poc-note-question, 12/12), the call/book/retry
 // pattern is src/destpoint.js's `runDestPoint`. A call that does not finish is `failed` for every asked line (the card says so); never a guess.
 
-import { createRequire } from 'node:module';
-import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
+import { tallyCalls, capStop, callCasualty, bookCall } from './text.js';
 import { redactSecrets } from './validate.js';
+import { refusalWords } from './refusalwords.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
 import { AUTHOR_CALL_TIMEOUT_MS, AUTHOR_SCOUT_MAX_TOKENS } from './authorscout.js';
-
-const require = createRequire(import.meta.url);
-const { Loop } = require('bare-agent');
+import { defaultLoop } from './pagemap.js';
 
 /** the label of the one paid call, as the drafting book sees it */
 export const NOTE_CALL_LABEL = 'note-ask';
@@ -45,9 +43,6 @@ export function decideNote(text, lines) {
   return lines.every((l) => out.has(l.n)) ? out : null;
 }
 
-const defaultLoop = (/** @type {any} */ { system, onLlmResult, provider, rates }) =>
-  new Loop({ provider, system, onLlmResult, ...(rates ? { rates } : {}) });
-
 /**
  * Run the call: one call, one retry on a malformed reply, a transport failure or a 429. Never throws on a call casualty; every failure is `failed` (the lines stay facts-only).
  * @param {{lines: {n: number, text: string}[], provider?: any, maxTokens?: number, ceilingUsd?: number|null, callTimeoutMs?: number,
@@ -64,19 +59,14 @@ export async function runNoteAsk({
   /** @type {{label: string, costUsd: number|null, unpricedRounds: number}[]} */
   const calls = [];
   let attempts = 0;
-  const record = (/** @type {any} */ r) => {
-    const call = { label: NOTE_CALL_LABEL, ...priceOf(r) };
-    calls.push(call);
-    const raw = scrubRaw({ label: NOTE_CALL_LABEL, attempt: attempts, text: r?.text });
-    onCall({ ...call, raw: raw.text, ...(r?.thinkingStatus === undefined ? {} : { thinkingStatus: r.thinkingStatus }) });
-  };
+  const record = (/** @type {any} */ r) => bookCall({ label: NOTE_CALL_LABEL, r, attempt: attempts, calls, onCall });
   const failed = (/** @type {string} */ reason) => ({ state: /** @type {'failed'} */ ('failed'), answers: /** @type {Map<number, 'yes'|'no'>} */ (new Map()), reason, calls });
   const content = notePrompt(lines);
   let malformed = 0;
   let transportRetried = false;
   let rateRetried = false;
   for (;;) {
-    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return failed('the note question was not asked: the spend ceiling was reached');
+    if (capStop({ ceilingUsd, ...tallyCalls(calls) })) return failed(refusalWords('note-question', 'spend-cap', {}));
     attempts += 1;
     const loop = createLoop({ system: NOTE_SYSTEM, onLlmResult: undefined, provider, ...priced });
     /** @type {any} */
@@ -92,15 +82,15 @@ export async function runNoteAsk({
       if (casualty === null) throw e;
       record({ error: casualty });
       if (!transportRetried) { transportRetried = true; continue; }
-      return failed(`the note question call failed: ${redactSecrets(casualty)}`);
+      return failed(refusalWords('note-question', 'call-failed', { error: redactSecrets(casualty) }));
     }
     record(r);
-    if (isOutputCutOff(r)) return failed('the note question answer was cut off');
-    if (r?.error) return failed(`the note question call failed: ${redactSecrets(String(r.error))}`);
+    if (isOutputCutOff(r)) return failed(refusalWords('note-question', 'cut-off', {}));
+    if (r?.error) return failed(refusalWords('note-question', 'call-failed', { error: redactSecrets(String(r.error)) }));
     const d = decideNote(r?.text, lines);
     if (d) return { state: 'answered', answers: d, reason: null, calls };
     malformed += 1;
-    if (malformed >= 2) return failed('the note question answer was not readable twice');
+    if (malformed >= 2) return failed(refusalWords('note-question', 'unreadable-twice', {}));
   }
 }
 

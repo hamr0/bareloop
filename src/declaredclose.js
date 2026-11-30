@@ -25,7 +25,7 @@
 //   * THE FORBIDDEN ZONE (`CLOSE_FAULTS`). A stage that rendered no judgment is
 //     NOT a verdict: it routes by its own typed fault (`STOP_FAULTS`, stamped in
 //     M1 at the site that observed it) into the arbiter's four rows, so a
-//     timeout still offers "raise the close timeout" and a spawn failure still
+//     timeout still offers "raise the timeout" and a spawn failure still
 //     offers "fix the close". Pooling them would erase exactly the decision
 //     information the escalation carries.
 //   * THE GAP HEADER. `close stage "<name>" failed:` — the SAME spelling, from
@@ -77,6 +77,7 @@ import {
   VERDICT_CLASSES, LIVE_CLASSES, NEVER_OFFERED_KINDS,
 } from './authoring.js';
 import { stageGap } from './ralph.js';
+import { refusalWords, escapeRe } from './refusalwords.js';
 import { isObj, isNonEmptyString } from './validate.js';
 
 /** @typedef {{code: string, path: string, detail: string, [k: string]: any}} Red */
@@ -121,7 +122,7 @@ export const DECLARED_GAP_PREFIX = 'close: ';
  * two can never drift. Layer R's red-set and `boundGap`'s keep-block both read
  * it; because every declared line carries the prefix, it designates the stage's
  * whole judged output rather than a hand-picked slice of it. */
-export const DECLARED_GAP_KEEP = `^${DECLARED_GAP_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`;
+export const DECLARED_GAP_KEEP = `^${escapeRe(DECLARED_GAP_PREFIX)}`;
 
 /**
  * The close verdict word for a run WAITING on a person (N4 §1.3/§1.4). A
@@ -287,14 +288,11 @@ export function validateCloseDecl(closeDecl, opts = {}) {
   // own rule reports a declaration it never examined.
   const picked = String(verdictType);
   if (!VERDICT_CLASSES.includes(picked)) {
-    red('class-absent', 'verdictType', `the verdict class the user picked — one of ${VERDICT_CLASSES.join(' | ')}. `
-      + 'It selects this close\'s mandatory guard battery, which has no default and is never inferred');
+    red('class-absent', 'verdictType', refusalWords('close-decl', 'class-absent', { classes: VERDICT_CLASSES }));
     return bail();
   }
   if (!LIVE_CLASSES.includes(picked)) {
-    red('class-battery-locked', 'verdictType', `"${picked}" is declared-but-locked: v1 builds a guard battery for `
-      + `${LIVE_CLASSES.join(', ')} only, and a close cannot be validated against a battery that does not exist — `
-      + 'validating it against another class\'s guards would sign a close nobody checked');
+    red('class-battery-locked', 'verdictType', refusalWords('close-decl', 'class-locked', { picked, live: LIVE_CLASSES }));
     return bail();
   }
 
@@ -304,8 +302,7 @@ export function validateCloseDecl(closeDecl, opts = {}) {
   }
   for (const key of Object.keys(closeDecl)) {
     if (!CLOSE_DECL_FIELDS.includes(key)) {
-      red('unknown-field', `${at}.${key}`, `not a closeDecl field (script bodies, seed refs and frozen thresholds all `
-        + `land here); fields: ${CLOSE_DECL_FIELDS.join(', ')}`);
+      red('unknown-field', `${at}.${key}`, refusalWords('close-decl', 'unknown-field', { fields: CLOSE_DECL_FIELDS }));
     }
   }
   // the signed copy of the one check list: an array of rows with exactly the signed fields (no words), each in its closed menu
@@ -341,8 +338,7 @@ export function validateCloseDecl(closeDecl, opts = {}) {
   // PART 1a: a genre is bound to its language — code languages are TYPES, the rubric-files language is TEXT, and neither may
   // wear the other's label (`lang` is checked just below; an unknown lang reds there)
   if (!DECLARED_GENRES.includes(closeDecl.genre) || closeDecl.genre !== genreForLang(closeDecl.lang)) {
-    red('invalid-value', `${at}.genre`, `menu: ${DECLARED_GENRES.join('|')} — a close's genre follows its language (${genreForLang(closeDecl.lang)} for "${String(closeDecl.lang)}"), `
-      + 'and a genre with no guard battery must refuse rather than author a close without the guards it cannot supply');
+    red('invalid-value', `${at}.genre`, refusalWords('close-decl', 'genre-follows-lang', { genres: DECLARED_GENRES, expected: genreForLang(closeDecl.lang), lang: String(closeDecl.lang) }));
   }
   // the ONE signed source of a rubric-road close (src/sourcedefaults.js): where its input comes from. Only the text close has one; absent = files
   if (closeDecl.source !== undefined && !(SOURCES.includes(closeDecl.source) && closeDecl.lang === 'text')) red('invalid-value', `${at}.source`, `menu: ${SOURCES.join('|')}, on the text close only (a code close has no source)`);
@@ -360,8 +356,7 @@ export function validateCloseDecl(closeDecl, opts = {}) {
   }
   const langOk = DECLARABLE_LANGUAGES.includes(closeDecl.lang);
   if (!langOk) {
-    red('invalid-value', `${at}.lang`, `menu: ${DECLARABLE_LANGUAGES.join('|')} — the language selects the genre's guard `
-      + 'battery and its environment, both of which are ours and neither of which has a default');
+    red('invalid-value', `${at}.lang`, refusalWords('close-decl', 'lang-menu', { langs: DECLARABLE_LANGUAGES }));
   }
   // `notes` is NOT checked here. It is M2's rule now (`validateDeclaration`),
   // for the reason the divergence caused: this gate runs at SIGNING, and a rule
@@ -386,17 +381,13 @@ export function validateCloseDecl(closeDecl, opts = {}) {
   const envInjected = {};
   if (closeDecl.genreEnv !== undefined) {
     if (!isObj(closeDecl.genreEnv)) {
-      red('invalid-value', `${at}.genreEnv`, 'the genre environment this close was authored under, as an object of '
-        + 'non-empty string values — it records what the ARBITER injected, and nothing else belongs in it');
+      red('invalid-value', `${at}.genreEnv`, refusalWords('close-decl', 'genre-env-object', {}));
     } else {
       for (const [name, value] of Object.entries(closeDecl.genreEnv)) {
         if (!owned.includes(name)) {
-          red('invalid-value', `${at}.genreEnv.${name}`, `the ${closeDecl.lang} genre does not own ${name} — this field `
-            + `records the genre's own injection only (${owned.length ? owned.join(', ') : 'this genre owns none'}), `
-            + 'never an environment of its own');
+          red('invalid-value', `${at}.genreEnv.${name}`, refusalWords('close-decl', 'genre-env-not-owned', { lang: closeDecl.lang, name, owned }));
         } else if (!isNonEmptyString(value)) {
-          red('invalid-value', `${at}.genreEnv`, `${name} is recorded with no value — an empty variable is not the same `
-            + 'instruction as an unset one, and the genre never builds one');
+          red('invalid-value', `${at}.genreEnv`, refusalWords('close-decl', 'genre-env-empty', { name }));
         } else envInjected[name] = value;
       }
     }
@@ -417,9 +408,7 @@ export function validateCloseDecl(closeDecl, opts = {}) {
   // this is moved rather than skipped.
   if (Array.isArray(listing) && listing.length > 0) {
     for (const u of ungroundedGenreEnv(closeDecl.lang, envInjected, listing)) {
-      red('genre-env-ungrounded', `${at}.genreEnv.${u.name}`, `${u.name} is recorded as the genre's own injection but `
-        + `"${u.element}" matches nothing in the seed tree — the arbiter builds this value by joining source prefixes it `
-        + 'already filtered against the listing, so a path the tree does not contain is not one it can have written',
+      red('genre-env-ungrounded', `${at}.genreEnv.${u.name}`, refusalWords('close-decl', 'genre-env-ungrounded', { name: u.name, element: u.element }),
       { name: u.name, element: u.element, resolved: u.resolved });
     }
   }
@@ -522,7 +511,7 @@ function translate(r, redact) {
       // Never falsy: every consumer guards with `if (gap)`, and an empty red
       // would silently kill gap feedback, the after-red hooks and the stall
       // detector at once (the same rule `runClose` states for its own path).
-      gap: gapText || `(stage "${r.stage}" rendered a red with no output)`,
+      gap: gapText || refusalWords('close-gap', 'red-no-output', { stage: r.stage }),
       exitCode: r.exitCode ?? EXIT_RED,
       judgedCount: 1,
     };
@@ -535,7 +524,7 @@ function translate(r, redact) {
   // the scope.
   return {
     verdict: r.detail?.fault ?? STOP_FAULTS.FAILED,
-    detail: redact(String(r.detail?.stop ?? `stage "${r.stage}" rendered no judgment`)),
+    detail: redact(String(r.detail?.stop ?? refusalWords('close-gates', 'no-judgment', { stage: r.stage }))),
     // the limit that bound a timed-out check, typed, so the Run tab can name it
     ...(r.detail?.fault === STOP_FAULTS.TIMED_OUT && typeof r.detail?.limitMs === 'number' ? { limitMs: r.detail.limitMs } : {}),
     ...notes,
@@ -576,8 +565,7 @@ export async function runDeclaredStages(stages, redact = (s) => s, opts = {}) {
     // missing one is the close unable to run, not a red about the worker.
     return {
       verdict: STOP_FAULTS.FAILED,
-      detail: 'a declared close needs both the repository it judges (cwd) and the seed it measures against (seedRef) — '
-        + 'neither has a default, because a defaulted baseline grades a tree nobody chose',
+      detail: refusalWords('close-decl', 'needs-seed', {}),
       stage: null,
       stages: [],
       declared: true,

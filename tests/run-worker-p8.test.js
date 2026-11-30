@@ -74,7 +74,7 @@ test('the spec\'s own model wins; a different --model is refused, never silently
 test('a model no ticked line carries: "<model> is not set up", exit 2; a key with no value has no row', async (t) => {
   const none = await preview(t, { home: homeWith(t), flags: { model: 'nope' } });
   assert.equal(none.code, 2);
-  assert.match(none.errs, /^nope is not set up: put its key in your keys file and type its Base URL in Settings > Providers\. Nothing was spent\.$/m);
+  assert.match(none.errs, /^nope is not set up: put its key in your keys file and type its Base URL in Settings > Providers\. Nothing spent\.$/m);
   const nokey = await preview(t, { home: homeWith(t, 'A_KEY=\nB_KEY=fake-not-a-real-key\n'), flags: { model: 'm-one' } });
   assert.equal(nokey.code, 2, 'A_KEY has no value, so it is not a row, so its line cannot be run');
   assert.match(nokey.errs, /m-one is not set up/);
@@ -83,7 +83,7 @@ test('a model no ticked line carries: "<model> is not set up", exit 2; a key wit
 test('two keys ticking one model id: refused naming both until --provider <KEY> picks; the spec\'s own baseUrl narrows too', async (t) => {
   const amb = await preview(t, { home: homeWith(t), flags: { model: 'dup' } });
   assert.equal(amb.code, 2);
-  assert.match(amb.errs, /dup is ticked on more than one key \(A_KEY, B_KEY\): name one with --provider <KEY>\. Nothing was spent\./);
+  assert.match(amb.errs, /dup is ticked on more than one key \(A_KEY, B_KEY\): name one with --provider <KEY>\. Nothing spent\./);
   const pick = await preview(t, { home: homeWith(t), flags: { model: 'dup', providerKey: 'B_KEY' } });
   assert.equal(pick.code, 0, pick.errs);
   assert.match(pick.out, /B_KEY=\.\.\. /);

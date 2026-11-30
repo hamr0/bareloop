@@ -12,7 +12,7 @@ test('tickets-box-parity: the ticket box on the Result tab and the grid row\'s n
   const t = spineAt('result-tab/u-mw1zse2m.jsonl').find((r) => r.type === 'job-start').ticket;
   assert.deepEqual(getRunResult('mw1zse2m', { home: w.home }).ticket, { number: t.number, title: t.title, url: t.url });
   const g = makeGridWorld();
-  const grid = getJobGrid('mw3gso0m', { home: g.home, now: Date.parse('2026-11-08T00:00:00Z') });
+  const grid = getJobGrid('mw3gso0m', { home: g.home, now: () => Date.parse('2026-11-08T00:00:00Z') });
   for (const id of ['mw3gso0m', 'mw6lmvdg']) {
     const raw = spineAt(`ticket-grid/u-${id}.jsonl`).find((r) => r.type === 'job-start').ticket;
     const row = grid.groups.flatMap((/** @type {any} */ x) => x.rows).find((/** @type {any} */ x) => x.runId === id);
@@ -22,7 +22,7 @@ test('tickets-box-parity: the ticket box on the Result tab and the grid row\'s n
 
 test('ticket-grid-checks-parity: the grid row\'s "checks passed of total" are the final close\'s stage counts; a run whose close never ran shows the steps\' own checks (real mw3gso0m 6 of 6; real mw6lmvdg close never ran)', () => {
   const g = makeGridWorld();
-  const grid = getJobGrid('mw3gso0m', { home: g.home, now: Date.parse('2026-11-08T00:00:00Z') });
+  const grid = getJobGrid('mw3gso0m', { home: g.home, now: () => Date.parse('2026-11-08T00:00:00Z') });
   const rows = grid.groups.flatMap((/** @type {any} */ x) => x.rows);
   const done = rows.find((/** @type {any} */ x) => x.runId === 'mw3gso0m');
   const c = rawClose(spineAt('ticket-grid/u-mw3gso0m.jsonl'));

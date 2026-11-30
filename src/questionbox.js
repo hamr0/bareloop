@@ -5,15 +5,16 @@
 // questions and keeps typing words; the stored question text never changes, only the panel's copy of it is cut.
 import { DROP_IT } from './pagemap.js';
 import { DEST_ANSWER, DEST_ANSWER_APPROVE } from './destpoint.js';
+import { refusalWords } from './refusalwords.js';
 
 /** the door's refusals, word for word (fwd am31); a refusal leaves the question open and writes nothing */
 export const CHOICE_SAYS = Object.freeze({
-  bad: 'That answer is not one of the choices. Nothing was saved.',
-  notOffered: 'That choice is not offered for this question. Nothing was saved.',
-  outOfDate: 'This page is out of date. Reload it and answer again. Nothing was saved.',
-  noRule:'That question is about the job line, not one of your ~ rules, so there is nothing to drop. Nothing was saved.',
-  pickColumn: 'This question has a list to choose from: pick one of the columns, or Drop it. Nothing was saved.',
-  blank: 'An answer is needed here — there is no skip. Type it in the box and press Send.',
+  bad: refusalWords('choice-refused', 'bad', {}),
+  notOffered: refusalWords('choice-refused', 'not-offered', {}),
+  outOfDate: refusalWords('choice-refused', 'out-of-date', {}),
+  noRule: refusalWords('choice-refused', 'no-rule', {}),
+  pickColumn: refusalWords('choice-refused', 'pick-column', {}),
+  blank: refusalWords('choice-refused', 'blank', {}),
 });
 
 /**

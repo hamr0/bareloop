@@ -14,7 +14,7 @@
 // judgment call. Minting policy is product doctrine, not job-authorable.
 
 import { createHash } from 'node:crypto';
-import { globToPrefix, scopeContained, isObj, isNonEmptyString, sweepSecretLiterals, hasNestedQuantifier, closeScriptCandidateToken } from './validate.js';
+import { globToPrefix, scopeContained, isObj, isNonEmptyString, sweepSecretLiterals, hasNestedQuantifier, closeScriptCandidateToken, makeRed } from './validate.js';
 import { validateCloseDecl, DECLARED_CLOSE_CLASSES } from './declaredclose.js';
 import { inputLabelsOf } from './rubricstep.js';
 import { CLOSE_TIMEOUT_FLOOR_MS } from './closetimeout.js';
@@ -22,6 +22,7 @@ import { validateTrigger } from './trigger.js';
 import { WATCHABLE } from './ticketshape.js';
 import { resolveJobJudge } from './judged.js';
 import { ticketFilterReds } from './ticketfilter.js';
+import { refusalWords } from './refusalwords.js';
 
 // The menus below ARE the close-authoring hierarchy (PRD §7) and ship frozen:
 // they are read at call time, so a mutable export would let adopter code
@@ -249,7 +250,7 @@ export function flowTypeOf(spec) {
 }
 
 /** hamr 2026-11-14 (rubric vs deterministic split, piece 6): the words for a job made with PASS/FAIL examples or the old judge, which are gone. Old runs are not repaired. */
-export const OLD_JOB_WORDS = 'This job was made with PASS/FAIL examples or the old judge, which are gone. Draft it fresh.';
+export const OLD_JOB_WORDS = refusalWords('job-red', 'old-judge', {});
 
 /**
  * Is this signed spec an OLD job: one that carries a `judged-floor` stage (the old judge) or a job line with a `PASS:` / `FAIL:` rule (the old examples)?
@@ -287,8 +288,8 @@ function checkMcpFields(spec, red) {
       else {
         const seen = new Set();
         for (const t of m.tools) {
-          if (typeof t !== 'string' || !MCP_NAME.test(t)) red('invalid-value', 'mcp.tools', `names ${JSON.stringify(t)}, which is not a plain tool name`);
-          else if (seen.has(t)) red('invalid-value', 'mcp.tools', `names "${t}" twice`);
+          if (typeof t !== 'string' || !MCP_NAME.test(t)) red('invalid-value', 'mcp.tools', refusalWords('job-red', 'tool-name', { named: JSON.stringify(t) }));
+          else if (seen.has(t)) red('invalid-value', 'mcp.tools', refusalWords('job-red', 'names-twice', { name: t }));
           else seen.add(t);
         }
       }
@@ -298,11 +299,11 @@ function checkMcpFields(spec, red) {
     const t = spec.flowType;
     if (typeof t !== 'string' || !FLOW_TYPES.includes(t)) red('invalid-value', 'flowType', `one of ${FLOW_TYPES.join(', ')}`);
     else {
-      if (t === 'plain' && hasMcp) red('invalid-value', 'flowType', 'a "plain" job takes no "mcp" server');
-      if (t !== 'plain' && !hasMcp) red('invalid-value', 'flowType', `a "${t}" job needs an "mcp" server`);
+      if (t === 'plain' && hasMcp) red('invalid-value', 'flowType', refusalWords('job-red', 'plain-no-mcp', {}));
+      if (t !== 'plain' && !hasMcp) red('invalid-value', 'flowType', refusalWords('job-red', 'needs-mcp', { type: t }));
       if (t !== 'tickets') {
-        if (has('ticketFilter')) red('invalid-value', 'ticketFilter', 'belongs to a Tickets MCP job');
-        if (has('ticketWatch')) red('invalid-value', 'ticketWatch', 'belongs to a Tickets MCP job');
+        if (has('ticketFilter')) red('invalid-value', 'ticketFilter', refusalWords('job-red', 'tickets-only', {}));
+        if (has('ticketWatch')) red('invalid-value', 'ticketWatch', refusalWords('job-red', 'tickets-only', {}));
       }
     }
   }
@@ -314,11 +315,11 @@ function checkMcpFields(spec, red) {
     const w = spec.ticketWatch;
     if (!Array.isArray(w) || w.length === 0) red('invalid-value', 'ticketWatch', `a non-empty list of fields (${WATCHABLE.join(' and ')})`);
     else {
-      if (!hasMcp) red('invalid-value', 'ticketWatch', 'watches tickets read through the job\'s "mcp" tools, but the job lists no "mcp" server');
+      if (!hasMcp) red('invalid-value', 'ticketWatch', refusalWords('job-red', 'watch-no-mcp', {}));
       const seen = new Set();
       for (const f of w) {
-        if (typeof f !== 'string' || !WATCHABLE.includes(f)) red('invalid-value', 'ticketWatch', `names ${JSON.stringify(f)}, which is not a field that can be watched (${WATCHABLE.join(' and ')})`);
-        else if (seen.has(f)) red('invalid-value', 'ticketWatch', `names "${f}" twice`);
+        if (typeof f !== 'string' || !WATCHABLE.includes(f)) red('invalid-value', 'ticketWatch', refusalWords('job-red', 'watch-field', { named: JSON.stringify(f), watchable: WATCHABLE.join(' and ') }));
+        else if (seen.has(f)) red('invalid-value', 'ticketWatch', refusalWords('job-red', 'names-twice', { name: f }));
         else seen.add(f);
       }
     }
@@ -338,8 +339,7 @@ function checkMcpFields(spec, red) {
 export function validateJob(input, { shellCapUsd = 2 } = {}) {
   /** @type {Red[]} */
   const reds = [];
-  /** @type {(code: string, path: string, detail?: string) => void} */
-  const red = (code, path, detail) => { reds.push(detail ? { code, path, detail } : { code, path }); };
+  const red = makeRed(reds);
 
   let j = input;
   if (typeof j === 'string') {
@@ -357,7 +357,7 @@ export function validateJob(input, { shellCapUsd = 2 } = {}) {
   }
   if (spec.schema === undefined) red('missing-required', 'schema');
   else if (spec.schema !== 'job-v1') red('invalid-value', 'schema', `expected "job-v1", got ${JSON.stringify(spec.schema)}`);
-  if (!isNonEmptyString(spec.job) || !SLUG_RE.test(spec.job)) red('invalid-value', 'job', 'kebab-case slug');
+  if (!isNonEmptyString(spec.job) || !SLUG_RE.test(spec.job)) red('invalid-value', 'job', refusalWords('job-red', 'stage-name', {}));
   if (!isNonEmptyString(spec.description)) red('missing-required', 'description');
 
   if (spec.provider === undefined) red('missing-required', 'provider');
@@ -410,7 +410,7 @@ export function validateJob(input, { shellCapUsd = 2 } = {}) {
   if (spec.maxWallMs !== undefined
       && !(typeof spec.maxWallMs === 'number' && Number.isInteger(spec.maxWallMs) && spec.maxWallMs >= MIN_WALL_MS)) {
     red('bounds', 'maxWallMs',
-      `integer milliseconds >= ${MIN_WALL_MS} (one close timeout). Enforcement is a between-round deadline, measured as maxWallMs + closeStages x closeTimeoutMs (design addendum 1: loop.stop() cannot cut an in-flight call; W5: every close stage runs under the full timeout), so a budget under one close cannot fund its own close and the advertised number would be more wrong than right`);
+      refusalWords('job-red', 'wall-bounds', { min: MIN_WALL_MS }));
   }
 
   // CLOSE TIMEOUT (PRD item 27/M3, hamr 2026-09-06: "both … autoset and can be
@@ -425,7 +425,7 @@ export function validateJob(input, { shellCapUsd = 2 } = {}) {
   // failure `maxWallMs` already guards above.
   if (spec.closeTimeoutMs !== undefined
       && !(typeof spec.closeTimeoutMs === 'number' && Number.isInteger(spec.closeTimeoutMs) && spec.closeTimeoutMs >= CLOSE_TIMEOUT_FLOOR_MS)) {
-    red('bounds', 'closeTimeoutMs', `integer milliseconds >= ${CLOSE_TIMEOUT_FLOOR_MS} (the arbiter's floor) — a signed override may sit above the autoset estimate, never below the floor every close timeout has always had`);
+    red('bounds', 'closeTimeoutMs', refusalWords('job-red', 'close-timeout-bounds', { floor: CLOSE_TIMEOUT_FLOOR_MS }));
   }
 
   // MODEL — the worker's provider model id (build-list #3, hamr's GO
@@ -537,11 +537,11 @@ export function validateJob(input, { shellCapUsd = 2 } = {}) {
   // `steps` is now an unknown field like any other, so an old spec reds by name
   // rather than half-running.
   if (spec.steps !== undefined) {
-    red('shape-retired', 'steps', 'operator-authored steps[] was deleted (PRD v1.32) — a job declares goal/verdictType/close and the AGENT authors the steps. hitl and soft-green return as a Layer 3 decision, rebuilt in this shape');
+    red('shape-retired', 'steps', refusalWords('job-red', 'steps-retired', {}));
   } else if (PLAN_CORE_FIELDS.some((f) => spec[f] !== undefined) || spec.tools !== undefined) {
     validatePlanShape(spec, red, reds);
   } else {
-    red('missing-required', 'goal', 'a job declares goal/verdictType/close — the agent authors the steps');
+    red('missing-required', 'goal', refusalWords('job-red', 'goal-missing', {}));
   }
 
   // 5. secrets sweep — the SAME shared guard the workflow validator runs
@@ -562,7 +562,7 @@ export function validateJob(input, { shellCapUsd = 2 } = {}) {
  */
 function validateClose(close, at, red) {
   if (!CLOSE_TYPES.includes(close.type)) {
-    red('close-type', `${at}.type`, `menu: ${CLOSE_TYPES.join('|')} — a close is data, never code`);
+    red('close-type', `${at}.type`, refusalWords('job-red', 'close-type', { menu: CLOSE_TYPES.join('|') }));
     return false;
   }
   if (close.type === 'predicate') {
@@ -577,7 +577,7 @@ function validateClose(close, at, red) {
   }
   for (const key of Object.keys(close)) {
     if (!CLOSE_FIELDS[close.type].includes(key)) {
-      red('unknown-field', `${at}.${key}`, `not a ${close.type} field (script bodies and minting claims land here)`);
+      red('unknown-field', `${at}.${key}`, refusalWords('job-red', 'close-field', { type: close.type }));
     }
   }
   return true;
@@ -596,7 +596,7 @@ function validateClose(close, at, red) {
  * bad regex in a SIGNED spec is diagnosed as a provider problem.
  * @param {string} evaluator the consumer that would run it, named concretely
  */
-const redosDetail = (evaluator) => `nested unbounded quantifier (e.g. (a+)+ , (\\d*)* , (x+){1,}) — a catastrophic-backtracking footgun that can hang ${evaluator}, untimed (F49). It runs in bareloop's own process, so the hang blocks the event loop the stall fuse lives on (F67) and the run dies to the outside watchdog looking like a model stall; rewrite without a repeated group inside a repeat`;
+const redosDetail = (evaluator) => refusalWords('job-red', 'nested-quantifier', { evaluator });
 
 /**
  * The predicate BODY contract — cmd/expect/judged/gapKeep. Shared verbatim by
@@ -611,8 +611,8 @@ function predicateBody(o, at, red) {
   // the runner executes cmd as whitespace-split argv with NO shell: quote
   // characters imply shell semantics the split cannot honor — honest
   // refusal beats silent misparse (N2 design default)
-  else if (/["']/.test(o.cmd)) red('invalid-value', `${at}.cmd`, 'quote characters are inexpressible: cmd runs as whitespace-split argv, no shell');
-  else if (o.cmd !== o.cmd.trim()) red('invalid-value', `${at}.cmd`, 'leading/trailing whitespace — argv splits on whitespace and an empty argv[0] cannot spawn; honest refusal beats a silent misparse');
+  else if (/["']/.test(o.cmd)) red('invalid-value', `${at}.cmd`, refusalWords('job-red', 'cmd-quotes', {}));
+  else if (o.cmd !== o.cmd.trim()) red('invalid-value', `${at}.cmd`, refusalWords('job-red', 'cmd-whitespace', {}));
   // Close-bytes signature (PRD item 27/M2, F129's general fix's own general
   // fix — N4): the signature must cover the close SCRIPT'S CONTENT, not only
   // its path (`cmd`). Demanded exactly where a byte-exact fingerprint can be
@@ -664,20 +664,20 @@ function predicateBody(o, at, red) {
           // to count groups without executing the pattern against real output.
           groups = (new RegExp(`${j.pattern}|`).exec('')?.length ?? 1) - 1;
         } catch {
-          red('invalid-value', `${at}.judged.pattern`, 'must compile as a RegExp');
+          red('invalid-value', `${at}.judged.pattern`, refusalWords('plan', 'pattern-compile', {}));
           groups = -1;
         }
         // A pattern with no capture group extracts nothing, so EVERY close
         // would read as crashed — a dead arbiter that reds forever. Red the
         // spec, not every run.
-        if (groups === 0) red('invalid-value', `${at}.judged.pattern`, 'no capture group — the count is read from group 1, so this pattern would crash every close');
+        if (groups === 0) red('invalid-value', `${at}.judged.pattern`, refusalWords('job-red', 'pattern-no-group', {}));
         // More than one is the same defect wearing a subtler hat: runClose
         // reads group 1 ONLY, so an alternation whose other branch carries
         // the count leaves group 1 undefined → NaN → judgedCount null →
         // an exit-0 GREEN stamped 'crashed' (a fake crash, the mirror of
         // the fake green this floor exists to catch). Alternation stays
         // fully expressible with non-capturing branches: `(?:a|b) (\d+)`.
-        else if (groups > 1) red('invalid-value', `${at}.judged.pattern`, `${groups} capture groups — the count is read from group 1 only; use exactly one capture group and non-capturing (?:…) branches`);
+        else if (groups > 1) red('invalid-value', `${at}.judged.pattern`, refusalWords('job-red', 'pattern-many-groups', { groups }));
         // F49, operator side: `runClose` execs this against the close's whole
         // stdout+stderr with no timeout. Gated on `groups >= 0` — that is the
         // COMPILED flag in disguise (the catch sets -1), and the scan documents
@@ -687,7 +687,7 @@ function predicateBody(o, at, red) {
         }
       }
       if (!Number.isInteger(j.min) || j.min < 1) {
-        red('invalid-value', `${at}.judged.min`, 'integer >= 1 — a floor of 0 is satisfied by judging nothing, which is the check it is meant to make');
+        red('invalid-value', `${at}.judged.min`, refusalWords('job-red', 'min-floor', {}));
       }
     }
   }
@@ -697,7 +697,7 @@ function predicateBody(o, at, red) {
   // input the worker runs on) were deleted in transit and the worker was
   // told "5 fail" and never WHICH. gapKeep is a regex SOURCE whose matching
   // lines are PRESERVED in the gap in addition to head+tail. Same discipline
-  // as judged.pattern: a non-empty string that must compile as a RegExp, or
+  // as judged.pattern: a non-empty string that has to be a valid regular expression, or
   // it is a spec red before any tokens burn (reds-before-tokens) — an invalid
   // keep pattern must never surface as a runtime crash inside the arbiter.
   if (o.gapKeep !== undefined) {
@@ -705,7 +705,7 @@ function predicateBody(o, at, red) {
     else {
       let compiled = false;
       try { new RegExp(o.gapKeep, 'm'); compiled = true; }
-      catch { red('invalid-value', `${at}.gapKeep`, 'must compile as a RegExp'); }
+      catch { red('invalid-value', `${at}.gapKeep`, refusalWords('plan', 'pattern-compile', {})); }
       // F49, operator side and the measured one: `boundGap` runs this per LINE
       // over the whole close stream, untimed. Measured: `(a+)+$` against a
       // 40-char line does not finish in 20s.
@@ -788,7 +788,7 @@ const STAGE_FIELDS = ['name', 'cmd', 'expect', 'judged', 'gapKeep', 'offer', 'ne
  */
 function validateStagedClose(stages, red) {
   if (stages.length === 0) {
-    red('missing-required', 'close', 'a non-empty ordered list of named stages — a job with nothing to run is ungated spend');
+    red('missing-required', 'close', refusalWords('job-red', 'no-stages', {}));
     return;
   }
   const seen = new Set();
@@ -796,27 +796,27 @@ function validateStagedClose(stages, red) {
     const at = `close.${i}`;
     if (!isObj(s)) { red('invalid-value', at, 'a stage is an object { name, cmd, expect, ... }'); return; }
     for (const key of Object.keys(s)) {
-      if (!STAGE_FIELDS.includes(key)) red('unknown-field', `${at}.${key}`, `not a stage field (script bodies, close types and minting claims land here); fields: ${STAGE_FIELDS.join(', ')}`);
+      if (!STAGE_FIELDS.includes(key)) red('unknown-field', `${at}.${key}`, refusalWords('job-red', 'stage-field', { fields: STAGE_FIELDS.join(', ') }));
     }
     if (!isNonEmptyString(s.name) || !SLUG_RE.test(s.name)) red('invalid-value', `${at}.name`, 'kebab-case slug — the plan references stages by name (check-passes(name))');
-    else if (seen.has(s.name)) red('duplicate-id', `${at}.name`, `"${s.name}" is already a stage name — check-passes(name) would be ambiguous`);
+    else if (seen.has(s.name)) red('duplicate-id', `${at}.name`, refusalWords('job-red', 'stage-name-twice', { name: s.name }));
     else seen.add(s.name);
     // every stage is a COMMAND whose exit code is truth: a rubric or hitl stage
     // is inexpressible here by construction, which is the hierarchy enforced by
     // shape rather than by a check
     predicateBody(s, at, red);
     if (s.offer !== undefined && typeof s.offer !== 'boolean') {
-      red('invalid-value', `${at}.offer`, 'boolean — omit it (the default) unless the stage cannot stand alone as a ruler');
+      red('invalid-value', `${at}.offer`, refusalWords('job-red', 'stage-offer', {}));
     }
     if (s.needs !== undefined) {
       const earlier = new Set(stages.slice(0, i).filter((p) => isObj(p) && isNonEmptyString(p.name)).map((p) => p.name));
       if (!Array.isArray(s.needs) || s.needs.length === 0 || !s.needs.every((n) => typeof n === 'string')) {
-        red('invalid-value', `${at}.needs`, 'non-empty array of EARLIER stage names — omit the field when the stage stands alone');
+        red('invalid-value', `${at}.needs`, refusalWords('job-red', 'stage-needs', {}));
       } else if (s.offer === false) {
-        red('invalid-value', `${at}.needs`, 'a stage that is never offered has no chain to run — needs and offer:false are incoherent together');
+        red('invalid-value', `${at}.needs`, refusalWords('job-red', 'stage-needs-unoffered', {}));
       } else {
         const bad = s.needs.filter((n) => !earlier.has(n));
-        if (bad.length) red('invalid-value', `${at}.needs`, `must name stages declared BEFORE this one (a prerequisite that has not run yet cannot be one): ${bad.join(', ')} — earlier stages: ${[...earlier].join(', ') || 'none'}`);
+        if (bad.length) red('invalid-value', `${at}.needs`, refusalWords('job-red', 'stage-needs-later', { bad: bad.join(', '), earlier: [...earlier].join(', ') || 'none' }));
       }
     }
     // the close-fix governor's comparison direction (2026-08-31 ruling, hamr's
@@ -828,7 +828,7 @@ function validateStagedClose(stages, red) {
     // so every close authored before this field existed keeps an IDENTICAL
     // spec hash (an absent field adds nothing to the hash).
     if (s.direction !== undefined && s.direction !== 'up' && s.direction !== 'down') {
-      red('invalid-value', `${at}.direction`, `"up" or "down" — up means higher is better (a rate of good things caught), down means lower is better (a count of bad things remaining); omit for down (the default)`);
+      red('invalid-value', `${at}.direction`, refusalWords('job-red', 'stage-direction', {}));
     }
   });
 }
@@ -895,7 +895,7 @@ function validatePlanShape(spec, red, reds) {
     // the type rides as a structured field — the ledger keys admission demand
     // on it, never on prose. `lib: 'bareloop'`: the refused catalogue is OURS
     // (VERDICT_TYPES), so this demand is never an upstream ask.
-    reds.push({ code: 'request-red', path: 'verdictType', verb: spec.verdictType, lib: 'bareloop', detail: `"${spec.verdictType}" is declared-but-locked — not at this rung (admitted: ${VERDICT_TYPES.filter((v) => !LOCKED_VERDICTS.includes(v)).join(', ')}); this red IS the admission evidence, never a grant` });
+    reds.push({ code: 'request-red', path: 'verdictType', verb: spec.verdictType, lib: 'bareloop', detail: refusalWords('job-red', 'verdict-locked', { type: spec.verdictType, admitted: VERDICT_TYPES.filter((v) => !LOCKED_VERDICTS.includes(v)).join(', ') }) });
     demanded = CLASS_BY_VERDICT[spec.verdictType];
   } else if (!VERDICT_TYPES.includes(spec.verdictType)) {
     red('invalid-value', 'verdictType', `menu: ${VERDICT_TYPES.join('|')} — an unknown type is a typo, never a request`);
@@ -911,8 +911,7 @@ function validatePlanShape(spec, red, reds) {
   // arbiters, and picking one silently is how the signed artefact stops meaning
   // what the signer read.
   if (spec.close !== undefined && spec.closeDecl !== undefined) {
-    red('close-duplicated', 'closeDecl', 'a job declares EITHER a command close (close) OR an authored declaration '
-      + '(closeDecl) — never both. Two closes are two arbiters, and the close is the only truth');
+    red('close-duplicated', 'closeDecl', refusalWords('job-red', 'close-twice', {}));
   } else if (spec.closeDecl !== undefined) {
     // The DECLARED close. The tree-grounded half of the gate (hamr's listing
     // rule, and the scoped-job derivation that arms the F84 one-population law)
@@ -929,11 +928,9 @@ function validatePlanShape(spec, red, reds) {
     if (demanded !== undefined && !CLASS_BY_CLOSE.declared.includes(demanded)) {
       // the same laundering guard as the close-type hierarchy, one level up: a
       // declared close is HARD, so a soft/hitl verdict can never ride one
-      red('close-hierarchy', 'verdictType', `verdictType ${spec.verdictType} demands a ${demanded}-class close; an `
-        + `authored declaration admits ${CLASS_BY_CLOSE.declared.join('|')} only — every live kind is a mechanical `
-        + 'measurement, and the two judgment kinds are locked out of the catalogue (PRD §7)');
+      red('close-hierarchy', 'verdictType', refusalWords('job-red', 'hierarchy-declared', { type: spec.verdictType, demanded, admits: CLASS_BY_CLOSE.declared.join('|') }));
     }
-  } else if (spec.close === undefined) red('missing-required', 'close', 'declared green with nothing to run it — preflight validates the declaration, never infers');
+  } else if (spec.close === undefined) red('missing-required', 'close', refusalWords('job-red', 'close-missing', {}));
   // The staged close (PRD v1.28): an ordered list of named command stages, from
   // which the check menu derives. The object form remains ONLY for the
   // declared-but-locked verdict classes (gold/rubric/hitl), which name no
@@ -944,7 +941,7 @@ function validatePlanShape(spec, red, reds) {
            && !CLASS_BY_CLOSE[spec.close.type].includes(demanded)) {
     // the hierarchy one level up: the declared verdict demands a close class
     // its close type cannot legally claim (green-on-rubric is laundering)
-    red('close-hierarchy', 'verdictType', `verdictType ${spec.verdictType} demands a ${demanded}-class close; ${spec.close.type} admits ${CLASS_BY_CLOSE[spec.close.type].join('|')} only (a rubric can never be hard — PRD §7)`);
+    red('close-hierarchy', 'verdictType', refusalWords('job-red', 'hierarchy-close', { type: spec.verdictType, demanded, close: spec.close.type, admits: CLASS_BY_CLOSE[spec.close.type].join('|') }));
   }
 
   // `checks[]` is RETIRED (PRD v1.28/v1.32): the check menu DERIVES from the
@@ -955,7 +952,7 @@ function validatePlanShape(spec, red, reds) {
   // hand-carved copy can drift LENIENT (the worker passes the operator's ruler
   // and fails the real inspection). Derivation removes that class by construction.
   if (spec.checks !== undefined) {
-    red('checks-derived', 'checks', 'hand-authored checks are retired — declare the close as an ordered list of named stages and the check menu derives from it (the agent references them with check-passes(name)); a stage that cannot stand alone sets offer:false, one that needs an earlier stage names it in needs');
+    red('checks-derived', 'checks', refusalWords('job-red', 'checks-retired', {}));
   }
 
   // the tool CEILING (plan-v1 anchor: every plan step's verbs ⊆ this) — same
@@ -969,16 +966,16 @@ function validatePlanShape(spec, red, reds) {
       for (const t of spec.tools.filter((/** @type {string} */ t) => LOCKED_TOOLS.includes(t))) {
         // `lib: 'bare-agent'`: a locked TOOL verb is demand against the
         // worker-surface package that would have to expose it (the original case)
-        reds.push({ code: 'request-red', path: 'tools', verb: t, lib: 'bare-agent', detail: `"${t}" is locked-but-listed — this red IS the admission evidence, never a grant; granted menu: ${TOOL_MENU.join('|')}` });
+        reds.push({ code: 'request-red', path: 'tools', verb: t, lib: 'bare-agent', detail: refusalWords('job-red', 'tool-locked', { tool: t, menu: TOOL_MENU.join('|') }) });
       }
       const unknown = spec.tools.filter((/** @type {string} */ t) => !TOOL_MENU.includes(t) && !LOCKED_TOOLS.includes(t));
-      if (unknown.length) red('invalid-value', 'tools', `unknown tool(s) ${unknown.join(', ')} — menu: ${TOOL_MENU.join('|')}`);
+      if (unknown.length) red('invalid-value', 'tools', refusalWords('job-red', 'tool-unknown', { unknown: unknown.join(', '), menu: TOOL_MENU.join('|') }));
       // a plan-shape ceiling must grant ≥1 READ-capable verb (review #8): the
       // scout surveys read-only (the write-class verbs are filtered out of its
       // menu), so a write-only ceiling hands the scout an EMPTY menu and it
       // surveys blind — a degradation the validator catches at sign time.
       else if (!spec.tools.some((/** @type {string} */ t) => TOOL_MENU.includes(t) && !WRITE_VERBS.includes(t) && !STORE_VERBS.includes(t))) {
-        red('invalid-value', 'tools', 'a plan-shape ceiling must grant ≥1 read-capable verb — the scout surveys read-only; write-class and store-class verbs leave it blind');
+        red('invalid-value', 'tools', refusalWords('job-red', 'tools-no-read', {}));
       }
     }
   }
@@ -1144,11 +1141,11 @@ export function checkApproval(job, approvals) {
 export function resolveWorkerModel({ specModel, flagModel, suppliedModel }) {
   if (specModel !== undefined) {
     if (flagModel !== undefined && flagModel !== specModel) {
-      throw new Error(`spec names model "${specModel}" but --model resolved to "${flagModel}" — the signed spec wins; a mismatched --model flag is refused, never silently overridden. Drop --model or point it at the same model.`);
+      throw new Error(refusalWords('job-red', 'model-mismatch', { spec: specModel, flag: flagModel }));
     }
     return { model: specModel, source: 'spec' };
   }
   if (flagModel !== undefined) return { model: flagModel, source: 'flag' };
-  if (suppliedModel === undefined) throw new Error('no model is named — a job carries its own model, or the run is given --model <id> (one ticked in Settings > Providers with both prices)');
+  if (suppliedModel === undefined) throw new Error(refusalWords('job-red', 'model-none', {}));
   return { model: suppliedModel, source: 'default' };
 }

@@ -16,6 +16,7 @@
 import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { refusalWords } from './refusalwords.js';
 
 /**
  * `~/.config/bareloop` (or the injected override) — same home every other
@@ -127,7 +128,7 @@ export function loadKeysEnv(opts = {}) {
   try {
     const mode = statSync(file).mode & 0o777;
     if ((mode & 0o077) !== 0) {
-      warning = `${file} is readable by other users (mode ${mode.toString(8)}) — run: chmod 600 ${file}`;
+      warning = refusalWords('keys-file', 'open-mode', { file, mode: mode.toString(8) });
     }
   } catch { /* the read below reports it */ }
   /** @type {Record<string,string>} */
@@ -135,7 +136,7 @@ export function loadKeysEnv(opts = {}) {
   try {
     parsed = parseKeysText(readFileSync(file, 'utf8'));
   } catch (/** @type {any} */ e) {
-    return { exists: true, names: [], warning: `${file} could not be read (${e?.code ?? 'error'})`, unreadable: true, env: { ...base } };
+    return { exists: true, names: [], warning: refusalWords('keys-file', 'unreadable', { file, code: e?.code ?? 'error' }), unreadable: true, env: { ...base } };
   }
   /** @type {Record<string,string|undefined>} */
   const env = { ...base };

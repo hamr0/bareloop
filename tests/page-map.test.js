@@ -4,7 +4,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runPageMap, mapPrompt, parseMapAnswer, MAP_UNREADABLE, MAP_CALL_LABEL, MAP_SYSTEM } from '../src/pagemap.js';
+import { runPageMap, mapPrompt, parseMapAnswer, MAP_CALL_LABEL, MAP_SYSTEM } from '../src/pagemap.js';
 import { tallyCalls } from '../src/text.js';
 import { reply } from './helpers.js';
 import { loadFixture, JOBS } from './idea-a-fixtures.js';
@@ -83,7 +83,6 @@ test('runPageMap: a secret shape in the answer is masked in the kept raw and in 
 test('runPageMap: malformed twice is a plain-word stop - two calls, both booked, no Resume (an ABSENT survey, cause unparseable)', async () => {
   const { r, booked } = await run(playing([{ text: 'I could not read the page, sorry.' }]));
   assert.equal(r.state, 'ABSENT');
-  assert.equal(r.reason, MAP_UNREADABLE);
   assert.equal(r.reason, "The AI's answer about the page was not readable twice. Nothing was signed.");
   assert.equal(r.cause, 'unparseable');
   assert.equal(booked.length, 2);
@@ -103,7 +102,7 @@ test('runPageMap: a truncated answer (max_tokens) counts as malformed - cut off 
   const cut = { text: fx.mapText.slice(0, 60), stopReason: 'max_tokens' };
   const twice = await run(playing([cut]));
   assert.equal(twice.r.state, 'ABSENT');
-  assert.equal(twice.r.reason, MAP_UNREADABLE);
+  assert.equal(twice.r.reason, "The AI's answer about the page was not readable twice. Nothing was signed.");
   const once = await run(playing([cut, { text: fx.mapText }]));
   assert.equal(once.r.state, 'PRESENT', 'a cut answer is retried once; the whole one then reads');
 });
