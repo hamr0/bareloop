@@ -22,7 +22,7 @@
 // (src/kinds.js) already use for a $0 precheck a runner has to print and act
 // on rather than catch.
 
-import { execFileSync } from 'node:child_process';
+import { gitSync } from './worktree.js';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
@@ -213,7 +213,7 @@ export function looksLikeRepoSource(source) {
  * @param {string} root the repo's (or worktree's) top folder @returns {string[]|null}
  */
 export function repoTrackedFiles(root) {
-  try { return execFileSync('git', ['-C', root, 'ls-tree', '-r', '--name-only', '-z', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 }).split('\0').filter(Boolean); } catch { return null; }
+  try { return gitSync(root, ['ls-tree', '-r', '--name-only', '-z', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024, timeoutMs: null }).split('\0').filter(Boolean); } catch { return null; }
 }
 
 /**

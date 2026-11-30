@@ -4,7 +4,7 @@
 // readScope), cannot write it (no signed write fence can contain a folder that is not in the job's listing; see the gate test), and the close never reads or names it.
 // This file: the $0 proof of the Inputs line, and the run-start freeze.
 import { discoverServers } from 'bare-agent/mcp';
-import { execFileSync } from 'node:child_process';
+import { gitSync } from './worktree.js';
 import { lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseTicketList } from './ticketshape.js';
@@ -74,7 +74,7 @@ export async function freezeRepoTicket({ workdir, inputs, ticket }) {
   const rel = ticketInputRel(line.label);
   // the folder name must be ours: a repo that tracks it (or links it out of the tree) would carry the write elsewhere
   let tracked = '';
-  try { tracked = execFileSync('git', ['-C', workdir, 'ls-files', '--', TICKET_INPUT_DIR], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch (e) { return fail(refusalWords('ticket-freeze', 'git-unread', { dir: workdir, why: String(/** @type {any} */ (e)?.message ?? e).split('\n')[0] })); }
+  try { tracked = gitSync(workdir, ['ls-files', '--', TICKET_INPUT_DIR], { stdio: ['ignore', 'pipe', 'pipe'], timeoutMs: null }).trim(); } catch (e) { return fail(refusalWords('ticket-freeze', 'git-unread', { dir: workdir, why: String(/** @type {any} */ (e)?.message ?? e).split('\n')[0] })); }
   const dir = join(workdir, TICKET_INPUT_DIR);
   let st = null;
   try { st = lstatSync(dir); } catch { st = null; }

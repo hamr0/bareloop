@@ -27,7 +27,8 @@
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync, rmSync, rmdirSync, readdirSync, openSync, readSync, closeSync, fstatSync, unlinkSync } from 'node:fs';
 import { runStateFile } from './carrystore.js';
 import { fileURLToPath } from 'node:url';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { gitSync } from './worktree.js';
 import { join, resolve, dirname, basename } from 'node:path';
 import { commitWork, removeWorktree, removePrRef } from './worktree.js';
 import { moveFile } from './movefile.js';
@@ -894,7 +895,7 @@ async function execute(ctx) {
   };
 
   const readDiff = (paths) => {
-    const run = (/** @type {string[]} */ a) => execFileSync('git', ['-C', wd, ...a], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+    const run = (/** @type {string[]} */ a) => gitSync(wd, a, { maxBuffer: 16 * 1024 * 1024, timeoutMs: null });
     try {
       // after `--`, so a path that starts with a dash is a PATH and never a flag
       const pathspec = paths.length ? ['--', ...paths] : [];
@@ -1713,7 +1714,7 @@ async function execute(ctx) {
     }
   }
 
-  const git = (/** @type {string[]} */ a) => execFileSync('git', ['-C', wd, ...a], { encoding: 'utf8' }).trim();
+  const git = (/** @type {string[]} */ a) => gitSync(wd, a, { timeoutMs: null }).trim();
   if (dead) {
     // A RESUME is the OPPOSITE case from a cold launch: the halted run's edits are work
     // this budget already paid for, and resetting them would throw away exactly what

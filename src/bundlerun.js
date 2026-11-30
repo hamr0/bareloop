@@ -14,7 +14,7 @@
 // `bundleHash` never changes when the runner tightens; `history.jsonl` records both hashes.
 
 import { hostname, userInfo } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { gitSync } from './worktree.js';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -241,7 +241,7 @@ export async function bundleMain(args, {
   } else {
     repo = resolve(cwd, /** @type {string} */ (repoArg));
     try {
-      seed = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+      seed = gitSync(repo, ['rev-parse', 'HEAD'], { timeoutMs: null }).trim();
     } catch (e) {
       err(refusalWords('bundle-run', 'repo-not-git', { repo: repoArg, message: /** @type {Error} */ (e).message }));
       return 1;
@@ -361,7 +361,7 @@ export async function bundleMain(args, {
     }
   }
   let branch = null;
-  try { branch = execFileSync('git', ['-C', worktree, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* leave null — reported honestly below */ }
+  try { branch = gitSync(worktree, ['rev-parse', '--abbrev-ref', 'HEAD'], { timeoutMs: null }).trim(); } catch { /* leave null — reported honestly below */ }
   appendHistory(bundleDir, {
     runid,
     at: new Date(now()).toISOString(),

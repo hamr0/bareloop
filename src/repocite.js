@@ -2,7 +2,7 @@
 // files THE ITEMS NAME, read whole from the run's tree (nothing else of the repo is read, so a quote can only be found in a file the worker pointed at).
 // This module only BUILDS the text the existing `cited` check reads and the plain-words reds code owns (a file no item can be read from, a text over bareguard's own source cap); it never judges a quote.
 // The tracked-file listing serves the drafting looks (paths only): the worker's own tools read the code, the look never does.
-import { execFileSync } from 'node:child_process';
+import { gitSync } from './worktree.js';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { quoteIn } from 'bareguard';
@@ -17,7 +17,7 @@ export const DIFF_DIR = 'output/review-diff';
 
 /** every path git tracks in `dir`, as git spells them @param {string} dir @returns {string[]} */
 export function trackedFiles(dir) {
-  return execFileSync('git', ['-C', dir, 'ls-files', '-z'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).split('\0').filter(Boolean);
+  return gitSync(dir, ['ls-files', '-z'], { maxBuffer: 256 * 1024 * 1024, timeoutMs: null }).split('\0').filter(Boolean);
 }
 
 /**

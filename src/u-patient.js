@@ -14,7 +14,7 @@
 //
 // Nothing here decides anything and nothing here is arbiter territory: it is the
 // mechanical preparation of a tree, and both callers print what it did.
-import { execFileSync } from 'node:child_process';
+import { gitSync } from './worktree.js';
 import {
   rmSync, existsSync,
 } from 'node:fs';
@@ -31,7 +31,7 @@ import { moveFile } from './movefile.js';
  *   (so a caller can print the truth rather than a claim).
  */
 export function coldReset(wd, seed) {
-  const git = (/** @type {string[]} */ a) => execFileSync('git', ['-C', wd, ...a], { encoding: 'utf8' }).trim();
+  const git = (/** @type {string[]} */ a) => gitSync(wd, a, { timeoutMs: null }).trim();
   git(['reset', '--hard', seed]);
   git(['clean', '-fd']);
   const store = join(wd, '.litectx');
