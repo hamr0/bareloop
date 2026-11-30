@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SCHEDULE_WORDS } from '../src/refusalwords.js';
 import { ticketInputLabels } from '../src/ticketschedule.js';
+import { scheduleChoicesOf } from '../src/schedulechoices.js';
 import { LIST } from './ticket-world.mjs';
 
 const PAGE = readFileSync(fileURLToPath(new URL('../src/panel/index.html', import.meta.url)), 'utf8');
@@ -46,12 +47,15 @@ function fakeDom() {
 /** the page's When functions over a fake DOM, with `sched` as the card holds it */
 function whenOf(sched) {
   const dom = fakeDom();
-  const whenKinds = PAGE.match(/var WHEN_KINDS = \[[^\]]*\];/)[0];
-  const f = new Function('document', 'sched', `${whenKinds}\nfunction byId(id){ return document.getElementById(id); }\n${fnSrc('whenTriggerFromBoxes')}\n${fnSrc('whenCanon')}\n${fnSrc('whenShowSubs')}\n${fnSrc('paintWhen')}\nreturn {whenTriggerFromBoxes: whenTriggerFromBoxes, whenCanon: whenCanon, whenShowSubs: whenShowSubs, paintWhen: paintWhen};`)(dom.document, sched);
+  const f = new Function('document', 'sched', `function byId(id){ return document.getElementById(id); }\n${fnSrc('whenChoice')}\n${fnSrc('choiceOfTrigger')}\n${fnSrc('whenTriggerFromBoxes')}\n${fnSrc('whenCanon')}\n${fnSrc('whenShowSubs')}\n${fnSrc('paintWhen')}\nreturn {whenTriggerFromBoxes: whenTriggerFromBoxes, whenCanon: whenCanon, whenShowSubs: whenShowSubs, paintWhen: paintWhen};`)(dom.document, sched);
   return { dom, ...f };
 }
 const optionValues = (dom) => dom.els['jf-when'].children.map((o) => o.value);
-const ticketCard = (over = {}) => ({ words: W, ticketInputs: ['issues'], cur: null, scheduled: false, refusal: null, now: null, ...over });
+/** the card as the server sends it: the ONE list (`scheduleChoicesOf`) for a rubric Tickets job with these input labels */
+const SPEC = (labels) => ({ flowType: 'tickets', mcp: { server: 'github', tools: ['list_issues'] }, inputs: labels.map((label, i) => ({ n: i + 1, label, value: LIST })) });
+const ticketCard = ({ ticketInputs = ['issues'], ...over } = {}) => ({
+  words: W, choices: scheduleChoicesOf({ spec: SPEC(ticketInputs), verdictType: 'soft-green', firstInput: '/x/n.txt', current: over.cur ?? null }), cur: null, scheduled: false, refusal: null, now: null, ...over,
+});
 
 test('markup: the ticket input picker sits inside the When field, hidden until the choice is picked; no path box for it', () => {
   const field = PAGE.slice(PAGE.indexOf('id="jf-when-field"'), PAGE.indexOf('id="jf-err-when"'));
@@ -62,11 +66,12 @@ test('markup: the ticket input picker sits inside the When field, hidden until t
 test('the dropdown offers the ticket choice only when the server names a ticket input, and its text is the server\'s table', () => {
   const on = whenOf(ticketCard());
   on.paintWhen();
-  assert.deepEqual(optionValues(on.dom), ['hand', 'daily', 'weekdays', 'weekly', 'file-updated', 'new-file', 'new-ticket']);
+  assert.deepEqual(optionValues(on.dom), scheduleChoicesOf({ spec: SPEC(['issues']), verdictType: 'soft-green', firstInput: '/x/n.txt' }).map((c) => c.id));
+  assert.equal(optionValues(on.dom).at(-1), 'new-ticket');
   assert.equal(on.dom.els['jf-when'].children.at(-1).textContent, 'When a new ticket arrives in <input>');
-  const off = whenOf(ticketCard({ ticketInputs: [] }));
+  const off = whenOf(ticketCard({ ticketInputs: [], choices: scheduleChoicesOf({ spec: { ...SPEC(['issues']), mcp: { server: 'github', tools: [] } }, verdictType: 'soft-green', firstInput: '/x/n.txt' }) }));
   off.paintWhen();
-  assert.deepEqual(optionValues(off.dom), ['hand', 'daily', 'weekdays', 'weekly', 'file-updated', 'new-file'], 'a job without a ticket list does not offer it');
+  assert.equal(optionValues(off.dom).includes('new-ticket'), false, 'a job without a ticket list does not offer it');
 });
 
 test('picking it shows the input picker (not the path box) and sends {kind, input}; By hand stays null', () => {
@@ -98,7 +103,8 @@ test('a scheduled ticket job opens with its input selected, and the card reads "
 });
 
 test('a scheduled ticket job still shows its choice when the server lists no inputs now (the signed one stays selectable)', () => {
-  const w = whenOf(ticketCard({ ticketInputs: [], cur: { kind: 'new-ticket', input: 'issues' }, scheduled: true }));
+  const cur = { kind: 'new-ticket', input: 'issues' };
+  const w = whenOf(ticketCard({ cur, scheduled: true, choices: scheduleChoicesOf({ spec: { ...SPEC(['issues']), mcp: { server: 'github', tools: [] } }, verdictType: 'soft-green', firstInput: '/x/n.txt', current: cur }) }));
   w.paintWhen();
   assert.ok(optionValues(w.dom).includes('new-ticket'));
   assert.deepEqual(w.dom.els['jf-when-input'].children.map((o) => o.value), ['issues']);

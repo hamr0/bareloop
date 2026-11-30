@@ -207,15 +207,18 @@ test('the schedule card and the Run tab say it in words: When a new ticket arriv
   assert.equal(scheduledWords(WHEN), 'When a new ticket arrives in issues');
 });
 
-test('the schedule card is told which Inputs it may watch: a Tickets job with list_issues signed names its issues-list line, before and after signing; a plain job names none', async () => {
+test('the schedule card is told which Inputs it may watch (in its one list of choices): a Tickets job with list_issues signed names its issues-list line, before and after signing; a plain job offers no ticket choice', async () => {
+  const inputsOf = (door) => door.cardFor('sched-job').choices.find((c) => c.id === 'new-ticket')?.inputs ?? [];
   const w = await world();
-  assert.deepEqual(w.door.cardFor('sched-job').ticketInputs, ['issues']);
+  assert.deepEqual(inputsOf(w.door), ['issues']);
   const unsigned = await world({ sign: false });
-  assert.deepEqual(unsigned.door.cardFor('sched-job').ticketInputs, ['issues']);
+  assert.deepEqual(inputsOf(unsigned.door), ['issues']);
   const noTool = await world({ tools: ['issue_read'], sign: false });
-  assert.deepEqual(noTool.door.cardFor('sched-job').ticketInputs, []);
+  assert.deepEqual(inputsOf(noTool.door), []);
+  assert.equal(noTool.door.cardFor('sched-job').choices.some((c) => c.id === 'new-ticket'), false);
   const plain = await world({ flow: 'plain', sign: false });
-  assert.deepEqual(plain.door.cardFor('sched-job').ticketInputs, []);
+  assert.deepEqual(inputsOf(plain.door), []);
+  assert.equal('ticketInputs' in w.door.cardFor('sched-job'), false, 'one list: the choices carry the inputs');
 });
 
 test('the check at sign time reads the job to be SIGNED (the card\'s Inputs), not the origin run\'s: a card whose Inputs line is no longer an issues list is refused', async () => {

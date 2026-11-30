@@ -2,7 +2,8 @@
 // The row's pick becomes the typed trigger the job is signed with (`spec.trigger`): "Every day at HH:MM" is the card's own data, "When a new ticket arrives" is filled from the card's
 // Inputs (exactly one issues-list line) and the pick's tools, the same `ticketLookOf` the sign-time check and the scheduler's look read. By hand = no schedule at all: the key stays absent,
 // so a job with no schedule hashes exactly as before. Pure; writes nothing.
-import { validateTrigger, isClockTrigger, isTicketTrigger } from './trigger.js';
+import { validateTrigger } from './trigger.js';
+import { scheduleChoicesOf, allowsTrigger } from './schedulechoices.js';
 import { ticketInputLabels, ticketLookOf } from './ticketschedule.js';
 import { parseTicketList } from './ticketshape.js';
 import { refusalWords, withoutNothingChanged } from './refusalwords.js';
@@ -38,6 +39,7 @@ export function cardScheduleOf(card, o) {
   }
   const tv = validateTrigger(want);
   if (!tv.ok) return no(refusalWords('card-schedule', 'trigger-red', { say: tv.say }));
-  if (!isClockTrigger(tv.trigger) && !isTicketTrigger(tv.trigger)) return no(refusalWords('card-schedule', 'file-trigger', {}));
+  // the ONE list (`scheduleChoicesOf`): a trigger the New job card does not offer (the two file choices) is refused with the card's own words
+  if (!allowsTrigger(scheduleChoicesOf({ newCard: true, flowType: o.flowType }), tv.trigger)) return no(refusalWords('card-schedule', 'file-trigger', {}));
   return { ok: true, trigger: tv.trigger };
 }

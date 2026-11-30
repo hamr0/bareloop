@@ -51,6 +51,14 @@ test('cardScheduleOf: Every day at HH:MM is the card\'s own data; a bad time is 
   assert.equal(cardScheduleOf({ schedule: 'daily' }, ctx()).ok, false);
 });
 
+test('cardScheduleOf: the two new clock choices are the card\'s own data too (every 15 / 30 minutes, every hour at :MM)', () => {
+  const plain = ctx({ flowType: 'plain', pick: null });
+  assert.deepEqual(cardScheduleOf({ schedule: { kind: 'every-minutes', minutes: 15 } }, plain), { ok: true, trigger: { kind: 'every-minutes', minutes: 15 } });
+  assert.deepEqual(cardScheduleOf({ schedule: { kind: 'every-minutes', minutes: 30 } }, plain), { ok: true, trigger: { kind: 'every-minutes', minutes: 30 } });
+  assert.deepEqual(cardScheduleOf({ schedule: { kind: 'hourly', minute: 45 } }, plain), { ok: true, trigger: { kind: 'hourly', minute: 45 } });
+  for (const bad of [{ kind: 'every-minutes', minutes: 20 }, { kind: 'hourly', minute: 60 }, { kind: 'hourly' }]) assert.equal(cardScheduleOf({ schedule: bad }, plain).ok, false, JSON.stringify(bad));
+});
+
 test('cardScheduleOf: a file trigger is not a card choice (it is set after the first good run)', () => {
   const r = cardScheduleOf({ schedule: { kind: 'new-file', folder: '/x' } }, ctx({ flowType: 'plain', pick: null }));
   assert.equal(r.ok, false);

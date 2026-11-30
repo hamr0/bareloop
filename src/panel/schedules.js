@@ -21,11 +21,12 @@ import { ConfigError } from '../config.js';
 import { doorAccepted } from '../reviewdoor.js';
 import { findRow } from '../providerrows.js';
 import { validateTrigger, isClockTrigger, isFileTrigger, isTicketTrigger } from '../trigger.js';
+import { scheduleChoicesOf, allowsTrigger } from '../schedulechoices.js';
 import { armTrigger, nextSlot, recordFire } from '../triggerclock.js';
 import { appendRow, readLedger, withoutReleased } from '../triggerledger.js';
 import { checkTarget, createFileTrigger, queueOf, readSeen, recordDropped, recordRan } from '../triggerfiles.js';
 import { lookProblemOf, recordAnyway, recordTicketRan } from '../triggertickets.js';
-import { ticketInputLabels, ticketLookOf } from '../ticketschedule.js';
+import { ticketLookOf } from '../ticketschedule.js';
 import { buildReuseSpec, startDestinationProblem, validateReuseCard } from './authorsession.js';
 import { refusalWords, SCHEDULE_WORDS, dateTimeWords, gaveUpDateWords, lateRefusalWords, nextInWords, nextSlotShort, nextTimeWords, retryNextWords, sameMonthAs, scheduledNextFor, scheduledWords, lookProblemWords, skippedWords } from '../refusalwords.js';
 
@@ -280,12 +281,14 @@ export function createScheduleDoor(deps) {
     const destProblem = startDestinationProblem({ ...card, checkType: pre.spec.verdictType === 'soft-green' ? 'rubric' : 'deterministic' });
     if (destProblem !== null) return reply(400, { refused: 'bad-card', say: refusalWords('schedule-set', 'bad-destination', { problem: destProblem }) });
     const ip = parseInputs(card.inputs);
-    if (isFileTrigger(trigger)) {
-      // a repo job's later inputs must be tracked files inside the repo, so an outside file cannot be one (I.3)
+    if (!isTicketTrigger(trigger)) {
+      // the ONE list of choices the card showed (`scheduleChoicesOf`): a trigger it does not offer for this job (a file trigger on a repo or code job, I.3) is never signed
       const first = ip.ok ? ip.inputs[0]?.value : '';
-      if (pre.spec.verdictType !== 'soft-green' || (first && looksLikeRepoSource(first))) {
+      if (!allowsTrigger(scheduleChoicesOf({ spec: pre.spec, verdictType: pre.spec.verdictType, firstInput: first ?? '' }), trigger)) {
         return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'repo-file-trigger', {}) });
       }
+    }
+    if (isFileTrigger(trigger)) {
       try {
         checkTarget(trigger.kind === 'new-file' ? 'new' : 'updated', trigger.kind === 'new-file' ? trigger.folder : trigger.path);
         if (trigger.kind === 'file-updated') {
@@ -666,7 +669,7 @@ export function createScheduleDoor(deps) {
       if (typeof job !== 'string' || !SLUG_RE.test(job)) return { ok: false, say: refusalWords('schedule-sign', 'no-name', {}) };
       const tv = validateTrigger(o.trigger);
       if (!tv.ok) return { ok: false, say: refusalWords('schedule-sign', 'bad-trigger', { say: tv.say }) };
-      if (!isClockTrigger(tv.trigger) && !isTicketTrigger(tv.trigger)) return { ok: false, say: refusalWords('schedule-sign', 'file-trigger', {}) };
+      if (!allowsTrigger(scheduleChoicesOf({ newCard: true, flowType: o.spec?.flowType }), tv.trigger)) return { ok: false, say: refusalWords('schedule-sign', 'file-trigger', {}) };
       if (readSchedule(job)) return { ok: false, say: refusalWords('schedule-sign', 'already-has-schedule', { job }) };
       if (isTicketTrigger(tv.trigger)) {
         const look = ticketLookOf(o.spec, tv.trigger);
@@ -777,12 +780,12 @@ export function createScheduleDoor(deps) {
       const st = stateOf(job);
       const green = st.schedule ? null : cachedGreen(job);
       const t = st.schedule ? st.schedule.trigger : null;
-      // the Inputs lines a new-ticket schedule could watch (a Tickets MCP job with list_issues signed); [] = the card does not offer the choice
+      // the ONE list of choices this job gets (`scheduleChoicesOf`); the page shows exactly it
       const specNow = st.schedule ? st.schedule.spec : (green && green.ok ? green.run.spec : null);
       return {
         scheduled: st.schedule !== null, trigger: t, now: t ? [scheduledWords(t, userHome), st.waiting ? SCHEDULE_WORDS.waiting : null].filter(Boolean).join(' · ') : null,
         refusal: green && !green.ok ? green.say : null,
-        ticketInputs: ticketInputLabels(specNow),
+        choices: scheduleChoicesOf({ spec: specNow, verdictType: specNow?.verdictType, firstInput: specNow?.inputs?.[0]?.value ?? '', current: t }),
         words: SCHEDULE_WORDS,
       };
     },

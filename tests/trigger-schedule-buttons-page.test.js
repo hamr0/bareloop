@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SCHEDULE_WORDS } from '../src/refusalwords.js';
+import { scheduleChoicesOf } from '../src/schedulechoices.js';
 
 const PAGE = readFileSync(fileURLToPath(new URL('../src/panel/index.html', import.meta.url)), 'utf8');
 function fnSrc(name) {
@@ -236,23 +237,23 @@ function card({ post } = {}) {
   const log = { reset: 0, failed: [], refreshed: 0, selected: [], renders: 0, timers: [] };
   const authorPost = (path, body) => { posts.push({ path, body }); return Promise.resolve(post ? post(path, body, posts) : { status: 200, body: { ok: true, words: 'Every day at 13:15', hash: 'h1', cancel: false } }); };
   const src = [
-    fnSrc('byId'), fnSrc('whenTriggerFromBoxes'), fnSrc('whenCanon'), fnSrc('whenChanged'), fnSrc('whenShowSubs'), fnSrc('paintWhen'),
+    fnSrc('byId'), fnSrc('whenChoice'), fnSrc('choiceOfTrigger'), fnSrc('whenTriggerFromBoxes'), fnSrc('whenCanon'), fnSrc('whenChanged'), fnSrc('whenShowSubs'), fnSrc('paintWhen'),
     fnSrc('whenEdited'), fnSrc('doWhenSign'), fnSrc('mainButtonFor'),
   ].join('\n');
   const ctx = new Function('document', 'authorPost', 'resetCard', 'chatActionFailed', 'refreshRunsList', 'selectRun', 'renderMain', 'setTimeout', `
     var sched = null, whenHash = null, whenConfirm = null, whenBusy = false, whenLocked = false, currentRunid = 'r1';
-    var WHEN_KINDS = ["hand", "daily", "weekdays", "weekly", "file-updated", "new-file"];
     ${src}
     return {
-      mainButtonFor: mainButtonFor, doWhenSign: doWhenSign, paintWhen: paintWhen, whenEdited: whenEdited, whenChanged: whenChanged, whenTriggerFromBoxes: whenTriggerFromBoxes,
+      mainButtonFor: mainButtonFor, whenCanon: whenCanon, doWhenSign: doWhenSign, paintWhen: paintWhen, whenEdited: whenEdited, whenChanged: whenChanged, whenTriggerFromBoxes: whenTriggerFromBoxes,
       get: function(){ return {sched: sched, whenHash: whenHash, whenConfirm: whenConfirm, whenBusy: whenBusy, whenLocked: whenLocked}; },
       setSched: function(s){ sched = s; }, setLocked: function(v){ whenLocked = v; },
       stateForButton: function(){ return {changed: whenChanged(), refused: !!sched.refusal, cancel: byId("jf-when").value === "hand", confirm: whenConfirm, busy: whenBusy, words: sched.words}; },
     };`)(dom.document, authorPost, () => { log.reset += 1; }, (s) => log.failed.push(s), () => { log.refreshed += 1; }, (id) => log.selected.push(id), () => { log.renders += 1; }, (fn, ms) => { log.timers.push({ fn, ms }); });
   return { ...ctx, dom, g, posts, log };
 }
-const SCHED_NONE = { job: 'j', runid: 'r1', words: W, cur: null, scheduled: false, refusal: null, now: null };
-const SCHED_DAILY = { job: 'j', runid: 'r1', words: W, cur: { kind: 'daily', hour: 9, minute: 0 }, scheduled: true, refusal: null, now: 'Every day at 09:00', base: { inputs: 'notes: /in/n.txt', dest: '/out/', capUsd: '0.5', capTime: '20' } };
+const CHOICES = scheduleChoicesOf({ verdictType: 'soft-green', firstInput: '/tw/in/notes.txt' });
+const SCHED_NONE = { job: 'j', runid: 'r1', words: W, choices: CHOICES, cur: null, scheduled: false, refusal: null, now: null };
+const SCHED_DAILY = { job: 'j', runid: 'r1', words: W, choices: CHOICES, cur: { kind: 'daily', hour: 9, minute: 0 }, scheduled: true, refusal: null, now: 'Every day at 09:00', base: { inputs: 'notes: /in/n.txt', dest: '/out/', capUsd: '0.5', capTime: '20' } };
 const button = (c, extra = {}) => c.mainButtonFor({ session: false, startOk: true, when: { ...c.stateForButton(), ...extra } }, true, true);
 
 test('card: When options come from the server table; the first option reads Cancel schedule on a scheduled job, By hand otherwise; Now: shows the current words', () => {
@@ -261,7 +262,9 @@ test('card: When options come from the server table; the first option reads Canc
   c.paintWhen();
   assert.equal(c.g('jf-when-field').hidden, false);
   const sel = c.g('jf-when');
-  assert.deepEqual(sel.children.map((o) => o.textContent), ['Cancel schedule', 'Every day at HH:MM', 'Weekdays at HH:MM', 'Every <day> at HH:MM', 'When <file> is updated', 'When a new file arrives in <folder>']);
+  assert.deepEqual(sel.children.map((o) => o.textContent), ['Cancel schedule', ...CHOICES.slice(1).map((c) => c.words)]);
+  assert.deepEqual(sel.children.map((o) => o.value), CHOICES.map((c) => c.id), 'the options are the one list, in its order');
+  assert.equal(sel.children[1].textContent, 'Every 15 minutes');
   assert.equal(sel.value, 'daily');
   assert.equal(c.g('jf-when-time').value, '09:00');
   assert.equal(c.g('jf-when-now').textContent, 'Now: Every day at 09:00');
@@ -273,25 +276,51 @@ test('card: When options come from the server table; the first option reads Canc
   assert.equal(d.g('jf-when-now').textContent, '');
 });
 
-test('card: sub-boxes show and hide with the kind — the day only for weekly, the time for the three clock kinds, the path for the two file kinds', () => {
+test('card: sub-boxes show and hide with what the choice needs (the server\'s `needs`) — the time for day / weekday / each weekday, the minute for hour, the path for the two file choices, nothing for every 15 / 30 minutes', () => {
   const c = card();
   c.setSched(SCHED_NONE);
   c.paintWhen();
-  const seen = (kind) => { c.g('jf-when').value = kind; c.whenEdited(); return [c.g('jf-when-clock').hidden, c.g('jf-when-day').hidden, c.g('jf-when-filebox').hidden]; };
-  assert.deepEqual(seen('hand'), [true, true, true]);
-  assert.deepEqual(seen('daily'), [false, true, true]);
-  assert.deepEqual(seen('weekdays'), [false, true, true]);
-  assert.deepEqual(seen('weekly'), [false, false, true]);
-  assert.deepEqual(seen('file-updated'), [true, true, false]);
-  assert.deepEqual(seen('new-file'), [true, true, false]);
+  const seen = (id) => { c.g('jf-when').value = id; c.whenEdited(); return [c.g('jf-when-clock').hidden, c.g('jf-when-time').hidden, c.g('jf-when-minute').hidden, c.g('jf-when-filebox').hidden]; };
+  assert.deepEqual(seen('hand'), [true, true, true, true]);
+  assert.deepEqual(seen('every-15'), [true, true, true, true]);
+  assert.deepEqual(seen('every-30'), [true, true, true, true]);
+  assert.deepEqual(seen('hourly'), [false, true, false, true]);
+  assert.deepEqual(seen('daily'), [false, false, true, true]);
+  assert.deepEqual(seen('weekdays'), [false, false, true, true]);
+  assert.deepEqual(seen('weekly-tue'), [false, false, true, true]);
+  assert.deepEqual(seen('file-updated'), [true, true, true, false]);
+  assert.deepEqual(seen('new-file'), [true, true, true, false]);
   assert.equal(c.g('jf-when-path').placeholder, '/full/path/to/folder');
+});
+
+test('card: the trigger sent is the choice\'s template plus its box: every 15 minutes, every hour at :MM, a weekday with its time', () => {
+  const c = card();
+  c.setSched(SCHED_NONE);
+  c.paintWhen();
+  const sent = (id, set = () => {}) => { c.g('jf-when').value = id; set(); return c.whenTriggerFromBoxes(); };
+  assert.deepEqual(sent('every-15'), { kind: 'every-minutes', minutes: 15 });
+  assert.deepEqual(sent('every-30'), { kind: 'every-minutes', minutes: 30 });
+  assert.deepEqual(sent('hourly', () => { c.g('jf-when-minute').value = '45'; }), { kind: 'hourly', minute: 45 });
+  assert.deepEqual(sent('weekly-sat', () => { c.g('jf-when-time').value = '07:30'; }), { kind: 'weekly', day: 'sat', hour: 7, minute: 30 });
+  assert.deepEqual(sent('daily', () => { c.g('jf-when-time').value = '13:15'; }), { kind: 'daily', hour: 13, minute: 15 });
+  assert.deepEqual(sent('file-updated', () => { c.g('jf-when-path').value = ' /a/b.csv '; }), { kind: 'file-updated', path: '/a/b.csv' });
+  assert.equal(c.whenCanon({ kind: 'every-minutes', minutes: 15 }) === c.whenCanon({ kind: 'every-minutes', minutes: 30 }), false, 'a different cadence is a change');
+});
+
+test('card: a signed schedule opens on its own choice (a weekly one on its weekday, every 30 minutes, hourly with its minute)', () => {
+  const open = (cur) => { const c = card(); c.setSched({ ...SCHED_DAILY, cur }); c.paintWhen(); return c; };
+  const w = open({ kind: 'weekly', day: 'thu', hour: 8, minute: 5 });
+  assert.deepEqual([w.g('jf-when').value, w.g('jf-when-time').value], ['weekly-thu', '08:05']);
+  assert.equal(open({ kind: 'every-minutes', minutes: 30 }).g('jf-when').value, 'every-30');
+  const h = open({ kind: 'hourly', minute: 7 });
+  assert.deepEqual([h.g('jf-when').value, h.g('jf-when-minute').value], ['hourly', '07']);
 });
 
 test('card: a refused job (no good run) disables the select and every sub-box and shows the reason where Now: would be', () => {
   const c = card();
   c.setSched({ ...SCHED_NONE, refusal: 'This job has not had a good run yet. Nothing was changed.' });
   c.paintWhen();
-  for (const id of ['jf-when', 'jf-when-day', 'jf-when-time', 'jf-when-path']) assert.equal(c.g(id).disabled, true, id);
+  for (const id of ['jf-when', 'jf-when-time', 'jf-when-minute', 'jf-when-path']) assert.equal(c.g(id).disabled, true, id);
   assert.equal(c.g('jf-when-now').textContent, 'This job has not had a good run yet. Nothing was changed.');
   assert.equal(c.whenChanged(), false, 'a refused card never offers Sign schedule');
 });

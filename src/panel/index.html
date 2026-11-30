@@ -1011,16 +1011,14 @@
               <select id="jf-mcp" data-testid="jf-mcp" aria-label="MCP"></select>
               <div class="hint"><a class="link" id="jf-mcp-manage" data-testid="jf-mcp-manage" href="#">manage in Settings &gt; MCP</a></div>
             </div>
-            <!-- ITEM33-BUILD piece 9 (R7, fwd M13 p5): the Schedule is signed WITH the job; it is OFF until the job's first green run. The words are src/refusalwords.js SCHEDULE_WORDS.card, filled in by the server like the port. -->
+            <!-- ITEM33-BUILD piece 9 (R7, fwd M13 p5): the Schedule is signed WITH the job; it is OFF until the job's first green run. The words are src/refusalwords.js SCHEDULE_WORDS.card, filled in by the server like the port. The options are painted from SCHED_CHOICES (src/schedulechoices.js, the ONE list). -->
             <div class="field" id="jf-sched-field" data-testid="jf-sched-field">
               <label for="jf-sched">__BARELOOP_SCHED_LABEL__</label>
               <select id="jf-sched" data-testid="jf-sched" aria-label="Schedule">
-                <option value="hand">__BARELOOP_SCHED_OPT_HAND__</option>
-                <option value="new-ticket">__BARELOOP_SCHED_OPT_TICKET__</option>
-                <option value="daily">__BARELOOP_SCHED_OPT_DAILY__</option>
               </select>
               <div class="when-sub" id="jf-sched-clock" hidden>
                 <input id="jf-sched-time" type="time" value="09:00" data-testid="jf-sched-time" aria-label="Time, HH:MM">
+                <input id="jf-sched-minute" type="text" inputmode="numeric" maxlength="2" size="3" autocomplete="off" placeholder="__BARELOOP_SCHED_MINUTE__" data-testid="jf-sched-minute" aria-label="__BARELOOP_SCHED_MINUTE__" hidden>
               </div>
               <div class="hint" id="jf-sched-hint" data-testid="jf-sched-hint" hidden>__BARELOOP_SCHED_HINT__</div>
               <div class="hint" id="jf-sched-hint-rubric" data-testid="jf-sched-hint-rubric" hidden>__BARELOOP_SCHED_HINT_RUBRIC__</div>
@@ -1037,11 +1035,8 @@
               <label for="jf-when" id="jf-when-label">When</label>
               <select id="jf-when" data-testid="jf-when" aria-label="When this job runs"></select>
               <div class="when-sub" id="jf-when-clock" hidden>
-                <select id="jf-when-day" data-testid="jf-when-day" aria-label="Day of the week">
-                  <option value="mon">Monday</option><option value="tue">Tuesday</option><option value="wed">Wednesday</option><option value="thu">Thursday</option>
-                  <option value="fri">Friday</option><option value="sat">Saturday</option><option value="sun">Sunday</option>
-                </select>
                 <input id="jf-when-time" type="time" value="09:00" data-testid="jf-when-time" aria-label="Time, HH:MM">
+                <input id="jf-when-minute" type="text" inputmode="numeric" maxlength="2" size="3" autocomplete="off" data-testid="jf-when-minute" aria-label="Minute past the hour, 0 to 59" hidden>
               </div>
               <div class="when-sub" id="jf-when-ticketbox" hidden>
                 <select id="jf-when-input" data-testid="jf-when-input" aria-label="The ticket list to watch"></select>
@@ -5714,6 +5709,10 @@
     // piece 9 (R7): the Schedule row, signed with the job; off until the first green run (a rubric job: until that run is accepted)
     var cardSchedEl = document.getElementById("jf-sched");
     var cardSchedTimeEl = document.getElementById("jf-sched-time");
+    var cardSchedMinuteEl = document.getElementById("jf-sched-minute");
+    // the New job card's schedule choices per Flow, written by the server from src/schedulechoices.js (the ONE list); the page lists no kind
+    var SCHED_CHOICES = __BARELOOP_SCHED_CHOICES__;
+    var schedPainted = null;   // the list the Schedule select currently shows: repainted only when the Flow gives another one, so an open menu is never rebuilt under the person
     var cardSchedFieldEl = document.getElementById("jf-sched-field");
     var mcpServers = [];   // the MCPs Settings > MCP lists as usable (not remote, not shadowed); the page only READS the list
     var thinkingNote = document.getElementById("jf-thinking-note");
@@ -5788,8 +5787,8 @@
       flowTypeEl.disabled = flowLocked; mcpEl.disabled = flowLocked;
       [flowTypeEl, mcpEl].forEach(function(el){ el.classList.toggle("locked", flowLocked); });
       // the Schedule is chosen before the start and signed with the job: frozen while a session is live
-      cardSchedEl.disabled = live; cardSchedTimeEl.disabled = live;
-      cardSchedEl.classList.toggle("locked", live); cardSchedTimeEl.classList.toggle("locked", live);
+      cardSchedEl.disabled = live; cardSchedTimeEl.disabled = live; cardSchedMinuteEl.disabled = live;
+      cardSchedEl.classList.toggle("locked", live); cardSchedTimeEl.classList.toggle("locked", live); cardSchedMinuteEl.classList.toggle("locked", live);
       paintFlowType();
       syncThinking();
     }
@@ -5808,29 +5807,53 @@
       mcpFieldEl.hidden = f === "plain";
       paintCardSchedule();
     }
-    // The Schedule row (fwd's three words and two hints): "When a new ticket arrives" only for a Tickets job; the time box and the hints follow the pick. A rubric job's hint says Accepted.
-    // Hidden on a resume (no run starts there) and on the two-click schedule card (its own When field).
+    // The Schedule row: the options are the server's list for this Flow (SCHED_CHOICES, from scheduleChoicesOf: "When a new ticket arrives" only on a Tickets flow); the boxes and the hints follow the pick.
+    // A rubric job's hint says Accepted. Hidden on a resume (no run starts there) and on the two-click schedule card (its own When field).
+    function cardChoices(){ return SCHED_CHOICES[flowTypeEl.value] || SCHED_CHOICES.plain; }
+    function choiceOf(list, id){ return list.filter(function(c){ return c.id === id; })[0] || null; }
     function paintCardSchedule(){
-      var tk = cardSchedEl.querySelector('option[value="new-ticket"]');
-      tk.hidden = tk.disabled = flowTypeEl.value !== "tickets";
-      if(cardSchedEl.value === "new-ticket" && tk.disabled) cardSchedEl.value = "hand";
+      var list = cardChoices();
+      if(schedPainted !== list){
+        var keep = cardSchedEl.value;
+        cardSchedEl.innerHTML = "";
+        list.forEach(function(c){ var o = document.createElement("option"); o.value = c.id; o.textContent = c.words; cardSchedEl.appendChild(o); });
+        cardSchedEl.value = choiceOf(list, keep) ? keep : "hand";
+        schedPainted = list;
+      }
+      var pick = choiceOf(list, cardSchedEl.value);
       cardSchedFieldEl.hidden = resumeRun !== null || sched !== null;
       var rubric = (verdictValue() === "reuse" ? reuseCheckType : verdictValue()) === "rubric";
-      document.getElementById("jf-sched-clock").hidden = cardSchedEl.value !== "daily";
+      var needs = pick ? pick.needs : null;
+      document.getElementById("jf-sched-clock").hidden = needs !== "time" && needs !== "minute";
+      cardSchedTimeEl.hidden = needs !== "time";
+      cardSchedMinuteEl.hidden = needs !== "minute";
       document.getElementById("jf-sched-hint").hidden = cardSchedEl.value === "hand" || rubric;
       document.getElementById("jf-sched-hint-rubric").hidden = cardSchedEl.value === "hand" || !rubric;
       document.getElementById("jf-sched-ticket-hint").hidden = cardSchedEl.value !== "new-ticket";
     }
-    // the typed Schedule the card sends: null (by hand) sends nothing, so the signed job carries no trigger and hashes as before
+    // the typed Schedule the card sends: null (by hand) sends nothing, so the signed job carries no trigger and hashes as before. The choice's template plus the box it needs.
     function scheduleOfCard(){
-      if(cardSchedEl.value === "new-ticket") return {kind: "new-ticket"};
-      if(cardSchedEl.value !== "daily") return null;
-      var t = /^(\d{2}):(\d{2})$/.exec(cardSchedTimeEl.value || "");
-      return {kind: "daily", hour: t ? Number(t[1]) : NaN, minute: t ? Number(t[2]) : NaN};
+      var pick = choiceOf(cardChoices(), cardSchedEl.value);
+      if(!pick || !pick.trigger) return null;
+      var o = Object.assign({}, pick.trigger);
+      if(pick.needs === "time"){
+        var t = /^(\d{2}):(\d{2})$/.exec(cardSchedTimeEl.value || "");
+        o.hour = t ? Number(t[1]) : NaN; o.minute = t ? Number(t[2]) : NaN;
+      } else if(pick.needs === "minute"){
+        o.minute = /^\d{1,2}$/.test((cardSchedMinuteEl.value || "").trim()) ? Number(cardSchedMinuteEl.value) : NaN;
+      }
+      return o;
+    }
+    // which choice of the list is this typed schedule? the one whose template fields it carries (the page knows no kind)
+    function choiceOfTrigger(list, sc){
+      if(!sc) return list[0];
+      return list.filter(function(c){ return c.trigger && Object.keys(c.trigger).every(function(k){ return sc[k] === c.trigger[k]; }); })[0] || list[0];
     }
     function setCardSchedule(sc){
-      cardSchedEl.value = sc && sc.kind === "daily" ? "daily" : (sc && sc.kind === "new-ticket" ? "new-ticket" : "hand");
-      if(sc && sc.kind === "daily" && Number.isInteger(sc.hour) && Number.isInteger(sc.minute)) cardSchedTimeEl.value = ("0" + sc.hour).slice(-2) + ":" + ("0" + sc.minute).slice(-2);
+      var pick = choiceOfTrigger(cardChoices(), sc);
+      cardSchedEl.value = pick.id;
+      if(sc && pick.needs === "time" && Number.isInteger(sc.hour) && Number.isInteger(sc.minute)) cardSchedTimeEl.value = ("0" + sc.hour).slice(-2) + ":" + ("0" + sc.minute).slice(-2);
+      if(sc && pick.needs === "minute" && Number.isInteger(sc.minute)) cardSchedMinuteEl.value = ("0" + sc.minute).slice(-2);
       paintCardSchedule();
     }
     function setFlow(type, server){
@@ -7007,25 +7030,29 @@
     // The Reuse card plus the When field, copied from fwdloop's Run card (index.html:998-1019, 4690-4772). The page works out nothing: the
     // server's words, refusals and hashes. Click 1 (schedule-prepare) is $0 and signs nothing; click 2 (schedule) signs; NOTHING runs.
     function byId(id){ return document.getElementById(id); }
-    var WHEN_KINDS = ["hand", "daily", "weekdays", "weekly", "file-updated", "new-file", "new-ticket"];
+    // the options are `sched.choices`: the server's ONE list for this job (scheduleChoicesOf); the page lists no kind, it adds the box a choice `needs` to the choice's template
+    function whenChoice(){ return ((sched && sched.choices) || []).filter(function(c){ return c.id === byId("jf-when").value; })[0] || null; }
     function whenTriggerFromBoxes(){
-      var kind = byId("jf-when").value;
-      if(kind === "hand") return null;
-      if(kind === "daily" || kind === "weekdays" || kind === "weekly"){
+      var pick = whenChoice();
+      if(!pick || !pick.trigger) return null;
+      var o = Object.assign({}, pick.trigger);
+      if(pick.needs === "time"){
         var m = /^(\d{2}):(\d{2})$/.exec(byId("jf-when-time").value);
-        var o = m ? {kind: kind, hour: Number(m[1]), minute: Number(m[2])} : {kind: kind};   // an empty time goes to the server, which says so
-        if(kind === "weekly") o.day = byId("jf-when-day").value;
-        return o;
+        if(m){ o.hour = Number(m[1]); o.minute = Number(m[2]); }   // an empty time goes to the server, which says so
+      } else if(pick.needs === "minute"){
+        var mm = (byId("jf-when-minute").value || "").trim();
+        if(/^\d{1,2}$/.test(mm)) o.minute = Number(mm);   // anything else goes to the server, which says so
+      } else if(pick.needs === "path"){
+        o[pick.field] = byId("jf-when-path").value.trim();
+      } else if(pick.needs === "input"){
+        o.input = byId("jf-when-input").value;   // MCP + tickets piece 3: the person picks the input; the server fills the rest from the signed job
       }
-      if(kind === "new-ticket") return {kind: kind, input: byId("jf-when-input").value};   // MCP + tickets piece 3: the person picks the input; the server fills the rest from the signed job
-      var q = {kind: kind};
-      q[kind === "new-file" ? "folder" : "path"] = byId("jf-when-path").value.trim();
-      return q;
+      return o;
     }
     // one comparable spelling of a trigger (or By hand), so "changed" is a plain string compare
     function whenCanon(t){
       if(!t) return "hand";
-      return [t.kind, t.hour === undefined ? "" : t.hour, t.minute === undefined ? "" : t.minute, t.day || "", t.path || t.folder || t.input || ""].join("|");
+      return [t.kind, t.hour === undefined ? "" : t.hour, t.minute === undefined ? "" : t.minute, t.day || "", t.minutes === undefined ? "" : t.minutes, t.path || t.folder || t.input || ""].join("|");
     }
     // Is the card changed from what was signed? The ONE reader. A schedule card (Schedule run, Cancel / modify schedule) never starts a run: the main
     // button is Sign schedule while this is true and disabled while it is not. On a scheduled job any When, Inputs, Destination or cap edit counts
@@ -7039,45 +7066,48 @@
         byId("jf-cap-money").value.trim() !== b.capUsd || byId("jf-cap-time").value.trim() !== b.capTime;
     }
     function whenShowSubs(){
-      var kind = byId("jf-when").value;
-      byId("jf-when-clock").hidden = !(kind === "daily" || kind === "weekdays" || kind === "weekly");
-      byId("jf-when-day").hidden = kind !== "weekly";
-      byId("jf-when-filebox").hidden = !(kind === "file-updated" || kind === "new-file");
-      byId("jf-when-ticketbox").hidden = kind !== "new-ticket";
-      byId("jf-when-path").placeholder = kind === "new-file" ? "/full/path/to/folder" : "/full/path/to/file";
+      var pick = whenChoice();
+      var needs = pick ? pick.needs : null;
+      byId("jf-when-clock").hidden = needs !== "time" && needs !== "minute";
+      byId("jf-when-time").hidden = needs !== "time";
+      byId("jf-when-minute").hidden = needs !== "minute";
+      byId("jf-when-filebox").hidden = needs !== "path";
+      byId("jf-when-ticketbox").hidden = needs !== "input";
+      byId("jf-when-path").placeholder = pick && pick.field === "folder" ? "/full/path/to/folder" : "/full/path/to/file";
     }
     function paintWhen(){
       var field = byId("jf-when-field");
       field.hidden = !sched;
       if(!sched) return;
       var w = sched.words || {};
-      var opts = w.options || {};
       byId("jf-when-label").textContent = w.whenLabel || "";
       var sel = byId("jf-when");
       sel.innerHTML = "";
-      var ticketInputs = sched.ticketInputs || [];
-      WHEN_KINDS.forEach(function(k){
-        if(k === "new-ticket" && ticketInputs.length === 0 && !(sched.cur && sched.cur.kind === "new-ticket")) return;   // only a Tickets MCP job with list_issues signed offers it
+      var choices = sched.choices || [];
+      choices.forEach(function(c){
         var op = document.createElement("option");
-        op.value = k;
+        op.value = c.id;
         // on a scheduled job the first option reads Cancel schedule instead of By hand
-        op.textContent = k === "hand" ? (sched.scheduled ? w.cancelSchedule : w.byHand) : (opts[k] || k);
+        op.textContent = c.id === "hand" ? (sched.scheduled ? w.cancelSchedule : w.byHand) : c.words;
         sel.appendChild(op);
       });
       var t = sched.cur;
-      sel.value = t ? t.kind : "hand";
+      var curPick = choiceOfTrigger(choices, t);
+      sel.value = curPick ? curPick.id : "hand";
+      byId("jf-when-minute").placeholder = w.minuteBox || "";
       if(t && t.hour !== undefined){ byId("jf-when-time").value = ("0" + t.hour).slice(-2) + ":" + ("0" + t.minute).slice(-2); }
-      if(t && t.day) byId("jf-when-day").value = t.day;
+      if(t && t.hour === undefined && t.minute !== undefined) byId("jf-when-minute").value = ("0" + t.minute).slice(-2);
       byId("jf-when-path").value = t ? (t.path || t.folder || "") : "";
       var inSel = byId("jf-when-input");
       inSel.innerHTML = "";
-      (ticketInputs.length ? ticketInputs : (t && t.input ? [t.input] : [])).forEach(function(label){
+      var tc = choices.filter(function(c){ return c.id === "new-ticket"; })[0];
+      ((tc && tc.inputs) || (t && t.input ? [t.input] : [])).forEach(function(label){
         var o = document.createElement("option"); o.value = label; o.textContent = label; inSel.appendChild(o);
       });
       if(t && t.input) inSel.value = t.input;
       // refused = the select and every sub-box are DISABLED and the reason stands where "Now:" would be
       var refused = !!sched.refusal;
-      sel.disabled = byId("jf-when-day").disabled = byId("jf-when-time").disabled = byId("jf-when-path").disabled = byId("jf-when-input").disabled = refused;
+      sel.disabled = byId("jf-when-minute").disabled = byId("jf-when-time").disabled = byId("jf-when-path").disabled = byId("jf-when-input").disabled = refused;
       byId("jf-when-now").textContent = refused ? sched.refusal : (sched.now ? (w.nowPrefix || "") + sched.now : "");
       byId("jf-err-when").textContent = "";
       whenShowSubs();
@@ -7093,7 +7123,8 @@
       whenShowSubs();
       renderMain();
     }
-    ["jf-when", "jf-when-day", "jf-when-time", "jf-when-input"].forEach(function(id){ byId(id).addEventListener("change", whenEdited); });
+    ["jf-when", "jf-when-time", "jf-when-input"].forEach(function(id){ byId(id).addEventListener("change", whenEdited); });
+    byId("jf-when-minute").addEventListener("input", whenEdited);
     byId("jf-when-path").addEventListener("input", whenEdited);
     // the hash binds the WHOLE card (inputs, destination, caps), so a change to any of them drops it too (and repaints the button: on a scheduled job a box edit is Sign schedule)
     ["jf-inputs", "jf-dest", "jf-cap-money", "jf-cap-time"].forEach(function(id){ byId(id).addEventListener("input", function(){ if(!sched) return; if(whenHash !== null) whenEdited(); else renderMain(); }); });
@@ -7142,7 +7173,7 @@
       if(sessionLive || resumeRun !== null){ errEl.textContent = PW.clearCardFirst; return; }
       applyReuse({runid: d.runid, prefill: d.prefill, lock: true});
       var sc = (d.prefill || {}).scheduleCard || {};
-      sched = {job: d.job, runid: d.runid, words: sc.words || {}, ticketInputs: sc.ticketInputs || [], cur: sc.trigger || null, scheduled: sc.scheduled === true, refusal: sc.refusal || null, now: sc.now || null,
+      sched = {job: d.job, runid: d.runid, words: sc.words || {}, choices: sc.choices || [], cur: sc.trigger || null, scheduled: sc.scheduled === true, refusal: sc.refusal || null, now: sc.now || null,
         base: {inputs: byId("jf-inputs").value.trim(), dest: byId("jf-dest").value.trim(), capUsd: byId("jf-cap-money").value.trim(), capTime: byId("jf-cap-time").value.trim()}};
       whenHash = null; whenConfirm = null; whenBusy = false;
       paintWhen();
