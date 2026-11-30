@@ -128,7 +128,7 @@ Cancel / modify schedule only set or adjust a schedule, never run.
 - **Does:** at the end of every run, plain code (no model anywhere) turns the run's record into cards and folds cards that are the same lesson (same job, same check, same kind of error, mostly the same flagged words) into one row of one ledger. A lesson seen again counts up; seen in 3 jobs on one place it climbs to that place, in 3 places to you. A rubric run's lessons count at run end like any other; its reuse credit still waits for your Accept.
 - **Survives:** runs. The ledger keeps every row and deletes none; what gets read is filtered at read time (nothing older than 56 days, nothing from another signed version of the job).
 - **Who hears it:** only the planner, at the draft and the first replan, never the worker, and only if `learningHints` is on in `config.json`. It ships **on** (absent = on; only an explicit `false` turns it off); off still keeps the tally. The Audit tab shows exactly what the planner was told.
-- **Status:** built, off by default. Whether the hints help is **not yet proven** (an on/off contrast is the test).
+- **Status:** built, on by default (absent = on). Whether the hints help is **not yet proven** (an on/off contrast is the test).
 
 | layer | wheels | arranged by | survives attempts (within one run) | survives runs |
 |---|---|---|---|---|
