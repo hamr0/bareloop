@@ -84,7 +84,7 @@ import { filterUnsure } from '../ticketlabels.js';
 import { sheetRowsOf, sheetFoundLine } from '../sheetrows.js';
 import { shapePartOf, SHAPE_TRUTH_WORDS } from '../shaperows.js';
 import { shapeResultModel } from '../shaperesult.js';
-import { checksOf as readChecks, outputOf as readOutput, fileState } from '../runread.js';
+import { checksOf as readChecks, outputOf as readOutput, fileState, rubricStagesOf } from '../runread.js';
 import { judgedFilesOf, stepFileRel, proseNotCheckedItems, carriesOneList, checksOfClose } from '../rubricstep.js';
 import { lineRules } from '../jobline.js';
 import { factPartOf, factSentence, ruleWords, moneyAs, quotedWords } from '../facts.js';
@@ -1297,12 +1297,6 @@ export function getAcceptContext(runid, opts = {}) {
 
 // ── PRD v1.107 Part 6: the Result tab (rubric jobs only) ─────────────────────────────────────────────────────────────────────────────
 
-
-/** @param {any} spec @returns {any[]} the signed close's rubric-step stages, in declared order */
-function rubricStagesOf(spec) {
-  const stages = Array.isArray(spec?.closeDecl?.stages) ? spec.closeDecl.stages : [];
-  return stages.filter((/** @type {any} */ s) => s && s.kind === 'rubric-step' && s.params && Number.isInteger(s.params.step));
-}
 
 
 
