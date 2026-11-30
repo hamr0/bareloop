@@ -77,7 +77,8 @@ import { thinkingCallOptions } from './thinking.js';
 import { refusalWords, dropRows, dropLine } from './refusalwords.js';
 import { createRequire } from 'node:module';
 import { realpathSync } from 'node:fs';
-import { join, relative, isAbsolute, dirname } from 'node:path';
+import { join, relative, dirname } from 'node:path';
+import { isInside } from './movefile.js';
 import { seedRead as runSeedReadStages, makeSeedTrees, checkRunningNote, checkTimedOutText, AGGREGATES, SIGNS, MAX_TERMS, GAP_TRIM_MARKER } from './kinds.js';
 import { STOP_FAULTS } from './shell.js';
 import {
@@ -1589,7 +1590,7 @@ export function resolveSourcePrefixes({ workdir, sourcePaths, seedFiles }) {
     if (real !== null) {
       const rel = relative(root, real);
       // inside the repository, and something git tracks under it
-      if (rel !== '' && !rel.startsWith('..') && !isAbsolute(rel) && listed(rel)) spelling = rel;
+      if (isInside(root, real, { allowRoot: false }) && listed(rel)) spelling = rel;
     }
     const key = real ?? join(root, declared);
     if (!byReal.has(key)) byReal.set(key, spelling);

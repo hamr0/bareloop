@@ -32,11 +32,12 @@ import {
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
-  dirname, join, basename, relative, isAbsolute, sep,
+  dirname, join, basename, relative,
 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRunList, readNeedsRemovals, DIED_MTIME_MS, runIsAlive, atMs, runNumbers, runNameOf } from '../runlist.js';
 import { checkExportable } from '../runexport.js';
+import { relEscapes } from '../movefile.js';
 import { sourceNearSpine, signedSpecForRun } from '../runfiles.js';
 import { readManifestDestination } from '../source.js';
 import { webFetchState } from '../source.js';
@@ -2732,7 +2733,7 @@ function shortenPath(path, root) {
   if (typeof path !== 'string' || path.length === 0 || !root) return path;
   const rel = relative(root, path);
   if (rel === '') return '.';
-  if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return path;
+  if (relEscapes(rel)) return path;
   return rel;
 }
 

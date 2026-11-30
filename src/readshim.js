@@ -41,6 +41,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
+import { isInside } from './movefile.js';
 
 /** The delivery cap, in bytes. Equal to `NATIVE_READ_CAP` by construction — the
  * native path's CLI display bound and this cap bound the SAME seam, so one
@@ -519,7 +520,7 @@ export function createReadShim({ cap = READ_SHIM_CAP, arm = ARM_ALL, onCount = n
     if (mapTried.has(abs)) return null;
     mapTried.add(abs);
     const rel = relative(resolve(o.root), abs).split(sep).join('/');
-    if (rel === '' || rel.startsWith('..') || isTestPath(rel)) return null;
+    if (!isInside(resolve(o.root), abs, { allowRoot: false }) || isTestPath(rel)) return null;
     let lines;
     try {
       const text = readFileSync(abs, 'utf8');

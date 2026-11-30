@@ -4,6 +4,7 @@
 // every other error rethrows untouched. Renames inside one directory (atomic tmp -> final writes) don't need this.
 import { renameSync, copyFileSync, unlinkSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
 import { writeFile, chmod, rename, rm } from 'node:fs/promises';
+import { isAbsolute, relative, sep } from 'node:path';
 
 /**
  * @param {string} src
@@ -20,6 +21,28 @@ export function moveFile(src, dst, deps = {}) {
     copyFileSync(src, dst);
     unlinkSync(src);
   }
+}
+
+/**
+ * Does a path that is RELATIVE to a root leave the root? `..` or a `../` start (a file NAMED `..hidden` stays inside: a bare
+ * `startsWith('..')` calls it outside), or an absolute path (another drive). The empty path is the root itself and does not leave it.
+ * @param {string} rel the result of `path.relative(root, p)`
+ * @returns {boolean}
+ */
+export function relEscapes(rel) {
+  return rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
+}
+
+/**
+ * Is `p` inside `root`? The ONE containment rule: not outside by {@link relEscapes}; the root itself is its own answer, `allowRoot`
+ * (a caller that needs a file BELOW the root says `false`, one that accepts the root says `true`).
+ * @param {string} root @param {string} p
+ * @param {{allowRoot: boolean}} o
+ * @returns {boolean}
+ */
+export function isInside(root, p, { allowRoot }) {
+  const rel = relative(root, p);
+  return rel === '' ? allowRoot : !relEscapes(rel);
 }
 
 /**
