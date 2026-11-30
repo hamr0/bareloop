@@ -23,7 +23,7 @@ test('the words and the reader are one owner: unsure also when the ticket was se
 
 test('grid row: a run whose job-start carries ticketFilter.unsure is unsure with the words; the same world without it is not', () => {
   const plain = makeGridWorld({ real: ['mw3gso0m'] });
-  const none = getJobGrid('mw3gso0m', { home: plain.home, now: NOW }).groups.flatMap((g) => g.rows)[0];
+  const none = getJobGrid('mw3gso0m', { home: plain.home, now: () => NOW }).groups.flatMap((g) => g.rows)[0];
   assert.equal(none.unsure, false);
   assert.equal('unsureSay' in none, false);
   const w = makeGridWorld({ real: ['mw3gso0m'] });
@@ -32,7 +32,7 @@ test('grid row: a run whose job-start carries ticketFilter.unsure is unsure with
   const i = lines.findIndex((x) => x.type === 'job-start');
   lines[i] = { ...lines[i], ticketFilter: { unsure: 'a priority label is not on the P0-P3 scale, or two priorities are present' } };
   writeFileSync(spine, `${lines.map((x) => JSON.stringify(x)).join('\n')}\n`);
-  const row = getJobGrid('mw3gso0m', { home: w.home, now: NOW }).groups.flatMap((g) => g.rows)[0];
+  const row = getJobGrid('mw3gso0m', { home: w.home, now: () => NOW }).groups.flatMap((g) => g.rows)[0];
   assert.equal(row.unsure, true);
   assert.equal(row.unsureSay, FILTER_UNSURE_SAY);
 });

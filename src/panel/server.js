@@ -66,6 +66,7 @@ import { createScheduler } from './scheduler.js';
 import { doorWaiting, heldScheduled } from '../reviewdoor.js';
 import { createAuthorRoutes, mintToken, checkHostGuard } from './authorroutes.js';
 import { createRunRoutes } from './runroutes.js';
+import { clockOf, clockFnOf } from '../clockof.js';
 import { createImportRoutes, readImports, bundleStatus, IMPORT_CHANGED_LINE } from './importroutes.js';
 import { parseImportedRunId, safeSpinePath, spineStartedAt } from './importrun.js';
 import { checkBundleDeps, resolveBundleSpec } from '../bundle.js';
@@ -1071,14 +1072,14 @@ export function getStopContext(runid, opts = {}) {
  * The Remove-from-Needs-you route's reader (RULED 2026-10-15): the listed row and the Needs-you tag the runs list shows for it right now
  * (`summarizeRow`, the one rule). `null` when the runid is not listed.
  * @param {string} runid
- * @param {{ home?: string, now?: number }} [opts]
+ * @param {{ home?: string, now?: () => number }} [opts]
  * @returns {{row: any, needs: 'Accept'|'Resume'|null}|null}
  */
 export function getNeedsContext(runid, opts = {}) {
   const { rows } = readRunList(opts);
   const row = rows.find((r) => r && r.runid === runid);
   if (!row) return null;
-  const nowMs = typeof opts.now === 'number' ? opts.now : Date.now();
+  const nowMs = clockOf(opts);
   return { row, needs: summarizeRow(row, nowMs, readNeedsRemovals(opts)).needs ?? null };
 }
 
@@ -1146,12 +1147,12 @@ export function summarizeJobs(rows, nowMs) {
  * SAME payload by job client-side (`groupRunsByJob` in `index.html`) rather
  * than a second server-side endpoint, so the glyph/checkType mapping is
  * still computed in exactly one place.
- * @param {{ home?: string, now?: number }} [opts] `now` (ms) is injectable for the Needs-you age rule
+ * @param {{ home?: string, now?: () => number }} [opts] `now` (a function returning ms) is injectable for the Needs-you age rule
  * @returns {any[]}
  */
 export function listRuns(opts = {}) {
   const { rows, events } = readRunList(opts);
-  const nowMs = typeof opts.now === 'number' ? opts.now : Date.now();
+  const nowMs = clockOf(opts);
   const nos = runNumbers(rows);
   const removals = readNeedsRemovals(opts);
   return rows
@@ -1163,11 +1164,11 @@ export function listRuns(opts = {}) {
 /**
  * `GET /api/runs` (P9 v2 F): `{runs, jobs, limits}`. The server decides every state the left list draws — `live`, `needs`, each job's head run and
  * quiet flag, the limits — and the page works out nothing. `scheduled` is the triggers piece (PRD v1.99, T Part 7).
- * @param {{ home?: string, now?: number, schedules?: ReturnType<typeof createScheduleDoor> }} [opts]
+ * @param {{ home?: string, now?: () => number, schedules?: ReturnType<typeof createScheduleDoor> }} [opts]
  */
 export function runsListPayload(opts = {}) {
-  const nowMs = typeof opts.now === 'number' ? opts.now : Date.now();
-  const runs = listRuns({ ...opts, now: nowMs });
+  const nowMs = clockOf(opts);
+  const runs = listRuns({ ...opts, now: () => nowMs });
   const jobs = summarizeJobs(runs, nowMs);
   // T Part 7: the Scheduled section, `[{job, at, in, words, runId}]`; runId = the job's HEAD run by time (summarizeJobs), never the first in server order
   const scheduled0 = opts.schedules ? opts.schedules.listScheduled(new Map(jobs.map((j) => [j.job, j.headRunid]))) : [];
@@ -1183,7 +1184,7 @@ export function runsListPayload(opts = {}) {
 /**
  * The runs list as the panel builds it, for a caller with no panel running (the launcher header): the same `runsListPayload` over a
  * schedule door built read-only (no scheduler, no timer), so Needs you = the rows tagged `needs` + the schedules that gave up, ONE owner.
- * @param {{ home?: string, now?: number, env?: Record<string, string|undefined> }} [opts]
+ * @param {{ home?: string, now?: () => number, env?: Record<string, string|undefined> }} [opts]
  * @returns {{ runs: any[], gaveUp: any[] }}
  */
 export function runsListForCount(opts = {}) {
@@ -1758,7 +1759,7 @@ function genericResultOf(runid, row, records, spec, opts) {
  * R8 (piece 10): the ticket grid of the job a run belongs to, or `null` when that job is not a Tickets job (no run of it read a ticket) or the run is unknown. ONE row per run of the job, from
  * the run list's own entry (`summarizeRow`: status, needs, money, wall, ending words), the ticket from `job-start` ({@link ticketOfStart}), the checks from {@link checksOf} and the steps from
  * the run's `plan-executed` record. The page opens a row through `GET /api/runs/:runid/result` (the generic payload, one owner): this reads no diff and no branch.
- * @param {string} runid @param {{ home?: string, now?: number, schedules?: ReturnType<typeof createScheduleDoor> }} [opts]
+ * @param {string} runid @param {{ home?: string, now?: () => number, schedules?: ReturnType<typeof createScheduleDoor> }} [opts]
  */
 export function getJobGrid(runid, opts = {}) {
   const list = readRunList(opts);
@@ -1779,12 +1780,12 @@ function rowReadTicket(row) {
 }
 
 /**
- * @param {string} job @param {{rows: any[], events: any[]}} list @param {{ home?: string, now?: number, schedules?: ReturnType<typeof createScheduleDoor> }} opts
+ * @param {string} job @param {{rows: any[], events: any[]}} list @param {{ home?: string, now?: () => number, schedules?: ReturnType<typeof createScheduleDoor> }} opts
  */
 function ticketGridOfJob(job, list, opts) {
   const mine = list.rows.filter((r) => r && r.job === job);
   if (!mine.some((r) => rowReadTicket(r))) return null;
-  const nowMs = typeof opts.now === 'number' ? opts.now : Date.now();
+  const nowMs = clockOf(opts);
   const removals = readNeedsRemovals(opts);
   const nos = runNumbers(list.rows);
   const entries = mine.map((r) => {
@@ -1820,7 +1821,7 @@ function ticketGridOfJob(job, list, opts) {
 
 /**
  * Is ticket `number` a skipped ticket of `job` that nobody has run since? The ONE check behind `POST /api/author/ticket-anyway`: the grid's own skipped row says so.
- * @param {string} job @param {number} number @param {{ home?: string, now?: number }} [opts]
+ * @param {string} job @param {number} number @param {{ home?: string, now?: () => number }} [opts]
  */
 export function isSkippedTicket(job, number, opts = {}) {
   return skippedRunOf(job, number, opts) !== null;
@@ -1829,7 +1830,7 @@ export function isSkippedTicket(job, number, opts = {}) {
 /**
  * The run id of the skipped row {@link isSkippedTicket} means (the newest one of that ticket, with Run it anyway on it), or null. The no-schedule "Run it anyway" (am3) starts from that
  * run's own saved signed job.
- * @param {string} job @param {number} number @param {{ home?: string, now?: number }} [opts]
+ * @param {string} job @param {number} number @param {{ home?: string, now?: () => number }} [opts]
  */
 export function skippedRunOf(job, number, opts = {}) {
   const list = readRunList(opts);
@@ -2119,7 +2120,7 @@ function scheduleExtrasFor(runid, job, rows, events, nos, opts, view) {
 
 /**
  * @param {string} runid
- * @param {{ home?: string, now?: number }} opts
+ * @param {{ home?: string, now?: () => number }} opts
  * @returns {any|null}
  */
 function getRunDetailBody(runid, opts) {
@@ -2291,7 +2292,7 @@ function getRunDetailBody(runid, opts) {
   const auditChecksAll = auditChecksFor(row, rawSpineRecords, specForParts, opts, checksRead);
   const auditChecks = auditChecksAll === null ? null : { checks: auditChecksAll.checks, notChecked: auditChecksAll.notChecked, always: auditChecksAll.always, lines: auditChecksAll.lines, jobNotChecked: auditChecksAll.jobNotChecked, ...(auditChecksAll.shapeHead ? { shapeHead: auditChecksAll.shapeHead } : {}), ...(auditChecksAll.suggested ? { suggested: auditChecksAll.suggested } : {}) };
   /** the NOW row's words, only while the run is live (null once it ends or when no stretch is being counted) */
-  const nowText = row.via !== 'import' && runIsAlive(row) && !death.died && summary.outcome === null ? nowOf(rawSpineRecords, typeof opts.now === 'number' ? opts.now : Date.now()) : null;
+  const nowText = row.via !== 'import' && runIsAlive(row) && !death.died && summary.outcome === null ? nowOf(rawSpineRecords, clockOf(opts)) : null;
   return {
     // build item (2026-09-26): the LISTED runid (this function's own
     // `runid` parameter, from `runlist`'s row) is the identity — never
@@ -2439,7 +2440,7 @@ function getRunDetailBody(runid, opts) {
     })(),
     // RULED 2026-10-15 (Remove from Needs you): the server says whether the button shows (a Resume card only, never a live Accept) and the Audit line
     ...(() => {
-      const nowMs = typeof opts.now === 'number' ? opts.now : Date.now();
+      const nowMs = clockOf(opts);
       const live = !death.died && (summary.outcome === null || summary.outcome === undefined) && runIsAlive(row);
       const stoppedAt = live ? null : (currentLegView(rawSpineRecords)?.endedTs ?? (death.died ? lastRecordTs(rawSpineRecords) : null));
       const st = needsStateFor({ live, records: rawSpineRecords, resume, stoppedAt, nowMs, removedMs: readNeedsRemovals(opts).get(row.runid) });
@@ -4599,6 +4600,8 @@ export function createPanelServer(opts = {}) {
   // when THIS process started, ISO, set once here (`GET /api/whoami`'s `startedAt`: the launcher shows it)
   const startedAt = new Date().toISOString();
   return new Promise((resolve, reject) => {
+    // the schedule clock is a function; a number or a Date is refused HERE, at start, not silently ignored until the first tick
+    clockFnOf(opts.scheduleNow);
     // Bound port is resolved from the live socket (`server.address().port`)
     // once listening starts, not the requested value — this is what makes
     // `port: 0` (OS-assigned ephemeral port) work for callers such as the
@@ -4655,6 +4658,7 @@ export function createPanelServer(opts = {}) {
         port: boundPort,
         token,
         env: opts.env,
+        ...(opts.scheduleNow ? { now: opts.scheduleNow } : {}),
         sessionsRoot: opts.sessionsRoot,
         spawnFn: opts.spawnFn,
         bareloopBin: opts.bareloopBin,
@@ -4687,6 +4691,7 @@ export function createPanelServer(opts = {}) {
         port: boundPort,
         token,
         home,
+        ...(opts.scheduleNow ? { now: opts.scheduleNow } : {}),
         env: opts.env,
         spawnFn: opts.spawnFn,
         bareloopBin: opts.bareloopBin,

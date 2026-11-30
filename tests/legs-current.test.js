@@ -134,7 +134,7 @@ function detailAt(/** @type {any[]} */ all, /** @type {number} */ n) {
   writeFileSync(spine, `${recs.map((r) => JSON.stringify(r)).join('\n')}\n`);
   k += 1;
   appendRun({ at: recs[0].ts, runid: `lcv${k}`, job: 'job', spine, patient: null, via: 'run-u', capUsd: 8 }, { home });
-  return getRunDetail(`lcv${k}`, { home, now: Date.parse(recs.at(-1).ts) + 1000 });
+  return getRunDetail(`lcv${k}`, { home, now: () => Date.parse(recs.at(-1).ts) + 1000 });
 }
 
 test('Run tab header: "ended" is this leg\'s own, null while the next leg runs (walk legs 2-6 at their first records)', () => {

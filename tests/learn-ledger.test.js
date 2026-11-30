@@ -268,7 +268,7 @@ test('disk: a corrupt ledger is reported and never silently reset by the run-end
   mkdirSync(join(home, 'learn'));
   writeFileSync(ledgerPath(home), '{ not json');
   assert.match(/** @type {string} */ (readLedger(home).problem), /not readable JSON/);
-  const out = foldRunIntoLedger({ home, runid: 'x', build: cardsOf('mvk2e4uy'), workflow: 'w', place: null, specHash: null, trust: 'deterministic', at: '2026-10-22T00:00:00Z', now: NOW });
+  const out = foldRunIntoLedger({ home, runid: 'x', build: cardsOf('mvk2e4uy'), workflow: 'w', place: null, specHash: null, trust: 'deterministic', at: '2026-10-22T00:00:00Z', now: () => NOW.getTime() });
   assert.equal(out.wrote, false);
   assert.equal(readFileSync(ledgerPath(home), 'utf8'), '{ not json');
 });
@@ -276,34 +276,34 @@ test('disk: a corrupt ledger is reported and never silently reset by the run-end
 test('disk: foldRunIntoLedger counts a deterministic run; a rubric run counts at run end too (no hold), and an OLD hold still releases on Accept', (t) => {
   const home = scratch(t);
   const det = cardsOf('mvk2e4uy');
-  const out = foldRunIntoLedger({ home, runid: 'mvk2e4uy', build: det, workflow: 'pulselog-panel-strict', place: '/p', specHash: 'h', trust: 'deterministic', at: det.cards[0].at, now: new Date(det.cards[0].at) });
+  const out = foldRunIntoLedger({ home, runid: 'mvk2e4uy', build: det, workflow: 'pulselog-panel-strict', place: '/p', specHash: 'h', trust: 'deterministic', at: det.cards[0].at, now: () => Date.parse(det.cards[0].at) });
   assert.deepEqual([out.wrote, out.counted, out.held], [true, 1, 0]);
   assert.equal(readLedger(home).ledger.rows.length, 1);
   assert.equal(readLedger(home).ledger.suspect.length, 1, 'the CHECK-SUSPECT card is listed, not counted');
   assert.deepEqual(readLedger(home).ledger.health.mvk2e4uy, { at: det.cards[0].at, noise: null, cards: 1, suspect: 1, thin: 0 });
   // the same run again: the tally does not move
-  foldRunIntoLedger({ home, runid: 'mvk2e4uy', build: det, workflow: 'pulselog-panel-strict', place: '/p', specHash: 'h', trust: 'deterministic', at: det.cards[0].at, now: new Date(det.cards[0].at) });
+  foldRunIntoLedger({ home, runid: 'mvk2e4uy', build: det, workflow: 'pulselog-panel-strict', place: '/p', specHash: 'h', trust: 'deterministic', at: det.cards[0].at, now: () => Date.parse(det.cards[0].at) });
   assert.equal(readLedger(home).ledger.rows[0].count, 1);
   // a rubric run counts at RUN END (v1.112): a row at count 1, trust rubric, nothing held
   const rub = cardsOf('mvh72jo0');
   const now = new Date(rub.cards[0].at);
-  const h = foldRunIntoLedger({ home, runid: 'mvh72jo0', build: rub, workflow: 'flights-2', place: 'www.google.com', specHash: 'h', trust: 'rubric', at: rub.cards[0].at, now });
+  const h = foldRunIntoLedger({ home, runid: 'mvh72jo0', build: rub, workflow: 'flights-2', place: 'www.google.com', specHash: 'h', trust: 'rubric', at: rub.cards[0].at, now: () => now.getTime() });
   assert.deepEqual([h.counted, h.held], [1, 0]);
   const rows = readLedger(home).ledger.rows.filter((r) => r.workflow === 'flights-2');
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].count, rows[0].trust], [1, 'rubric']);
   assert.equal(readLedger(home).ledger.pending.length, 0, 'no new hold is ever written');
   // the same rubric run folded twice stays count 1
-  foldRunIntoLedger({ home, runid: 'mvh72jo0', build: rub, workflow: 'flights-2', place: 'www.google.com', specHash: 'h', trust: 'rubric', at: rub.cards[0].at, now });
+  foldRunIntoLedger({ home, runid: 'mvh72jo0', build: rub, workflow: 'flights-2', place: 'www.google.com', specHash: 'h', trust: 'rubric', at: rub.cards[0].at, now: () => now.getTime() });
   assert.equal(readLedger(home).ledger.rows.find((r) => r.workflow === 'flights-2')?.count, 1);
   // an OLD hold (written by v0.46.x) still releases on the door Accept
   const old = cardsOf('mvh72jo0');
   const L0 = holdPending(readLedger(home).ledger, { runid: 'oldhold1', cards: old.cards, workflow: 'flights-old', place: null, specHash: 'h', at: old.cards[0].at }, now);
   writeLedger(L0, home);
-  assert.deepEqual(releaseRun({ home, runid: 'oldhold1', now }), { released: 1, problem: null });
+  assert.deepEqual(releaseRun({ home, runid: 'oldhold1', now: () => now.getTime() }), { released: 1, problem: null });
   assert.equal(readLedger(home).ledger.rows.filter((r) => r.workflow === 'flights-old').length, 1);
   assert.equal(readLedger(home).ledger.pending.length, 0);
-  assert.deepEqual(releaseRun({ home, runid: 'oldhold1', now }), { released: 0, problem: null });
+  assert.deepEqual(releaseRun({ home, runid: 'oldhold1', now: () => now.getTime() }), { released: 0, problem: null });
 });
 
 test('a resumed leg (same run id) turns its own NEVER FIXED row into the FIXED sample; count stays 1, models unchanged, run id once', () => {

@@ -131,7 +131,7 @@ function outsideFilesOf(tail) {
  * `resumePlanFor` the Ended block uses, so the page never offers what this refuses):
  * `null` = no such run, else `{row, plan}`.
  * @param {{ port: number, token: string, env?: Record<string,string|undefined>, home?: string,
- *   spawnFn?: typeof realSpawn, bareloopBin?: string, settleMs?: number,
+ *   spawnFn?: typeof realSpawn, bareloopBin?: string, settleMs?: number, now?: () => number,
  *   getResumeContext: (runid: string) => ({row: any, plan: any}|null),
  *   getStopContext?: (runid: string) => ({row: any, live: boolean, spineExists: boolean}|null),
  *   getNeedsContext?: (runid: string) => ({row: any, needs: 'Accept'|'Resume'|null}|null),
@@ -345,7 +345,7 @@ export function createRunRoutes(opts) {
     // the monthly $ limit refuses here too, before anything is spawned — same library call
     // and text as the run-start seam and Sign & run
     try {
-      const refusal = monthlyRefusalText(checkMonthlyRoom({ capUsd: Number(spec.budgetUsd), home: opts.home }));
+      const refusal = monthlyRefusalText(checkMonthlyRoom({ capUsd: Number(spec.budgetUsd), home: opts.home, ...(opts.now ? { now: opts.now } : {}) }));
       if (refusal !== null) { send(400, { ok: false, error: refusal }); return true; }
     } catch (e) {
       if (e instanceof ConfigError) { send(400, { ok: false, error: refusalWords('run-route', 'monthly-config', { message: e.message }) }); return true; }

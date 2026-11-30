@@ -82,7 +82,7 @@ test('a live or died row with only a floor reads "at least", a floor mark, and t
 
 test('real spines: the grid of a ticket job is one row per run-list row of that job, in buckets, with the cells from the run\'s own records', () => {
   const w = makeGridWorld({ skipped: SKIPS });
-  const opts = { home: w.home, now: NOW };
+  const opts = { home: w.home, now: () => NOW };
   const listed = listRuns(opts).filter((r) => r.job === 'tk-grid');
   const g = getJobGrid('mw3gso0m', opts);
   assert.ok(g, 'a ticket job has a grid');
@@ -111,7 +111,7 @@ test('real spines: the grid of a ticket job is one row per run-list row of that 
 
 test('skipped rows: the words are the settled event\'s, no cost cell figure, Run it anyway only on a ticket nobody ran since', () => {
   const w = makeGridWorld({ skipped: SKIPS });
-  const g = getJobGrid('mw3gso0m', { home: w.home, now: NOW });
+  const g = getJobGrid('mw3gso0m', { home: w.home, now: () => NOW });
   const skip = g.groups.find((x) => x.key === 'skip').rows;
   assert.deepEqual(skip.map((r) => r.runId), ['sk-12', 'sk-old-7']);
   assert.equal(skip[0].reason, 'the ticket is closed');
@@ -126,7 +126,7 @@ test('a job that read no ticket has no grid; an unknown run has none; the opened
   assert.equal(getJobGrid('mvkj03w7', { home: w.home }), null);
   assert.equal(getJobGrid('nope1234', { home: w.home }), null);
   const g = makeGridWorld();
-  const grid = getJobGrid('mw3gso0m', { home: g.home, now: NOW });
+  const grid = getJobGrid('mw3gso0m', { home: g.home, now: () => NOW });
   assert.equal(JSON.stringify(grid).includes('diff --git'), false, 'rows open through /result (genericResultOf), the grid reads no diff');
   const r = getRunResult('mw3gso0m', { home: g.home });
   assert.equal(r.kind, 'generic');
@@ -162,7 +162,7 @@ test('GET /api/runs/:runid/grid over HTTP: 200 for a ticket job, 404 for a plain
 
 test('REAL refused rows (hamr r7-sched, 2026-11-07): a run that read no ticket is named run-N · the run list\'s own ending words, never its run id; no cell says unknown or ?', () => {
   const w = makeGridWorld({ refused: true });
-  const opts = { home: w.home, now: NOW };
+  const opts = { home: w.home, now: () => NOW };
   const listed = listRuns(opts).filter((r) => r.job === 'tk-grid');
   const g = getJobGrid('mw3gso0m', opts);
   const rows = g.groups.flatMap((x) => x.rows);

@@ -198,7 +198,7 @@ test('no check marks and no JSON braces anywhere in the structure of the walk re
 test('deliveredReporter (the copyOut hook): only a step file of a line the close has a rubric-step for is written; a non-step path and a job with no rubric-step write nothing', () => {
   const { spec, orig, delivered } = walk();
   const files = [{ rel: 'steps/1.json', orig: buf(orig), delivered: buf(delivered) }];
-  const hook = deliveredReporter({ closeDecl: spec.closeDecl, jobLines: spec.jobLines, job: 'walk-md', runNo: 1, now: NOW });
+  const hook = deliveredReporter({ closeDecl: spec.closeDecl, jobLines: spec.jobLines, job: 'walk-md', runNo: 1, now: () => NOW.getTime() });
   assert.equal(hook(files), run(spec.closeDecl, spec.jobLines, [[1, orig, delivered]], 'walk-md', 1));
   assert.equal(hook([{ ...files[0], rel: 'steps/2.json' }]), null, 'no rubric-step for line 2');
   assert.equal(hook([{ ...files[0], rel: 'result.md' }]), null);

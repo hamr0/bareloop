@@ -758,6 +758,7 @@ export const REFUSAL_WORDS = {
   'resume-refused/torn-line': (f) => `--resume: ignoring a truncated line ${f.line} in ${f.file} (a kill mid-append, left isolated by the next leg's marker)`,
   'jsonl-read/corrupt-line': (f) => `${f.file} is damaged at line ${f.line} (${f.message}). bareloop stops here because it would count less than was recorded. Repair or remove that line, then try again.`,
   'jsonl-read/view-note': (f) => `${f.skipped} line${f.skipped === 1 ? '' : 's'} of this run's record could not be read and ${f.skipped === 1 ? 'is' : 'are'} left out of what is shown here.`,
+  'clock/not-a-function': (f) => `A clock is handed over as a function that returns the time in milliseconds, for example now: () => Date.now(); ${f.kind === 'date' ? 'a Date' : `a ${f.kind}`} was given instead.`,
   'jsonl-read/store-note': (f) => {
     const store = /** @type {Record<string, string>} */ ({
       imports: 'the imported list', schedule: "this job's schedule record", mcp: 'the MCP checks and use records', audit: "this run's gate audit (the lessons were counted without them)",

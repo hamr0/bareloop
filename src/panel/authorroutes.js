@@ -133,7 +133,7 @@ const TERMINAL_PHASES = new Set(['refused', 'abandoned', 'error', 'signed', 'sig
  * deliberately has none of).
  * @param {{ port: number, token: string, env?: Record<string,string|undefined>,
  *   sessionsRoot?: string, spawnFn?: typeof realSpawn, bareloopBin?: string,
- *   jobsDir?: string, fetchImpl?: typeof fetch, home?: string, mcpHome?: string, newestUnrunTicket?: typeof newestUnrunTicket,
+ *   jobsDir?: string, fetchImpl?: typeof fetch, home?: string, mcpHome?: string, now?: () => number, newestUnrunTicket?: typeof newestUnrunTicket,
  *   schedules?: ScheduleDoorSeam,
  *   isSkippedTicket?: (job: string, number: number) => boolean, skippedRunOf?: (job: string, number: number) => string|null,
  *   sessionDeps?: Record<string, any>,
@@ -308,7 +308,7 @@ export function createAuthorRoutes(opts) {
       const cap = Number(q.get('cap'));
       if (!Number.isFinite(cap) || cap <= 0) { send(200, { ok: true, refusal: null }); return true; }
       try {
-        const room = checkMonthlyRoom({ capUsd: cap, home: opts.home, sessionsRoot: opts.sessionsRoot });
+        const room = checkMonthlyRoom({ capUsd: cap, home: opts.home, sessionsRoot: opts.sessionsRoot, ...(opts.now ? { now: opts.now } : {}) });
         send(200, { ok: true, refusal: monthlyRefusalText(room), leftUsd: room.leftUsd, atLeast: room.atLeast });
       } catch (e) {
         if (!(e instanceof ConfigError)) throw e;
@@ -504,7 +504,7 @@ export function createAuthorRoutes(opts) {
     }
     if (sub === 'sign') {
       const claimedHash = String(body?.specHash ?? '');
-      const r = signRun(session, claimedHash, { env: envNow(), spawnFn, bareloopBin, sessionsRoot: opts.sessionsRoot, home: opts.home, ...(opts.schedules ? { schedules: opts.schedules } : {}) });
+      const r = signRun(session, claimedHash, { env: envNow(), spawnFn, bareloopBin, sessionsRoot: opts.sessionsRoot, home: opts.home, ...(opts.now ? { now: opts.now } : {}), ...(opts.schedules ? { schedules: opts.schedules } : {}) });
       send(r.ok ? 200 : 400, r);
       return true;
     }
@@ -528,7 +528,7 @@ export function createAuthorRoutes(opts) {
  * it to sign"), and this is where it is checked, not trusted.
  * @param {ReturnType<typeof createSession>} session
  * @param {string} claimedHash
- * @param {{env: any, spawnFn: typeof realSpawn, bareloopBin: string, sessionsRoot?: string, home?: string, reviewDoor?: boolean, onSpawnError?: (e: Error) => void, onExit?: (code: number|null) => void, anyway?: boolean, schedules?: ScheduleDoorSeam}} o
+ * @param {{env: any, spawnFn: typeof realSpawn, bareloopBin: string, sessionsRoot?: string, home?: string, reviewDoor?: boolean, onSpawnError?: (e: Error) => void, onExit?: (code: number|null) => void, anyway?: boolean, now?: () => number, schedules?: ScheduleDoorSeam}} o
  *   `schedules` (R7, piece 9): the schedule door. A session whose card picked a Schedule has it signed WITH the job here, written OFF, before the run is spawned; a refusal spawns nothing.
  * @returns {{ok: boolean, error?: string, job?: string}}
  */
@@ -542,7 +542,7 @@ export function signRun(session, claimedHash, o) {
   // lower nothing (the cap is signed in) but may raise the limit in Settings and sign again.
   try {
     const spec = JSON.parse(readFileSync(session.state.resolvedSpecPath, 'utf8'));
-    const refusal = monthlyRefusalText(checkMonthlyRoom({ capUsd: Number(spec.budgetUsd), home: o.home, sessionsRoot: o.sessionsRoot }));
+    const refusal = monthlyRefusalText(checkMonthlyRoom({ capUsd: Number(spec.budgetUsd), home: o.home, sessionsRoot: o.sessionsRoot, ...(o.now ? { now: o.now } : {}) }));
     if (refusal !== null) return { ok: false, error: refusal };
   } catch (e) {
     if (e instanceof ConfigError) return { ok: false, error: refusalWords('run-route', 'monthly-config', { message: e.message }) };

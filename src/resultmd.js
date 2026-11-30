@@ -7,6 +7,7 @@ import { proseNotCheckedItems, refusedOf } from './rubricstep.js';
 import { lineRules } from './jobline.js';
 import { shapePartOfLine } from './shaperows.js';
 import { shapeResultModel, shapeMarkdown, citedItemsMarkdown } from './shaperesult.js';
+import { clockOf } from './clockof.js';
 
 const SCALAR = ['string', 'number', 'boolean'];
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -199,7 +200,7 @@ export function renderRunMd({ job, runNo, now, closeDecl, jobLines, steps }) {
 /**
  * `copyOut`'s `report` hook for a signed close: `(delivered step files) => markdown|null`, called once with every delivered `steps/<n>.json` (the file as the worker wrote it and the delivered copy with code's report lines).
  * Only a step file whose job line has a rubric-step stage is written. Reads the bytes it is given; touches no file.
- * @param {{closeDecl: any, jobLines: any[]|null|undefined, job: string, runNo: number|null, now?: Date}} o
+ * @param {{closeDecl: any, jobLines: any[]|null|undefined, job: string, runNo: number|null, now?: () => number}} o
  * @returns {(files: {rel: string, orig: Buffer, delivered: Buffer}[]) => string|null}
  */
 export function deliveredReporter({ closeDecl, jobLines, job, runNo, now }) {
@@ -211,6 +212,6 @@ export function deliveredReporter({ closeDecl, jobLines, job, runNo, now }) {
       const n = Number(m[1]);
       return stages.some((/** @type {any} */ st) => isRec(st) && st.kind === 'rubric-step' && isRec(st.params) && st.params.step === n) ? [{ n, orig: f.orig, delivered: f.delivered }] : [];
     });
-    return renderRunMd({ job, runNo, now: now ?? new Date(), closeDecl, jobLines: Array.isArray(jobLines) ? jobLines : [], steps });
+    return renderRunMd({ job, runNo, now: new Date(clockOf({ now })), closeDecl, jobLines: Array.isArray(jobLines) ? jobLines : [], steps });
   };
 }
