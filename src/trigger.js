@@ -3,6 +3,7 @@
 // refuses a draft carrying it) and the interview never does either. By hand = the key is ABSENT (never null),
 // so a by-hand spec hashes exactly as it did before triggers existed.
 //   {kind:'daily'|'weekdays', hour, minute}
+//   {kind:'every-minutes', minutes:15|30}  and  {kind:'hourly', minute}    (ITEM33-BUILD addendum 2026-11-30e, R4)
 //   {kind:'weekly', day:'mon'..'sun', hour, minute}
 //   {kind:'new-file', folder}        absolute path
 //   {kind:'file-updated', path}      absolute path
@@ -14,12 +15,12 @@ import { validateSchedule } from './triggerclock.js';
 
 /** @typedef {import('./triggerclock.js').Schedule | {kind:'new-file', folder:string} | {kind:'file-updated', path:string} | {kind:'new-ticket', input:string}} Trigger */
 
-export const TRIGGER_KINDS = Object.freeze(['daily', 'weekdays', 'weekly', 'new-file', 'file-updated', 'new-ticket']);
-export const CLOCK_KINDS = Object.freeze(['daily', 'weekdays', 'weekly']);
+export const TRIGGER_KINDS = Object.freeze(['daily', 'weekdays', 'weekly', 'every-minutes', 'hourly', 'new-file', 'file-updated', 'new-ticket']);
+export const CLOCK_KINDS = Object.freeze(['daily', 'weekdays', 'weekly', 'every-minutes', 'hourly']);
 export const FILE_KINDS = Object.freeze(['new-file', 'file-updated']);
 export const TICKET_KINDS = Object.freeze(['new-ticket']);
 
-/** @param {unknown} t @returns {t is {kind:'daily'|'weekdays'|'weekly', hour:number, minute:number}} */
+/** @param {unknown} t @returns {t is import('./triggerclock.js').Schedule} */
 export const isClockTrigger = (t) => !!t && typeof t === 'object' && CLOCK_KINDS.includes(/** @type {any} */ (t).kind);
 /** @param {unknown} t @returns {t is {kind:'new-file', folder:string} | {kind:'file-updated', path:string}} */
 export const isFileTrigger = (t) => !!t && typeof t === 'object' && FILE_KINDS.includes(/** @type {any} */ (t).kind);
@@ -38,7 +39,7 @@ export function validateTrigger(t) {
   const o = /** @type {Record<string, unknown>} */ (t);
   if (!TRIGGER_KINDS.includes(/** @type {string} */ (o.kind))) return no(`trigger kind "${o.kind}" is not one of ${TRIGGER_KINDS.join(', ')}`, 'trigger.kind');
   if (CLOCK_KINDS.includes(/** @type {string} */ (o.kind))) {
-    const allowed = o.kind === 'weekly' ? ['kind', 'day', 'hour', 'minute'] : ['kind', 'hour', 'minute'];
+    const allowed = o.kind === 'weekly' ? ['kind', 'day', 'hour', 'minute'] : o.kind === 'hourly' ? ['kind', 'minute'] : o.kind === 'every-minutes' ? ['kind', 'minutes'] : ['kind', 'hour', 'minute'];
     const extra = Object.keys(o).find((k) => !allowed.includes(k));
     if (extra !== undefined) return no(`trigger field "${extra}" is not allowed on a ${o.kind} trigger`, `trigger.${extra}`, 'unknown-field');
     try { return { ok: true, trigger: validateSchedule(o) }; } catch (e) { return no(/** @type {Error} */ (e).message.replace(/^schedule/, 'trigger')); }

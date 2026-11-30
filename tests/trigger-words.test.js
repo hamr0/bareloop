@@ -9,6 +9,10 @@ test('scheduledWords: every kind, home shown as ~, by hand has no sentence', () 
   assert.equal(scheduledWords({ kind: 'daily', hour: 9, minute: 5 }), 'Every day at 09:05');
   assert.equal(scheduledWords({ kind: 'weekdays', hour: 13, minute: 15 }), 'Weekdays at 13:15');
   assert.equal(scheduledWords({ kind: 'weekly', day: 'mon', hour: 9, minute: 0 }), 'Mondays at 09:00');
+  assert.equal(scheduledWords({ kind: 'every-minutes', minutes: 15 }), 'Every 15 minutes');
+  assert.equal(scheduledWords({ kind: 'every-minutes', minutes: 30 }), 'Every 30 minutes');
+  assert.equal(scheduledWords({ kind: 'hourly', minute: 15 }), 'Every hour at :15');
+  assert.equal(scheduledWords({ kind: 'hourly', minute: 0 }), 'Every hour at :00');
   assert.equal(scheduledWords({ kind: 'file-updated', path: '/h/me/data/invoices.xlsx' }), 'When invoices.xlsx is updated');
   assert.equal(scheduledWords({ kind: 'new-file', folder: '/h/me/inbox' }, '/h/me'), 'When a new file arrives in ~/inbox/');
   assert.equal(scheduledWords({ kind: 'new-file', folder: '/srv/in/' }, '/h/me'), 'When a new file arrives in /srv/in/');

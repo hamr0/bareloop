@@ -30,7 +30,7 @@ test('validateSchedule: three kinds, typed object, anything else refused by name
   assert.deepEqual(validateSchedule({ kind: 'weekdays', hour: 0, minute: 0 }), { kind: 'weekdays', hour: 0, minute: 0 });
   assert.deepEqual(validateSchedule({ kind: 'weekly', day: 'mon', hour: 23, minute: 59 }), { kind: 'weekly', day: 'mon', hour: 23, minute: 59 });
   const bad = [
-    ['*/5 * * * *', /schedule/], [null, /schedule/], [{ kind: 'hourly', hour: 1, minute: 0 }, /kind "hourly"/],
+    ['*/5 * * * *', /schedule/], [null, /schedule/], [{ kind: 'hourly', hour: 1, minute: 0 }, /hour/], [{ kind: 'cron', hour: 1, minute: 0 }, /kind "cron"/],
     [{ kind: 'daily', hour: 24, minute: 0 }, /hour/], [{ kind: 'daily', hour: 9, minute: 60 }, /minute/],
     [{ kind: 'daily', hour: 9.5, minute: 0 }, /hour/], [{ kind: 'daily', hour: '9', minute: 0 }, /hour/],
     [{ kind: 'weekly', hour: 9, minute: 0 }, /day/], [{ kind: 'weekly', day: 'monday', hour: 9, minute: 0 }, /day/],
@@ -193,4 +193,53 @@ test('a refused slot records nothing and stays due on every later tick (retry wh
   const before = readFileSync(f, 'utf8');
   for (const m of [0, 1, 30, 600]) assert.equal(due(daily9, readRows(f), at(2026, 10, 12, 9, 0) + m * 60000).fire, true);
   assert.equal(readFileSync(f, 'utf8'), before, 'due is a pure read');
+});
+
+// ---- one schedule list (ITEM33-BUILD addendum 2026-11-30e, R4): two new clock kinds, every-minutes {15|30} and hourly {minute} ----
+test('validateSchedule: every-minutes takes 15 or 30 only, hourly a minute 0-59, nothing else rides along', () => {
+  assert.deepEqual(validateSchedule({ kind: 'every-minutes', minutes: 15 }), { kind: 'every-minutes', minutes: 15 });
+  assert.deepEqual(validateSchedule({ kind: 'every-minutes', minutes: 30 }), { kind: 'every-minutes', minutes: 30 });
+  assert.deepEqual(validateSchedule({ kind: 'hourly', minute: 0 }), { kind: 'hourly', minute: 0 });
+  assert.deepEqual(validateSchedule({ kind: 'hourly', minute: 59 }), { kind: 'hourly', minute: 59 });
+  const bad = [
+    [{ kind: 'every-minutes', minutes: 20 }, /minutes/], [{ kind: 'every-minutes' }, /minutes/], [{ kind: 'every-minutes', minutes: '15' }, /minutes/],
+    [{ kind: 'every-minutes', minutes: 15, hour: 1 }, /hour/], [{ kind: 'hourly', minute: 60 }, /minute/], [{ kind: 'hourly', minute: -1 }, /minute/],
+    [{ kind: 'hourly', minute: 1.5 }, /minute/], [{ kind: 'hourly' }, /minute/], [{ kind: 'hourly', minute: 5, day: 'mon' }, /day/],
+  ];
+  for (const [b, re] of bad) assert.throws(() => validateSchedule(b), re, JSON.stringify(b));
+});
+
+test('every 15 minutes fires at :00 :15 :30 :45 and every 30 at :00 :30 (local time); the next slot is strictly after', () => {
+  const m15 = { kind: 'every-minutes', minutes: 15 };
+  const m30 = { kind: 'every-minutes', minutes: 30 };
+  assert.equal(nextSlot(m15, at(2026, 10, 12, 10, 0)), at(2026, 10, 12, 10, 15));
+  assert.equal(nextSlot(m15, at(2026, 10, 12, 10, 14, 59)), at(2026, 10, 12, 10, 15));
+  assert.equal(nextSlot(m15, at(2026, 10, 12, 23, 50)), at(2026, 10, 13, 0, 0));
+  assert.equal(nextSlot(m30, at(2026, 10, 12, 10, 1)), at(2026, 10, 12, 10, 30));
+  assert.equal(nextSlot(m30, at(2026, 10, 12, 10, 30)), at(2026, 10, 12, 11, 0));
+  const armed = [{ id: 'a', kind: 'armed', at: at(2026, 10, 12, 10, 1) }];
+  assert.equal(due(m15, armed, at(2026, 10, 12, 10, 14)).fire, false);
+  const d = due(m15, armed, at(2026, 10, 12, 10, 15));
+  assert.deepEqual([d.fire, d.catchUp, d.slot], [true, false, at(2026, 10, 12, 10, 15)]);
+});
+
+test('hourly fires at :MM of every hour; minute 0 is the top of the hour', () => {
+  const h15 = { kind: 'hourly', minute: 15 };
+  assert.equal(nextSlot(h15, at(2026, 10, 12, 10, 14)), at(2026, 10, 12, 10, 15));
+  assert.equal(nextSlot(h15, at(2026, 10, 12, 10, 15)), at(2026, 10, 12, 11, 15));
+  assert.equal(nextSlot(h15, at(2026, 10, 12, 23, 20)), at(2026, 10, 13, 0, 15));
+  assert.equal(nextSlot({ kind: 'hourly', minute: 0 }, at(2026, 10, 12, 10, 0)), at(2026, 10, 12, 11, 0));
+  assert.equal(nextSlot({ kind: 'hourly', minute: 59 }, at(2026, 10, 12, 10, 59)), at(2026, 10, 12, 11, 59));
+});
+
+test('slots missed while off collapse to ONE catch-up for the new kinds (the latest slot, marked)', () => {
+  const armed = [{ id: 'a', kind: 'armed', at: at(2026, 10, 12, 10, 1) }];
+  const d = due({ kind: 'every-minutes', minutes: 15 }, armed, at(2026, 10, 12, 12, 1));
+  assert.deepEqual([d.fire, d.catchUp, d.slot, d.missed], [true, true, at(2026, 10, 12, 12, 0), 8]);
+  const h = due({ kind: 'hourly', minute: 30 }, armed, at(2026, 10, 12, 15, 40));
+  assert.deepEqual([h.fire, h.catchUp, h.slot, h.missed], [true, true, at(2026, 10, 12, 15, 30), 6]);
+  const f = dir() + '/ledger.jsonl';
+  armTrigger(f, at(2026, 10, 12, 10, 1));
+  recordFire(f, d, at(2026, 10, 12, 12, 1));
+  assert.equal(due({ kind: 'every-minutes', minutes: 15 }, readRows(f), at(2026, 10, 12, 12, 2)).fire, false, 'the old slots never fire later');
 });

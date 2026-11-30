@@ -2782,15 +2782,27 @@ export const SCHEDULE_WORDS = Object.freeze({
   nowPrefix: 'Now: ',
   scheduledLabel: 'SCHEDULE',
   nextLabel: 'NEXT',
-  options: Object.freeze({
+  // ITEM33-BUILD addendum 2026-11-30e (R1, R2): the ONE list of schedule choices, read by both cards. WHICH of these a job gets is `scheduleChoicesOf` (src/schedulechoices.js), never this table.
+  choice: Object.freeze({
     hand: 'By hand',
-    daily: 'Every day at HH:MM',
-    weekdays: 'Weekdays at HH:MM',
-    weekly: 'Every <day> at HH:MM',
-    'file-updated': 'When <file> is updated',
+    'every-15': 'Every 15 minutes',
+    'every-30': 'Every 30 minutes',
+    hourly: 'Every hour',
+    daily: 'Every day',
+    weekdays: 'Every weekday',
+    'weekly-mon': 'Every Monday',
+    'weekly-tue': 'Every Tuesday',
+    'weekly-wed': 'Every Wednesday',
+    'weekly-thu': 'Every Thursday',
+    'weekly-fri': 'Every Friday',
+    'weekly-sat': 'Every Saturday',
+    'weekly-sun': 'Every Sunday',
     'new-file': 'When a new file arrives in <folder>',
+    'file-updated': 'When <file> is updated',
     'new-ticket': 'When a new ticket arrives in <input>',
   }),
+  // the minute box of "Every hour" (the minute past the hour the run starts at)
+  minuteBox: 'minute past the hour, 0 to 59',
   // RULED 2026-10-15: the Needs-you pill of a schedule that gave up (hamr may reword)
   gaveUpPill: 'Check',
   // RULED 2026-10-15 (aligned with fwdloop M9 am7): the SCHEDULE row's second line when the last fire started nothing
@@ -2804,7 +2816,6 @@ export const SCHEDULE_WORDS = Object.freeze({
   // R7: the New job card's Schedule row (fwd's three words and two hints; the rubric hint is bareloop's own, because a judged green waits for the Accept)
   card: Object.freeze({
     label: 'Schedule',
-    options: Object.freeze({ hand: 'By hand', 'new-ticket': 'When a new ticket arrives', daily: 'Every day at HH:MM' }),
     hint: 'off until the first green run, then turns on',
     rubricHint: 'off until the first green run is accepted, then turns on',
     ticketHint: 'the first run reads the newest ticket at the time it starts; older tickets never run',
@@ -2817,18 +2828,18 @@ const markup = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/
 
 /**
  * R7 (piece 9): the New job card's Schedule row is served with its words from {@link SCHEDULE_WORDS}`.card`, never typed into the page: each token in `index.html` is replaced by
- * the server when the page is sent (the way the port is), so a reword is ONE edit here. @returns {Record<string, string>} token -> escaped words
+ * the server when the page is sent (the way the port is), so a reword is ONE edit here. @param {unknown} choicesByFlow the New job card's choices per Flow, from `newCardChoices` (src/schedulechoices.js: this file imports nothing) @returns {Record<string, string>} token -> escaped words
  */
-export function scheduleCardFill() {
+export function scheduleCardFill(choicesByFlow) {
   const c = SCHEDULE_WORDS.card;
   return {
     __BARELOOP_SCHED_LABEL__: markup(c.label),
-    __BARELOOP_SCHED_OPT_HAND__: markup(c.options.hand),
-    __BARELOOP_SCHED_OPT_TICKET__: markup(c.options['new-ticket']),
-    __BARELOOP_SCHED_OPT_DAILY__: markup(c.options.daily),
+    __BARELOOP_SCHED_MINUTE__: markup(SCHEDULE_WORDS.minuteBox),
     __BARELOOP_SCHED_HINT__: markup(c.hint),
     __BARELOOP_SCHED_HINT_RUBRIC__: markup(c.rubricHint),
     __BARELOOP_SCHED_HINT_TICKET__: markup(c.ticketHint),
+    // the New job card's choices per Flow, from the ONE owner; `<` is escaped so the JSON can never close the page's script
+    __BARELOOP_SCHED_CHOICES__: JSON.stringify(choicesByFlow).replace(/</g, '\\u003c'),
   };
 }
 
@@ -2842,6 +2853,8 @@ export function scheduledWords(t, home) {
   if (t.kind === 'daily') return `Every day at ${hhmm(t)}`;
   if (t.kind === 'weekdays') return `Weekdays at ${hhmm(t)}`;
   if (t.kind === 'weekly') return `${DAY_PLURAL[/** @type {keyof typeof DAY_PLURAL} */ (t.day)] ?? t.day} at ${hhmm(t)}`;
+  if (t.kind === 'every-minutes') return `Every ${t.minutes} minutes`;
+  if (t.kind === 'hourly') return `Every hour at :${two(t.minute)}`;
   if (t.kind === 'file-updated') return `When ${fileNameOf(t.path)} is updated`;
   if (t.kind === 'new-ticket') return `When a new ticket arrives in ${t.input}`;
   const folder = tilde(/** @type {{folder: string}} */ (t).folder, home);

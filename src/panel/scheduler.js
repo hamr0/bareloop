@@ -22,7 +22,7 @@
 // One job's exception is written once as a `refused` row and never stops the others (fwd scheduler.js:94-110).
 // BUSY IS CHEAP (T19): the run list is read at most ONCE per tick, and only when a fire or a queued head needs it.
 // Rewritten from fwdloop src/panel/scheduler.js.
-import { due } from '../triggerclock.js';
+import { due, skipsWhenBusy } from '../triggerclock.js';
 import { refusalWords } from '../refusalwords.js';
 import { isClockTrigger, isFileTrigger, isTicketTrigger } from '../trigger.js';
 import { appendRow, readLedger } from '../triggerledger.js';
@@ -188,7 +188,13 @@ export function createScheduler(opts) {
         } else if (isClockTrigger(trigger)) {
           if (inflight.has(job) || door.paused(job)) continue;
           const d = due(trigger, readLedger(ledger).rows, nowMs);
-          if (d.fire) {
+          if (d.fire && skipsWhenBusy(trigger) && isBusy()) {
+            // R5 (ITEM33-BUILD 2026-11-30e): every-minutes / hourly SKIP a slot that arrives while the job's run is still going: the slot is consumed (never retried) and the
+            // `busy` row says so once; the next run waits for the next slot. daily / weekdays / weekly keep today's rule below (a busy slot stays due).
+            recordFire(ledger, d, nowMs, sig);
+            pending.push(door.fire(job, { kind: 'clock', slot: /** @type {number} */ (d.slot), catchUp: d.catchUp, missed: d.missed }, { busy: true })
+              .catch((e) => { door.tellOnce(job, sig, `fire|${/** @type {Error} */ (e).message}`, refusalWords('schedule-fire', 'could-not-start', { message: /** @type {Error} */ (e).message })); }));
+          } else if (d.fire) {
             pending.push(startFire(job, { kind: 'clock', slot: /** @type {number} */ (d.slot), catchUp: d.catchUp, missed: d.missed },
               { busy: isBusy(), beforeSpawn: () => { recordFire(ledger, d, nowMs, sig); } }, sig));
           }

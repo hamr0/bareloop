@@ -191,3 +191,73 @@ test('busy through the door: a recycled pid does not hold the job busy; the real
   appendRun({ at: new Date().toISOString(), runid: 'real', job: 'sched-job', spine, patient: null, via: 'run-u', pid: c.pid }, { home: w.home });
   assert.equal(w.door.busy('sched-job'), true);
 });
+
+// ---- one schedule list, R5 (ITEM33-BUILD addendum 2026-11-30e): a busy slot is SKIPPED for the two new kinds only ----
+const live = (w) => {
+  const { c, d } = liveRunner();
+  const spine = join(d, 'u-busy.jsonl');
+  writeFileSync(spine, '');
+  appendRun({ at: new Date().toISOString(), runid: 'busy1', job: 'sched-job', spine, patient: null, via: 'run-u', pid: c.pid }, { home: w.home });
+  return c;
+};
+const M15 = { kind: 'every-minutes', minutes: 15 };
+const T0 = SLOT - 3600_000; // the clock the schedule was armed at (08:00 local)
+
+test('R5: every 15 minutes - a slot that arrives while the job\'s run is still going is skipped: one `busy` row, the slot consumed, nothing retried; the NEXT slot starts', async () => {
+  const w = await world({ when: M15 });
+  const s = createScheduler({ door: w.door, now: w.now, intervalMs: 0 });
+  w.now.set(T0 + 15 * 60_000 + 30_000);
+  const c = live(w);
+  await sleep(50);
+  for (let i = 0; i < 5; i += 1) await s.tick();
+  assert.deepEqual(kinds(w), ['signed', 'armed', 'fire', 'busy'], 'busy told once, the slot consumed');
+  assert.equal(w.rows().filter((r) => r.kind === 'busy').length, 1);
+  assert.equal(w.spawnFn.spawns.length, 0);
+  c.kill('SIGKILL');
+  await sleep(100);
+  for (let i = 0; i < 3; i += 1) await s.tick();
+  assert.equal(w.spawnFn.spawns.length, 0, 'the run ended but the skipped slot is NOT retried');
+  w.now.set(T0 + 30 * 60_000 + 30_000);
+  await s.tick();
+  assert.equal(w.spawnFn.spawns.length, 1, 'the next slot (:30) starts');
+  assert.equal(w.rows().filter((r) => r.kind === 'fire').length, 2);
+});
+
+test('R5: hourly skips a busy slot the same way', async () => {
+  const w = await world({ when: { kind: 'hourly', minute: 15 } });
+  const s = createScheduler({ door: w.door, now: w.now, intervalMs: 0 });
+  w.now.set(T0 + 15 * 60_000 + 30_000);
+  live(w);
+  await sleep(50);
+  await s.tick();
+  assert.equal(w.rows().filter((r) => r.kind === 'busy').length, 1);
+  assert.equal(w.rows().filter((r) => r.id === `fire:${T0 + 15 * 60_000}`).length, 1, 'consumed');
+  assert.equal(w.spawnFn.spawns.length, 0);
+});
+
+test('R5: daily keeps today\'s rule - a busy slot stays due (no fire row) and starts as soon as the run ends', async () => {
+  const w = await world();
+  const s = createScheduler({ door: w.door, now: w.now, intervalMs: 0 });
+  const c = live(w);
+  await sleep(50);
+  for (let i = 0; i < 5; i += 1) await s.tick();
+  assert.deepEqual(kinds(w), ['signed', 'armed', 'busy'], 'told once, consumed nothing');
+  c.kill('SIGKILL');
+  await sleep(100);
+  await s.tick();
+  assert.deepEqual(kinds(w), ['signed', 'armed', 'busy', 'fire', 'started']);
+  assert.equal(w.spawnFn.spawns.length, 1);
+});
+
+test('R5: missed slots while the panel was off still collapse to ONE catch-up for the new kinds', async () => {
+  const w = await world({ when: M15 });
+  const s = createScheduler({ door: w.door, now: w.now, intervalMs: 0 });
+  w.now.set(T0 + 3 * 3600_000 + 60_000);
+  await s.tick();
+  const fires = w.rows().filter((r) => r.kind === 'fire');
+  assert.equal(fires.length, 1);
+  assert.deepEqual([fires[0].slot, fires[0].catchUp, fires[0].missed], [T0 + 3 * 3600_000, true, 12]);
+  assert.equal(w.spawnFn.spawns.length, 1);
+  await s.tick();
+  assert.equal(w.rows().filter((r) => r.kind === 'fire').length, 1);
+});

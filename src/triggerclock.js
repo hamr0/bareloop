@@ -3,6 +3,7 @@
 //
 // A schedule is a typed object, never cron text:
 //   { kind:'daily'|'weekdays', hour, minute } | { kind:'weekly', day:'mon'|..., hour, minute }
+//   | { kind:'every-minutes', minutes:15|30 } (slots at :00 :15 :30 :45 / :00 :30) | { kind:'hourly', minute } (slot at :MM of every hour)
 // Times are LOCAL. One slot per calendar day at most (built with the local Date constructor), so a DST
 // change day can neither lose nor double a slot: a 02:30 that does not exist shifts to 03:30, one that
 // happens twice is the first. Missed slots (panel off or machine asleep) collapse to ONE catch-up.
@@ -14,7 +15,7 @@
 // monthly and wouldAccept have all said yes, so a refused or busy slot stays due and retries.
 import { appendRow, withoutReleased } from './triggerledger.js';
 
-/** @typedef {{kind:'daily'|'weekdays', hour:number, minute:number} | {kind:'weekly', day:string, hour:number, minute:number}} Schedule */
+/** @typedef {{kind:'daily'|'weekdays', hour:number, minute:number} | {kind:'weekly', day:string, hour:number, minute:number} | {kind:'every-minutes', minutes:15|30} | {kind:'hourly', minute:number}} Schedule */
 /** @typedef {import('./triggerledger.js').LedgerRow} ClockRow */
 /** @typedef {{fire:boolean, catchUp:boolean, missed:number, slot?:number}} Due */
 
@@ -22,6 +23,9 @@ import { appendRow, withoutReleased } from './triggerledger.js';
 export const GRACE_MS = 120_000;
 
 export const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+/** R5 (ITEM33-BUILD 2026-11-30e): a slot that arrives while the job's run is still going is SKIPPED (recorded, not retried) for these two kinds only; the others stay due until the run ends. @param {{kind: string}} t */
+export const skipsWhenBusy = (t) => t.kind === 'every-minutes' || t.kind === 'hourly';
 
 /**
  * The only way a clock schedule enters the system. Refuses anything else, naming the field.
@@ -31,8 +35,18 @@ export const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 export function validateSchedule(s) {
   if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('schedule must be an object like { kind, hour, minute }, not text');
   const o = /** @type {Record<string, unknown>} */ (s);
-  const kinds = ['daily', 'weekdays', 'weekly'];
+  const kinds = ['daily', 'weekdays', 'weekly', 'every-minutes', 'hourly'];
   if (!kinds.includes(/** @type {string} */ (o.kind))) throw new Error(`schedule kind "${o.kind}" is not one of ${kinds.join(', ')}`);
+  if (o.kind === 'every-minutes' || o.kind === 'hourly') {
+    const allow = o.kind === 'hourly' ? ['kind', 'minute'] : ['kind', 'minutes'];
+    for (const k of Object.keys(o)) if (!allow.includes(k)) throw new Error(`schedule field "${k}" is not allowed on a ${o.kind} schedule`);
+    if (o.kind === 'every-minutes') {
+      if (o.minutes !== 15 && o.minutes !== 30) throw new Error('schedule minutes must be 15 or 30');
+      return { kind: 'every-minutes', minutes: o.minutes };
+    }
+    if (!Number.isInteger(o.minute) || /** @type {number} */ (o.minute) < 0 || /** @type {number} */ (o.minute) > 59) throw new Error('schedule minute must be a whole number 0-59');
+    return { kind: 'hourly', minute: /** @type {number} */ (o.minute) };
+  }
   const allowed = o.kind === 'weekly' ? ['kind', 'day', 'hour', 'minute'] : ['kind', 'hour', 'minute'];
   for (const k of Object.keys(o)) if (!allowed.includes(k)) throw new Error(`schedule field "${k}" is not allowed on a ${o.kind} schedule`);
   const hour = o.hour; const minute = o.minute;
@@ -54,6 +68,16 @@ export function validateSchedule(s) {
  */
 function slotsBetween(sc, afterMs, untilMs) {
   const out = [];
+  if (sc.kind === 'every-minutes' || sc.kind === 'hourly') {
+    // wall-clock slots: :00 :15 :30 :45 (or :00 :30), or :MM of each hour, in LOCAL time (whole minutes, so a DST hour shift never moves the minute)
+    const step = (sc.kind === 'hourly' ? 60 : sc.minutes) * 60_000;
+    const d = new Date(afterMs);
+    d.setSeconds(0, 0);
+    if (sc.kind === 'hourly') d.setMinutes(sc.minute);
+    else d.setMinutes(Math.floor(d.getMinutes() / sc.minutes) * sc.minutes);
+    for (let t = d.getTime(); t <= untilMs; t += step) if (t > afterMs) out.push(t);
+    return out;
+  }
   const s = new Date(afterMs);
   for (let i = 0; ; i++) {
     const d = new Date(s.getFullYear(), s.getMonth(), s.getDate() + i);
