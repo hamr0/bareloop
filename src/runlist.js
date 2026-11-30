@@ -173,16 +173,25 @@ export function readNeedsRemovals(opts = {}) {
  */
 
 /**
+ * Append one typed row (`{...row, type}`) to the run list: the directory made, one line appended, the file owner-only. Not locked: one short line, one append. THROWS on IO failure.
+ * @param {string} type @param {Record<string, any>} row @param {{ home?: string }} opts
+ * @returns {void}
+ */
+function appendRow(type, row, opts) {
+  const path = runlistPath(opts.home);
+  mkdirSync(runlistHome(opts.home), { recursive: true, mode: 0o700 });
+  appendFileSync(path, `${JSON.stringify({ ...row, type })}\n`);
+  try { chmodSync(path, 0o600); } catch { /* best-effort perms */ }
+}
+
+/**
  * Append one {@link ExportedRow}. THROWS on IO failure.
  * @param {Omit<ExportedRow, 'type'>} row
  * @param {{ home?: string }} [opts]
  * @returns {void}
  */
 export function appendExported(row, opts = {}) {
-  const path = runlistPath(opts.home);
-  mkdirSync(runlistHome(opts.home), { recursive: true, mode: 0o700 });
-  appendFileSync(path, `${JSON.stringify({ ...row, type: 'exported' })}\n`);
-  try { chmodSync(path, 0o600); } catch { /* best-effort perms */ }
+  appendRow('exported', row, opts);
 }
 
 /**
@@ -209,10 +218,7 @@ export function readExported(opts = {}) {
  * @returns {void}
  */
 export function appendLegStart(entry, opts = {}) {
-  const path = runlistPath(opts.home);
-  mkdirSync(runlistHome(opts.home), { recursive: true, mode: 0o700 });
-  appendFileSync(path, `${JSON.stringify({ ...entry, type: 'leg-start' })}\n`);
-  try { chmodSync(path, 0o600); } catch { /* best-effort perms */ }
+  appendRow('leg-start', entry, opts);
 }
 
 /**

@@ -83,3 +83,9 @@ test('A11 jsonOf (try, parse, else null) is defined once, in src/runread.js (mcp
   assert.deepEqual(definers(/^\s*(export\s+)?const jsonOf\b/), { 'src/runread.js': 1 });
   assert.deepEqual(definers(/JSON\.parse\(readFileSync\(p, 'utf8'\)\); \} catch \{ return null; \}/), { 'src/runread.js': 1 });
 });
+
+test('A12 appendExported and appendLegStart write through ONE appendRow in src/runlist.js: no `{ ...x, type: "exported"|"leg-start" }` line of their own', () => {
+  assert.deepEqual(definers(/^\s*function appendRow\b/), { 'src/runlist.js': 1 });
+  assert.deepEqual(definers(/JSON\.stringify\(\{ \.\.\.\w+, type: '(exported|leg-start)' \}\)/), {});
+  assert.deepEqual(definers(/JSON\.stringify\(\{ \.\.\.row, type \}\)/), { 'src/runlist.js': 1 });
+});

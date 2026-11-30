@@ -13,6 +13,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Development
 
+- **One owner per job, A12 (hamr 2026-11-30): `appendExported` and `appendLegStart` write through one `appendRow(type, row)` in `src/runlist.js`; both names stay exported.** The bytes written and the file mode are identical to the old bodies (same rows, two files compared). `appendGreen`/`appendRed` in `src/bridges.js` are NOT merged: they are not one body with a status constant (the green path validates a green record and mints a version, the red path validates an outcome and writes a history row only), so the spec's premise did not hold. No behaviour change.
+
 - **One owner per job, A11 (hamr 2026-11-30): `jsonOf` (read a file, parse it, else null) is exported by `src/runread.js`; `src/mcpuse.js` drops its `readJson` copy.** The other readers named in the spec (`pickrecord.js` also rejects arrays, `authorrun.js` dies) differ and stay. A same-file diff (valid, empty, torn, array, BOM, missing, directory) is identical. No behaviour change.
 
 - **One owner per job, A10 (hamr 2026-11-30): booking a model call is `bookCall` in `src/text.js`, beside `scrubRaw` and `priceOf`.** The `record` closure of six askers (`destpoint.js`, `noteask.js`, `reviewpick.js`, `pagemap.js`, `shapelook.js`, `sheetlook.js`) differed in the label constant alone (two shapes: the attempt read from the closure, or passed in with the raw kept); a token diff of the six bodies proved it before the merge. Same fake replies (priced, unpriced, secret-bearing, huge, multi-byte, with and without thinking status) give the same booked record, raw and `onCall` line from the old closures and the owner (`isDeepStrictEqual`, 180 cases). No behaviour change.
