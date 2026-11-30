@@ -45,7 +45,7 @@ const BROKEN_CONFIG = 'Your settings file (config.json) cannot be read. Fix or r
 /** a job that has a schedule is not given a second one: its schedule is changed from one of its runs (said by the card and by the sign-time check) @param {unknown} job @returns {string} */
 const hasScheduleWords = (job) => `The job "${job}" already has a schedule. Change it with Cancel / modify schedule on one of its runs.`;
 /** the saved copy of a signed job no longer hashes to what was signed (said by the sign-time check and by a start) */
-const COPY_CHANGED = 'The saved copy of this job no longer matches what was signed.';
+const COPY_CHANGED = 'The saved copy of this job no longer matches what was signed. Sign the schedule again with the Sign schedule button.';
 /** what the New job card's Schedule row can sign (a clock or a ticket; a file trigger is set after the first good run) */
 const CARD_TRIGGERS = 'The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run.';
 /** a monthly limit that cannot be read is never guessed @param {unknown} message the config error's own words @returns {string} */
