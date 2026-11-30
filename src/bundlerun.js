@@ -26,8 +26,7 @@ import { askBundle, resolveBundleRef } from './bundleref.js';
 import { rowsForHome, chatLines } from './providerrows.js';
 import { jobSpecHash, oldJobWords } from './job.js';
 import { addWorktree, worktreePath, commitWork } from './worktree.js';
-import { parseJsonl } from './replayio.js';
-import { legsOf } from './legs.js';
+import { legsOf, readSpine } from './legs.js';
 import { isReusableGreen } from './panel/status.js';
 import { startRun, resumeRun } from './userrun.js';
 import { refusalWords } from './refusalwords.js';
@@ -338,7 +337,10 @@ export async function bundleMain(args, {
 
   // 7. history + (on a first green) the blessing — off THIS run's own spine, tolerant of
   // a torn line. No job-end (a $0 refusal, a crash) means no history row, as ever.
-  const events = existsSync(spineFile) ? parseJsonl(spineFile).records : [];
+  /** @type {any[]} */
+  let events = [];
+  // the outcome, spend and blessing below are read from this spine: a damaged line stops here rather than record less than happened
+  try { events = existsSync(spineFile) ? readSpine(spineFile, 'throw').records : []; } catch (/** @type {any} */ e) { err(e.message); return 1; }
   // the LATEST leg's terminal: an earlier leg's job-end on the same file is a row already written for it
   const legs = legsOf(events);
   const je = legs.at(-1)?.jobEnd ?? null;

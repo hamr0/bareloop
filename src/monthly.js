@@ -25,8 +25,7 @@
 import { existsSync } from 'node:fs';
 import { readConfig, configPath, ConfigError } from './config.js';
 import { readRunList, appendRun, appendLegStart, appendRunEvent, isLiveRunner, runIsAlive, isSettled } from './runlist.js';
-import { legsOf } from './legs.js';
-import { parseJsonl } from './replayio.js';
+import { legsOf, readSpine } from './legs.js';
 import { SPEND_RECORD_TYPES, spendProvenance, floorsFromRecords, legSpend, runSpend, chainSpend } from './ledger.js';
 import { findRow } from './providerrows.js';
 import { refusalWords } from './refusalwords.js';
@@ -177,7 +176,7 @@ export function readLegs(opts = {}) {
     if (Number.isNaN(at.getTime()) || !existsSync(row.spine)) { legs.push({ ...base, reservedUsd: heldCap ?? 0 }); continue; }
     /** @type {any[]} */
     let records;
-    try { records = parseJsonl(row.spine).records; } catch { legs.push({ ...base, reservedUsd: heldCap ?? 0 }); continue; }
+    try { records = readSpine(row.spine, 'view').records; } catch { legs.push({ ...base, reservedUsd: heldCap ?? 0 }); continue; }
     // P5-R: a resumed run is ONE spine of several legs and ONE listed row. The month and the Money tab still
     // count each leg on its own date with its own spend (the figures they always read), so a leg resumed in a
     // later month is that month's, never silently folded back into the month the run began in. The claim (the
@@ -409,7 +408,7 @@ export function settleDeadClaims({ home, by, aboveRunid }) {
     if (aboveRunid !== undefined && row.runid === aboveRunid) continue;
     if (!Number.isInteger(row.pid) || isSettled(events, row) || isLiveRunner(/** @type {number} */ (row.pid))) continue;
     let spentUsd = 0;
-    try { spentUsd = legSpend(legsOf(parseJsonl(row.spine).records).at(-1)?.records ?? []).usd; } catch { /* no spine: nothing was recorded spent */ }
+    try { spentUsd = legSpend(legsOf(readSpine(row.spine, 'view').records).at(-1)?.records ?? []).usd; } catch { /* no spine: nothing was recorded spent */ }
     appendRunEvent({ runid: row.runid, type: 'settled', by, reason: 'process gone', spentUsd, spendComplete: false, at: new Date().toISOString(), ...(row.leg === undefined ? {} : { leg: row.leg }) }, { home });
     n += 1;
   }

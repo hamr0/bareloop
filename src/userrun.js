@@ -79,7 +79,6 @@ import { appendRun, appendLegStart, appendRunEvent, isLiveRunner, readRunList, r
 // one owner of where a leg starts and ends; every reader below asks it.
 import { legsOf, parseSpineText, LEG_RESUME, watchdogNotePath, stopFilePath, currentLegView } from './legs.js';
 import { keysForDoor } from './keysfile.js';
-import { parseJsonl } from './replayio.js';
 import { claimRun, monthlyRefusalText, legSpend, chainSpend } from './monthly.js';
 import { ConfigError } from './config.js';
 import { learnAtRunEnd, handedHints, releaseRun } from './learnstore.js';
@@ -2123,8 +2122,11 @@ async function execute(ctx) {
   // ── the read. Facts only: what happened, what it cost, and whether the record is
   // honest. No classification into pass/fail buckets — one run classifies nothing.
   const raw = readFileSync(spineFile, 'utf8');
-  // tolerant: a torn/garbled line is skipped, not a crash (the shipped bundle-run fix, now the one engine read)
-  const allEvents = parseJsonl(spineFile).records;
+  // the same rule as a resume and a door read (`parseSpineText`): a torn tail, or a torn line before a leg marker, is tolerated;
+  // a damaged line anywhere else stops the readout, because the spend and the verdict settled below would be read from less than was recorded
+  const spineRead = parseSpineText(raw);
+  if (spineRead.corrupt) { err(refusalWords('jsonl-read', 'corrupt-line', { file: spineFile, line: spineRead.corrupt.line, message: spineRead.corrupt.message })); throw new ExitSignal(2); }
+  const allEvents = spineRead.records;
   // P5-R: the readout below is about THIS leg — its own rounds, its own halts, its own terminal. A resumed run's
   // earlier legs are on the same file, and reading them here would count their rounds, tokens and halts again
   // (the run's chain-wide figures are the folded ones the lines below already print).

@@ -1174,6 +1174,7 @@
               <div id="ended-block" class="ended-block" data-testid="ended-block" hidden></div>
             </div>
             <div class="run-actions" id="run-actions" data-testid="run-actions" hidden></div>
+            <div class="hint" id="spine-note" data-testid="spine-note" hidden></div>
             <div class="hint" id="result-pointer" data-testid="result-pointer" hidden></div>
             <div class="counters" id="run-counters" data-testid="live-counters"></div>
             <div class="summary-box" id="run-summary" data-testid="run-summary"></div>
@@ -4358,6 +4359,9 @@
     if(!show && resultTabShown()) document.getElementById("tab-run").click();
     btn.hidden = !show;
     resultDetail = show ? detail : null;
+    var sn = document.getElementById("spine-note");
+    sn.textContent = detail.spineNote || "";
+    sn.hidden = !detail.spineNote;
     var ptr = document.getElementById("result-pointer");
     var waiting = show && detail.accept === true && !detail.live;
     ptr.hidden = !waiting;

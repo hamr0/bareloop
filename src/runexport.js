@@ -12,8 +12,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { readRunList, runNumbers, runNameOf, appendExported } from './runlist.js';
 import { sourceNearSpine, signedSpecForRun } from './runfiles.js';
-import { parseJsonl } from './replayio.js';
-import { legsOf, legsWallMs } from './legs.js';
+import { legsOf, legsWallMs, readSpine } from './legs.js';
 import { jobSpecHash } from './job.js';
 import { closeStagesOf } from './plan.js';
 import { readTry } from './reuse.js';
@@ -38,7 +37,7 @@ function parseRunName(name) {
  */
 function readSpineOutcome(spine) {
   if (!existsSync(spine)) return { records: [], outcome: null };
-  const records = parseJsonl(spine).records;
+  const records = readSpine(spine, 'throw').records;
   return { records, outcome: legsOf(records).at(-1)?.outcome ?? null };
 }
 
@@ -54,7 +53,10 @@ const isUrl = (v) => typeof v === 'string' && /^https?:\/\//i.test(v.trim());
  */
 export function checkExportable(row, name) {
   if (typeof row.spine !== 'string' || !existsSync(row.spine)) return { ok: false, why: refusalWords('export-run', 'no-log', { name, where: row.spine ?? 'none recorded' }) };
-  const { records, outcome } = readSpineOutcome(row.spine);
+  /** @type {{ records: any[], outcome: string|null }} */
+  let read;
+  try { read = readSpineOutcome(row.spine); } catch (/** @type {any} */ e) { return { ok: false, why: e.message }; } // a damaged log is not exportable: whether it is green is not known
+  const { records, outcome } = read;
   if (!isReusableGreen(outcome)) return { ok: false, why: refusalWords('export-run', 'not-green', { name, outcome: outcome ?? 'no ending recorded' }) };
   const signed = signedSpecForRun(row, records);
   if (!signed) return { ok: false, why: refusalWords('export-run', 'no-signed-spec', { name }) };

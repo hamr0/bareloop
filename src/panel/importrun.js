@@ -10,7 +10,8 @@
 
 import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { replayOne, parseJsonl } from '../replayio.js';
+import { replayOne } from '../replayio.js';
+import { readSpine } from '../legs.js';
 import { statusFor, isReusableGreen } from './status.js';
 
 /** the most run folders one bundle is searched through (newest first) */
@@ -83,7 +84,7 @@ export function bundleRuns(dir) {
  */
 export function spineStartedAt(spine) {
   try {
-    const first = parseJsonl(spine).records.find((r) => r && r.type === 'job-start' && typeof r.ts === 'string' && Number.isFinite(Date.parse(r.ts)));
+    const first = readSpine(spine, 'view').records.find((r) => r && r.type === 'job-start' && typeof r.ts === 'string' && Number.isFinite(Date.parse(r.ts)));
     if (first) return first.ts;
   } catch { /* falls back to the file's own time */ }
   const s = lst(spine);

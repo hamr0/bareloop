@@ -3,9 +3,10 @@
 // readers they replace over a list of texts written here (blank lines, whitespace, torn tail, torn middle).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseJsonl } from '../src/replayio.js';
 import { readSpine, readJsonl, parseSpineText } from '../src/legs.js';
 import { refusalWords } from '../src/refusalwords.js';
@@ -60,6 +61,14 @@ test('B1 readSpine(throw): a torn tail and a torn line before a leg-resume are t
   const f = put(TEXTS.tornMiddle);
   assert.throws(() => readSpine(f, 'throw'), (e) => e.message.includes(f) && e.message.includes('line 2'));
   assert.equal(readSpine(f, 'view').corrupt?.line, 2);
+});
+
+test('B1 guard: no file in src/ reads a spine through parseJsonl; a spine is read by readSpine', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const walk = (/** @type {string} */ d, /** @type {string[]} */ out = []) => { for (const e of readdirSync(d)) { const p = join(d, e); if (statSync(p).isDirectory()) walk(p, out); else if (p.endsWith('.js')) out.push(p); } return out; };
+  const hits = walk(join(root, 'src')).flatMap((f) => readFileSync(f, 'utf8').split('\n').map((l, i) => ({ f: relative(root, f), l, n: i + 1 }))
+    .filter(({ l }) => /parseJsonl\([^)]*spine/i.test(l) && !l.trim().startsWith('//') && !l.trim().startsWith('*')).map(({ f: ff, n: nn }) => `${ff}:${nn}`));
+  assert.deepEqual(hits, []);
 });
 
 test.after(() => rmSync(dir, { recursive: true, force: true }));

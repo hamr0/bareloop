@@ -757,6 +757,7 @@ export const REFUSAL_WORDS = {
   'resume-refused/torn-tail': (f) => `--resume: ignoring a truncated final line in ${f.file} (a kill mid-append — the expected shape)`,
   'resume-refused/torn-line': (f) => `--resume: ignoring a truncated line ${f.line} in ${f.file} (a kill mid-append, left isolated by the next leg's marker)`,
   'jsonl-read/corrupt-line': (f) => `${f.file} is damaged at line ${f.line} (${f.message}). bareloop stops here because it would count less than was recorded. Repair or remove that line, then try again.`,
+  'jsonl-read/view-note': (f) => `${f.skipped} line${f.skipped === 1 ? '' : 's'} of this run's record could not be read and ${f.skipped === 1 ? 'is' : 'are'} left out of what is shown here.`,
   'resume-refused/corrupt': (f) => `--resume: ${f.file} is corrupt at line ${f.line} (${f.message}) — a reconstruction from a damaged log would invent a history`,
   'resume-refused/still-alive': (f) => `--resume: pid ${f.pid} from ${f.file} is still alive (a bareloop runner). Two processes on one patient is unrecoverable — stop it first.`,
   'resume-refused/no-job-start': (f) => `--resume: ${f.file} carries no job-start — that is not a bareloop run's spine`,

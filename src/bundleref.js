@@ -7,8 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { askRequired } from './prompts.js';
 
 import { readRunList, readExported, runNumbers, runNameOf, runIsAlive } from './runlist.js';
-import { parseJsonl } from './replayio.js';
-import { legsOf } from './legs.js';
+import { legsOf, readSpine } from './legs.js';
 import { readResume, checkpointAgeGate, CHECKPOINT_OUTCOMES } from './reuse.js';
 import { refusalWords } from './refusalwords.js';
 import { isDir } from './bridges.js';
@@ -91,7 +90,7 @@ export function listResumableBundleRuns(opts = {}) {
     if (runIsAlive(row)) continue;
     const bundleDir = dirname(dirname(dirname(row.spine))); // <bundle>/runs/<runid>/spine.jsonl
     if (!isDir(bundleDir)) continue;
-    const records = parseJsonl(row.spine).records;
+    const records = readSpine(row.spine, 'view').records;
     const dead = readResume(records, { direct: true, resumableOutcomes: CHECKPOINT_OUTCOMES });
     if (!dead.started || dead.greened || dead.ended || !dead.restart) continue;
     if (!checkpointAgeGate(records).ok) continue;

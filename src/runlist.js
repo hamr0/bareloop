@@ -36,6 +36,7 @@ import {
   join, dirname, basename, resolve,
 } from 'node:path';
 import { parseJsonl, isSidecarByName, looksLikeSpine, resolveSiblings } from './replayio.js';
+import { readSpine } from './legs.js';
 
 /**
  * `~/.config/bareloop` (or the injected override) — the one home directory
@@ -459,7 +460,7 @@ export function backfillRuns(dir, opts = {}) {
     if (knownPaths.has(resolvedPath)) { alreadyListed += 1; continue; }
     let parsed;
     try {
-      parsed = parseJsonl(spinePath);
+      parsed = readSpine(spinePath, 'view');
     } catch {
       skipped += 1;
       continue;

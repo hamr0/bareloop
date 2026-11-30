@@ -50,7 +50,7 @@ import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
 } from '../replayio.js';
 import { summarizeForAllLine, auditWindowsOf, replayRun } from '../replay.js';
-import { legsOf, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
+import { legsOf, readSpine, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
 import { chainSpend } from '../ledger.js';
 import { runBehaviour, writesBlocked } from '../behaviour.js';
 import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, floorsFromRecords } from '../ledger.js';
@@ -986,7 +986,7 @@ function summarizeRow(row, nowMs = Date.now(), removals = undefined, events = []
   let rawRecords;
   try {
     summary = replayOne(row.spine, { skipAudit: true });
-    rawRecords = parseJsonl(row.spine).records;
+    rawRecords = readSpine(row.spine, 'view').records;
   } catch (e) {
     return {
       runid: row.runid, job: row.job, at: row.at, via: row.via, fileMissing: false, readError: String(/** @type {Error} */ (e).message),
@@ -1065,7 +1065,7 @@ export function getResumeContext(runid, opts = {}) {
   const { rows } = readRunList(opts);
   const row = rows.find((r) => r && r.runid === runid);
   if (!row || !existsSync(row.spine)) return null;
-  return { row, plan: resumePlanFor(row, parseJsonl(row.spine).records) };
+  return { row, plan: resumePlanFor(row, readSpine(row.spine, 'view').records) };
 }
 
 /**
@@ -1265,7 +1265,7 @@ function scheduleDetailFor(job, rows, nos, opts) {
     for (const r of rows) if (r && r.job === job && (newest === null || atMs(r) >= atMs(newest))) newest = r;
     let waitingRunNo = null;
     if (newest && existsSync(newest.spine) && door.readSchedule(job) && !runIsAlive(newest)) {
-      const records = parseJsonl(newest.spine).records;
+      const records = readSpine(newest.spine, 'view').records;
       if (doorWaiting(records)) waitingRunNo = nos.get(newest.runid) ?? null;
     }
     return door.view(job, { waitingRunNo });
@@ -1292,7 +1292,7 @@ export function getAcceptContext(runid, opts = {}) {
   const row = findRunRow(runid, opts);
   if (!row || row.via === 'import') return null;
   if (!existsSync(row.spine)) return { row, live: runIsAlive(row), waiting: false, specPath: null, specHash: null };
-  const records = parseJsonl(row.spine).records;
+  const records = readSpine(row.spine, 'view').records;
   const signed = signedSpecForRun(row, records);
   return { row, live: runIsAlive(row), waiting: doorWaiting(records), specPath: signed ? signed.specPath : null, specHash: signed ? signed.specHash : null };
 }
@@ -1791,7 +1791,7 @@ export function getJobGrid(runid, opts = {}) {
 function rowReadTicket(row) {
   if (Number.isInteger(row.ticket)) return true;
   if (!existsSync(row.spine)) return false;
-  try { return ticketOfStart(parseJsonl(row.spine).records.findLast((/** @type {any} */ r) => r && r.type === 'job-start')) !== null; } catch { return false; }
+  try { return ticketOfStart(readSpine(row.spine, 'view').records.findLast((/** @type {any} */ r) => r && r.type === 'job-start')) !== null; } catch { return false; }
 }
 
 /**
@@ -1807,7 +1807,7 @@ function ticketGridOfJob(job, list, opts) {
     const e = summarizeRow(r, nowMs, removals, list.events);
     /** @type {any[]|null} */
     let records = null;
-    if (existsSync(r.spine)) { try { records = parseJsonl(r.spine).records; } catch { records = null; } }
+    if (existsSync(r.spine)) { try { records = readSpine(r.spine, 'view').records; } catch { records = null; } }
     const startRec = records ? records.findLast((/** @type {any} */ x) => x && x.type === 'job-start') : null;
     const t = records ? ticketOfStart(startRec) : null;
     const rc = records ? readChecks(records, null, { spec: resolveSpecForRow(r) }) : null;
@@ -1867,7 +1867,7 @@ export function skippedRunOf(job, number, opts = {}) {
 export function getRunResult(runid, /** @type {{ home?: string, sessionsRoot?: string }} */ opts = {}) {
   const row = findRunRow(runid, opts);
   if (!row || row.via === 'import' || !existsSync(row.spine)) return null;
-  const records = parseJsonl(row.spine).records;
+  const records = readSpine(row.spine, 'view').records;
   const spec = resolveSpecForRow(row);
   const kind = resultKindOf(row, records, spec);
   if (kind === 'generic') return genericResultOf(runid, row, records, spec, opts);
@@ -2034,7 +2034,7 @@ const DOWNLOAD_TYPES = { '.json': 'application/json', '.md': 'text/plain', '.txt
 export function getRunDownload(runid, index, opts = {}, view = false) {
   const row = findRunRow(runid, opts);
   if (!row || row.via === 'import' || !existsSync(row.spine)) return { ok: false, code: 404, error: refusalWords('panel-reply', 'no-such-run', {}) };
-  const delivered = readOutput(parseJsonl(row.spine).records, null)?.delivered ?? [];
+  const delivered = readOutput(readSpine(row.spine, 'view').records, null)?.delivered ?? [];
   const i = typeof index === 'string' && /^\d{1,6}$/.test(index) ? Number(index) : -1;
   if (i < 0 || i >= delivered.length) return { ok: false, code: 404, error: refusalWords('panel-reply', 'no-such-file', {}) };
   const got = fileState(delivered[i]);
@@ -2159,7 +2159,8 @@ function getRunDetailBody(runid, opts) {
   // "unknown" even though the SAME run's Run-tab tools/cache summary and
   // Audit tab (both driven through `resolveAuditPathsForRow` already) can
   // see the during-run sidecar just fine.
-  const rawSpineRecords = parseJsonl(row.spine).records;
+  const rawSpine = readSpine(row.spine, 'view');
+  const rawSpineRecords = rawSpine.records;
   const auditPaths = resolveAuditPathsForRow(row, rawSpineRecords);
   const summary = replayOne(row.spine, { auditPathOverride: auditPaths.length > 0 ? auditPaths : null });
   const timelineKind = summary.timelineKind;
@@ -2411,6 +2412,8 @@ function getRunDetailBody(runid, opts) {
     at: row.at,
     via: row.via,
     skipped: summary.skipped,
+    // one plain note when a line of the run's record could not be read: the page shows what it can read, never an empty page (B1)
+    spineNote: rawSpine.skipped > 0 ? refusalWords('jsonl-read', 'view-note', { skipped: rawSpine.skipped }) : null,
     // item 7 (2026-09-25), corrected item 2 (2026-09-25): the Run summary's
     // tools/cache rows. `behaviour` is {@link scopedBehaviour} — the SAME
     // gate-audit rows the Audit tab now shows (this run's own job-start..
@@ -2772,7 +2775,7 @@ export function getRunAudit(runid, opts = {}) {
       runid, rows: [], raw: '', empty: true, reason: 'no-sidecar',
     };
   }
-  const { records: spineRecords, skipped: spineSkipped } = parseJsonl(row.spine);
+  const { records: spineRecords, skipped: spineSkipped } = readSpine(row.spine, 'view');
   // {@link resolveAuditPathsForRow} needs `spineRecords` (to know whether this
   // run has reached `job-end` yet) before it can decide whether the LIVE
   // during-run fallback is even worth trying — so the spine is parsed once,
@@ -2931,7 +2934,7 @@ export function getRunRounds(runid, query = {}, opts = {}) {
   };
   const stepLabel = partDisplayLabel(part);
 
-  const { records: spineRecords } = parseJsonl(row.spine);
+  const { records: spineRecords } = readSpine(row.spine, 'view');
   const roundOf = makeRoundLookup(spineRecords);
   const roundRecordsInWindow = spineRecords
     .filter((r) => r && SPEND_RECORD_TYPES.includes(r.type) && typeof r.seq === 'number' && r.seq > window.startSeq && r.seq <= window.endSeq)
@@ -3003,7 +3006,7 @@ function stepRoundsPage(runid, row, part, q, opts) {
   const lo = windows[0].startSeq;
   const hi = windows[windows.length - 1].endSeq;
   const tryOfSeq = (/** @type {number} */ seq) => windows.find((w) => seq > w.startSeq && seq <= w.endSeq)?.n ?? windows[windows.length - 1].n;
-  const { records: spineRecords } = parseJsonl(row.spine);
+  const { records: spineRecords } = readSpine(row.spine, 'view');
   const roundOf = makeRoundLookup(spineRecords);
   const spend = spineRecords
     .filter((/** @type {any} */ r) => r && SPEND_RECORD_TYPES.includes(r.type) && typeof r.seq === 'number' && r.seq > lo && r.seq <= hi)
@@ -3796,7 +3799,7 @@ function withThinkingRow(body, runid, opts) {
   let recorded = false;
   try {
     const row = findRunRow(runid, opts);
-    recorded = !!row && existsSync(row.spine) && parseJsonl(row.spine).records.some((/** @type {any} */ r) => r?.type === 'thinking-decision');
+    recorded = !!row && existsSync(row.spine) && readSpine(row.spine, 'view').records.some((/** @type {any} */ r) => r?.type === 'thinking-decision');
   } catch { /* an unreadable spine has no records: the row reads — */ }
   return { ...rest, thinking: thinkingJobText(thinkingTick === true, recorded) };
 }
@@ -3830,7 +3833,7 @@ function getRunJobBody(runid, opts) {
   let jobStart = null;
   if (existsSync(row.spine)) {
     try {
-      const { records } = parseJsonl(row.spine);
+      const { records } = readSpine(row.spine, 'view');
       jobStart = records.find((r) => r && typeof r === 'object' && r.type === 'job-start') ?? null;
     } catch { jobStart = null; }
   }
@@ -3849,7 +3852,7 @@ function getRunJobBody(runid, opts) {
   // the Signed row: the run's FIRST job-start, local time (P7)
   let firstStart = null;
   if (existsSync(row.spine)) {
-    try { firstStart = parseJsonl(row.spine).records.find((r) => r && typeof r === 'object' && r.type === 'job-start') ?? null; } catch { firstStart = null; }
+    try { firstStart = readSpine(row.spine, 'view').records.find((r) => r && typeof r === 'object' && r.type === 'job-start') ?? null; } catch { firstStart = null; }
   }
   // the check list's rows as the drafting ended, from the run's own session folder (none for a CLI or imported run: the plan then names a row from its key)
   const ledgerOf = () => { const dir = sessionDirForRow(row, opts); return dir ? readDraftLedger(dir) : null; };
@@ -4045,7 +4048,7 @@ export function trackRecordFor(key, opts = {}) {
   for (const row of rows) {
     if (!row || !existsSync(row.spine)) continue;
     let records;
-    try { records = parseJsonl(row.spine).records; } catch { continue; }
+    try { records = readSpine(row.spine, 'view').records; } catch { continue; }
     const legs = legsOf(records);
     const signed = signedSpecForRun(row, records);
     if (!signed || workflowKey(signed.spec) !== key) continue;
@@ -4114,7 +4117,7 @@ export function getStartFrom(runid, opts = {}) {
   // R9 (9b.2): so does a run refused before its first step (a refused run-start fetch, a locked-token look): it has no log either, and its session kept the signed job the same way
   const skipped = neverRanPlan(events, row);
   if (!existsSync(row.spine) && !skipped) return { ok: false, error: refusalWords('reuse-refused', 'no-log', {}) };
-  const records = skipped ? [] : parseJsonl(row.spine).records;
+  const records = skipped ? [] : readSpine(row.spine, 'view').records;
   const signed = skipped ? skippedSignedSpec(row) : signedSpecForRun(row, records);
   if (!signed) return { ok: false, error: refusalWords('reuse-refused', 'no-signed-job', {}) };
   const near = sourceNearSpine(row.spine);
@@ -4203,7 +4206,7 @@ export function jobRunsOf(job, opts = {}) {
     const row = rows[i];
     if (!row || row.job !== job || !existsSync(row.spine)) continue;
     let records;
-    try { records = parseJsonl(row.spine).records; } catch { continue; }
+    try { records = readSpine(row.spine, 'view').records; } catch { continue; }
     const outcome = legsOf(records).at(-1)?.outcome ?? null;
     // T D.2: a scheduled run's green is HELD until accepted, so it is not a good run for the schedule gate either
     out.push({
@@ -4233,7 +4236,7 @@ export function listReuseJobs(opts = {}) {
     const row = rows[i];
     if (!row || !existsSync(row.spine)) continue;
     let records;
-    try { records = parseJsonl(row.spine).records; } catch { continue; }
+    try { records = readSpine(row.spine, 'view').records; } catch { continue; }
     const outcome = legsOf(records).at(-1)?.outcome ?? null;
     // a real green or an already-green (hamr 2026-10-15: if it is already fixed and nothing is to be done, it is green and can be reused)
     if (!isReusableGreen(outcome)) continue;
