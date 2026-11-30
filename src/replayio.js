@@ -27,6 +27,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { replayRun, summarizeForAllLine } from './replay.js';
+import { readJsonl } from './legs.js';
 
 /**
  * Parse one JSONL file into records, tolerant of a malformed line (counted
@@ -36,19 +37,7 @@ import { replayRun, summarizeForAllLine } from './replay.js';
  * @returns {{records: any[], skipped: number}}
  */
 export function parseJsonl(file) {
-  const raw = readFileSync(file, 'utf8');
-  const lines = raw.split('\n').filter((l) => l.trim() !== '');
-  /** @type {any[]} */
-  const records = [];
-  let skipped = 0;
-  for (const line of lines) {
-    try {
-      records.push(JSON.parse(line));
-    } catch {
-      skipped += 1;
-    }
-  }
-  return { records, skipped };
+  return readJsonl(file, 'skip');
 }
 
 /**

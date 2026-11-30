@@ -5,12 +5,15 @@
 // `legsOf` and never re-derives a boundary on its own — two spellings of one boundary is how a
 // money figure counts leg 1 twice.
 //
-// Pure: no imports, no file IO. The text-level torn-line rule lives in `parseSpineText` below, beside
-// the boundary rule it depends on (a torn line is tolerated exactly where the writer leaves one).
+// Pure but for the two file readers at the bottom of the parsing half (`readSpine`, `readJsonl`): the ONE place a
+// spine, or any append-only JSONL book, is read from disk, with the bad-line policy stated by the caller. The
+// text-level torn-line rule lives in `parseSpineText` below, beside the boundary rule it depends on (a torn
+// line is tolerated exactly where the writer leaves one).
 //
 // A spine with NO marker (every run written before P5-R, and every run nobody resumed) is ONE leg:
 // `legsOf` over it returns that file's records, unchanged.
 
+import { readFileSync } from 'node:fs';
 import { refusalWords } from './refusalwords.js';
 
 /** The marker record's `type`. */
@@ -183,8 +186,8 @@ export function legsWallMs(legs) {
  * record), are tolerated and named. An unparseable line anywhere else is `corrupt`: a reconstruction from
  * it would invent a history.
  * @param {string} raw
- * @returns {{ records: any[], tolerated: {line: number, why: 'tail'|'before-leg-resume'}[], corrupt: {line: number, message: string}|null }}
- *   `line` is 1-based. Only the FIRST corrupt line is reported.
+ * @returns {{ records: any[], tolerated: {line: number, why: 'tail'|'before-leg-resume'}[], corrupt: {line: number, message: string}|null, skipped: number }}
+ *   `line` is 1-based. Only the FIRST corrupt line is reported; `skipped` counts EVERY line that did not parse (tolerated or corrupt).
  */
 export function parseSpineText(raw) {
   const lines = String(raw).split('\n');
@@ -194,6 +197,7 @@ export function parseSpineText(raw) {
   const tolerated = [];
   /** @type {{line: number, message: string}|null} */
   let corrupt = null;
+  let skipped = 0;
   const BAD = Symbol('torn');
   /** @type {any[]} undefined = blank line, BAD = unparseable */
   const parsed = lines.map((l) => {
@@ -209,6 +213,7 @@ export function parseSpineText(raw) {
     const p = parsed[i];
     if (p === undefined) return;
     if (p !== BAD) { records.push(p); return; }
+    skipped += 1;
     if (i >= lines.length - 2) { tolerated.push({ line: i + 1, why: 'tail' }); return; }
     // EXACTLY one torn line directly before a marker: the shape a resume leaves. Two in a row is not that
     // shape — the first of them has a corrupt line (not a marker) after it, and is reported.
@@ -220,7 +225,49 @@ export function parseSpineText(raw) {
       corrupt = { line: i + 1, message };
     }
   });
-  return { records, tolerated, corrupt };
+  return { records, tolerated, corrupt, skipped };
+}
+
+/**
+ * ONE reader of a spine FILE. The caller says what a damaged line means to it (never a default):
+ * - `'view'`: a screen or readout. It shows every line that parses and reports the rest (`skipped`, `corrupt`) so
+ *   the page can say, in one plain note, that a line could not be read. One bad middle line never makes the
+ *   whole run unreadable.
+ * - `'throw'`: a book that feeds money, a cap or a verdict. A torn tail (a kill mid-append) is tolerated as
+ *   {@link parseSpineText} defines it; a damaged line anywhere else throws with the file and the line, because
+ *   reading less than was recorded under-counts what was spent.
+ * @param {string} file
+ * @param {'view'|'throw'} policy
+ * @returns {{ records: any[], tolerated: {line: number, why: 'tail'|'before-leg-resume'}[], corrupt: {line: number, message: string}|null, skipped: number }}
+ */
+export function readSpine(file, policy) {
+  const parsed = parseSpineText(readFileSync(file, 'utf8'));
+  if (policy === 'throw' && parsed.corrupt) throw new Error(refusalWords('jsonl-read', 'corrupt-line', { file, line: parsed.corrupt.line, message: parsed.corrupt.message }));
+  return parsed;
+}
+
+/**
+ * ONE reader of an append-only JSONL file that is not a spine (a ledger, a store, a gate audit). The caller
+ * states the policy, never a default: `'throw'` for a book whose lines feed money, a cap or a verdict (a damaged
+ * line stops the read, naming the file and the line); `'skip'` for an advisory store (a damaged line is left
+ * out and COUNTED in `skipped`, never silently). Blank lines are nothing under both.
+ * @param {string} file
+ * @param {'throw'|'skip'} policy
+ * @returns {{ records: any[], skipped: number }}
+ */
+export function readJsonl(file, policy) {
+  const lines = readFileSync(file, 'utf8').split('\n');
+  /** @type {any[]} */
+  const records = [];
+  let skipped = 0;
+  lines.forEach((line, i) => {
+    if (line.trim() === '') return;
+    try { records.push(JSON.parse(line)); } catch (/** @type {any} */ e) {
+      if (policy === 'throw') throw new Error(refusalWords('jsonl-read', 'corrupt-line', { file, line: i + 1, message: e.message }));
+      skipped += 1;
+    }
+  });
+  return { records, skipped };
 }
 
 /**

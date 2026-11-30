@@ -19,11 +19,11 @@
 //   in N2: a request-red is a job-validation red today, so the job never runs.
 //   It goes live when in-loop admission lands (2b deferral).
 
-import { readFileSync, appendFileSync, existsSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import { HITL_PAUSE, HITL_DECISION_RED } from './declaredclose.js';
-import { legsOf } from './legs.js';
+import { legsOf, readJsonl } from './legs.js';
 
 /** severity order, worst-first (the fold's display order; frequency ranks within) */
 export const LEDGER_CLASSES = Object.freeze([
@@ -369,20 +369,6 @@ export function ledgerDeltas(fold, occurrences) {
   return rows;
 }
 
-/** @param {string} file @returns {any[]} */
-function readJsonl(file) {
-  const rows = [];
-  const lines = readFileSync(file, 'utf8').split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    if (!lines[i].trim()) continue;
-    try { rows.push(JSON.parse(lines[i])); } catch {
-      // corruption in a derived file is never papered over — rebuild from spines
-      throw new Error(`${file} line ${i + 1}: malformed JSONL`);
-    }
-  }
-  return rows;
-}
-
 /**
  * The collector: read the ledger, classify the FULL spine corpus, append the
  * deltas (spine conventions: type first, ts stamped last, seq continuing
@@ -393,8 +379,8 @@ function readJsonl(file) {
  * @returns {{appended: object[], fold: Record<string, FoldEntry>}}
  */
 export function updateLedger({ ledgerFile, spineFiles }) {
-  const rows = existsSync(ledgerFile) ? readJsonl(ledgerFile) : [];
-  const occurrences = spineFiles.flatMap((f) => classifyIncidents(readJsonl(f), { spine: basename(f).replace(/\.jsonl$/, '') }));
+  const rows = existsSync(ledgerFile) ? readJsonl(ledgerFile, 'throw').records : [];
+  const occurrences = spineFiles.flatMap((f) => classifyIncidents(readJsonl(f, 'throw').records, { spine: basename(f).replace(/\.jsonl$/, '') }));
   const deltas = ledgerDeltas(foldLedger(rows), occurrences);
   let seq = rows.reduce((m, r) => Math.max(m, r.seq ?? 0), 0);
   const appended = deltas.map((row) => {
