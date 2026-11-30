@@ -177,7 +177,7 @@ test('endedFor: the table — every outcome maps to its fixed reason, next line 
   }
 
   const died = endedFor({ outcome: null, stopReason: null, spentUsd: null, budgetUsd: 8 }, { died: true, lastThing: 'a scout model call at 2026-10-01 10:02' }, { resume: ok });
-  assert.match(died.reason, /^Stopped with no ending recorded \(last thing it did: a scout model call at 2026-10-01 10:02\)\.$/);
+  assert.match(died.reason, /^died — no ending was recorded \(killed, crashed, or the machine slept\)\. Last thing it did: a scout model call at 2026-10-01 10:02\.$/);
   assert.deepEqual(died.actions, [{ id: 'resume', label: 'Resume' }, { id: 'reuse', label: 'Reuse workflow' }], 'died: Resume, Reuse workflow');
 
   // never a button the engine would refuse
@@ -264,7 +264,7 @@ test('getRunDetail: a green run reads "Goal met." with no Resume; a died run rea
   makeRun(home, { runid: 'died1', jobEnd: false });
   const d = getRunDetail('died1', { home });
   assert.equal(d.glyph, '?', 'died is never [✗]');
-  assert.match(d.ended.reason, /^Stopped with no ending recorded \(last thing it did: .+\)\.$/);
+  assert.match(d.ended.reason, /^died — no ending was recorded \(killed, crashed, or the machine slept\)\. Last thing it did: .+\.$/);
   assert.deepEqual(d.ended.actions, [{ id: 'resume', label: 'Resume' }, { id: 'reuse', label: 'Reuse workflow' }]);
 });
 

@@ -11,6 +11,8 @@
 // A spine with NO marker (every run written before P5-R, and every run nobody resumed) is ONE leg:
 // `legsOf` over it returns that file's records, unchanged.
 
+import { refusalWords } from './refusalwords.js';
+
 /** The marker record's `type`. */
 export const LEG_RESUME = 'leg-resume';
 
@@ -267,9 +269,9 @@ export function capKindOf(o) {
 export const END_WORDS = Object.freeze({
   'capped-money': 'money cap',
   'capped-time': 'time cap',
-  stopped: 'you stopped it',
-  provider: 'the model provider failed',
-  'check-timeout': 'tests did not finish',
+  stopped: refusalWords('leg-stop', 'you-stopped', {}),
+  provider: refusalWords('run-line', 'provider-failed', {}),
+  'check-timeout': refusalWords('leg-stop', 'tests', {}),
   stalled: 'step stalled',
   died: 'died',
 });

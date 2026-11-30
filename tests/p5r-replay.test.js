@@ -139,7 +139,7 @@ test('F405: a step ending escalated on its own `stopped` escalation reads stoppe
   ];
   const word = (s) => partStatusFor({ kind: 'step', outcome: s.outcome, stopReason: s.stopReason }).word;
   const stopped = replayRun(run({ category: 'stopped' }), [], { runId: 'r1' }).steps.filter((x) => x.id === 's1');
-  assert.equal(stopped[0].stopReason, 'you stopped it');
+  assert.equal(stopped[0].stopReason, 'you pressed Stop');
   assert.equal(word(stopped[0]), 'stopped');
   assert.equal(stopped[1].continued, true);
   assert.equal(stopped[1].tryNumber, 1);

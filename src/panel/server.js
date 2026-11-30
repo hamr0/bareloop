@@ -584,7 +584,7 @@ function endedBase(summary, death, o) {
 
   if (death.died) {
     return {
-      reason: refusalWords('run-ended', 'died', { last: death.lastThing }),
+      reason: refusalWords('run-died', 'why', { lastThing: death.lastThing }),
       ...resumeOr('Resume.'),
       line: withResume(refusalWords('run-line', 'no-ending', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
@@ -679,7 +679,7 @@ function endedBase(summary, death, o) {
     return {
       reason: refusalWords('run-ended', 'you-stopped', {}),
       ...resumeOr('Resume.'),
-      line: withResume(refusalWords('run-line', 'you-pressed-stop', {}), resumeOk),
+      line: withResume(refusalWords('leg-stop', 'you-stopped', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }
@@ -688,7 +688,7 @@ function endedBase(summary, death, o) {
     return {
       reason: checkTimeoutWords(esc?.limitMs),
       ...resumeOr('Resume.'),
-      line: withResume(refusalWords('run-line', 'tests-unfinished', {}), resumeOk),
+      line: withResume(refusalWords('leg-stop', 'tests', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
     };
   }

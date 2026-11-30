@@ -176,7 +176,7 @@ test('P5-R legDividersFor: the "after" words are fixed sentences; a leg that has
   assert.equal(text('wall-halt'), 'stopped: time cap reached');
   assert.equal(text('provider-red'), 'stopped: the model provider failed');
   assert.equal(text('step-stalled'), 'stopped: a step stopped making progress');
-  assert.equal(text('stopped'), 'stopped: you stopped it');
+  assert.equal(text('stopped'), 'stopped: you pressed Stop');
   assert.equal(text('died'), 'stopped: no ending was recorded');
   assert.equal(text('weird-outcome'), 'stopped: weird-outcome');
   assert.equal(legDividersFor(rec('cap-halt'), [{ leg: 1 }])[0].beforePart, 1, 'no part in the new leg yet: the divider closes the list');

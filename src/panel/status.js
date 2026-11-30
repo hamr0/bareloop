@@ -97,7 +97,7 @@ export function statusFor(o) {
  *   drafting, green/satisfied/already-green outcome, or a part that simply happened (scout/plan/replan/judge) -> passed
  *   the live part (`live`: last part of a running run, no outcome, no `stopReason`) -> running
  *   a part its leg's halt (or the run's cap) cut off (`stopReason`) and that did not pass: 'money cap' / 'time cap' -> capped (on ANY outcome, a fix
- *     piece ends `red`, a step `escalated`), 'you stopped it' -> stopped (on an `escalated` step), 'died' -> died
+ *     piece ends `red`, a step `escalated`), 'you pressed Stop' -> stopped (on an `escalated` step), 'died' -> died
  *   a red outcome -> its run-outcome word (failed; a cap/stop outcome keeps capped/stopped)
  *   no outcome, a `stopReason`: provider failed, step stalled, a raw outcome -> failed
  * @param {{kind?: string, outcome?: string|null, stopReason?: string|null}} part

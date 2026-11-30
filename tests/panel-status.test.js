@@ -223,7 +223,7 @@ test('C8: the right-side header reads `[sign] job (run-N) │ **word** — reaso
 test('2026-10-07: a STOPPED run wears [■] on the table, the run card, the header, the summary box, the map and the step card — failed keeps [✗], capped wears [■], died keeps [?]', () => {
   assert.equal(statusFor({ outcome: 'stopped' }).sign, '■');
   assert.equal(glyphForOutcome('stopped'), '■');
-  assert.equal(partStatusFor({ kind: 'step', outcome: null, stopReason: 'you stopped it' }).sign, '■');
+  assert.equal(partStatusFor({ kind: 'step', outcome: null, stopReason: 'you pressed Stop' }).sign, '■');
   assert.equal(statusFor({ outcome: 'plan-red' }).sign, '✗');
   assert.equal(statusFor({ outcome: 'cap-halt' }).sign, '■'); // capped wears the stop sign too (hamr 2026-11-24)
   assert.equal(statusFor({ outcome: null, died: true }).sign, '?');
@@ -232,7 +232,7 @@ test('2026-10-07: a STOPPED run wears [■] on the table, the run card, the head
   const h = headerHarness();
   h.setRunHeader('■', 'j (run-1)', '');
   assert.equal(h.els['active-wf-dot'].className, 'dot stopped'); // header
-  // RULED 2026-10-15 (supersedes 2026-10-08 red): stopped [■] is GREY, the same grey as [·]: you stopped it, it did not fail
+  // RULED 2026-10-15 (supersedes 2026-10-08 red): stopped [■] is GREY, the same grey as [·]: you pressed Stop, it did not fail
   assert.match(PAGE, /\.dot\.stopped::before\{content:"\[■\]";color:var\(--grey-dot\);\}/);
   assert.match(PAGE, /\.dot::before\{content:"\[·\]";color:var\(--grey-dot\);\}/, 'the [·] grey it matches');
   assert.doesNotMatch(PAGE, /\.dot\.stopped[^{]*\{[^}]*var\(--red\)/);
@@ -249,7 +249,7 @@ test('2026-10-07: a STOPPED run wears [■] on the table, the run card, the head
   const body = PAGE.slice(start, PAGE.indexOf('function renderStepMap('));
   // eslint-disable-next-line no-new-func
   const g = new Function(`${body}\nreturn { buildOrderedBoxes, buildStepMapHTML };`)();
-  const parts = [{ kind: 'step', label: 'a', occurrence: 1, outcome: null, stopReason: 'you stopped it', attempts: [], status: partStatusFor({ stopReason: 'you stopped it' }) }];
+  const parts = [{ kind: 'step', label: 'a', occurrence: 1, outcome: null, stopReason: 'you pressed Stop', attempts: [], status: partStatusFor({ stopReason: 'you pressed Stop' }) }];
   assert.match(g.buildStepMapHTML(g.buildOrderedBoxes(parts)), /title="\[■\] stopped"/);
 });
 
@@ -350,7 +350,7 @@ test('2026-10-07: a part wears `[sign] word` from the ONE table — never the ra
     [{ kind: 'step', outcome: 'step-red' }, 'failed'],
     [{ kind: 'step', outcome: null, stopReason: 'money cap' }, 'capped'],
     [{ kind: 'step', outcome: null, stopReason: 'time cap' }, 'capped'],
-    [{ kind: 'step', outcome: null, stopReason: 'you stopped it' }, 'stopped'],
+    [{ kind: 'step', outcome: null, stopReason: 'you pressed Stop' }, 'stopped'],
     [{ kind: 'step', outcome: null, stopReason: 'died' }, 'died'],
     [{ kind: 'step', outcome: null, stopReason: 'the model provider failed' }, 'failed'],
     [{ kind: 'step', outcome: null, stopReason: 'step stalled' }, 'failed'],

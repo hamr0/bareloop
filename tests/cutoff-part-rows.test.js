@@ -76,7 +76,7 @@ test('a scout the person stopped is its own leg-1 row: stopped, 1 call, its cost
   assert.deepEqual(scouts.map((p) => p.leg), [1, 2]);
   assert.equal(scouts[0].rounds, 1);
   assert.equal(scouts[0].spentUsd, 0.0004);
-  assert.equal(scouts[0].stopReason, 'you stopped it');
+  assert.equal(scouts[0].stopReason, 'you pressed Stop');
   assert.equal(partStatusFor(scouts[0]).key, 'stopped');
   assert.equal(scouts[1].rounds, 3);
   assert.equal(scouts[1].stopReason, undefined, 'the last piece ended on its own, nothing cut it');
