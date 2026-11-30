@@ -34,7 +34,7 @@
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { isObj, isNonEmptyString, sweepNestedQuantifiers } from './validate.js';
+import { isObj, isNonEmptyString, sweepNestedQuantifiers, makeRed } from './validate.js';
 import { TOOL_MENU, LOCKED_TOOLS, VERDICT_TYPES } from './job.js';
 import { closeStagesOf } from './plan.js';
 // the three doors, in their ONE spelling. A second copy of "what a person may
@@ -186,8 +186,7 @@ function nullableString(o, key, at, red) {
 export function validateBridge(input) {
   /** @type {Red[]} */
   const reds = [];
-  /** @type {(code: string, path: string, detail?: string) => void} */
-  const red = (code, path, detail) => { reds.push(detail ? { code, path, detail } : { code, path }); };
+  const red = makeRed(reds);
 
   let b = input;
   if (typeof b === 'string') {
@@ -407,8 +406,7 @@ function validateGreenRecord(record, red) {
 export function mintBridge(meta, record) {
   /** @type {Red[]} */
   const reds = [];
-  /** @type {(code: string, path: string, detail?: string) => void} */
-  const red = (code, path, detail) => { reds.push(detail ? { code, path, detail } : { code, path }); };
+  const red = makeRed(reds);
   if (!isObj(meta)) return { ok: false, reds: [{ code: 'invalid-value', path: 'meta', detail: 'a bridge label is an object { name, goal, specHash, closeStageNames, toolsUsed }' }], bridge: null };
   const m = /** @type {Record<string, any>} */ (meta);
   validateGreenRecord(record, red);
@@ -441,8 +439,7 @@ export function mintBridge(meta, record) {
 export function appendGreen(bridge, record) {
   /** @type {Red[]} */
   const reds = [];
-  /** @type {(code: string, path: string, detail?: string) => void} */
-  const red = (code, path, detail) => { reds.push(detail ? { code, path, detail } : { code, path }); };
+  const red = makeRed(reds);
   const base = validateBridge(bridge);
   if (!base.ok) return { ok: false, reds: [{ code: 'bridge-invalid', path: 'bridge', detail: base.reds.map((r) => `${r.code}:${r.path}`).join(', ') }], bridge: null };
   validateGreenRecord(record, red);
@@ -462,8 +459,7 @@ export function appendGreen(bridge, record) {
 export function appendRed(bridge, record) {
   /** @type {Red[]} */
   const reds = [];
-  /** @type {(code: string, path: string, detail?: string) => void} */
-  const red = (code, path, detail) => { reds.push(detail ? { code, path, detail } : { code, path }); };
+  const red = makeRed(reds);
   const base = validateBridge(bridge);
   if (!base.ok) return { ok: false, reds: [{ code: 'bridge-invalid', path: 'bridge', detail: base.reds.map((r) => `${r.code}:${r.path}`).join(', ') }], bridge: null };
   validateRunRecord(record, red);

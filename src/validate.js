@@ -101,6 +101,13 @@ export function scopeContained(s) {
   return segments.every((seg) => seg !== '..' && !FORBIDDEN_SCOPE_SEGMENTS.includes(seg));
 }
 
+/**
+ * The ONE red recorder every plain validator uses: `red(code, path, detail?)` pushes `{code, path, detail}` onto `reds`, and `{code, path}` (no `detail` key) when `detail` is empty.
+ * @param {any[]} reds the array the closure pushes onto
+ * @returns {(code: string, path: string, detail?: string) => void}
+ */
+export const makeRed = (reds) => (code, path, detail) => { reds.push(detail ? { code, path, detail } : { code, path }); };
+
 /** Shared with the job validator — one definition of "a JSON object" for both
  * documents (the sibling-validator drift class).
  * @param {unknown} v */

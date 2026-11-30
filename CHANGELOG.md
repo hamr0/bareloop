@@ -13,6 +13,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Development
 
+- **One owner per job, A8 (hamr 2026-11-30): the plain `red(code, path, detail)` recorder is `makeRed(reds)` in `src/validate.js`.** Seven identical closures (`bridges.js` x4, `job.js`, `plan.js`, `reuse.js`) call it; the reds array is equal (`deepStrictEqual`) for calls with and without `detail`. The two `extra`-spread closures (`authoring.js`, `declaredclose.js`) are NOT merged: they always carry a `detail` key (`detail: undefined`, or `''` kept) where the plain shape omits it, so they differ in output and stay. No behaviour change.
+
 - **One owner per job, A7 (hamr 2026-11-30): the default model loop is `defaultLoop` in `src/pagemap.js`; `destpoint.js`, `noteask.js` and `reviewpick.js` import it.** Three identical copies and their private `bare-agent` require are gone; the Loops they build compare equal. `authorscout.js` keeps its own (it carries a `policy` field). No behaviour change.
 
 - **One owner per job, A3 (hamr 2026-11-30): `scrubRed` is defined once, in `src/authorflow.js`.** The identical copy in `src/authorjob.js` is deleted and imported; a same-input diff of the two is byte-identical and a guard test fails if a copy returns. No behaviour change.

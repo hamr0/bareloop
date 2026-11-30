@@ -58,3 +58,9 @@ test('A6 isDir is defined once, in src/bridges.js (bundle.js imports it)', () =>
 test('A7 defaultLoop is defined in src/pagemap.js, plus src/authorscout.js whose Loop carries a `policy` field (a different shape, on purpose)', () => {
   assert.deepEqual(definers(/^\s*(export\s+)?(const|function) defaultLoop\b/), { 'src/pagemap.js': 1, 'src/authorscout.js': 1 });
 });
+
+test('A8 the plain `red(code, path, detail)` recorder is makeRed in src/validate.js: no closure of that body is spelled again', () => {
+  assert.deepEqual(definers(/^\s*(export\s+)?const makeRed\b/), { 'src/validate.js': 1 });
+  // the body of the plain shape; the two `extra`-spread closures (authoring.js, declaredclose.js) differ (they always carry a `detail` key) and stay, see the CHANGELOG
+  assert.deepEqual(definers(/reds\.push\(detail \? \{ code, path, detail \} : \{ code, path \}\)/), { 'src/validate.js': 1 });
+});

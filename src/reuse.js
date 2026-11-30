@@ -50,7 +50,7 @@ import { loadRegistry, loadBridge, saveBridge, appendGreen, appendRed, mintBridg
 import { renderListing, selectionPrompt } from './selection.js';
 import { closeStagesOf } from './plan.js';
 import { MIN_WALL_MS, jobSpecHash } from './job.js';
-import { isObj, isNonEmptyString } from './validate.js';
+import { isObj, isNonEmptyString, makeRed } from './validate.js';
 import { refusalWords } from './refusalwords.js';
 import { readGrade } from './trend.js';
 import { legsOf } from './legs.js';
@@ -215,8 +215,7 @@ const SELECTION_MAX_TOKENS = 32_000;
 export function validateEnvelope(input, { job } = {}) {
   /** @type {Red[]} */
   const reds = [];
-  /** @type {(code: string, path: string, detail?: string) => void} */
-  const red = (code, path, detail) => { reds.push(detail ? { code, path, detail } : { code, path }); };
+  const red = makeRed(reds);
   if (!isObj(input)) {
     return { ok: false, reds: [{ code: 'invalid-value', path: '$', detail: refusalWords('reuse-envelope', 'not-object', {}) }], envelope: null };
   }

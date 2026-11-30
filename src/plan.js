@@ -26,7 +26,7 @@
 
 import { TOOL_MENU, LOCKED_TOOLS, WRITE_VERBS, checkMenu, flowTypeOf } from './job.js';
 import { declaredStages } from './declaredclose.js';
-import { globToPrefix, scopeContained, isObj, isNonEmptyString, sweepSecretLiterals, hasNestedQuantifier } from './validate.js';
+import { globToPrefix, scopeContained, isObj, isNonEmptyString, sweepSecretLiterals, hasNestedQuantifier, makeRed } from './validate.js';
 import { READ_SHIM_CAP, readShimArm } from './readshim.js';
 import { RUBRIC_LANG } from './authoring.js';
 import { refusalWords } from './refusalwords.js';
@@ -273,8 +273,7 @@ export function validatePlan(input, { job, maxStepRounds = 40, scopes, seedRed, 
   const shimArm = readShimArm(readShim);
   /** @type {Red[]} */
   const reds = [];
-  /** @type {(code: string, path: string, detail?: string) => void} */
-  const red = (code, path, detail) => { reds.push(detail ? { code, path, detail } : { code, path }); };
+  const red = makeRed(reds);
 
   // The signed side, fail-CLOSED (the validate.js fence-invalid pattern): the
   // ceiling/fence/menu are meaningless without a plan-shape spec, and an open
