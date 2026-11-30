@@ -56,7 +56,7 @@ import { TOOL_BY_VERB, CTX_TOOLS, createCtxTools, toolAction, gatedShellOptions,
 import { redactSecrets, SECRET_PATTERNS } from './validate.js';
 import { extractArtifact, priceOf, scrubRaw, stampRaw, tallyCalls, capStop, callCasualty } from './text.js';
 import { PROVIDER_TIMEOUT_MS } from './clock.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, escapeRe } from './refusalwords.js';
 import { lookReadTools, lookReportSchema, lookPrompt, verifyLookReport, labelListsOf, LOOK_REPORT_TOOL } from './inputlook.js';
 
 const require = createRequire(import.meta.url);
@@ -820,7 +820,7 @@ const BARELOOP_STORE = '.bareloop';
  * @param {string} entry @returns {(f: string) => boolean} */
 function matcherFor(entry) {
   if (entry.includes('*')) {
-    const rx = new RegExp(`^${entry.split('*').map((seg) => seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}(/|$)`);
+    const rx = new RegExp(`^${entry.split('*').map((seg) => escapeRe(seg)).join('[^/]*')}(/|$)`);
     return (f) => rx.test(f);
   }
   return (f) => f === entry || f.startsWith(`${entry}/`);

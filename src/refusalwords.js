@@ -2316,7 +2316,7 @@ export function doorRedStagesOf(tail) {
  * @param {string} tail @returns {{n: number, prefixes: string, files: string[]}|null}
  */
 export function outsideGapOf(tail) {
-  const words = OUTSIDE_WORDS.replace(/[().*+?^${}|[\]\\]/g, '\\$&');
+  const words = escapeRe(OUTSIDE_WORDS);
   const gap = new RegExp(`(\\d+)${words}(\\S+?(?:, \\S+?)*)(?= close:\\s)((?:\\s+close:\\s+\\S[^ ]*)*)`);
   for (const line of String(tail ?? '').split('\n')) {
     const m = gap.exec(line);

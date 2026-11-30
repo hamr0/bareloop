@@ -2,7 +2,8 @@
 // helper and fails when a second one appears. Same style as tests/runread-guard.test.js: a walk of src, an exact list of where a definition may live.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -38,21 +39,27 @@ test('A4 sortedJson is defined once, in src/sheetclaims.js (rubricstep.js import
   assert.deepEqual(definers(/^\s*(export\s+)?(const|function) sortedJson\b/), { 'src/sheetclaims.js': 1 });
 });
 
-test('A5 the regex escape is a named function once, escapeRe in src/refusalwords.js, and the three files the spec names carry no inline copy', () => {
-  // other files spell the same replace inline (authorscout, declaredclose, job, legs, panel/server, replay, shapebuild, sheetlook, ...): not in the spec's A5 list, reported, left as they are
-  const ESCAPE_REPLACE = /\.replace\(\/\[\.\*\+\?\^\$\{\}\(\)\|\[\\\]\\\\\]\/g/;
+test('A5 the regex escape is a named function once, escapeRe in src/refusalwords.js: no file spells the escape replace inline', () => {
+  // destpoint.js spells a DIFFERENT escape (no `*`/`?`: they become glob wildcards after it), so it does not match and stays
+  const ESCAPE_REPLACE = /\.replace\(\/\[[().]*\*\+\?\^\$\{\}/;
   assert.deepEqual(definers(/^\s*(export\s+)?(const|function) escapeRe\b/), { 'src/refusalwords.js': 1 });
-  const inline = definers(ESCAPE_REPLACE);
-  assert.equal(inline['src/refusalwords.js'], 1);
-  assert.equal(inline['src/factwords.js'], undefined);
-  assert.equal(inline['src/checkblock.js'], undefined);
-  assert.equal(definers(/\bconst esc = /)['src/refusalwords.js'], undefined);
-  assert.equal(definers(/\bconst esc = /)['src/checkblock.js'], undefined);
+  assert.deepEqual(definers(ESCAPE_REPLACE), { 'src/refusalwords.js': 1 });
+  // the `const esc = ...` in job, legs, panel/server and replay are escalation locals (a read of the `escalation` record), not a regex escape: not copies
+  assert.equal(definers(/\bconst esc = (?:s|String)/)['src/refusalwords.js'], undefined);
 });
 
-test('A6 isDir is defined once, in src/bridges.js (bundle.js imports it)', () => {
-  // src/bundleref.js carries a third copy that is not in the spec's A6 list (found by this guard): reported, left as it is
-  assert.deepEqual(definers(/^\s*(export\s+)?(function isDir\b|const isDir = \()/), { 'src/bridges.js': 1, 'src/bundleref.js': 1 });
+test('A5 escapeRe escapes exactly the set the retired inline copies escaped (every ASCII char, and a mixed string)', async () => {
+  const { escapeRe } = await import('../src/refusalwords.js');
+  const old1 = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const old2 = (/** @type {string} */ s) => s.replace(/[().*+?^${}|[\]\\]/g, '\\$&');
+  for (let c = 0; c < 256; c++) { const ch = String.fromCharCode(c); assert.equal(escapeRe(ch), old1(ch)); assert.equal(escapeRe(ch), old2(ch)); }
+  const mixed = 'a.b*c+d?e^f${g}h(i)j|k[l]m\\n-1 /x';
+  assert.equal(escapeRe(mixed), old1(mixed));
+  assert.equal(escapeRe(''), '');
+});
+
+test('A6 isDir is defined once, in src/bridges.js (bundle.js and bundleref.js import it)', () => {
+  assert.deepEqual(definers(/^\s*(export\s+)?(function isDir\b|const isDir = \()/), { 'src/bridges.js': 1 });
 });
 
 test('A7 defaultLoop is defined in src/pagemap.js, plus src/authorscout.js whose Loop carries a `policy` field (a different shape, on purpose)', () => {
@@ -88,4 +95,19 @@ test('A12 appendExported and appendLegStart write through ONE appendRow in src/r
   assert.deepEqual(definers(/^\s*function appendRow\b/), { 'src/runlist.js': 1 });
   assert.deepEqual(definers(/JSON\.stringify\(\{ \.\.\.\w+, type: '(exported|leg-start)' \}\)/), {});
   assert.deepEqual(definers(/JSON\.stringify\(\{ \.\.\.row, type \}\)/), { 'src/runlist.js': 1 });
+});
+
+test('A12 appendRunEvent and appendNeedsRemoved write through appendRow too: the run list has two append sites (the locked run row and appendRow), and the bytes and mode are what the old bodies wrote', async () => {
+  assert.deepEqual(definers(/appendFileSync\(path, `\$\{JSON\.stringify\(/), { 'src/runlist.js': 2 });
+  const { appendRunEvent, appendNeedsRemoved } = await import('../src/runlist.js');
+  const home = mkdtempSync(join(tmpdir(), 'bareloop-appendrow-'));
+  try {
+    const event = { runid: 'r1', type: 'settled', by: 'run', at: '2026-01-01T00:00:00.000Z', spentUsd: 0.5, spendComplete: true };
+    appendRunEvent(event, { home });
+    const at = appendNeedsRemoved('r2', { home, now: () => 0 });
+    assert.equal(at, '1970-01-01T00:00:00.000Z');
+    const file = join(home, 'runs.jsonl');
+    assert.equal(readFileSync(file, 'utf8'), `${JSON.stringify(event)}\n{"runid":"r2","type":"needs-removed","at":"1970-01-01T00:00:00.000Z"}\n`);
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });

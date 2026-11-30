@@ -17,7 +17,7 @@ import { wordsSaidOn } from './rubricstep.js';
 import { lineRules } from './jobline.js';
 import { underNumbers, atMostNumbers } from './checkpick.js';
 import { SHAPE_KINDS, ENTRY_KINDS, GROUNDED_BOUNDS, UPPER_BOUNDS, COUNT_BOUNDS, nameWhy, shapeNameRules } from './shapemenu.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, escapeRe } from './refusalwords.js';
 
 /** @param {unknown} v @returns {v is Record<string, any>} */
 const isRec = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -229,7 +229,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
     const set = [...new Set(pick.map(String))];
     if (!set.every((x) => labels.includes(x))) refused.push({ helper: 'itemCount', why: refusalWords('shape-build', 'input-not-of-job', { list: set.filter((x) => !labels.includes(x)).map((x) => `"${x}"`).join(', ') }) });
     else {
-      const says = (/** @type {string} */ label) => new RegExp(`\\b(?:per|each)\\s+${label.replace(/-\d+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`, 'i').test(said);
+      const says = (/** @type {string} */ label) => new RegExp(`\\b(?:per|each)\\s+${escapeRe(label.replace(/-\d+$/, ''))}s?\\b`, 'i').test(said);
       if (set.every(says)) itemCount = { labels: set, n: set.length };
       else refused.push({ helper: 'itemCount', why: refusalWords('shape-build', 'count-not-said', {}) });
     }

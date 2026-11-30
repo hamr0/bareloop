@@ -124,10 +124,7 @@ export function appendRun(row, opts = {}) {
  * @returns {void}
  */
 export function appendRunEvent(event, opts = {}) {
-  const path = runlistPath(opts.home);
-  mkdirSync(runlistHome(opts.home), { recursive: true, mode: 0o700 });
-  appendFileSync(path, `${JSON.stringify(event)}\n`);
-  try { chmodSync(path, 0o600); } catch { /* best-effort perms */ }
+  appendRow(event.type, event, opts);
 }
 
 /**
@@ -140,10 +137,7 @@ export function appendRunEvent(event, opts = {}) {
  */
 export function appendNeedsRemoved(runid, opts = {}) {
   const at = new Date((opts.now ?? Date.now)()).toISOString();
-  const path = runlistPath(opts.home);
-  mkdirSync(runlistHome(opts.home), { recursive: true, mode: 0o700 });
-  appendFileSync(path, `${JSON.stringify({ runid, type: 'needs-removed', at })}\n`);
-  try { chmodSync(path, 0o600); } catch { /* best-effort perms */ }
+  appendRow('needs-removed', { runid, type: 'needs-removed', at }, opts); // `type` sits in the row too: the line keeps its key order (runid, type, at)
   return at;
 }
 

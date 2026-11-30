@@ -2,7 +2,7 @@
 // `exported` rows `bareloop export` appends to runs.jsonl, numbered by the panel's own `runNumbers`. Also: which stopped bundle runs
 // can be resumed (the menu's Resume list). $0, read-only.
 
-import { existsSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { askRequired } from './prompts.js';
 
@@ -11,9 +11,7 @@ import { parseJsonl } from './replayio.js';
 import { legsOf } from './legs.js';
 import { readResume, checkpointAgeGate, CHECKPOINT_OUTCOMES } from './reuse.js';
 import { refusalWords } from './refusalwords.js';
-
-/** @param {string} p @returns {boolean} */
-const isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } };
+import { isDir } from './bridges.js';
 
 /** how many bundles a pick list shows; older ones stay reachable by typing their run name or folder */
 export const RECENT_BUNDLES = 10;

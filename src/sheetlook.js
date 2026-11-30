@@ -16,7 +16,7 @@ import { parseCsv } from './csv.js';
 import { runPageMap, defaultLoop } from './pagemap.js';
 import { tieOf } from './pagerules.js';
 import { wordsSaidOn } from './rubricstep.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, escapeRe } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 import { countPhrase, wordForms } from './factwords.js';
 import { findColumn, columnQuestion, columnTieQuestion } from './sheetfind.js';
@@ -43,7 +43,7 @@ export const columnRuleWords = (word, column) => `use the column '${column}' for
 export function ruleWithColumn(ruleText, word, column) {
   for (const form of [word.trim(), ...wordForms(word)]) {
     if (form === '') continue;
-    const re = new RegExp(`(^|[^\\p{L}\\p{N}])${form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[^\\p{L}\\p{N}])`, 'iu');
+    const re = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(form)}(?=$|[^\\p{L}\\p{N}])`, 'iu');
     if (re.test(ruleText)) return ruleText.replace(re, (_m, pre) => `${pre}${column}`);
   }
   return null;

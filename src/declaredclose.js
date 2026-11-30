@@ -77,7 +77,7 @@ import {
   VERDICT_CLASSES, LIVE_CLASSES, NEVER_OFFERED_KINDS,
 } from './authoring.js';
 import { stageGap } from './ralph.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, escapeRe } from './refusalwords.js';
 import { isObj, isNonEmptyString } from './validate.js';
 
 /** @typedef {{code: string, path: string, detail: string, [k: string]: any}} Red */
@@ -122,7 +122,7 @@ export const DECLARED_GAP_PREFIX = 'close: ';
  * two can never drift. Layer R's red-set and `boundGap`'s keep-block both read
  * it; because every declared line carries the prefix, it designates the stage's
  * whole judged output rather than a hand-picked slice of it. */
-export const DECLARED_GAP_KEEP = `^${DECLARED_GAP_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`;
+export const DECLARED_GAP_KEEP = `^${escapeRe(DECLARED_GAP_PREFIX)}`;
 
 /**
  * The close verdict word for a run WAITING on a person (N4 §1.3/§1.4). A
