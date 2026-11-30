@@ -2547,6 +2547,11 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 
 - [ ] Refusal words, one owner (hamr 2026-11-29, F410): every sentence a person reads for a refusal or stop comes from one table, `src/refusalwords.js`, which writes and reads them back; built on branch fix/plain-source-refusals, awaiting self-review, branch-review and release. Spec: ITEM33-BUILD.md "Addendum 2026-11-29".
 - [ ] One owner per job, cleanup (hamr 2026-11-30, F411): copies of one helper, hand-spelled round-type lists and import loops each get one owner with a guard test; sections D, A and C built on branch fix/plain-source-refusals, section B in progress. Spec: ITEM33-BUILD.md "Addendum 2026-11-30" and "2026-11-30b".
+- [x] One owner per job, part 4 built on branch (hamr 2026-11-30, F412): B1-B9 and L0-L3 landed one owner each; full suite green on the branch head; not yet reviewed or released. Spec and outcomes: ITEM33-BUILD "Addendum 2026-11-30c".
+- [ ] Sync `git` calls with no timeout can hang a run or a panel call: the sites are listed in the B3 commit and left (hamr ruling Q2, own ruling needed to add one). F412.
+- [ ] `monthly.js` spine reads stay a pure move to the view reader; whether an unreadable leg should count as spend, or refuse, is parked (arbiter territory). F412.
+- [ ] The Imports page and Settings > MCP page notes from part 4 are test-proven only, not checked in a browser; phone width needs hamr's DevTools. F412.
+- [ ] B7 clock: a test caller that hands a number or a Date as `now` across more than one line may have been missed by the grep; the full suite is green, but a missed one would show as a red on the next run of that test. F412.
 
 ### After beta (hamr 2026-11-27): build only what users hit
 
