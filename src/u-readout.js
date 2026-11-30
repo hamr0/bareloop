@@ -18,6 +18,7 @@
 
 import { legsOf } from './legs.js';
 import { refusalWords } from './refusalwords.js';
+import { ACCOUNTED_ROUND_TYPES } from './ledger.js';
 
 /** minutes, at the precision the readout has ever claimed (~90%, hamr's ruling) */
 const min = (/** @type {number} */ ms) => (ms / 60_000).toFixed(1);
@@ -69,7 +70,7 @@ export function tokensLine({ events }) {
   let unpriced = 0;
   for (const e of list) {
     if (!e || typeof e !== 'object') continue;
-    if (e.type !== 'worker-round' && e.type !== 'judge-round') continue;
+    if (!ACCOUNTED_ROUND_TYPES.includes(e.type)) continue;
     const u = e.usage;
     if (!u || typeof u !== 'object') { unpriced += 1; continue; }
     inputTokens += num(u.inputTokens);

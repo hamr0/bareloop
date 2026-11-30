@@ -467,20 +467,34 @@ export function rateProvenance(record) {
   return VOUCHED_RATE_SOURCES.includes(source) ? 'vouched' : 'guessed';
 }
 
-/** The spend records a run's money is read from. `worker-round` and `judge-round` are the
- * ACCOUNTED types — exactly `ACCOUNTED_ROUND_TYPES` in src/run.js, which is the ledger that
- * enforces the budget (F12). `judge-round` is the softgreen rung's judged floor: the first
+/**
+ * THE ROUND RECORDS THE ONE LEDGER SUMS — as data, because two of them now exist
+ * and a hand-spelled condition per record is how a paid call comes to be free.
+ *
+ * `worker-round` is the attempt's own spend, metered per ROUND rather than per
+ * attempt-return (F12: a halted attempt's spend was invisible by 300×).
+ * `judge-round` is the CLOSE's, and it is the first spend a close has ever had:
+ * the judged floor (softgreen) buys a pinned locate call per artifact, and the
+ * budget-identity rule is that a budget funds the attempt PLUS its close. Both
+ * carry the honest `costUsd` — a null lands as `unpriced` and halts, never as $0.
+ *
+ * What is deliberately NOT here: `worker-result` / `worker-plan`, which are
+ * attempt TOTALS of the same rounds and would double-count.
+ */
+export const ACCOUNTED_ROUND_TYPES = Object.freeze(['worker-round', 'judge-round']);
+
+/** Record types that CARRY SPEND: the accounted rounds (`ACCOUNTED_ROUND_TYPES`, the ledger that
+ * enforces the budget, F12) plus `worker-turn`. `judge-round` is the softgreen rung's judged floor: the first
  * spend a CLOSE has ever had, and a provenance readout that skipped it would be blind to the
  * one seam whose rate nobody has audited. `worker-turn` is the native surface's per-turn
- * attribution — unpriced by design, included so the readout covers every metering row the
- * plan flow writes rather than only the ones carrying money. The attempt-level totals
- * (`worker-result`, `worker-plan`) are ECHOES of these same rounds and are excluded, for
- * the same reason the ledger in run.js excludes them: counting them double-counts.
+ * attribution — unpriced by design (its cost is null; the one `worker-round` of kind `session` carries the real cost),
+ * included so the readout covers every metering row the plan flow writes rather than only the ones carrying money.
+ * The attempt-level totals (`worker-result`, `worker-plan`) are ECHOES of these same rounds and are excluded, for
+ * the same reason the ledger excludes them: counting them double-counts.
  *
- * Re-spelled rather than imported (src/run.js imports this module's siblings and a cycle
- * buys nothing here) — `tests/ledger.test.js` asserts the two spellings agree, because a
- * spend-slicing instrument that misses a writer is the F45 class this list exists to avoid. */
-export const SPEND_RECORD_TYPES = Object.freeze(['worker-round', 'judge-round', 'worker-turn']);
+ * Built from the accounted list, not re-spelled — a spend-slicing instrument that misses a writer is the F45 class this
+ * list exists to avoid, and `tests/ledger.test.js` still asserts the two agree. */
+export const SPEND_RECORD_TYPES = Object.freeze([...ACCOUNTED_ROUND_TYPES, 'worker-turn']);
 
 /** @typedef {{rounds: number, usd: number, unpricedRounds: number}} ProvenanceBucket */
 

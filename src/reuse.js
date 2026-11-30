@@ -485,6 +485,7 @@ export function readTry(events) {
   const checks = checksOf(events, null);
   // The stage that rendered the LAST verdict, and whether the close was reached AT ALL: both read from the run's FINAL close through src/runread.js (F399; it was the last red staged close even when a
   // later close passed, and `outer-close` only, which an already-green leg never writes).
+  // TURNS idea (a turn round or a native `worker-turn`): not ACCOUNTED_ROUND_TYPES, whose members are the rounds the ledger sums
   const turns = events.filter((e) => (e.type === 'worker-round' && e.kind === 'turn') || e.type === 'worker-turn').length;
   const pricedWork = events.some((e) => e.type === 'worker-round' || e.type === 'worker-turn')
     || (typeof je?.spentUsd === 'number' && je.spentUsd > 0);

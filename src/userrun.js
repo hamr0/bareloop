@@ -2262,6 +2262,7 @@ async function execute(ctx) {
   // together, and a leg-only wall next to a folded spend is two framings on one cap with
   // no label to tell them apart (F83). The leg stays on the line beside it.
   out(`wall      ${wallLine({ legMs, priorWallMs: dead ? dead.restart.priorWallMs : 0, wallLabel: WALL_LABEL })}`);
+  // TURNS idea (kind `turn` only): not ACCOUNTED_ROUND_TYPES
   const legRounds = events.filter((e) => e.type === 'worker-round' && e.kind === 'turn').length;
   out(`rounds    ${legRounds}`);
   // THIS LEG's own tokens, off THIS LEG's own spine — same scope as `rounds` above it,

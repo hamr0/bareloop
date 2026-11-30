@@ -20,24 +20,12 @@ import { readShimArm } from './readshim.js';
 import { codeVersion } from './codeversion.js';
 import { bindPlaceValues } from './placerule.js';
 import { refusalWords } from './refusalwords.js';
+import { ACCOUNTED_ROUND_TYPES } from './ledger.js';
 
 /** @typedef {{code: string, path: string, detail?: string}} Red */
 
-/**
- * THE ROUND RECORDS THE ONE LEDGER SUMS — as data, because two of them now exist
- * and a hand-spelled condition per record is how a paid call comes to be free.
- *
- * `worker-round` is the attempt's own spend, metered per ROUND rather than per
- * attempt-return (F12: a halted attempt's spend was invisible by 300×).
- * `judge-round` is the CLOSE's, and it is the first spend a close has ever had:
- * the judged floor (softgreen) buys a pinned locate call per artifact, and the
- * budget-identity rule is that a budget funds the attempt PLUS its close. Both
- * carry the honest `costUsd` — a null lands as `unpriced` and halts, never as $0.
- *
- * What is deliberately NOT here: `worker-result` / `worker-plan`, which are
- * attempt TOTALS of the same rounds and would double-count.
- */
-export const ACCOUNTED_ROUND_TYPES = Object.freeze(['worker-round', 'judge-round']);
+// `ACCOUNTED_ROUND_TYPES` (the round records this ledger sums) is defined in src/ledger.js, beside `SPEND_RECORD_TYPES`, and stays exported from here.
+export { ACCOUNTED_ROUND_TYPES };
 
 
 /**

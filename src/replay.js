@@ -105,7 +105,7 @@
 
 import { runBehaviour, formatBehaviour } from './behaviour.js';
 import { shortSha } from './codeversion.js';
-import { SPEND_RECORD_TYPES, chainSpend } from './ledger.js';
+import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, chainSpend } from './ledger.js';
 import { legsOf, endOf, currentLegView, finalCloseOf } from './legs.js';
 import { isReusableGreen } from './panel/status.js';
 import { thinkingWordsFrom } from './thinking.js';
@@ -358,7 +358,7 @@ function floorReasons(spine, jobStart, spendComplete) {
   const reasons = [];
   const transportRetryCount = spine.filter((e) => e.type === 'transport-retry').length;
   if (transportRetryCount > 0) reasons.push(`transport retry ×${transportRetryCount}`);
-  const unpricedRoundCount = spine.filter((e) => (e.type === 'worker-round' || e.type === 'judge-round')
+  const unpricedRoundCount = spine.filter((e) => ACCOUNTED_ROUND_TYPES.includes(e.type)
     && !(typeof e.costUsd === 'number' && Number.isFinite(e.costUsd))).length;
   if (unpricedRoundCount > 0) reasons.push('unpriced round(s)');
   if (spine.some((e) => e.type === 'wall-halt' && e.cutMidCall === true)) reasons.push('cut mid-call');

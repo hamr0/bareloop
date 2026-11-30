@@ -53,7 +53,7 @@ import { summarizeForAllLine, auditWindowsOf, replayRun } from '../replay.js';
 import { legsOf, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
 import { chainSpend } from '../ledger.js';
 import { runBehaviour, writesBlocked } from '../behaviour.js';
-import { SPEND_RECORD_TYPES, floorsFromRecords } from '../ledger.js';
+import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, floorsFromRecords } from '../ledger.js';
 import { jobSpecHash, workflowKey, flowTypeOf, FLOW_TYPE_LABELS } from '../job.js';
 import { attachMemos, learningsHanded, attachLearnings } from './handed.js';
 import { confirmProtections } from '../authorflow.js';
@@ -222,6 +222,7 @@ export { DIED_MTIME_MS };
  * @returns {string}
  */
 function describeLastRecord(r) {
+  // the three-type test below is the LABEL idea (any model-call record, incl. the unpriced `worker-turn`), not ACCOUNTED_ROUND_TYPES or SPEND_RECORD_TYPES
   if (!r || typeof r !== 'object') return 'nothing (no record at all)';
   const type = typeof r.type === 'string' ? r.type : 'unknown';
   if (type === 'worker-round' || type === 'worker-turn' || type === 'judge-round') {
@@ -3377,7 +3378,7 @@ function fixTryWords(a) {
  * @returns {string}
  */
 export function callsLineOf(records, behaviour) {
-  const model = records.filter((r) => r && (r.type === 'worker-round' || r.type === 'judge-round')).length;
+  const model = records.filter((r) => r && ACCOUNTED_ROUND_TYPES.includes(r.type)).length;
   return behaviour
     ? `${model} model · ${behaviour.totalCalls} tool · ${behaviour.denied} denied`
     : `${model} model · tool calls: no log saved`;
