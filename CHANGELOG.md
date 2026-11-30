@@ -5,7 +5,7 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
-## [Unreleased]
+## [0.65.0] - 2026-11-30
 
 ### Fixed
 
@@ -28,6 +28,10 @@ feature lands, **patch** = docs, fixes, scaffolding.
 - **A scheduled start no longer quotes the child's log, and "the copy changed" says what to do (hamr 2026-11-30).** When the run a schedule started refused with run-u's developer line (`REFUSED: --approve X does not match this spec version.`), the schedule's refusal line quoted that raw text from `run.log`. `refusalLine` (`src/panel/schedulestart.js`) now quotes nothing from the log: `refusedLinePlain` (`src/refusalwords.js`) reads that one line back into the plain sentence (the table writes it and reads it back), and any other `REFUSED` line gives a fixed "refused as it started" sentence. The sentence for a changed copy now also says the action: "Sign the schedule again with the Sign schedule button." (the sign door, the start refusal and the read-back all say it). run-u's own stderr line is unchanged (the command-line operator reads it). Test-proven (`tests/schedule-refusal-line.test.js`, red before, green after); not seen live.
 
 ### Development
+
+- **Why this release is a minor bump (0.65.0).** `cliMain`'s `now` option, and every other clock option (see the B7 clock entry below), must be a function returning milliseconds; a number or a Date is now refused in plain words, where it used to be ignored. A caller of the library that passed a fixed number must pass `() => n`.
+
+- **Docs: memory in three kinds (hamr 2026-11-30).** The README and `docs/product/LAYERS.md` (repo-only) now describe the memory a run uses in three kinds: the signed plan, the scout's notes and code index, and the carry memo with the lessons ledger. LAYERS.md says learnings are on by default, as the config ships. No behaviour change.
 
 - **One leg reader (hamr 2026-11-30, "go"; ITEM33-BUILD Addendum 2026-11-30d): the facts of a leg are read by `legsOf` and nobody else.** `Leg` gains `endMs` (its `job-end` stamp, else its last record), `plan` and `planExecuted` (the latest accepted plan / executed plan at or before the leg's end, searched back across legs); `firstJobStart` joins `latestJobStart`. The copies moved onto them: the wall in `monthly.js`, `replay.js` and `ledger.js` (`floorsFromRecords`); four `findLast` job-start reads, two `plan-executed` reads and the `plan-accepted` reads in `src/panel/server.js` and `src/userrun.js`; `legSpend`, `inFlightCapUsd`, `deathAtOf`, `learnAtRunEnd` and the run-list backfill read the leg's own fields. Smaller owners: `spendRoundsIn` (src/ledger.js, the spend records in a `seq` window, four copies), `stoppedAtOf` (three copies), `legOf` exported from `src/runlist.js` (three `!(x.leg > 1)` copies). `tests/leg-reader-guard.test.js` fails when a file other than `src/legs.js` scans records for `job-start`, `job-end`, `plan-accepted` or `plan-executed`, or computes a wall from a `job-end` stamp, outside a named exempt list (the resume try window, `buildCards`, `spineStartedAt`, a replay part's own window). A read over all 112 archived spines: money (every per-leg and per-run spend, provenance, token and monthly row) identical before and after.
 
