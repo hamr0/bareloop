@@ -31,6 +31,7 @@ import { readBundle, verifyBlessing } from '../bundle.js';
 import { runlistHome } from '../runlist.js';
 import { statusFor, GOAL_MET_LINE } from './status.js';
 import { bundleRuns, latestGreenRun, latestBridgeGreen, bridgeRunDetail, importedRunId } from './importrun.js';
+import { sendJson } from './http.js';
 
 /** the longest path the routes will look at (bytes) */
 export const MAX_PATH_LEN = 4096;
@@ -285,11 +286,7 @@ export function createImportRoutes(opts) {
   function handle(req, res, pathname, body) {
     const viewM = /^\/api\/imports\/([0-9a-f]{12})$/.exec(pathname);
     if (pathname !== '/api/fs/list' && pathname !== '/api/imports' && !viewM) return false;
-    const send = (/** @type {number} */ code, /** @type {any} */ obj) => {
-      const text = JSON.stringify(obj);
-      res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(text) });
-      res.end(text);
-    };
+    const send = (/** @type {number} */ code, /** @type {any} */ obj) => sendJson(res, code, obj);
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
     if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
 

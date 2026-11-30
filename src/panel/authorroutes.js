@@ -52,6 +52,7 @@ import { apiKeyProblem, checkProviderReachable } from '../providers.js';
 import { reviseRefusal, sessionsRootOf } from '../revises.js';
 import { CHOICE_SAYS } from '../questionbox.js';
 import { withDraftTimes } from '../draftspend.js';
+import { sendJson } from './http.js';
 
 /** @returns {string} a fresh per-process token — never persisted, never logged */
 export function mintToken() {
@@ -237,11 +238,7 @@ export function createAuthorRoutes(opts) {
   function handle(req, res, pathname, body) {
     if (!pathname.startsWith('/api/author')) return false;
 
-    const send = (code, obj) => {
-      const text = JSON.stringify(obj);
-      res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(text) });
-      res.end(text);
-    };
+    const send = (code, obj) => sendJson(res, code, obj);
 
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
     if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }

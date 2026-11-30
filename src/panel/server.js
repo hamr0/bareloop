@@ -90,6 +90,7 @@ import { lineRules } from '../jobline.js';
 import { factPartOf, factSentence, ruleWords, moneyAs, quotedWords } from '../facts.js';
 import { createSettingsRoutes } from './settingsroutes.js';
 import { planFromSpec, auditChecksOf } from './jobplan.js';
+import { sendJson } from './http.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -4340,13 +4341,6 @@ export function getStartFromImport(id, opts = {}) {
     trackRecord,
     line: reuseLine(trackRecord),
   };
-}
-
-/** @param {any} res @param {number} code @param {any} body */
-function sendJson(res, code, body) {
-  const text = JSON.stringify(body);
-  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(text) });
-  res.end(text);
 }
 
 /** @param {any} res @param {number} code @param {string} text */

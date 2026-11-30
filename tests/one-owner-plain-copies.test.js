@@ -64,3 +64,9 @@ test('A8 the plain `red(code, path, detail)` recorder is makeRed in src/validate
   // the body of the plain shape; the two `extra`-spread closures (authoring.js, declaredclose.js) differ (they always carry a `detail` key) and stay, see the CHANGELOG
   assert.deepEqual(definers(/reds\.push\(detail \? \{ code, path, detail \} : \{ code, path \}\)/), { 'src/validate.js': 1 });
 });
+
+test('A9 the panel JSON reply is sendJson in src/panel/http.js; the route files and server.js write no JSON header of their own, bar the bodiless HEAD variant', () => {
+  assert.deepEqual(definers(/^\s*(export\s+)?function sendJson\b/), { 'src/panel/http.js': 1 });
+  // server.js keeps ONE spelling of the header: the HEAD answer (same headers, no body), which is not a copy of the reply
+  assert.deepEqual(definers(/'content-type': 'application\/json; charset=utf-8'/), { 'src/panel/http.js': 1, 'src/panel/server.js': 1 });
+});

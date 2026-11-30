@@ -13,6 +13,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Development
 
+- **One owner per job, A9 (hamr 2026-11-30, Q4): the panel JSON reply is `sendJson` in a new `src/panel/http.js`.** The four identical `send` bodies in `authorroutes.js`, `importroutes.js`, `runroutes.js` and `settingsroutes.js`, and `server.js`'s own `sendJson`, are one function (the route files cannot import `server.js`, which imports them). The bodiless HEAD answer in `server.js` is a variant and stays. A same-input diff of headers and body is identical. No behaviour change.
+
 - **One owner per job, A8 (hamr 2026-11-30): the plain `red(code, path, detail)` recorder is `makeRed(reds)` in `src/validate.js`.** Seven identical closures (`bridges.js` x4, `job.js`, `plan.js`, `reuse.js`) call it; the reds array is equal (`deepStrictEqual`) for calls with and without `detail`. The two `extra`-spread closures (`authoring.js`, `declaredclose.js`) are NOT merged: they always carry a `detail` key (`detail: undefined`, or `''` kept) where the plain shape omits it, so they differ in output and stay. No behaviour change.
 
 - **One owner per job, A7 (hamr 2026-11-30): the default model loop is `defaultLoop` in `src/pagemap.js`; `destpoint.js`, `noteask.js` and `reviewpick.js` import it.** Three identical copies and their private `bare-agent` require are gone; the Loops they build compare equal. `authorscout.js` keeps its own (it carries a `policy` field). No behaviour change.

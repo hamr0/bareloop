@@ -36,6 +36,7 @@ import { countMcpUse } from '../mcpuse.js';
 import { MCP_PASS_ENV } from '../ticketmcp.js';
 import { readRunList } from '../runlist.js';
 import { refusalWords, guardRefusedLine } from '../refusalwords.js';
+import { sendJson } from './http.js';
 
 const MCP_CHECK_MS = 15000;
 
@@ -366,11 +367,7 @@ export function createSettingsRoutes(opts) {
    */
   function handle(req, res, pathname, body) {
     if (!pathname.startsWith('/api/settings')) return false;
-    const send = (/** @type {number} */ code, /** @type {any} */ obj) => {
-      const text = JSON.stringify(obj);
-      res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(text) });
-      res.end(text);
-    };
+    const send = (/** @type {number} */ code, /** @type {any} */ obj) => sendJson(res, code, obj);
     const guard = checkHumanGuard(req, { token: opts.token, port: opts.port });
     if (!guard.ok) { send(403, { ok: false, error: guardRefusedLine(guard.reason) }); return true; }
 

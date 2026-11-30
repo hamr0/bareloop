@@ -26,6 +26,7 @@ import { jobSpecHash, validateJob } from '../job.js';
 import { stopFilePath } from '../legs.js';
 import { appendNeedsRemoved } from '../runlist.js';
 import { refusalWords, guardRefusedLine, isPlainRefusalLine, doorRedStagesOf, outsideGapOf, panelMoney2 } from '../refusalwords.js';
+import { sendJson } from './http.js';
 
 /** the tail of an engine log shown to the person when the engine refuses at start (bytes) */
 const LOG_TAIL_BYTES = 4000;
@@ -292,11 +293,7 @@ export function createRunRoutes(opts) {
     const pauseM = /^\/api\/runs\/([A-Za-z0-9._~-]+)\/pause$/.exec(pathname);
     const needsM = /^\/api\/runs\/([A-Za-z0-9._~-]+)\/needs-remove$/.exec(pathname);
     if (!m && !stopM && !acceptM && !needsM && !rerunM && !pauseM) return false;
-    const send = (/** @type {number} */ code, /** @type {any} */ obj) => {
-      const text = JSON.stringify(obj);
-      res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(text) });
-      res.end(text);
-    };
+    const send = (/** @type {number} */ code, /** @type {any} */ obj) => sendJson(res, code, obj);
     if (stopM) return handleStop(req, send, stopM[1]);
     if (acceptM) return handleDoor(req, send, acceptM[1], 'accept', body);
     if (rerunM) return handleDoor(req, send, rerunM[1], 'rerun', body);
