@@ -6604,3 +6604,20 @@ The addendum text above stays as written; these rulings amend it where they say 
 - Q5: `draftspend.js` money lines throw on a bad line.
 - B1 changed: money and verdict ledgers throw on a bad line. A VIEW (panel, readouts) never becomes unreadable from one bad middle line: it shows what it can read plus one plain note that a line could not be read (note words from `src/refusalwords.js`). Advisory stores skip and count.
 - B3 changed: one `git()` owner, but every call site keeps its CURRENT hooks setting, env handling and timeout exactly (the owner takes them as explicit options). No site gains `NO_HOOKS` or env scrubbing; only the duplicated code goes. B3 is then no behaviour change.
+
+#### Addendum 2026-11-30b — words batches 11-13 outcomes and progress of the cleanup
+
+Why: batches 11-13 of the refusal words and the first sections of the one-owner cleanup needed rulings and left outcomes the earlier addenda do not hold. Findings: F410 (Update 2026-11-30) and F411 (`docs/wiki/FINDINGS.md`).
+Rulings (hamr, 2026-11-30):
+- 1A: the mixed files are read sentence by sentence (a mechanical inventory of all string literals, each classed MOVE or STAY), not by a builder's overall reading.
+- 2A: the four small word tables fold into `src/refusalwords.js` (`schedulewords.js`, `pagedropwords.js`, `panelmoney.js`, `checkwords.js`, `stagewords.js` are gone).
+- Prompt files are out of scope only for the PROMPT TEXT; the sentences a person reads inside those files come from the table.
+- The three wording pairs take one wording: keep "died — no ending was recorded (killed, crashed, or the machine slept)…", "you pressed Stop", "your tests did not finish".
+- A scheduled-start REFUSED line is read back through the table (option A); the copy-changed sentence now says to press Sign schedule again.
+- The 7 job-start and work-branch reader sites get a read-only analysis first; changes only after hamr sees the list.
+Outcomes:
+- The sentence guard reads every file of `src/` and `bin/`; exempt files went from 72 to 5 (developer CLIs). Batch 12 and 13 misses (a guard test not updated, three unlabelled commits reworded by hamr's script, a leaked developer line first called dead code) are in F410.
+Progress of the cleanup (spec: Addendum 2026-11-30):
+- Sections D, A and C are built; the full suite was green at `692015cb`. Section B is in progress.
+- Survey claims that did not hold (the `worker-turn` under-count, the "escape copies") and the import-closure miss are in F411.
+- Next: finish B, then /self-review, /branch-review, /release; no push without hamr's word.
