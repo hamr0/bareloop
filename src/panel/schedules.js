@@ -444,6 +444,15 @@ export function createScheduleDoor(deps) {
     },
 
     /**
+     * How many lines of the job's ledger could not be read (a torn append); they are left out of `skippedFor` and the card says so.
+     * @param {string} job
+     * @returns {number}
+     */
+    skippedLines(job) {
+      return SLUG_RE.test(job) ? readLedger(ledgerOf(job)).skipped : 0;
+    },
+
+    /**
      * One fire, in this order (T15): busy, then monthly, then wouldAccept, then the starter (which calls `beforeSpawn`, the
      * ONE consuming row, only after every "no" is behind it). Each outcome is ONE row in ledger.jsonl, told once per
      * `key|outcome|why` (read back from disk, so a restart does not repeat it). RULED 2026-10-14: a busy, monthly or refused

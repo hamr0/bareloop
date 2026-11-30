@@ -247,7 +247,7 @@ test('use counts come from what runs record: ticket reads in source.json and a r
   const jobStart = (ts) => ({ type: 'job-start', ts, ticket: { number: 7, mcp: { server: 'github', calls: [{ tool: 'issue_read' }] } } });
   const r3 = fakeRun(base, 'r3', { manifest: { worktree: path.join(base, 'wt3') }, spine: [jobStart('2026-10-31T09:00:00.000Z'), jobStart('2026-10-31T09:30:00.000Z')],
     worktreeAudit: { dir: path.join(base, 'wt3'), text: gate('github_issue_read', 'allow', '2026-10-31T09:10:00.000Z') } });
-  const u = countMcpUse([r1, r2, r3, r1, { runid: 'bundle', spine: path.join(base, 'nowhere', 'spine.jsonl') }], ['github', 'git', 'gh', 'gh_x']);
+  const { use: u } = countMcpUse([r1, r2, r3, r1, { runid: 'bundle', spine: path.join(base, 'nowhere', 'spine.jsonl') }], ['github', 'git', 'gh', 'gh_x']);
   const g = u.get('github');
   assert.equal(g.calls, 5, '2 (r1 source.json) + 1 (r2 gate audit) + 1 (r3 first job-start only) + 1 (r3 worktree audit); r1 listed twice is one run');
   assert.deepEqual([g.runs, g.denied], [3, 1]);
@@ -264,7 +264,7 @@ test('a tool named like an Object.prototype member is counted as its own name, a
   const base = mkdtempSync(path.join(tmpdir(), 'bareloop-r3-proto-'));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const r = fakeRun(base, 'p1', { manifest: { mcp: { server: 'github', calls: [{ tool: 'constructor' }, { tool: '__proto__' }, { tool: 'toString' }] } }, audit: gate('github_hasOwnProperty', 'allow', '2026-11-01T00:00:00.000Z') });
-  const g = countMcpUse([r], ['github']).get('github');
+  const g = countMcpUse([r], ['github']).use.get('github');
   assert.deepEqual([...g.tools].sort(), [['__proto__', 1], ['constructor', 1], ['hasOwnProperty', 1], ['toString', 1]]);
   assert.equal(g.calls, 4);
 });

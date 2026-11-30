@@ -1228,7 +1228,7 @@ function draftingShift(row, summary, opts) {
 function findRunRow(runid, opts) {
   const imp = parseImportedRunId(runid);
   if (imp) {
-    const bundle = readImports(opts.home).find((x) => x.id === imp.importId);
+    const bundle = readImports(opts.home).rows.find((x) => x.id === imp.importId);
     const spine = bundle ? safeSpinePath(bundle.dir, imp.runid) : null;
     if (!bundle || !spine) return undefined;
     return { runid, job: bundle.job, at: spineStartedAt(spine), via: 'import', spine, patient: null };
@@ -2107,9 +2107,11 @@ function scheduleExtrasFor(runid, job, rows, events, nos, opts, view) {
     const when = row ? dateTimeWords(atMs(row)) : '';
     const thisRun = rec ? sectionThisRunWords(rec) : `by hand.${runid === cur.originRunid ? ' The schedule was set from this run.' : ''}`;
     const shown = tries.slice(0, 7).map((x, i) => ({ label: i === 0 ? 'tries' : '', text: x.line }));
+    const lost = door.skippedLines(job);
+    const lostRow = lost > 0 ? [{ label: 'note', text: refusalWords('jsonl-read', 'store-note', { skipped: lost, what: "this job's schedule record" }) }] : [];
     const scheduleSection = {
       title: SCHEDULE_WORDS.scheduleGroup, sign, word, head,
-      rows: [{ label: 'this run', text: `${when}  ${thisRun}` }, ...(shown.length > 0 ? shown : [{ label: 'tries', text: 'none' }])],
+      rows: [{ label: 'this run', text: `${when}  ${thisRun}` }, ...(shown.length > 0 ? shown : [{ label: 'tries', text: 'none' }]), ...lostRow],
     };
     return { ...(schedule ? { schedule } : {}), audit: { scheduleSection } };
   } catch { return {}; }
@@ -4303,7 +4305,7 @@ function describeSpec(spec) {
  *   specPath: null, trackRecord: ReturnType<typeof trackRecordFor>, line: string}|{ok: false, error: string}|null}
  */
 export function getStartFromImport(id, opts = {}) {
-  const row = readImports(opts.home).find((r) => r.id === id);
+  const row = readImports(opts.home).rows.find((r) => r.id === id);
   if (!row) return null;
   const st = bundleStatus(row);
   if (st.status === 'changed') return { ok: false, error: IMPORT_CHANGED_LINE };

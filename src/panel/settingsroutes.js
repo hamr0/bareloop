@@ -235,8 +235,8 @@ export function createSettingsRoutes(opts) {
   function mcpGet() {
     const src = sources();
     const names = [...new Set(src.places.flatMap((p) => p.servers.map((x) => x.name)))];
-    const use = countMcpUse(readRunList({ home: opts.home }).rows, names);
-    const checks = newestMcpChecks(opts.home);
+    const { use, skipped: useSkipped } = countMcpUse(readRunList({ home: opts.home }).rows, names);
+    const { checks, skipped: checksSkipped } = newestMcpChecks(opts.home);
     const places = src.places.map((p) => ({
       path: p.path,
       added: p.added,
@@ -255,7 +255,8 @@ export function createSettingsRoutes(opts) {
         };
       }),
     }));
-    return reply(200, { ok: true, problem: src.problem, places });
+    const unread = useSkipped + checksSkipped;
+    return reply(200, { ok: true, problem: src.problem, places, note: unread > 0 ? refusalWords('jsonl-read', 'store-note', { skipped: unread, what: 'the MCP checks and use records' }) : null });
   }
 
   /** the plain sentence for a failed `check tools`; the library's own message can hold the start command, so it is never passed on @param {any} e */

@@ -2150,10 +2150,11 @@ async function execute(ctx) {
   if (je && cfgOn) {
     try {
       const filedAudit = ctx.bundle ? join(spineDir, 'gate-audit.jsonl') : join(spineDir, `u-${runid}-gate-audit.jsonl`);
-      learnAtRunEnd({
+      const tally = learnAtRunEnd({
         home: cfgHome, runid, events: allEvents, auditFiles: [filedAudit, join(wd, 'gate-audit.jsonl')], spec, specHash, workflowKey: workflowKey(spec), workdir: wd,
         trust: quarantinesCredit(spec.verdictType) ? 'rubric' : 'deterministic',
       });
+      if (tally.skipped > 0) err(refusalWords('jsonl-read', 'store-note', { skipped: tally.skipped, what: "this run's gate audit (the lessons were counted without them)" }));
     } catch (/** @type {any} */ e) { err(refusalWords('run-warning', 'lessons', { message: redactSecrets(String(e?.message ?? e)).split('\n')[0] })); }
   }
   // the ONE spelling of the text-side scan (src/validate.js) — a hand-rolled copy

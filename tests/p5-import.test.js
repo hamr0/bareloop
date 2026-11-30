@@ -221,6 +221,6 @@ test('the view: goal, checks, guardrails, caps, model, the exported history (gre
   bless(bundleDir, { bundleHash: 'deadbeef', runid: 'local1', outcome: 'green' });
   assert.match((await (await get(`/api/imports/${id}`)).json()).approvedText, /approval is stale/);
   assert.equal((await get('/api/imports/aaaaaaaaaaaa')).status, 404);
-  assert.equal(readImports(home).length, 1);
+  assert.equal(readImports(home).rows.length, 1);
 });
 

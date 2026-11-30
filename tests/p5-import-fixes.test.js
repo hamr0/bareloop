@@ -107,7 +107,7 @@ test('A3: existing duplicate rows (same folder, even through a symlink) list ONC
   mkdirSync(join(file, '..'), { recursive: true });
   writeFileSync(file, [row(real, '2026-10-04T10:00:00.000Z', 'old'), row(other, '2026-10-04T11:00:00.000Z', 'o'),
     row(link, '2026-10-04T12:00:00.000Z', 'new'), row(real, '2026-10-04T09:00:00.000Z', 'older')].join('\n') + '\n');
-  const list = readImports(home);
+  const list = readImports(home).rows;
   assert.equal(list.length, 2);
   assert.deepEqual(list.map((r) => r.job), ['new', 'o']);
 });

@@ -31,6 +31,7 @@ import { runlistHome } from '../runlist.js';
 import { statusFor, GOAL_MET_LINE } from './status.js';
 import { bundleRuns, latestGreenRun, latestBridgeGreen, bridgeRunDetail, importedRunId } from './importrun.js';
 import { sendJson } from './http.js';
+import { readAdvisoryJsonl } from '../jsonlread.js';
 
 /** the longest path the routes will look at (bytes) */
 export const MAX_PATH_LEN = 4096;
@@ -148,19 +149,15 @@ export function recordImport(home, row) {
 }
 
 /**
- * The imported list: the LATEST row per folder (a re-import supersedes), newest first. A malformed line is skipped.
+ * The imported list: the LATEST row per folder (a re-import supersedes), newest first. A malformed line is skipped and COUNTED (`skipped`).
  * @param {string} [home]
- * @returns {{at: string, dir: string, job: string, bundleHash: string, id: string}[]}
+ * @returns {{rows: {at: string, dir: string, job: string, bundleHash: string, id: string}[], skipped: number}}
  */
 export function readImports(home) {
-  let text = '';
-  try { text = readFileSync(importsPath(home), 'utf8'); } catch { return []; }
+  const read = readAdvisoryJsonl(importsPath(home));
   /** @type {Map<string, any>} */
   const byDir = new Map();
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue;
-    let r;
-    try { r = JSON.parse(line); } catch { continue; }
+  for (const r of read.records) {
     if (r && typeof r.dir === 'string' && typeof r.job === 'string' && typeof r.bundleHash === 'string') {
       // one row per REAL folder: a later line (or a symlinked spelling of the same folder) replaces the earlier one
       const key = realDir(r.dir);
@@ -168,7 +165,7 @@ export function readImports(home) {
       if (!prev || String(r.at) >= String(prev.at)) byDir.set(key, { ...r, id: importId(r.dir) });
     }
   }
-  return [...byDir.values()].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return { rows: [...byDir.values()].sort((a, b) => String(b.at).localeCompare(String(a.at))), skipped: read.skipped };
 }
 
 /** The ONE spelling of the plain-words line for a changed import (Run tab, reuse refusal). The list tag stays the short statusText. */
@@ -308,7 +305,7 @@ export function createImportRoutes(opts) {
 
     if (viewM) {
       if (req.method !== 'GET') { send(405, { ok: false, error: 'GET only' }); return true; }
-      const row = readImports(opts.home).find((x) => x.id === viewM[1]);
+      const row = readImports(opts.home).rows.find((x) => x.id === viewM[1]);
       if (!row) { send(404, { ok: false, error: refusalWords('import-route', 'no-such-job', {}) }); return true; }
       send(200, { ok: true, ...viewOf(row) });
       return true;
@@ -316,9 +313,11 @@ export function createImportRoutes(opts) {
 
     // /api/imports
     if (req.method === 'GET') {
+      const listed = readImports(opts.home);
       send(200, {
         ok: true,
-        imports: readImports(opts.home).map((r) => {
+        note: listed.skipped > 0 ? refusalWords('jsonl-read', 'store-note', { skipped: listed.skipped, what: 'the imported list' }) : null,
+        imports: listed.rows.map((r) => {
           const st = bundleStatus(r);
           // the sign + word of the green run the view will SHOW (null when the bundle holds none — nothing to wear a word)
           const shown = importedRunView(r, st.bundle).run.kind !== 'none';

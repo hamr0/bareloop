@@ -9,6 +9,7 @@ import {
   appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync,
 } from 'node:fs';
 import { dirname } from 'node:path';
+import { readAdvisoryJsonl } from './jsonlread.js';
 
 /** @typedef {{id?: string, kind: string, sig?: string, at?: number, [k: string]: unknown}} LedgerRow */
 
@@ -18,17 +19,9 @@ import { dirname } from 'node:path';
  * @returns {{rows: LedgerRow[], skipped: number}}
  */
 export function readLedger(file) {
-  if (!existsSync(file)) return { rows: [], skipped: 0 };
-  const rows = [];
-  let skipped = 0;
-  for (const line of readFileSync(file, 'utf8').split('\n')) {
-    if (!line) continue;
-    let row;
-    try { row = JSON.parse(line); } catch { skipped++; continue; }
-    if (!row || typeof row !== 'object' || Array.isArray(row)) { skipped++; continue; }
-    rows.push(row);
-  }
-  return { rows, skipped };
+  const read = readAdvisoryJsonl(file);
+  const rows = read.records.filter((row) => row && typeof row === 'object' && !Array.isArray(row));
+  return { rows, skipped: read.skipped + (read.records.length - rows.length) };
 }
 
 /** @param {string} file @returns {boolean} the file is non-empty and its last byte is not a newline (a torn tail). */

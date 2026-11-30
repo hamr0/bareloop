@@ -13,6 +13,7 @@ import { readConfig } from './config.js';
 import { redactSecrets } from './validate.js';
 import { emptyLedger, redactDeep, countLedger, releasePending, recordHealth, buildCards, placeOf, renderHints } from './learn.js';
 import { refusalWords, stageQuestionsByName } from './refusalwords.js';
+import { readAdvisoryJsonl } from './jsonlread.js';
 
 /**
  * `<home>/learn/ledger.json`.
@@ -97,18 +98,6 @@ export function learningHintsOn(home) {
   return c.problem === null && c.config.learningHints !== false;
 }
 
-/** @param {string} p @returns {any[]} the parsed rows of a JSONL file; missing or torn lines are skipped */
-function readJsonl(p) {
-  if (!existsSync(p)) return [];
-  /** @type {any[]} */
-  const rows = [];
-  for (const l of readFileSync(p, 'utf8').split('\n')) {
-    if (!l) continue;
-    try { rows.push(JSON.parse(l)); } catch { /* a torn line is skipped, never a crash */ }
-  }
-  return rows;
-}
-
 /** a path resolved to its real location when it exists, else as written @param {string} p */
 const realOr = (p) => { try { return realpathSync(p); } catch { return p; } };
 
@@ -118,16 +107,18 @@ const realOr = (p) => { try { return realpathSync(p); } catch { return p; } };
  * `execute`, shared by the panel, the CLI and the bundle runner), inside its own try/catch: it is a record, never a verdict,
  * and can never change a run's outcome, exit code or spend. It runs whether the hints setting is on or off.
  * @param {{home?: string, runid: string, events: any[], auditFiles?: string[], spec: any, specHash: string|null, workflowKey?: string|null, workdir: string|null, trust: 'deterministic'|'rubric', now?: Date}} o
- * @returns {{wrote: boolean, counted: number, held: number, problem: string|null, noise: string|null, cards: number}}
+ * @returns {{wrote: boolean, counted: number, held: number, problem: string|null, noise: string|null, cards: number, skipped: number}}
  */
 export function learnAtRunEnd({ home, runid, events, auditFiles = [], spec, specHash, workflowKey = null, workdir, trust, now = new Date() }) {
-  const audit = auditFiles.flatMap(readJsonl);
+  const reads = auditFiles.map(readAdvisoryJsonl);
+  const audit = reads.flatMap((r) => r.records);
+  const skipped = reads.reduce((n, r) => n + r.skipped, 0);
   const build = buildCards({ runid, events, audit, workdir, spec, questions: stageQuestionsByName(spec) });
   const at = events.findLast((e) => e?.type === 'job-end')?.ts ?? now.toISOString();
   const r = foldRunIntoLedger({
     home, runid, build, workflow: String(spec.job), place: placeOf(spec, realOr), specHash, workflowKey, trust, at, now,
   });
-  return { ...r, noise: build.noise, cards: build.cards.length };
+  return { ...r, noise: build.noise, cards: build.cards.length, skipped };
 }
 
 /**

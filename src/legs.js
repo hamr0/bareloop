@@ -15,6 +15,7 @@
 
 import { readFileSync } from 'node:fs';
 import { refusalWords } from './refusalwords.js';
+import { parseJsonlText } from './jsonlread.js';
 
 /** The marker record's `type`. */
 export const LEG_RESUME = 'leg-resume';
@@ -285,18 +286,9 @@ export function readSpine(file, policy) {
  * @returns {{ records: any[], skipped: number }}
  */
 export function readJsonl(file, policy) {
-  const lines = readFileSync(file, 'utf8').split('\n');
-  /** @type {any[]} */
-  const records = [];
-  let skipped = 0;
-  lines.forEach((line, i) => {
-    if (line.trim() === '') return;
-    try { records.push(JSON.parse(line)); } catch (/** @type {any} */ e) {
-      if (policy === 'throw') throw new Error(refusalWords('jsonl-read', 'corrupt-line', { file, line: i + 1, message: e.message }));
-      skipped += 1;
-    }
-  });
-  return { records, skipped };
+  const { records, bad } = parseJsonlText(readFileSync(file, 'utf8'));
+  if (policy === 'throw' && bad.length > 0) throw new Error(refusalWords('jsonl-read', 'corrupt-line', { file, line: bad[0].line, message: bad[0].message }));
+  return { records, skipped: bad.length };
 }
 
 /**

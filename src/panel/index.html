@@ -2323,11 +2323,12 @@
 
   // the imported rows (Workflows view): every bundle is re-read by the server each time this list is fetched
   function loadImports(){
-    return authorGet("/api/imports").then(function(r){ renderImports((r && r.imports) || []); }).catch(function(){ /* keep what is shown */ });
+    return authorGet("/api/imports").then(function(r){ renderImports((r && r.imports) || [], r && r.note); }).catch(function(){ /* keep what is shown */ });
   }
-  function renderImports(list){
+  function renderImports(list, note){
     var el = document.getElementById("import-list");
     el.innerHTML = "";
+    if(note){ var nt = document.createElement("div"); nt.className = "imp-bad"; nt.setAttribute("data-testid", "import-note"); nt.textContent = note; el.appendChild(nt); }
     list.forEach(function(imp){
       var row = document.createElement("div");
       row.className = "wf-row" + (imp.id === currentImportId ? " selected" : "");
@@ -5514,7 +5515,7 @@
     function loadMcp(){
       return authorGet("/api/settings/mcp").then(function(d){
         if(!d || !d.ok){ setNote(document.getElementById("mcp-problem"), true, PW.readMcp); return; }
-        mcpData = d; setNote(document.getElementById("mcp-problem"), true, d.problem || ""); paintMcp();
+        mcpData = d; setNote(document.getElementById("mcp-problem"), true, d.problem || d.note || ""); paintMcp();
       }, function(){ setNote(document.getElementById("mcp-problem"), true, networkText()); });
     }
     function mcpClock(iso){

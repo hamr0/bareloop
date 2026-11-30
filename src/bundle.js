@@ -32,6 +32,7 @@ import { absolutePathLiteralsOf, hashCloseScriptBytes } from './close-integrity.
 // own export names by tests/exportnames.test.js).
 import { EXPORT_NAMES } from './exportnames.js';
 import { refusalWords } from './refusalwords.js';
+import { readAdvisoryJsonl } from './jsonlread.js';
 
 /** @typedef {{code: string, path: string, detail?: string}} Red */
 
@@ -595,7 +596,7 @@ function readJsonFile(file) {
  * manifest and a spec could be read at all — a swapped close script must be
  * caught here, before any caller reaches `runJob`.
  * @param {string} dir bundle directory
- * @returns {{ ok: boolean, reds: Red[], spec: any, manifest: any, bridges: any[], blessing: any, history: any[] }}
+ * @returns {{ ok: boolean, reds: Red[], spec: any, manifest: any, bridges: any[], blessing: any, history: any[], historySkipped: number }}
  */
 export function readBundle(dir) {
   /** @type {Red[]} */
@@ -604,7 +605,7 @@ export function readBundle(dir) {
 
   if (!isDir(dir)) {
     red('bundle-missing', dir, refusalWords('bundle-red', 'not-a-directory', {}));
-    return { ok: false, reds, spec: null, manifest: null, bridges: [], blessing: null, history: [] };
+    return { ok: false, reds, spec: null, manifest: null, bridges: [], blessing: null, history: [], historySkipped: 0 };
   }
 
   const manifestR = readJsonFile(join(dir, 'manifest.json'));
@@ -632,15 +633,7 @@ export function readBundle(dir) {
 
   const blessingR = readJsonFile(join(dir, 'blessing.json'));
 
-  /** @type {any[]} */
-  const history = [];
-  const historyFile = join(dir, 'history.jsonl');
-  if (existsSync(historyFile)) {
-    for (const line of readFileSync(historyFile, 'utf8').split('\n')) {
-      if (!line.trim()) continue;
-      try { history.push(JSON.parse(line)); } catch { /* a malformed line is skipped, not fatal to the read */ }
-    }
-  }
+  const { records: history, skipped: historySkipped } = readAdvisoryJsonl(join(dir, 'history.jsonl'));
 
   return {
     ok: reds.length === 0,
@@ -650,6 +643,7 @@ export function readBundle(dir) {
     bridges,
     blessing: blessingR.ok ? blessingR.value : null,
     history,
+    historySkipped,
   };
 }
 
