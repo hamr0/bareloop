@@ -11,9 +11,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { sourceNearSpine } from './runfiles.js';
 import { GATE_AUDIT_FILE } from './kinds.js';
-
-/** @param {string} p */
-const readJson = (p) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
+import { jsonOf } from './runread.js';
 
 /** the ticket-read records of one run: `[{server, tool, at}]` @param {string} spine @returns {Array<{server: string, tool: string, at: string}>} */
 function ticketCalls(spine) {
@@ -25,7 +23,7 @@ function ticketCalls(spine) {
     for (const c of Array.isArray(m.calls) ? m.calls : []) if (c && typeof c === 'object' && Object.hasOwn(c, 'tool') && typeof c.tool === 'string') out.push({ server: m.server, tool: c.tool, at });
   };
   if (near.sourceJsonPath) {
-    const j = readJson(near.sourceJsonPath);
+    const j = jsonOf(near.sourceJsonPath);
     let at = '';
     try { at = statSync(near.sourceJsonPath).mtime.toISOString(); } catch { /* no time */ }
     if (j && typeof j === 'object') {
@@ -51,7 +49,7 @@ function auditFiles(spine) {
   const near = sourceNearSpine(spine);
   if (!near.sourceJsonPath) return [];
   const files = [join(dirname(near.sourceJsonPath), 'tree', GATE_AUDIT_FILE)];
-  const wt = readJson(near.sourceJsonPath)?.worktree;
+  const wt = jsonOf(near.sourceJsonPath)?.worktree;
   if (typeof wt === 'string' && wt !== '') files.push(join(wt, GATE_AUDIT_FILE));
   return files;
 }

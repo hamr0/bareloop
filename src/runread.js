@@ -23,8 +23,8 @@ import { stepFileRel } from './rubricstep.js';
 import { placeRuleLines } from './placerule.js';
 import { replayRun } from './replay.js';
 
-/** @param {string} p @returns {any} */
-const jsonOf = (p) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
+/** the JSON a file holds, or null when it cannot be read or parsed: the one owner (src/mcpuse.js imports it) @param {string} p @returns {any} */
+export const jsonOf = (p) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
 
 // ── one saved file, read honestly ───────────────────────────────────────────────────────────────────────────────────────────────────────
 

@@ -78,3 +78,8 @@ test('A10 a model call is booked once, by bookCall in src/text.js: no look-style
   assert.deepEqual(definers(/const call = \{ label[^}]*\.\.\.priceOf\(r\) \}/), { 'src/text.js': 1, 'src/ask.js': 1, 'src/authorscout.js': 2 });
   for (const f of ['destpoint', 'noteask', 'reviewpick', 'pagemap', 'shapelook', 'sheetlook']) assert.match(readFileSync(join(ROOT, 'src', `${f}.js`), 'utf8'), /bookCall\(\{ label: [A-Z_]+_CALL_LABEL,/, f);
 });
+
+test('A11 jsonOf (try, parse, else null) is defined once, in src/runread.js (mcpuse.js imports it)', () => {
+  assert.deepEqual(definers(/^\s*(export\s+)?const jsonOf\b/), { 'src/runread.js': 1 });
+  assert.deepEqual(definers(/JSON\.parse\(readFileSync\(p, 'utf8'\)\); \} catch \{ return null; \}/), { 'src/runread.js': 1 });
+});

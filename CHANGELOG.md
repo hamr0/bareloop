@@ -13,6 +13,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Development
 
+- **One owner per job, A11 (hamr 2026-11-30): `jsonOf` (read a file, parse it, else null) is exported by `src/runread.js`; `src/mcpuse.js` drops its `readJson` copy.** The other readers named in the spec (`pickrecord.js` also rejects arrays, `authorrun.js` dies) differ and stay. A same-file diff (valid, empty, torn, array, BOM, missing, directory) is identical. No behaviour change.
+
 - **One owner per job, A10 (hamr 2026-11-30): booking a model call is `bookCall` in `src/text.js`, beside `scrubRaw` and `priceOf`.** The `record` closure of six askers (`destpoint.js`, `noteask.js`, `reviewpick.js`, `pagemap.js`, `shapelook.js`, `sheetlook.js`) differed in the label constant alone (two shapes: the attempt read from the closure, or passed in with the raw kept); a token diff of the six bodies proved it before the merge. Same fake replies (priced, unpriced, secret-bearing, huge, multi-byte, with and without thinking status) give the same booked record, raw and `onCall` line from the old closures and the owner (`isDeepStrictEqual`, 180 cases). No behaviour change.
 
 - **One owner per job, A9 (hamr 2026-11-30, Q4): the panel JSON reply is `sendJson` in a new `src/panel/http.js`.** The four identical `send` bodies in `authorroutes.js`, `importroutes.js`, `runroutes.js` and `settingsroutes.js`, and `server.js`'s own `sendJson`, are one function (the route files cannot import `server.js`, which imports them). The bodiless HEAD answer in `server.js` is a variant and stays. A same-input diff of headers and body is identical. No behaviour change.
