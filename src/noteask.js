@@ -3,7 +3,7 @@
 // (src/checkblock.js buildNote). The AI sees the numbered line text only (no `~` rules). Wording and reply shape are the POC's (.claude/scratch/poc-note-question, 12/12), the call/book/retry
 // pattern is src/destpoint.js's `runDestPoint`. A call that does not finish is `failed` for every asked line (the card says so); never a guess.
 
-import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
+import { tallyCalls, capStop, callCasualty, bookCall } from './text.js';
 import { redactSecrets } from './validate.js';
 import { refusalWords } from './refusalwords.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
@@ -59,12 +59,7 @@ export async function runNoteAsk({
   /** @type {{label: string, costUsd: number|null, unpricedRounds: number}[]} */
   const calls = [];
   let attempts = 0;
-  const record = (/** @type {any} */ r) => {
-    const call = { label: NOTE_CALL_LABEL, ...priceOf(r) };
-    calls.push(call);
-    const raw = scrubRaw({ label: NOTE_CALL_LABEL, attempt: attempts, text: r?.text });
-    onCall({ ...call, raw: raw.text, ...(r?.thinkingStatus === undefined ? {} : { thinkingStatus: r.thinkingStatus }) });
-  };
+  const record = (/** @type {any} */ r) => bookCall({ label: NOTE_CALL_LABEL, r, attempt: attempts, calls, onCall });
   const failed = (/** @type {string} */ reason) => ({ state: /** @type {'failed'} */ ('failed'), answers: /** @type {Map<number, 'yes'|'no'>} */ (new Map()), reason, calls });
   const content = notePrompt(lines);
   let malformed = 0;

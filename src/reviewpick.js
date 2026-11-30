@@ -6,7 +6,7 @@
 // reply, no prose); code reads it. Failure is OPEN toward "change": a call that does not finish, or a reply that is not exactly the typed one, is today's D flow (a wrong review road is the costly mistake,
 // and a wrong change road is just what the person had before). The call/book/retry pattern is src/destpoint.js's `runDestPoint`.
 
-import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
+import { tallyCalls, capStop, callCasualty, bookCall } from './text.js';
 import { redactSecrets } from './validate.js';
 import { refusalWords } from './refusalwords.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
@@ -75,12 +75,7 @@ export async function runReviewPick({
   /** @type {{label: string, costUsd: number|null, unpricedRounds: number}[]} */
   const calls = [];
   let attempts = 0;
-  const record = (/** @type {any} */ r) => {
-    const call = { label: REVIEW_CALL_LABEL, ...priceOf(r) };
-    calls.push(call);
-    const raw = scrubRaw({ label: REVIEW_CALL_LABEL, attempt: attempts, text: r?.text });
-    onCall({ ...call, raw: raw.text, ...(r?.thinkingStatus === undefined ? {} : { thinkingStatus: r.thinkingStatus }) });
-  };
+  const record = (/** @type {any} */ r) => bookCall({ label: REVIEW_CALL_LABEL, r, attempt: attempts, calls, onCall });
   const absent = (/** @type {string} */ reason) => ({ answer: /** @type {'absent'} */ ('absent'), reason, calls });
   const content = reviewPickPrompt(jobLines);
   let malformed = 0;

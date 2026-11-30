@@ -300,6 +300,19 @@ export function scrubRaw({ label, attempt, text, cause = null, reason = null, ca
 }
 
 /**
+ * Book ONE model call: the priced record goes onto `calls`, the scrubbed raw answer (bounded, secret-masked, addressed by `label` and `attempt`) goes onto `raws` when the caller keeps them, and
+ * `onCall` hears the call with its raw text and thinking status. The one place that books a call's cost and scrubs its raw, for every look-style asker (pointing, notes, review pick, page map, shape look, sheet look).
+ * @param {{label: string, r: any, attempt: number, calls: any[], onCall: (call: any) => void, raws?: any[]}} o
+ */
+export function bookCall({ label, r, attempt, calls, onCall, raws }) {
+  const call = { label, ...priceOf(r) };
+  calls.push(call);
+  const raw = scrubRaw({ label, attempt, text: r?.text });
+  if (raws) raws.push(raw);
+  onCall({ ...call, raw: raw.text, ...(r?.thinkingStatus === undefined ? {} : { thinkingStatus: r.thinkingStatus }) });
+}
+
+/**
  * Stamp a persisted raw with the verdict that DESCRIBES it — through the same
  * boundary the raw's own text rode.
  *

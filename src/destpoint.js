@@ -4,7 +4,7 @@
 // there ONE question, worded by code, answered yes or no like the fit check's "go on". A made-up file, a path the line does not hold or a malformed reply is no question.
 // Failure is OPEN (a wrong question is the costly mistake): a call that does not finish asks nothing and drafting goes on. The call/book/retry pattern is src/pagemap.js's `runPageMap`.
 
-import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
+import { tallyCalls, capStop, callCasualty, bookCall } from './text.js';
 import { redactSecrets, globFolder } from './validate.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { refusalWords, DEST_ANSWER, DEST_ANSWER_APPROVE } from './refusalwords.js';
@@ -166,12 +166,7 @@ export async function runDestPoint({
   /** @type {{label: string, costUsd: number|null, unpricedRounds: number}[]} */
   const calls = [];
   let attempts = 0;
-  const record = (/** @type {any} */ r) => {
-    const call = { label: DEST_CALL_LABEL, ...priceOf(r) };
-    calls.push(call);
-    const raw = scrubRaw({ label: DEST_CALL_LABEL, attempt: attempts, text: r?.text });
-    onCall({ ...call, raw: raw.text, ...(r?.thinkingStatus === undefined ? {} : { thinkingStatus: r.thinkingStatus }) });
-  };
+  const record = (/** @type {any} */ r) => bookCall({ label: DEST_CALL_LABEL, r, attempt: attempts, calls, onCall });
   const absent = (/** @type {string} */ reason) => ({ state: /** @type {'absent'} */ ('absent'), point: null, reason, calls, named: /** @type {number[]} */ ([]) });
   const content = destPrompt({ jobLines, destination });
   let malformed = 0;

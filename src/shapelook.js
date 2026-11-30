@@ -5,7 +5,7 @@
 //   `parseShapeAnswer`  strict: one JSON object `{"shapes":[...]}`, nothing else, no repair;
 //   `runShapeLook`      the sibling of `runSheetLook`: the same call, book, retry and spend plumbing (the cap is checked BEFORE the call, a 429 waits the vendor's stated time once, a transport failure is retried once and the failed
 //                       attempt is booked UNPRICED, each call's scrubbed answer rides `onCall`); an unreadable answer twice is ABSENT in plain words (the caller does not let that stop the draft: it goes on without a shape).
-import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
+import { scrubRaw, tallyCalls, capStop, callCasualty, bookCall } from './text.js';
 import { redactSecrets } from './validate.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
@@ -96,13 +96,7 @@ export async function runShapeLook({
   const calls = [];
   /** @type {ReturnType<typeof scrubRaw>[]} */
   const raws = [];
-  const record = (/** @type {any} */ r, /** @type {number} */ attempt) => {
-    const call = { label: SHAPE_CALL_LABEL, ...priceOf(r) };
-    calls.push(call);
-    const raw = scrubRaw({ label: SHAPE_CALL_LABEL, attempt, text: r?.text });
-    raws.push(raw);
-    onCall({ ...call, raw: raw.text, ...(r?.thinkingStatus === undefined ? {} : { thinkingStatus: r.thinkingStatus }) });
-  };
+  const record = (/** @type {any} */ r, /** @type {number} */ attempt) => bookCall({ label: SHAPE_CALL_LABEL, r, attempt, calls, raws, onCall });
   const absent = (/** @type {string} */ reason, /** @type {string} */ cause, /** @type {'cap-halt'|'pricing-red'|null} */ budgetStop = null) => ({ state: /** @type {'ABSENT'} */ ('ABSENT'), shapes: [], reason, cause, raws, calls, budgetStop });
   const content = shapeLookPrompt({ jobLines, lineNums, texts, left, have });
   let transportRetried = false;

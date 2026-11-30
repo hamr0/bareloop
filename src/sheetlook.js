@@ -7,7 +7,7 @@
 // Throws away: nothing silently. A word that is no column and gets no offer comes back in `dropped` with its reason code (src/pagedropwords.js, the one table) and as a Not-checked line.
 // Third outcomes: an unreadable answer twice (stop), a cut-off answer (unreadable), a failed call (stop, its reason).
 // A rule the model gave no word for is left alone: this look adds checks, it removes none. A .docx's headings (fwd's applyDocWords) are not in bareloop.
-import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
+import { scrubRaw, tallyCalls, capStop, callCasualty, bookCall } from './text.js';
 import { redactSecrets } from './validate.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
@@ -199,13 +199,7 @@ export async function runSheetLook({
   /** @type {ReturnType<typeof scrubRaw>[]} */
   const raws = [];
   let attempts = 0;
-  const record = (/** @type {any} */ r, /** @type {number} */ attempt) => {
-    const call = { label: SHEET_CALL_LABEL, ...priceOf(r) };
-    calls.push(call);
-    const raw = scrubRaw({ label: SHEET_CALL_LABEL, attempt, text: r?.text });
-    raws.push(raw);
-    onCall({ ...call, raw: raw.text, ...(r?.thinkingStatus === undefined ? {} : { thinkingStatus: r.thinkingStatus }) });
-  };
+  const record = (/** @type {any} */ r, /** @type {number} */ attempt) => bookCall({ label: SHEET_CALL_LABEL, r, attempt, calls, raws, onCall });
   const absent = (/** @type {string} */ reason, /** @type {string} */ cause, /** @type {'cap-halt'|'pricing-red'|null} */ budgetStop = null) => ({
     state: /** @type {'ABSENT'} */ ('ABSENT'), facts: null, reason, cause, meta: { attempts }, raw: '', raws, calls, budgetStop,
   });

@@ -7,7 +7,7 @@
 // in commit 0bcc5fe).
 
 import { createRequire } from 'node:module';
-import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
+import { scrubRaw, tallyCalls, capStop, callCasualty, bookCall } from './text.js';
 import { redactSecrets } from './validate.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
@@ -120,14 +120,8 @@ export async function runPageMap({
   /** @type {ReturnType<typeof scrubRaw>[]} */
   const raws = [];
   let attempts = 0;
-  const record = (/** @type {any} */ r, /** @type {number} */ attempt) => {
-    const call = { label: MAP_CALL_LABEL, ...priceOf(r) };
-    calls.push(call);
-    const raw = scrubRaw({ label: MAP_CALL_LABEL, attempt, text: r?.text });
-    raws.push(raw);
-    // the scrubbed answer rides the call, so the session's drafting log (draft-log.jsonl) keeps the AI's map and a run can be replayed at $0
-    onCall({ ...call, raw: raw.text, ...(r?.thinkingStatus === undefined ? {} : { thinkingStatus: r.thinkingStatus }) });
-  };
+  // the scrubbed answer rides the call, so the session's drafting log (draft-log.jsonl) keeps the AI's map and a run can be replayed at $0
+  const record = (/** @type {any} */ r, /** @type {number} */ attempt) => bookCall({ label: MAP_CALL_LABEL, r, attempt, calls, raws, onCall });
   const absent = (/** @type {string} */ reason, /** @type {string} */ cause, /** @type {'cap-halt'|'pricing-red'|null} */ budgetStop = null) => ({
     state: /** @type {'ABSENT'} */ ('ABSENT'), facts: null, reason, cause, meta: { attempts }, raw: '', raws, calls, budgetStop,
   });

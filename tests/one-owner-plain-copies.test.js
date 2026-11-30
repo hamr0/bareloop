@@ -70,3 +70,10 @@ test('A9 the panel JSON reply is sendJson in src/panel/http.js; the route files 
   // server.js keeps ONE spelling of the header: the HEAD answer (same headers, no body), which is not a copy of the reply
   assert.deepEqual(definers(/'content-type': 'application\/json; charset=utf-8'/), { 'src/panel/http.js': 1, 'src/panel/server.js': 1 });
 });
+
+test('A10 a model call is booked once, by bookCall in src/text.js: no look-style asker spells the `label: ..., ...priceOf(r)` record or its scrubRaw of the answer itself', () => {
+  assert.deepEqual(definers(/^\s*(export\s+)?function bookCall\b/), { 'src/text.js': 1 });
+  // the booking half: the priced record pushed onto `calls` and the raw scrubbed in the same closure
+  assert.deepEqual(definers(/const call = \{ label[^}]*\.\.\.priceOf\(r\) \}/), { 'src/text.js': 1 });
+  for (const f of ['destpoint', 'noteask', 'reviewpick', 'pagemap', 'shapelook', 'sheetlook']) assert.match(readFileSync(join(ROOT, 'src', `${f}.js`), 'utf8'), /bookCall\(\{ label: [A-Z_]+_CALL_LABEL,/, f);
+});
