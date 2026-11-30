@@ -2154,7 +2154,7 @@ async function execute(ctx) {
         home: cfgHome, runid, events: allEvents, auditFiles: [filedAudit, join(wd, 'gate-audit.jsonl')], spec, specHash, workflowKey: workflowKey(spec), workdir: wd,
         trust: quarantinesCredit(spec.verdictType) ? 'rubric' : 'deterministic',
       });
-      if (tally.skipped > 0) err(refusalWords('jsonl-read', 'store-note', { skipped: tally.skipped, what: "this run's gate audit (the lessons were counted without them)" }));
+      if (tally.skipped > 0) err(refusalWords('jsonl-read', 'store-note', { skipped: tally.skipped, store: 'audit' }));
     } catch (/** @type {any} */ e) { err(refusalWords('run-warning', 'lessons', { message: redactSecrets(String(e?.message ?? e)).split('\n')[0] })); }
   }
   // the ONE spelling of the text-side scan (src/validate.js) — a hand-rolled copy

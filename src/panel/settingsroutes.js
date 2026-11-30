@@ -256,7 +256,7 @@ export function createSettingsRoutes(opts) {
       }),
     }));
     const unread = useSkipped + checksSkipped;
-    return reply(200, { ok: true, problem: src.problem, places, note: unread > 0 ? refusalWords('jsonl-read', 'store-note', { skipped: unread, what: 'the MCP checks and use records' }) : null });
+    return reply(200, { ok: true, problem: src.problem, places, note: unread > 0 ? refusalWords('jsonl-read', 'store-note', { skipped: unread, store: 'mcp' }) : null });
   }
 
   /** the plain sentence for a failed `check tools`; the library's own message can hold the start command, so it is never passed on @param {any} e */

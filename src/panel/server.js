@@ -2108,7 +2108,7 @@ function scheduleExtrasFor(runid, job, rows, events, nos, opts, view) {
     const thisRun = rec ? sectionThisRunWords(rec) : `by hand.${runid === cur.originRunid ? ' The schedule was set from this run.' : ''}`;
     const shown = tries.slice(0, 7).map((x, i) => ({ label: i === 0 ? 'tries' : '', text: x.line }));
     const lost = door.skippedLines(job);
-    const lostRow = lost > 0 ? [{ label: 'note', text: refusalWords('jsonl-read', 'store-note', { skipped: lost, what: "this job's schedule record" }) }] : [];
+    const lostRow = lost > 0 ? [{ label: 'note', text: refusalWords('jsonl-read', 'store-note', { skipped: lost, store: 'schedule' }) }] : [];
     const scheduleSection = {
       title: SCHEDULE_WORDS.scheduleGroup, sign, word, head,
       rows: [{ label: 'this run', text: `${when}  ${thisRun}` }, ...(shown.length > 0 ? shown : [{ label: 'tries', text: 'none' }]), ...lostRow],

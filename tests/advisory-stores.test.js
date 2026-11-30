@@ -20,7 +20,7 @@ import { fireWorld } from './trigger-world.mjs';
 const dirs = [];
 const scratch = () => { const d = mkdtempSync(join(tmpdir(), 'advisory-')); dirs.push(d); return d; };
 test.after(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
-const note = (skipped, what) => refusalWords('jsonl-read', 'store-note', { skipped, what });
+const note = (skipped, store) => refusalWords('jsonl-read', 'store-note', { skipped, store });
 
 test('readAdvisoryJsonl: a missing file is no records; a torn or blank line is skipped and counted, never thrown on', () => {
   const d = scratch();
@@ -31,8 +31,8 @@ test('readAdvisoryJsonl: a missing file is no records; a torn or blank line is s
 });
 
 test('the store note says how many lines were left out, in plain words', () => {
-  assert.equal(note(1, 'the imported list'), '1 line of the imported list could not be read and is left out.');
-  assert.match(note(3, 'x'), /^3 lines of x could not be read and are left out\.$/);
+  assert.equal(note(1, 'imports'), '1 line of the imported list could not be read and is left out.');
+  assert.match(note(3, 'imports'), /^3 lines of the imported list could not be read and are left out\.$/);
 });
 
 test('learnings: a torn gate-audit line is counted and returned by the run-end tally; the good lines still count', () => {
@@ -50,7 +50,7 @@ test('trigger ledger: the schedule section of the Audit says how many lines of t
   appendFileSync(w.ledger, '{torn\n');
   assert.equal(readLedger(w.ledger).skipped, 1);
   const rows = (await section()).rows;
-  assert.deepEqual(rows.at(-1), { label: 'note', text: note(1, "this job's schedule record") });
+  assert.deepEqual(rows.at(-1), { label: 'note', text: note(1, 'schedule') });
 });
 
 test('imports list: a torn line is counted and returned beside the rows', () => {

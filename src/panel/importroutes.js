@@ -316,7 +316,7 @@ export function createImportRoutes(opts) {
       const listed = readImports(opts.home);
       send(200, {
         ok: true,
-        note: listed.skipped > 0 ? refusalWords('jsonl-read', 'store-note', { skipped: listed.skipped, what: 'the imported list' }) : null,
+        note: listed.skipped > 0 ? refusalWords('jsonl-read', 'store-note', { skipped: listed.skipped, store: 'imports' }) : null,
         imports: listed.rows.map((r) => {
           const st = bundleStatus(r);
           // the sign + word of the green run the view will SHOW (null when the bundle holds none — nothing to wear a word)
