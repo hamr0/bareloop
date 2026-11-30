@@ -7,11 +7,13 @@
 // repository), never a subfolder.
 
 import { execFileSync } from 'node:child_process';
-import { NO_HOOKS } from './shell.js';
 import {
   appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+
+/** the person's git hooks never run for anything bareloop does in their repo: ONE spelling, the leading `git` args every caller spreads in (a belt for `core.hooksPath` set in a copied `.git/config`) */
+export const NO_HOOKS = Object.freeze(['-c', 'core.hooksPath=/dev/null/bareloop-no-hooks']);
 
 /** the line that hides bareloop's own folder from the person's `git status` (anchored at the repo root) */
 export const EXCLUDE_LINE = '/.bareloop/';

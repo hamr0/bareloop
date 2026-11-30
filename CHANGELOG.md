@@ -33,7 +33,7 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 - **One owner per job, A6 (hamr 2026-11-30): `isDir` is defined once, in `src/bridges.js`.** The copy in `src/bundle.js` is deleted and imported; same-input diff byte-identical, guard test added (`src/bundleref.js` carries a third copy that is not in the spec; left, reported). No behaviour change.
 
-- **One owner per job, A2 (hamr 2026-11-30): `NO_HOOKS` is one frozen export of `src/shell.js`.** The copies in `src/prcheckout.js`, `src/worktree.js` and `src/source.js` are gone; same value, same call sites. No behaviour change.
+- **One owner per job, A2 (hamr 2026-11-30): `NO_HOOKS` is one frozen export of `src/worktree.js`** (a leaf: `learn.js`'s import closure reaches no provider; `shell.js` imports `ralph.js`). The copies in `src/prcheckout.js`, `src/worktree.js` and `src/source.js` are gone; same value, same call sites. No behaviour change.
 
 - **One owner per job, section A item A1 (hamr 2026-11-30): `rubricStagesOf` is defined once, in `src/runread.js`.** The verbatim copy in `src/panel/server.js` is deleted and imported; output is byte-identical (a same-input diff of the two), and `tests/one-owner-plain-copies.test.js` fails if a second definition appears. No behaviour change.
 

@@ -7,10 +7,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnClose } from './ralph.js';
-import { NO_HOOKS } from './shell.js';
 import { npmEnv as credentialStrippedEnv } from './npminstall.js';
 import { redactSecrets } from './validate.js';
-import { prRefName, removePrRef } from './worktree.js';
+import { NO_HOOKS, prRefName, removePrRef } from './worktree.js';
 import { refusalWords } from './refusalwords.js';
 
 export { prRefName };

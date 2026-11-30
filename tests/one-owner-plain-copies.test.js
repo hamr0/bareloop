@@ -23,9 +23,9 @@ test('A1 rubricStagesOf is defined once, in src/runread.js', () => {
   assert.deepEqual(definers(/^\s*(export\s+)?function rubricStagesOf\b|\brubricStagesOf\s*=\s*(\(|function)/), { 'src/runread.js': 1 });
 });
 
-test('A2 NO_HOOKS is defined once, in src/shell.js, and frozen', async () => {
-  assert.deepEqual(definers(/^\s*(export\s+)?const NO_HOOKS\b/), { 'src/shell.js': 1 });
-  const { NO_HOOKS } = await import('../src/shell.js');
+test('A2 NO_HOOKS is defined once, in src/worktree.js (a leaf: the learn.js import closure may not reach a provider), and frozen', async () => {
+  assert.deepEqual(definers(/^\s*(export\s+)?const NO_HOOKS\b/), { 'src/worktree.js': 1 });
+  const { NO_HOOKS } = await import('../src/worktree.js');
   assert.ok(Object.isFrozen(NO_HOOKS));
   assert.deepEqual([...NO_HOOKS], ['-c', 'core.hooksPath=/dev/null/bareloop-no-hooks']);
 });
