@@ -718,8 +718,8 @@ export function loadGate(bridge, job) {
 
 // --- storage (D1): plain files in an operator-supplied directory ------------
 
-/** @param {string} dir @returns {boolean} */
-function isDir(dir) {
+/** is `dir` a directory (false on any error): the one owner (src/bundle.js imports it) @param {string} dir @returns {boolean} */
+export function isDir(dir) {
   try { return statSync(dir).isDirectory(); } catch { return false; }
 }
 

@@ -49,3 +49,8 @@ test('A5 the regex escape is a named function once, escapeRe in src/refusalwords
   assert.equal(definers(/\bconst esc = /)['src/refusalwords.js'], undefined);
   assert.equal(definers(/\bconst esc = /)['src/checkblock.js'], undefined);
 });
+
+test('A6 isDir is defined once, in src/bridges.js (bundle.js imports it)', () => {
+  // src/bundleref.js carries a third copy that is not in the spec's A6 list (found by this guard): reported, left as it is
+  assert.deepEqual(definers(/^\s*(export\s+)?(function isDir\b|const isDir = \()/), { 'src/bridges.js': 1, 'src/bundleref.js': 1 });
+});

@@ -19,12 +19,12 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import {
-  existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, appendFileSync,
+  existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync,
 } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { isObj, isNonEmptyString } from './validate.js';
 import { jobSpecHash } from './job.js';
-import { loadRegistry } from './bridges.js';
+import { loadRegistry, isDir } from './bridges.js';
 import { closeStagesOf } from './plan.js';
 import { shapeForkName } from './reuse.js';
 import { absolutePathLiteralsOf, hashCloseScriptBytes } from './close-integrity.js';
@@ -38,10 +38,6 @@ import { refusalWords } from './refusalwords.js';
 const BUNDLE_SCHEMA = 'bundle-v1';
 const BUNDLE_TOKEN = '$BARELOOP_BUNDLE';
 
-/** @param {string} p @returns {boolean} */
-function isDir(p) {
-  try { return statSync(p).isDirectory(); } catch { return false; }
-}
 
 /** @param {Buffer|string} content @returns {string} sha256 hex */
 function sha256(content) {
