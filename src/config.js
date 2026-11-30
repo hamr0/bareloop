@@ -21,9 +21,8 @@
 // A missing file = defaults. An UNREADABLE or INVALID file is reported (`problem`), never
 // papered over — the monthly check REFUSES on it rather than silently running with
 // no limit. Written atomically (tmp + rename), mode 600.
-import {
-  existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, chmodSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { writeFileAtomic } from './movefile.js';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { sweepSecretLiterals } from './validate.js';
@@ -255,9 +254,6 @@ export function updateConfig(patch, opts = {}) {
   }
   const file = configPath(opts.home);
   mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.tmp-${process.pid}`;
-  writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
-  chmodSync(tmp, 0o600);
-  renameSync(tmp, file);
+  writeFileAtomic(file, `${JSON.stringify(next, null, 2)}\n`);
   return next;
 }

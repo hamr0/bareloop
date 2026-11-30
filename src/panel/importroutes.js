@@ -21,9 +21,8 @@
 
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
-import {
-  writeFileSync, renameSync, mkdirSync, readFileSync, existsSync, readdirSync, statSync, lstatSync, realpathSync,
-} from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, readdirSync, statSync, lstatSync, realpathSync } from 'node:fs';
+import { writeFileAtomic } from '../movefile.js';
 import { dirname, join, isAbsolute, resolve } from 'node:path';
 import { checkHumanGuard } from './authorroutes.js';
 import { refusalWords, guardRefusedLine } from '../refusalwords.js';
@@ -145,9 +144,7 @@ export function recordImport(home, row) {
   }
   keep.push(JSON.stringify(row));
   mkdirSync(runlistHome(home), { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${keep.join('\n')}\n`, { mode: 0o600 });
-  renameSync(tmp, file);
+  writeFileAtomic(file, `${keep.join('\n')}\n`);
 }
 
 /**

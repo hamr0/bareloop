@@ -5,7 +5,8 @@
 // scratch home and never create the real directory). It lives outside every person's repo, is written atomically
 // (temp file + rename) and mode 600, and every string in it passes the one secret inventory before it is written.
 
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, chmodSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { writeFileAtomic } from './movefile.js';
 import { join, dirname } from 'node:path';
 import { keysHome } from './keysfile.js';
 import { readConfig } from './config.js';
@@ -50,10 +51,7 @@ export function readLedger(home) {
 export function writeLedger(ledger, home) {
   const file = ledgerPath(home);
   mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.tmp-${process.pid}`;
-  writeFileSync(tmp, `${JSON.stringify(redactDeep(ledger), null, 1)}\n`, { mode: 0o600 });
-  chmodSync(tmp, 0o600);
-  renameSync(tmp, file);
+  writeFileAtomic(file, `${JSON.stringify(redactDeep(ledger), null, 1)}\n`);
   return file;
 }
 

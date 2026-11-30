@@ -26,7 +26,8 @@ import { gitSync } from './worktree.js';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, writeFile, rename, lstat, stat, chmod, access, copyFile, cp, open, rm, realpath, readlink, symlink, constants as fsConstants } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile, lstat, stat, chmod, access, copyFile, cp, open, rm, realpath, readlink, symlink, constants as fsConstants } from 'node:fs/promises';
+import { writeFileAtomicAsync } from './movefile.js';
 import { dirname, join, relative, resolve, sep, basename, isAbsolute } from 'node:path';
 import { refusalWords } from './refusalwords.js';
 import { git } from './shell.js';
@@ -872,9 +873,7 @@ export async function prepareSource({ source, into, destination, worktree, fetch
 export async function setManifestDestination(manifestPath, destination) {
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   manifest.destination = destination;
-  const tmp = `${manifestPath}.tmp-${process.pid}`;
-  await writeFile(tmp, `${JSON.stringify(manifest, null, 2)}\n`);
-  await rename(tmp, manifestPath);
+  await writeFileAtomicAsync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   return destination;
 }
 

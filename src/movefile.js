@@ -2,7 +2,8 @@
 // `renameSync` cannot cross a device (EXDEV): a worktree inside the person's own repo can be on /tmp or
 // another drive while the spine / output dir stays under ~/.config. EXDEV only falls back to copy + unlink;
 // every other error rethrows untouched. Renames inside one directory (atomic tmp -> final writes) don't need this.
-import { renameSync, copyFileSync, unlinkSync } from 'node:fs';
+import { renameSync, copyFileSync, unlinkSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
+import { writeFile, chmod, rename, rm } from 'node:fs/promises';
 
 /**
  * @param {string} src
@@ -18,5 +19,38 @@ export function moveFile(src, dst, deps = {}) {
     if (/** @type {NodeJS.ErrnoException} */ (e)?.code !== 'EXDEV') throw e;
     copyFileSync(src, dst);
     unlinkSync(src);
+  }
+}
+
+/**
+ * Write `text` to `file` ATOMICALLY: a temp file beside it (`<file>.<pid>.tmp`), mode 0o600 (set again by `chmod`, so a umask never
+ * widens it), then a rename over `file`. A reader sees the old file or the whole new one, never half. On a failure the temp file is
+ * removed (best effort, it never hides the original error) and the error is rethrown. The ONE spelling of the temp + rename write
+ * the config, the learnings ledger, the bridges, the carry memo, the imports list, a schedule and the source record each wrote by hand.
+ * @param {string} file @param {string} text
+ * @returns {void}
+ */
+export function writeFileAtomic(file, text) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    writeFileSync(tmp, text, { mode: 0o600 });
+    chmodSync(tmp, 0o600);
+    renameSync(tmp, file);
+  } catch (e) {
+    try { rmSync(tmp, { force: true }); } catch { /* the original error is the one worth reading */ }
+    throw e;
+  }
+}
+
+/** {@link writeFileAtomic}, for an async caller: same file, same mode, same cleanup. @param {string} file @param {string} text @returns {Promise<void>} */
+export async function writeFileAtomicAsync(file, text) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  try {
+    await writeFile(tmp, text, { mode: 0o600 });
+    await chmod(tmp, 0o600);
+    await rename(tmp, file);
+  } catch (e) {
+    try { await rm(tmp, { force: true }); } catch { /* the original error is the one worth reading */ }
+    throw e;
   }
 }

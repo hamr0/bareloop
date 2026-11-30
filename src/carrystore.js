@@ -7,7 +7,8 @@
 // always on (hamr 2026-11-01).
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { writeFileAtomic } from './movefile.js';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { redactSecrets } from './validate.js';
 import { render, isCarryExcluded, HUNK_LINES } from './carrynote.js';
@@ -109,9 +110,7 @@ export function createCarryStore({ workdir, stateFile = null, emit, strikeLimit,
     // atomic: a temp file, then a rename (src/learnstore.js does the same); a record, never a verdict: a failed save never breaks a run
     try {
       mkdirSync(dirname(stateFile), { recursive: true });
-      const tmp = `${stateFile}.${process.pid}.tmp`;
-      writeFileSync(tmp, JSON.stringify({ n, base, events, asks, startFailure, checks: [...checks.values()] }));
-      renameSync(tmp, stateFile);
+      writeFileAtomic(stateFile, JSON.stringify({ n, base, events, asks, startFailure, checks: [...checks.values()] }));
     } catch { /* see above */ }
   };
   const rel = (/** @type {string} */ p) => (isAbsolute(p) ? relative(workdir, p) : p).split('\\').join('/') || '.';

@@ -8,9 +8,8 @@
 //   schedule.json   the CURRENT signed schedule (atomic write; absent = by hand)
 //   ledger.jsonl    ONE append-only ledger, every row carrying `sig` (the spec hash it was written under)
 // Rewritten from fwdloop src/panel/authortrigger.js (prepare/set/read/armFor/shapeOf); bareloop's gate is `greenFor`.
-import {
-  existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { writeFileAtomic } from '../movefile.js';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readRunList, runIsAlive, runlistHome } from '../runlist.js';
@@ -138,9 +137,7 @@ export function createScheduleDoor(deps) {
   function writeSchedule(job, schedule) {
     const file = scheduleFileOf(job);
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    const tmp = `${file}.${process.pid}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(schedule, null, 2)}\n`, { mode: 0o600 });
-    renameSync(tmp, file);
+    writeFileAtomic(file, `${JSON.stringify(schedule, null, 2)}\n`);
   }
 
   /**

@@ -32,7 +32,8 @@
 // Demoted and failed-since entries are never deleted — the ledger runs both
 // directions (PRD §2: the green that minted it AND the contrast that attributed it).
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { writeFileAtomic } from './movefile.js';
 import { join } from 'node:path';
 import { isObj, isNonEmptyString, sweepNestedQuantifiers, makeRed } from './validate.js';
 import { TOOL_MENU, LOCKED_TOOLS, VERDICT_TYPES } from './job.js';
@@ -777,12 +778,9 @@ export function saveBridge(dir, bridge) {
   if (!v.ok) return { ok: false, reds: v.reds, file: null };
   if (!isDir(dir)) return { ok: false, reds: [{ code: 'registry-missing', path: dir, detail: refusalWords('bridge-red', 'registry-missing', {}) }], file: null };
   const file = join(dir, `${v.bridge.name}.json`);
-  const tmpFile = `${file}.${process.pid}.tmp`;
   try {
-    writeFileSync(tmpFile, `${JSON.stringify(v.bridge, null, 2)}\n`);
-    renameSync(tmpFile, file);
+    writeFileAtomic(file, `${JSON.stringify(v.bridge, null, 2)}\n`);
   } catch (err) {
-    rmSync(tmpFile, { force: true });
     return { ok: false, reds: [{ code: 'write-error', path: file, detail: String(/** @type {Error} */ (err).message) }], file: null };
   }
   return { ok: true, reds: [], file };
