@@ -229,8 +229,8 @@ export async function askStructured({ messages, generate, mode, retries, label, 
           code: 'artifact-red',
           path: channel.name,
           detail: box.calls.length === 0
-            ? `the reply delivered no ${channel.name} call — structure is enforced, prose is never parsed`
-            : `the reply delivered ${box.calls.length} ${channel.name} calls; exactly one is expected`,
+            ? refusalWords('ask-red', 'no-call', { name: channel.name })
+            : refusalWords('ask-red', 'many-calls', { count: box.calls.length, name: channel.name }),
           axis: box.calls.length === 0 ? 'no-declaration-tool-call' : 'multiple-declaration-tool-calls',
         };
       }

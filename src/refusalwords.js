@@ -2164,6 +2164,23 @@ export const REFUSAL_WORDS = {
   'run-spec/source-needed': () => 'a Source is needed — an exported job carries none; it is checked and signed on this machine',
   // a goal met but the file not delivered (src/panel/server.js)
   'run-line/not-delivered': (f) => `${f.goalMet} — not delivered`,
+  // the sentences a person reads inside the model-prompt files (batch 13): said here, the file only asks (src/ask.js, authorflow.js, ladder.js, pagemap.js, planrun.js)
+  'ask-red/no-call': (f) => `the reply delivered no ${f.name} call — structure is enforced, prose is never parsed`,
+  'ask-red/many-calls': (f) => `the reply delivered ${f.count} ${f.name} calls; exactly one is expected`,
+  'ladder-end/repeated': (f) => `it repeated itself — the exit output at iteration ${f.at} had already been seen at iteration ${f.firstAt}`,
+  'ladder-end/stalled': (f) => `it stalled — no file was written in iteration(s) ${f.iterations}`,
+  'ladder-end/trajectory': (f) => `${f.distinct} distinct exit output(s) over ${f.iterations} iteration(s)`,
+  'ladder-end/converging': () => ' Every attempt moved the exit output, so the step was converging when it struck out.',
+  'ladder-end/summary': (f) => `The step ladder ended it on ${f.strikes} strike(s) of ${f.limit}: ${f.parts}. Gap trajectory: ${f.trajectory}.${f.converging}`,
+  'look-ask/where-page': () => ' on the page',
+  'run-halt/human-ask-default': () => 'review the result',
+  'run-halt/close-waiting-reading': () => 'the close is waiting on a person — not a grade',
+  'run-halt/unspent': (f) => `$${f.usd} and ${f.minutes === null ? 'time UNBOUNDED' : `${f.minutes} minute(s)`} of the run were still unspent when it stopped.`,
+  'run-halt/meter-stop': (f) => `It was stopped by the run's meter for consuming too large a share of what was left. Its work so far, from the close's own numbers: ${f.reading}. ${f.leftOver}`,
+  'run-halt/stalled-step': (f) => `It stalled: ${f.trigger}, so its exits were never judged.`,
+  'run-halt/step-failure': (f) => `Step "${f.id}" (${f.action}) did not reach its exits. ${f.why}\nLast exit state:\n${f.lastState}\nSteps completed so far: ${f.done}.`,
+  'run-halt/step-progress': (f) => `step ${f.n} of ${f.total} ("${f.id}") did not finish; ${f.done} step(s) completed before it; close trend so far: ${f.reading}`,
+  'check-run/no-stage': (f) => `no offered close stage named "${f.name}"`,
 };
 
 /**

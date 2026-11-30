@@ -210,7 +210,7 @@ export const isAgree = (text) => AGREE_WORDS.includes(String(text ?? '').trim().
  *   `reading` = the plain words an `agree` writes as a `~` rule (a reading ask only) */
 
 /** @param {number} n @param {string} rule @returns {string} the can't-check ask of a rule the page cannot check */
-export const cantCheckQuestion = (n, rule, where = ' on the page') => refusalWords('look-ask', 'cant-check', { line: n, rule, where });
+export const cantCheckQuestion = (n, rule, where = refusalWords('look-ask', 'where-page', {})) => refusalWords('look-ask', 'cant-check', { line: n, rule, where });
 
 /**
  * PRD v1.107 Part 5b ("the look reads, code asks"): the early asks CODE forces before any paid drafting, from the look's own result. Every `~` rule is
@@ -272,7 +272,7 @@ const ruleBounds = (r) => (r.op === 'between' ? [r.lo, r.hi] : [r.value]);
  * its reading as the suggestion (no extra paid call). A secret in a rule is masked.
  * @param {LookAsk[]} asks @returns {string}
  */
-export function tooManyAsksText(asks, where = ' on the page') {
+export function tooManyAsksText(asks, where = refusalWords('look-ask', 'where-page', {})) {
   const list = asks.map((a) => ((a.reading ?? null) === null
     ? refusalWords('look-asks', 'item-cant', { line: a.line, rule: a.ruleText, where })
     : refusalWords('look-asks', 'item-reading', { line: a.line, rule: a.ruleText, reading: a.reading }))).join('; ');

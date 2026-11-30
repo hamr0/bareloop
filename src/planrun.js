@@ -2018,7 +2018,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         ...(paths.length > shown.length ? { more: paths.length - shown.length } : {}),
         ...(cs.stop === null ? {} : { unreadable: scrub(String(cs.stop)) }),
       },
-      decision: refusalWords('run-halt', 'human-stage-waiting', { ask: v.ask ?? 'review the result' }),
+      decision: refusalWords('run-halt', 'human-stage-waiting', { ask: v.ask ?? refusalWords('run-halt', 'human-ask-default', {}) }),
       options: [...HUMAN_DECISIONS],
       meaning: 'not a verdict — the run is paused, the clock is stopped, and the last thing it did stands until you answer',
     });
@@ -2447,7 +2447,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     // proven to be on the menu. Defence in depth against a future second
     // derivation, not a live path; the reachable guard is the validator's, and
     // that one is mutation-covered.
-    if (!chain) return { pass: false, fault: 'failed', gap: `no offered close stage named "${name}"` };
+    if (!chain) return { pass: false, fault: 'failed', gap: refusalWords('check-run', 'no-stage', { name }) };
     const v = await runCloseStages(chain);
     emit('check-run', { name, verdict: v.verdict, ...(v.stage && v.stage !== name ? { stage: v.stage } : {}), ...(v.exitCode !== undefined ? { exitCode: v.exitCode } : {}) });
     // REPORT-ONLY (F399): a red STEP check's shape item reds live only here (evalExits drops the stage entries): written once, where they happen
@@ -4078,18 +4078,15 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       // behind a step that was still shrinking its error count). Time is reported as
       // UNBOUNDED when the operator set no wall — never rendered as a number (F6
       // extends to time).
-      const leftOver = `$${remainingUsd().toFixed(2)} and `
-        + `${clock.bounded ? `${Math.round(clock.remainingMs() / 60_000)} minute(s)` : 'time UNBOUNDED'} `
-        + 'of the run were still unspent when it stopped.';
+      const leftOver = refusalWords('run-halt', 'unspent', { usd: remainingUsd().toFixed(2), minutes: clock.bounded ? Math.round(clock.remainingMs() / 60_000) : null });
       // F85: the meter's branch states the METER's fact and then the run's measured
       // one, in that order and as two separate claims — "it was stopped for eating
       // the run" and "here is what the run achieved" are different things, and the
       // old sentence quietly fused them into a verdict on the work.
       const why = cat === 'step-variance'
-        ? 'It was stopped by the run\'s meter for consuming too large a share of what was left. '
-          + `Its work so far, from the close's own numbers: ${stopTrend.reading}. ${leftOver}`
+        ? refusalWords('run-halt', 'meter-stop', { reading: stopTrend.reading, leftOver })
         : cat === 'step-stalled'
-          ? `It stalled: ${refusalWords('run-halt', 'trigger-stalled', {})}, so its exits were never judged.`
+          ? refusalWords('run-halt', 'stalled-step', { trigger: refusalWords('run-halt', 'trigger-stalled', {}) })
           : `${res.ladder.brief()} ${leftOver}`;
       // F86 — this step's OWN last exit results, verbatim (u-mshcpdg4). Everything
       // above this line is the run's narration of the stop: the meter's share
@@ -4102,10 +4099,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       // file list would reproduce the exact bug it is fixing. Empty gap → empty
       // string → the brief is byte-identical to the pre-F86 one.
       const gapBlock = closeGapBlock(res?.gap);
-      const failure = `Step "${step.id}" (${step.action}) did not reach its exits. `
-        + `${why}\n`
-        + `Last exit state:\n${lastEscalation?.detail ?? '(none)'}\n`
-        + `Steps completed so far: ${artifacts.map((a) => a.id).join(', ') || 'none'}.`
+      const failure = refusalWords('run-halt', 'step-failure', { id: step.id, action: step.action, why, lastState: lastEscalation?.detail ?? '(none)', done: artifacts.map((a) => a.id).join(', ') || 'none' })
         + gapBlock;
       // The progress line IS the adaptation channel (addendum 2): the balance rides
       // in via obtainPlan's live read, and this says where the run got to. Both are
@@ -4117,9 +4111,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       // nothing had been achieved. On u-msh70zla it concluded exactly that and threw
       // three attempts of real convergence away. The structural sentence stays (a
       // plan's shape is what the planner re-allocates); the measured one joins it.
-      const progress = `step ${idx + 1} of ${plan.steps.length} ("${step.id}") did not finish; `
-        + `${artifacts.length} step(s) completed before it; `
-        + `close trend so far: ${stopTrend.reading}`;
+      const progress = refusalWords('run-halt', 'step-progress', { n: idx + 1, total: plan.steps.length, id: step.id, done: artifacts.length, reading: stopTrend.reading });
       let pv;
       try {
         pv = await obtainPlan('replan', failure, progress);
@@ -4439,7 +4431,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
         // what it is and the meter is left untouched; `middle` stops the loop on
         // the next iteration, before anything is bought.
         if (lastCloseVerdict?.verdict === HUMAN_PAUSE) {
-          return { governor: 'close-trend', trend: 'unknown', reading: 'the close is waiting on a person — not a grade', iteration: o.iteration, paused: true };
+          return { governor: 'close-trend', trend: 'unknown', reading: refusalWords('run-halt', 'close-waiting-reading', {}), iteration: o.iteration, paused: true };
         }
         // Same structured-first read as the seed above. `lastCloseVerdict` is THIS
         // iteration's verdict (judge() ran immediately before ralph calls this
