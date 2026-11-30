@@ -78,7 +78,7 @@ import { coldReset, moveStaleGateAudit } from './u-patient.js';
 import { appendRun, appendLegStart, appendRunEvent, isLiveRunner, readRunList, runNumbers } from './runlist.js';
 // P5-R — a resumed run is the SAME run: one id, one spine file, a `leg-resume` marker inside. `legsOf` is the
 // one owner of where a leg starts and ends; every reader below asks it.
-import { legsOf, parseSpineText, LEG_RESUME, watchdogNotePath, stopFilePath, currentLegView } from './legs.js';
+import { legsOf, latestStartedLeg, parseSpineText, LEG_RESUME, watchdogNotePath, stopFilePath, currentLegView } from './legs.js';
 import { keysForDoor } from './keysfile.js';
 import { claimRun, monthlyRefusalText, legSpend, chainSpend } from './monthly.js';
 import { ConfigError } from './config.js';
@@ -715,7 +715,7 @@ async function execute(ctx) {
     deadLegs = legsOf(allDeadEvents);
     // the leg a resume continues FROM is the latest leg that got as far as a `job-start`: a leg that died or
     // was refused before runJob wrote one (a $0 stop) left no checkpoint, and the one behind it still stands
-    const fromLeg = deadLegs.findLast((l) => l.jobStart !== null) ?? deadLegs.at(-1);
+    const fromLeg = latestStartedLeg(deadLegs) ?? deadLegs.at(-1);
     /** the records `readResume` and every gate below read: that leg's own window, which carries its own declared fold */
     const deadEvents = fromLeg ? fromLeg.records : allDeadEvents;
     deadFromLegNo = fromLeg ? fromLeg.leg : 1;

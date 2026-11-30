@@ -66,7 +66,7 @@ export function legsOf(events) {
     const runEnd = records.findLast((r) => r.type === 'run-end') ?? null;
     const outcome = typeof jobEnd?.outcome === 'string' ? jobEnd.outcome
       : (jobStart === null && typeof runEnd?.outcome === 'string' ? runEnd.outcome : null);
-    const marker = records[0].type === LEG_RESUME ? records[0] : null;
+    const marker = isResumedLeg(records) ? records[0] : null;
     const prev = i > 0 ? legs[i - 1] : null;
     /** @type {string|null} */
     let after = null;
@@ -85,6 +85,35 @@ export function legsOf(events) {
     });
   });
   return legs;
+}
+
+/**
+ * Does this leg BEGIN with a `leg-resume` marker, i.e. is it a leg 2+? The ONE test (the one {@link legsOf} cuts legs by): a job-start key
+ * such as `priorSpentUsd` is NOT a signal, because the writer leaves it out when the fold is zero.
+ * @param {any[]} records one leg's records
+ * @returns {boolean}
+ */
+export function isResumedLeg(records) {
+  return Array.isArray(records) && records.length > 0 && records[0]?.type === LEG_RESUME;
+}
+
+/**
+ * The latest leg that reached a `job-start` (a leg that died or was refused before runJob wrote one left no checkpoint, and the one behind
+ * it still stands), or null. The ONE spelling every "which leg does this run stand on" reader asks.
+ * @param {Leg[]} legs {@link legsOf}'s answer
+ * @returns {Leg|null}
+ */
+export function latestStartedLeg(legs) {
+  return legs.findLast((l) => l.jobStart !== null) ?? null;
+}
+
+/**
+ * The `job-start` of the latest leg that has one: the spec hash, caps and fold the run's LAST leg ran under. Null when no leg started.
+ * @param {any[]} events one spine's parsed records
+ * @returns {any|null}
+ */
+export function latestJobStart(events) {
+  return latestStartedLeg(legsOf(events))?.jobStart ?? null;
 }
 
 /**

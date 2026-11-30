@@ -53,7 +53,7 @@ import { MIN_WALL_MS, jobSpecHash } from './job.js';
 import { isObj, isNonEmptyString, makeRed } from './validate.js';
 import { refusalWords } from './refusalwords.js';
 import { readGrade } from './trend.js';
-import { legsOf } from './legs.js';
+import { legsOf, latestStartedLeg } from './legs.js';
 import { minutes } from './replay.js';
 import { checksOf } from './runread.js';
 import { isReusableGreen } from './panel/status.js';
@@ -832,7 +832,8 @@ export function readResume(events, { deathAt = null, direct = false, resumableOu
   if (direct) {
     const legs = legsOf(list);
     if (legs.length > 1) {
-      const at = legs.findLastIndex((l) => l.jobStart !== null);
+      const started = latestStartedLeg(legs);
+      const at = started === null ? -1 : legs.indexOf(started);
       const read = at >= 0 ? at : legs.length - 1;
       list = legs[read].records;
       earlierLegs = legs.slice(0, read).map((l) => l.records);

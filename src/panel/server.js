@@ -51,7 +51,7 @@ import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
 } from '../replayio.js';
 import { summarizeForAllLine, auditWindowsOf, replayRun, duration } from '../replay.js';
-import { legsOf, readSpine, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
+import { legsOf, latestJobStart, readSpine, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
 import { chainSpend } from '../ledger.js';
 import { runBehaviour, writesBlocked } from '../behaviour.js';
 import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, floorsFromRecords } from '../ledger.js';
@@ -355,8 +355,7 @@ export function resumePlanFor(row, records) {
   // P5-R: a resumed run is one file of several legs. What may be resumed again is the LATEST leg, under the spec
   // THAT leg ran with (its `job-start.specHash` — a leg resumed under raised caps carries the re-signed hash), so
   // resume #2 is offered under the latest signed caps, never the first leg's.
-  const legs = legsOf(records);
-  const jobStart = (legs.findLast((l) => l.jobStart !== null) ?? null)?.jobStart ?? null;
+  const jobStart = latestJobStart(records);
   if (!jobStart) return { ok: false, why: refusalWords('resume-plan', 'no-start', {}) };
   const dead = readResume(records, { direct: true, resumableOutcomes: CHECKPOINT_OUTCOMES });
   if (!dead.started) return { ok: false, why: refusalWords('resume-plan', 'no-start', {}) };
