@@ -83,7 +83,7 @@ import { claimRun, monthlyRefusalText, legSpend, chainSpend } from './monthly.js
 import { ConfigError } from './config.js';
 import { learnAtRunEnd, handedHints, releaseRun } from './learnstore.js';
 import { commandFor } from './invoke.js';
-import { refusalWords, endNotStarted, endNothingSpent, doorRefusedLine, checkpointExpiredLine, doorRedLine, DOOR_STAGES_LINE, doorStageRow } from './refusalwords.js';
+import { refusalWords, panelMoney2, atLeastMoney, endNotStarted, endNothingSpent, doorRefusedLine, checkpointExpiredLine, doorRedLine, DOOR_STAGES_LINE, doorStageRow } from './refusalwords.js';
 import { keyNameFor, keyValueOf, priceReadout, ratesFor, ratesOfLine, resolveWorker, rowsForHome, REFUSE_NAME_MODEL } from './providerrows.js';
 // the banner's wall arithmetic, extracted so it is reachable by a test (F83): the
 // end-of-run readout sits past the approval gate, so nothing could ever drive it here
@@ -968,7 +968,7 @@ async function execute(ctx) {
     if (DOOR === null) throw new Error('unreachable: doorSpineFile is only non-null when DOOR is non-null');
     out('U — REVIEW DOOR, answering a run that has already ended');
     out(`  spec     ${SPEC_DESC}  $${spec.budgetUsd}  wall ${WALL_LABEL}`);
-    out(`  run      ${DOOR}  ${doorPrior?.spendComplete === false ? '≥' : ''}$${(doorPrior?.spentUsd ?? 0).toFixed(4)} spent  ·  ${doorSpineFile}`);
+    out(`  run      ${DOOR}  ${atLeastMoney(doorPrior?.spentUsd ?? 0, doorPrior?.spendComplete)} spent  ·  ${doorSpineFile}`);
     out(`  patient  ${WORKDIR} @ ${SEED.slice(0, 12)}`);
     out('');
     for (const l of reviewDoorPackage({
@@ -1081,7 +1081,7 @@ async function execute(ctx) {
       // the fold line says which of the two counters folds, per case: on an ordinary
       // resume BOTH do (unchanged), and on a decide-time rerun the money still does
       // while the wall does not (F103, spelled out in the `clock` line below).
-      out(`  spent    ${dead.spendComplete ? '' : '≥'}$${rs.priorSpentUsd.toFixed(4)} and ${(rs.priorWallMs / 60000).toFixed(1)}min before the halt — ${FRESH_ENGAGEMENT ? 'the MONEY is FOLDED IN, so this spends the REMAINDER; the wall is not (below)' : 'FOLDED IN, so this restarts on the REMAINDER'}`);
+      out(`  spent    ${atLeastMoney(rs.priorSpentUsd, Boolean(dead.spendComplete))} and ${(rs.priorWallMs / 60000).toFixed(1)}min before the halt — ${FRESH_ENGAGEMENT ? 'the MONEY is FOLDED IN, so this spends the REMAINDER; the wall is not (below)' : 'FOLDED IN, so this restarts on the REMAINDER'}`);
       // F102 — SAY THAT THE ANSWER SURVIVED. Without this line the operator cannot
       // tell a resume that will act on their words from one that will ask again, and
       // that is the difference this whole rung exists for.
@@ -1097,7 +1097,7 @@ async function execute(ctx) {
         out(`  clock    FRESH ENGAGEMENT — a rerun is new work you commissioned, so it opens on the full signed ${WALL_MS / 60000}min rather than on what the corrected leg left (F103)`);
         out(`           chain so far ${(rs.priorWallMs / 60000).toFixed(1)}min — reported, never a bound on work you have just asked for`);
       }
-      out(`  left     $${(spec.budgetUsd - rs.priorSpentUsd).toFixed(4)} of $${spec.budgetUsd}${WALL_MS === null ? '' : ` and ${(/** @type {number} */ (RESUME_WALL_MS) / 60000).toFixed(1)}min of ${WALL_MS / 60000}min`}`);
+      out(`  left     ${panelMoney2(spec.budgetUsd - rs.priorSpentUsd)} of $${spec.budgetUsd}${WALL_MS === null ? '' : ` and ${(/** @type {number} */ (RESUME_WALL_MS) / 60000).toFixed(1)}min of ${WALL_MS / 60000}min`}`);
       // WHERE it picks up. Without this line "resume" covers two runs that cost very
       // different amounts — one that re-scouts and re-drafts from nothing, and one that
       // re-enters at the close — and the hash being signed authorizes the dollars either way.
@@ -1368,7 +1368,7 @@ async function execute(ctx) {
     DOOR_RERUN = { text: /** @type {string} */ (RULING.text), fromRunid: /** @type {string} */ (DOOR), receivedAt: answeredAt };
     out(`\nRERUN — a FRESH ENGAGEMENT against the same signed spec. The previous run's verdict (${doorRecord.outcome}) is untouched.`);
     out(`  clock    its own: the full signed wall (${WALL_LABEL}) — a person does not decide on the run's clock (F103)`);
-    out(`  money    what REMAINS of the signed $${spec.budgetUsd}: ${doorPrior?.spendComplete === false ? '≥' : ''}$${(doorPrior?.spentUsd ?? 0).toFixed(4)} is already spent and folds in (a signature for $${spec.budgetUsd} never authorises more)`);
+    out(`  money    what REMAINS of the signed $${spec.budgetUsd}: ${atLeastMoney(doorPrior?.spentUsd ?? 0, doorPrior?.spendComplete)} is already spent and folds in (a signature for $${spec.budgetUsd} never authorises more)`);
     out('  gap      your words, carried to the PLANNER as a requirement on top of the goal');
   }
 
@@ -1805,7 +1805,7 @@ async function execute(ctx) {
   // this run actually enforces (Cap $ − drafting spent) is never a second,
   // silent figure a reader has to compute themselves.
   if (DRAFT_SPENT_USD > 0) {
-    out(`   drafting spent $${DRAFT_SPENT_USD.toFixed(4)} — this run's own enforced cap is $${(spec.budgetUsd - DRAFT_SPENT_USD).toFixed(4)} of the signed $${spec.budgetUsd}`);
+    out(`   drafting spent ${panelMoney2(DRAFT_SPENT_USD)} — this run's own enforced cap is ${panelMoney2(spec.budgetUsd - DRAFT_SPENT_USD)} of the signed $${spec.budgetUsd}`);
   }
 
   // F67 — the OUTSIDE watchdog, started before the run and sharing nothing with it.
@@ -2258,7 +2258,7 @@ async function execute(ctx) {
   const jobStartRec = events.find((e) => e.type === 'job-start');
   const legDraftSpentUsd = typeof jobStartRec?.draftSpentUsd === 'number' && jobStartRec.draftSpentUsd > 0 ? jobStartRec.draftSpentUsd : null;
   const legDraftSpendComplete = legDraftSpentUsd === null ? null : jobStartRec.draftSpendComplete !== false;
-  const spendCore = je?.spentUsd == null ? 'UNKNOWN' : `${je.spendComplete === false ? '≥' : ''}$${je.spentUsd.toFixed(4)}`;
+  const spendCore = je?.spentUsd == null ? 'UNKNOWN' : atLeastMoney(je.spentUsd, je.spendComplete);
   out(`spent     ${moneyWithDraft(spendCore, legDraftSpentUsd, spec.budgetUsd, legDraftSpendComplete, je?.spentUsd ?? null)}`);
   // FOLDED, exactly like the money line above it: on a resume the cap governs both legs
   // together, and a leg-only wall next to a folded spend is two framings on one cap with
@@ -2304,7 +2304,7 @@ async function execute(ctx) {
       // and nothing is filled in for them.
       const signed = ctx.bundle.signedBudgetUsd;
       const spentUsd = typeof mh.budgetUsd === 'number' && typeof mh.remainingUsd === 'number' ? mh.budgetUsd - mh.remainingUsd : null;
-      const spentTxt = spentUsd === null ? '?' : `${mh.spendComplete === false ? '≥' : ''}$${spentUsd.toFixed(4)}`;
+      const spentTxt = spentUsd === null ? '?' : atLeastMoney(spentUsd, mh.spendComplete);
       const lever = mh.trend === 'converging' ? refusalWords('money-halt', 'lever-converging', {})
         : mh.trend === 'flat' ? refusalWords('money-halt', 'lever-flat', {})
           : refusalWords('money-halt', 'lever-other', {});

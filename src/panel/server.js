@@ -1032,7 +1032,7 @@ function summarizeRow(row, nowMs = Date.now(), removals = undefined, events = []
     // `--all`'s CLI listing reads the same `summarizeForAllLine`, F: "do not
     // change the library's CLI output"). The panel page renders its own
     // 2-decimal text off the numeric fields below instead of this string.
-    spend: death.died ? (death.spendFloorUsd !== null ? `at least $${death.spendFloorUsd.toFixed(4)}` : 'unknown') : line.spend,
+    spend: death.died ? (death.spendFloorUsd !== null ? `at least ${panelMoney2(death.spendFloorUsd)}` : 'unknown') : line.spend,
     wall: death.died ? (death.wallFloorMs !== null ? `at least ${formatDurationMs(death.wallFloorMs)}` : 'unknown') : line.wall,
     date: typeof row.at === 'string' ? row.at.slice(0, 10) : null,
     // numeric fields for the panel's own 2-decimal render (hamr's ruling

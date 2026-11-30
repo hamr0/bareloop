@@ -18,7 +18,7 @@ const git = (/** @type {string} */ cwd, /** @type {string[]} */ args) => execFil
 const PLAN = { schema: 'plan-v1', steps: [{ id: 'one', action: 'Write src/a.mjs.', tools: ['write'], rounds: 4, target: 'src/a.mjs', exit: [{ type: 'tree-changed', scope: 'src/**' }] }] };
 
 /** one run whose spine takes a damaged line at the provider's `damageAt`-th call (0 = never) @returns {Promise<{code: any, out: string, home: string}>} */
-async function run(/** @type {import('node:test').TestContext} */ t, /** @type {number} */ damageAt) {
+async function run(/** @type {import('node:test').TestContext} */ t, /** @type {number} */ damageAt, /** @type {Record<string, any>} */ extra = {}) {
   const d = mkdtempSync(join(tmpdir(), 'spine-corrupt-'));
   t.after(() => rmSync(d, { recursive: true, force: true }));
   const home = join(d, 'home'); mkdirSync(home);
@@ -48,7 +48,7 @@ async function run(/** @type {import('node:test').TestContext} */ t, /** @type {
     },
   };
   /** @type {string[]} */ const outs = [];
-  const code = await startRun(spec, { workdir, seed, spineName: 'b1-corrupt-fixture-bareloop', approve: jobSpecHash(spec), deps: { provider, env: {}, out: (s) => outs.push(s), err: (s) => outs.push(s), runlistHome: home } });
+  const code = await startRun(spec, { workdir, seed, spineName: 'b1-corrupt-fixture-bareloop', approve: jobSpecHash(spec), ...extra, deps: { provider, env: {}, out: (s) => outs.push(s), err: (s) => outs.push(s), runlistHome: home } });
   return { code, out: outs.join('\n'), home };
 }
 
@@ -62,4 +62,9 @@ test('B1 a damaged line in the middle of the spine stops the end-of-leg readout,
   assert.match(r.out, /is damaged at line \d+ \(/, r.out.slice(-600));
   assert.match(r.out, /bareloop stops here because it would count less than was recorded/);
   assert.equal(r.code, 2);
+});
+
+test('B2 the run screen writes a person-facing money line with two decimals (panelMoney2), not four', async (t) => {
+  const r = await run(t, 0, { draftSpentUsd: '0.8123' });
+  assert.match(r.out, /drafting spent \$0\.81 — this run's own enforced cap is \$1\.19 of the signed \$2/, r.out);
 });

@@ -27,11 +27,12 @@
 // earns its way in its threshold is hamr's, from a measured base rate.
 
 import { listingRow, QUARANTINED_CODE } from './bridges.js';
+import { panelMoney2 } from './refusalwords.js';
 
 /** minutes, one decimal — the granularity a human picks a workflow at (the unit is
  * written once, by the band) */
 const minutes = (/** @type {number} */ ms) => (ms / 60_000).toFixed(1);
-const usd = (/** @type {number} */ n) => `$${n.toFixed(2)}`;
+const usd = (/** @type {number} */ n) => panelMoney2(n);
 
 /**
  * One aggregate, rendered honestly (F6). `min`/`max` are null when NOTHING in the set was

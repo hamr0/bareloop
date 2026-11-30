@@ -28,7 +28,7 @@ import { readRunList, appendRun, appendLegStart, appendRunEvent, isLiveRunner, r
 import { legsOf, readSpine } from './legs.js';
 import { SPEND_RECORD_TYPES, spendProvenance, floorsFromRecords, legSpend, runSpend, chainSpend } from './ledger.js';
 import { findRow } from './providerrows.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, panelMoney2 } from './refusalwords.js';
 import { readOrphanDraftSpends } from './draftspend.js';
 // the per-leg / per-run spend readers live with the ledger (one home, no import cycle through the replay reader)
 export { legSpend, runSpend, chainSpend };
@@ -387,9 +387,9 @@ export function checkMonthlyRoom({ capUsd, home, now, aboveRunid, sessionsRoot }
  */
 export function monthlyRefusalText(room) {
   if (room.ok || room.leftUsd === null) return null;
-  const max = `Max $${room.leftUsd.toFixed(2)}`;
+  const max = `Max ${panelMoney2(room.leftUsd)}`;
   if (!room.heldRuns || !room.heldUsd || room.heldUsd <= 0) return `${max} (monthly limit)`;
-  return `${max} (monthly limit, $${room.heldUsd.toFixed(2)} held by ${room.heldRuns > 1 ? 'runs' : 'a run'} in progress)`;
+  return `${max} (monthly limit, ${panelMoney2(room.heldUsd)} held by ${room.heldRuns > 1 ? 'runs' : 'a run'} in progress)`;
 }
 
 /**

@@ -50,8 +50,10 @@ const BUDGET = SPEC.budgetUsd;
 const WALL_MIN = SPEC.maxWallMs / 60_000;
 /** SPEC-derived numbers land inside RegExps, where `$` and `.` are not literals */
 const rx = (/** @type {string|number} */ s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** the runner prints dollars through `toFixed(4)`; expectations must be built the same way */
-const usd = (/** @type {number} */ v) => rx(v.toFixed(4));
+/** the runner prints a person-facing dollar amount through `panelMoney2` (B2); the digits after the `$` sign, as a RegExp piece */
+const usd = (/** @type {number} */ v) => rx(panelMoney2(v).slice(1));
+/** the four-decimal spelling the money-halt text still uses */
+const usd4 = (/** @type {number} */ v) => rx(v.toFixed(4));
 
 const base = mkdtempSync(join(tmpdir(), 'resume-u-'));
 process.on('exit', () => rmSync(base, { recursive: true, force: true }));
@@ -407,7 +409,7 @@ test('§3 a resume whose allowance is ALREADY SPENT says so plainly — the comm
   const { code, out } = preview(['--resume', spineFile(haltedSpine({ rounds }))]);
   assert.equal(code, 0);
   assert.match(out, /NOTHING LEFT/);
-  assert.match(out, new RegExp(`budgetUsd \\$${rx(BUDGET)} is already spent \\(over by \\$${usd(overBy)}\\)`));
+  assert.match(out, new RegExp(`budgetUsd \\$${rx(BUDGET)} is already spent \\(over by \\$${usd4(overBy)}\\)`));
   assert.match(out, /RAISE the number\(s\)/);
   assert.match(out, /that is a spec edit, so the hash below changes and you sign the new one/);
 });
@@ -645,6 +647,7 @@ test('§F97 banner E2E: the REAL preview prints it for F97\'s own spine shape, a
 // spends, and never fold an echo record into the sum).
 import { tokensLine, fmtTokens } from '../src/u-readout.js';
 import { cleanEnv } from './helpers.js';
+import { panelMoney2 } from '../src/refusalwords.js';
 
 test('§tokens: sums usage across BOTH worker-round and judge-round', () => {
   const events = [

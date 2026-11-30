@@ -2718,6 +2718,17 @@ export function panelMoney2(n) {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
+/**
+ * {@link panelMoney2} with the "at least" sign in front when the figure is only a floor (`complete === false`). ONE owner of the
+ * `≥` prefix the run screens, the readouts and the panel each spelled by hand.
+ * @param {number|null|undefined} n a dollar amount
+ * @param {boolean|null|undefined} complete `false` = the amount is a floor (some spend could not be priced or read)
+ * @returns {string}
+ */
+export function atLeastMoney(n, complete) {
+  return `${complete === false ? '≥' : ''}${panelMoney2(n)}`;
+}
+
 // T Part 3 (PANEL-BUILD.md T addendum, C.3 / C.6): the WORDS of a schedule. ONE owner of these strings. Pure
 // functions: typed facts in, a fixed sentence out. No model text ever reaches a sentence (the only slot-fills are
 // numbers, a file or folder name and the person's own path). `home` is injected (never a default inside a test).
