@@ -6646,3 +6646,23 @@ Rulings and what was stopped or left (hamr "ok", 2026-11-30):
 Gate and process:
 - Full suite at `c17ef73d` (now `be1f65de` after the reword): exit 1, 6794 tests; one stale test (the B2 floor line, left by the B2 move to two decimals) fixed in `113ab842` (now `2b6499b3`). At `2b6499b3`: exit 0, 6794 tests, 6792 pass, 0 fail, 2 skipped, prompt-commit-check OK over 190 commits.
 - The B5 commit was reworded by hamr's script (`.claude/scratch/reword-b5.sh`); the first try was refused because filter-branch needs a clean tree (see F412).
+
+#### Addendum 2026-11-30d — one leg reader (hamr: go)
+
+Why: "reading a run that has several legs" was fixed piecemeal (F407, F408 endOf, L0-L3, `legIndexOfSeq`). hamr's ruling: a view never reads the spine its own way. A read-only sweep of the real spines (`.claude/scratch/sweep2/`) found three live bugs and a set of copies of one read.
+
+Design:
+- ONE reader: the `Leg` objects `legsOf(events)` returns in `src/legs.js` carry every per-leg fact once. `legsOf` is extended, no parallel structure. Per leg: `jobStart`, `jobEnd` (exist), `endMs`, `plan`, `planExecuted`. The helpers `legsWallMs`, `latestJobStart`, `currentLegView`, `isResumedLeg`, `latestStartedLeg`, `legIndexOfSeq`, `finalCloseOf`, `endOf` stay the owners, rebased on these fields where they compute the same thing.
+- Approved choice 1 (`endMs`): the leg's `job-end` stamp when it has one, else its last record. A door decision or a destination-written record after `job-end` no longer stretches working time.
+- Approved choice 2 (`plan`): the latest `plan-accepted` at or before the leg's end, searched back across earlier legs (a resumed leg that did not re-emit a plan uses the last accepted one). `planExecuted`: the same rule for the latest `plan-executed` carrying a `steps` list.
+
+Bugs (each gets a fail-first test on the commit before its fix):
+1. Wall: `legsWallMs` ended a leg at its last record, so an Accept days after `job-end` inflated the panel's reuse average (`trackRecordFor`) and the export bundle `wallMs`; `monthly.js`, `replay.js` and `ledger.js` each computed their own. All read the leg's `startMs`/`endMs` through `legsWallMs`. None of these figures feeds an enforced cap (the resume fold `priorWallMs` comes from `readResume`, not from them); the check is repeated in the commit.
+2. Plan: `liveStepWhy` (whole spine), the readout in `src/userrun.js` (last leg only: "plan none validated" on a resumed leg that re-emitted no plan) read the plan their own way. Both read `Leg.plan`. `readStepCheckpoint` (`src/reuse.js`) stays: it reads the plan of the OPEN TRY plus the steps after it, a resume re-entry window, not a leg.
+3. Job-start: the Job tab used the FIRST `job-start` for the hash and the caps; the leg that ran last is the one that counts (`latestJobStart`). `signedAt` stays the first (when the run began).
+Copies moved byte-identically (proved by running old and new over the real spines): four inline `findLast` job-start in `src/panel/server.js`; `floorsFromRecords().wallFloorMs`; the spend-rounds-in-a-seq-window filter (one helper beside `SPEND_RECORD_TYPES`); the `stoppedAt` expression (three copies); `!(x.leg > 1)` (export `legOf` from `src/runlist.js`); the `plan-executed` `findLast` (two copies, now a Leg field).
+Not in scope: sha256 one-liners, `makePartLookup`/`tryOfSeq`, `spineStartedAt`.
+
+Guard: a test fails when any file of `src/` other than `src/legs.js` finds, filters or scans spine records for `job-start`, `job-end`, `plan-accepted` or `plan-executed`, or computes a second wall (`job-end` stamp minus `job-start` stamp). The exempt list is named in the test with one reason each.
+
+Proof: fail-first per bug; a $0 read over every `u-*.jsonl` spine before and after (money identical on every spine, wall changes listed and classed, replay part lists unchanged on single-leg spines); full gate by the orchestrator.
