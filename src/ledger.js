@@ -23,7 +23,7 @@ import { appendFileSync, existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import { HITL_PAUSE, HITL_DECISION_RED } from './declaredclose.js';
-import { legsOf, readJsonl, isResumedLeg } from './legs.js';
+import { legsOf, legsWallMs, readJsonl, isResumedLeg } from './legs.js';
 
 /** severity order, worst-first (the fold's display order; frequency ranks within) */
 export const LEDGER_CLASSES = Object.freeze([
@@ -482,6 +482,17 @@ export const ACCOUNTED_ROUND_TYPES = Object.freeze(['worker-round', 'judge-round
  * list exists to avoid, and `tests/ledger.test.js` still asserts the two agree. */
 export const SPEND_RECORD_TYPES = Object.freeze([...ACCOUNTED_ROUND_TYPES, 'worker-turn']);
 
+/**
+ * The ONE spelling of "the model calls inside a window": the spend records whose `seq` falls in `(lo, hi]` (the open-closed interval every try
+ * window, Audit rounds page and part list uses). In file order; a caller that needs them sorted sorts.
+ * @param {any[]} records one spine's parsed records
+ * @param {number} lo @param {number} hi
+ * @returns {any[]}
+ */
+export function spendRoundsIn(records, lo, hi) {
+  return records.filter((r) => r && SPEND_RECORD_TYPES.includes(r.type) && typeof r.seq === 'number' && r.seq > lo && r.seq <= hi);
+}
+
 /** @typedef {{rounds: number, usd: number, unpricedRounds: number}} ProvenanceBucket */
 
 /**
@@ -509,7 +520,7 @@ export function spendProvenance(events) {
 }
 
 /**
- * The priced-rounds spend floor + first-record→last-record wall floor,
+ * The priced-rounds spend floor + the working-time wall floor ({@link legsWallMs}),
  * derived straight off the spine's raw records — the same derivation a
  * died run's "at least …" figures use, factored out so build item 6
  * (2026-09-28) can hand a genuinely-still-running spine the identical
@@ -527,20 +538,9 @@ export function floorsFromRecords(records) {
   }
   const spendFloorUsd = pricedCount > 0 ? spendSum : null;
 
-  // P5-R: a resumed run is one spine of several legs — the wall floor is the sum of each leg's own
-  // first -> last window, the quiet time between legs excluded (hamr 2026-10-02, 2A). One leg (every spine
-  // before P5-R) reads exactly as it always did.
-  const legs = legsOf(records.filter((r) => r && typeof r === 'object'));
-  let wallFloorMs = null;
-  let sum = 0;
-  let known = 0;
-  for (const l of legs) {
-    const withTs = l.records.filter((r) => typeof r.ts === 'string');
-    const firstMs = withTs.length ? Date.parse(withTs[0].ts) : NaN;
-    const lastMs = withTs.length ? Date.parse(withTs[withTs.length - 1].ts) : NaN;
-    if (Number.isFinite(firstMs) && Number.isFinite(lastMs) && lastMs >= firstMs) { sum += lastMs - firstMs; known += 1; }
-  }
-  if (known > 0) wallFloorMs = sum;
+  // P5-R: a resumed run is one spine of several legs - the wall floor is the sum of each leg's own working window, the quiet time between
+  // legs excluded (hamr 2026-10-02, 2A). The one wall reader is `legsWallMs` (src/legs.js): no second spelling of it here.
+  const wallFloorMs = legsWallMs(legsOf(records.filter((r) => r && typeof r === 'object'))).ms;
   return { spendFloorUsd, wallFloorMs };
 }
 
@@ -552,8 +552,10 @@ export function floorsFromRecords(records) {
  * @returns {{ usd: number, complete: boolean }}
  */
 export function legSpend(records, { withDraft = true } = {}) {
-  const jobStart = records.find((r) => r && r.type === 'job-start') ?? null;
-  const jobEnd = records.findLast((r) => r && r.type === 'job-end') ?? null;
+  // every caller hands ONE leg's records: the leg's own job-start and job-end are what `legsOf` already read
+  const own = legsOf(records)[0];
+  const jobStart = own?.jobStart ?? null;
+  const jobEnd = own?.jobEnd ?? null;
   const rounds = records.filter((r) => r && SPEND_RECORD_TYPES.includes(r.type));
   const pricedSum = rounds.reduce((a, r) => (typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? a + r.costUsd : a), 0);
   const unpriced = rounds.filter((r) => !(typeof r.costUsd === 'number' && Number.isFinite(r.costUsd))).length;

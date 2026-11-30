@@ -78,7 +78,7 @@ import { coldReset, moveStaleGateAudit } from './u-patient.js';
 import { appendRun, appendLegStart, appendRunEvent, isLiveRunner, readRunList, runNumbers } from './runlist.js';
 // P5-R — a resumed run is the SAME run: one id, one spine file, a `leg-resume` marker inside. `legsOf` is the
 // one owner of where a leg starts and ends; every reader below asks it.
-import { legsOf, latestStartedLeg, parseSpineText, LEG_RESUME, watchdogNotePath, stopFilePath, currentLegView } from './legs.js';
+import { legsOf, firstJobStart, latestStartedLeg, parseSpineText, LEG_RESUME, watchdogNotePath, stopFilePath, currentLegView } from './legs.js';
 import { keysForDoor } from './keysfile.js';
 import { claimRun, monthlyRefusalText, legSpend, chainSpend } from './monthly.js';
 import { ConfigError } from './config.js';
@@ -829,7 +829,7 @@ async function execute(ctx) {
     const parsedDoor = parseSpineText(raw);
     if (parsedDoor.corrupt) die(refusalWords('door-refused', 'corrupt', { file: doorSpineFile, line: parsedDoor.corrupt.line, message: parsedDoor.corrupt.message }));
     doorEvents = parsedDoor.records;
-    const start = doorEvents.find((/** @type {any} */ e) => e?.type === 'job-start');
+    const start = firstJobStart(doorEvents);
     if (!start) die(refusalWords('door-refused', 'no-job-start', { file: doorSpineFile }));
     if (start.job !== spec.job) die(refusalWords('door-refused', 'other-job', { start: start.job, job: spec.job }));
     // THE DOOR ITSELF. Its absence is a refusal and never an invented one: a run that
@@ -2131,8 +2131,10 @@ async function execute(ctx) {
   // P5-R: the readout below is about THIS leg — its own rounds, its own halts, its own terminal. A resumed run's
   // earlier legs are on the same file, and reading them here would count their rounds, tokens and halts again
   // (the run's chain-wide figures are the folded ones the lines below already print).
-  const events = legsOf(allEvents).at(-1)?.records ?? allEvents;
-  const je = events.findLast((e) => e.type === 'job-end');
+  const spineLegs = legsOf(allEvents);
+  const thisLeg = spineLegs.at(-1) ?? null;
+  const events = thisLeg?.records ?? allEvents;
+  const je = thisLeg?.jobEnd ?? null;
   // The claim's WRITE-BACK (hamr 2026-09-30): when the run ends it settles its own claim on the monthly
   // limit — its final spend, attributed to itself. Best-effort: a run that dies before here is settled
   // (`process gone`) by the next run that reads the list (file order: a claim yields only to the rows above it).
@@ -2162,7 +2164,8 @@ async function execute(ctx) {
   // it guards. Only the COUNT is ever read out; the matches themselves stay here.
   const leaks = scanSecrets(raw);
   // the ACCEPTED plan (a replan emits its own) — plan-validate carries verdicts, not the plan
-  const plan = events.findLast((e) => e.type === 'plan-accepted')?.plan ?? null;
+  // (the leg's plan reads back across earlier legs: a resumed leg that re-emitted none still ran the last accepted one)
+  const plan = thisLeg?.plan ?? null;
 
   const auditSrc = join(wd, 'gate-audit.jsonl');
   let auditFile = null;
@@ -2257,7 +2260,7 @@ async function execute(ctx) {
   // record) rides beside the run's own spend via the ONE shared formatter,
   // so this line never disagrees with the panel's Run tab/Runs list about
   // what "$X of $Y" means for a job that drafted through the panel/author.
-  const jobStartRec = events.find((e) => e.type === 'job-start');
+  const jobStartRec = thisLeg?.jobStart ?? null;
   const legDraftSpentUsd = typeof jobStartRec?.draftSpentUsd === 'number' && jobStartRec.draftSpentUsd > 0 ? jobStartRec.draftSpentUsd : null;
   const legDraftSpendComplete = legDraftSpentUsd === null ? null : jobStartRec.draftSpendComplete !== false;
   const spendCore = je?.spentUsd == null ? 'UNKNOWN' : atLeastMoney(je.spentUsd, je.spendComplete);

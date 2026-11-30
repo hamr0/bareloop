@@ -35,7 +35,7 @@ import {
   dirname, join, basename, relative,
 } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readRunList, readNeedsRemovals, DIED_MTIME_MS, runIsAlive, atMs, newestFirst, runNumbers, runNameOf } from '../runlist.js';
+import { readRunList, readNeedsRemovals, DIED_MTIME_MS, runIsAlive, atMs, newestFirst, runNumbers, runNameOf, legOf } from '../runlist.js';
 import { checkExportable } from '../runexport.js';
 import { relEscapes } from '../movefile.js';
 import { sourceNearSpine, signedSpecForRun } from '../runfiles.js';
@@ -51,10 +51,10 @@ import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
 } from '../replayio.js';
 import { summarizeForAllLine, auditWindowsOf, replayRun, duration } from '../replay.js';
-import { stampMs, legsOf, latestJobStart, readSpine, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
+import { stampMs, legsOf, latestJobStart, firstJobStart, readSpine, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
 import { chainSpend } from '../ledger.js';
 import { runBehaviour, writesBlocked } from '../behaviour.js';
-import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, floorsFromRecords } from '../ledger.js';
+import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, floorsFromRecords, spendRoundsIn } from '../ledger.js';
 import { jobSpecHash, workflowKey, flowTypeOf, FLOW_TYPE_LABELS } from '../job.js';
 import { attachMemos, learningsHanded, attachLearnings } from './handed.js';
 import { confirmProtections } from '../authorflow.js';
@@ -796,14 +796,24 @@ function lastRecordTs(/** @type {any[]} */ records) {
 }
 
 /**
+ * When the run's latest leg ended (its `job-end` stamp), else, for a died run, when it went quiet; null otherwise. The ONE spelling of the
+ * time a run "stopped at" (the list row, the Ended line, the Needs-you state).
+ * @param {any[]} records raw parsed spine records @param {{died: boolean}} death
+ * @returns {string|null}
+ */
+function stoppedAtOf(records, death) {
+  return currentLegView(records)?.endedTs ?? (death.died ? lastRecordTs(records) : null);
+}
+
+/**
  * A live run's plain "why" for the runs list: `step N of M` (the step it is on, of the plan's steps), or null while no plan is accepted yet
  * (the card then says only `running`). Same words the Run tab's header uses.
  * @param {any[]} records @param {any} summary
  * @returns {string|null}
  */
 function liveStepWhy(records, summary) {
-  const plan = records.findLast((r) => r && r.type === 'plan-accepted');
-  const total = Array.isArray(plan?.plan?.steps) ? plan.plan.steps.length : 0;
+  const plan = legsOf(records).at(-1)?.plan ?? null;
+  const total = Array.isArray(plan?.steps) ? plan.steps.length : 0;
   if (total === 0) return null;
   const done = new Set((summary.steps ?? []).filter((/** @type {any} */ u) => u && u.outcome !== null && u.outcome !== undefined && !u.stopReason).map((/** @type {any} */ u) => u.id)).size;
   return `step ${Math.min(done + 1, total)} of ${total}`;
@@ -903,7 +913,7 @@ function refusedStub(row, words, outcome = 'refused-before-start', reuseOffered 
 
 /** the plain words of a run that settled as "refused before start" (leg 1), or null @param {any[]} events @param {{runid: string}} row */
 function refusalWordsOf(events, row) {
-  const e = events.find((x) => x && x.type === 'settled' && x.runid === row.runid && x.reason === 'refused before start' && !(x.leg > 1));
+  const e = events.find((x) => x && x.type === 'settled' && x.runid === row.runid && x.reason === 'refused before start' && legOf(x) === 1);
   return e && typeof e.words === 'string' && e.words !== '' ? e.words : null;
 }
 
@@ -912,7 +922,7 @@ function refusalWordsOf(events, row) {
  * @param {any[]} events @param {{runid: string}} row
  */
 function skipWordsOf(events, row) {
-  const e = events.find((x) => x && x.type === 'settled' && x.runid === row.runid && x.reason === 'skipped' && !(x.leg > 1));
+  const e = events.find((x) => x && x.type === 'settled' && x.runid === row.runid && x.reason === 'skipped' && legOf(x) === 1);
   return e && typeof e.words === 'string' && e.words !== '' ? e.words : null;
 }
 
@@ -924,7 +934,7 @@ function skipWordsOf(events, row) {
  */
 export function neverRanPlan(events, row) {
   if (existsSync(row.spine)) return false;
-  return events.some((x) => x && x.type === 'settled' && x.runid === row.runid && !(x.leg > 1)
+  return events.some((x) => x && x.type === 'settled' && x.runid === row.runid && legOf(x) === 1
     && (x.reason === 'refused before start' || x.reason === 'skipped') && x.spentUsd === 0 && x.spendComplete !== false);
 }
 
@@ -983,7 +993,7 @@ function summarizeRow(row, nowMs = Date.now(), removals = undefined, events = []
   const { ended, status, resume } = endedForRow(row, rawRecords, summary, death);
   // P9 v2: the server decides every state the runs list draws (the page works out nothing).
   const live = !death.died && (summary.outcome === null || summary.outcome === undefined) && runIsAlive(row);
-  const stoppedAt = live ? null : (currentLegView(rawRecords)?.endedTs ?? (death.died ? lastRecordTs(rawRecords) : null));
+  const stoppedAt = live ? null : stoppedAtOf(rawRecords, death);
   const legs = legsOf(rawRecords);
   const priorWall = legs.length <= 1 ? { ms: 0, complete: true } : legsWallMs(legs.slice(0, -1));
   const liveStart = live ? legs.at(-1)?.startMs ?? null : null;
@@ -1431,7 +1441,7 @@ function cellText(v) {
  * @returns {'rubric'|'generic'|null}
  */
 function resultKindOf(row, records, spec) {
-  const start = records.findLast((r) => r && r.type === 'job-start');
+  const start = latestJobStart(records);
   if (checkTypeLabel(typeof start?.verdictType === 'string' ? start.verdictType : null, row.at ?? null) === 'rubric' && rubricStagesOf(spec).length > 0) return 'rubric';
   return currentLegView(records)?.jobEnd ? 'generic' : null;
 }
@@ -1721,12 +1731,12 @@ function ranOf(detail) {
  * @param {string} runid @param {any} row @param {any[]} records @param {any} spec @param {any} opts
  */
 function genericResultOf(runid, row, records, spec, opts) {
-  const start = records.findLast((r) => r && r.type === 'job-start') ?? null;
+  const start = latestJobStart(records);
   const writeScope = Array.isArray(spec?.writeScope) && spec.writeScope.every((/** @type {any} */ x) => typeof x === 'string') ? spec.writeScope : null;
   const t0 = ticketOfStart(start);
   const ticket = t0 ? { number: t0.number, title: t0.title ?? '', url: t0.url } : null;
   const detail = getRunDetailBody(runid, opts);
-  const plan = records.findLast((r) => r && r.type === 'plan-executed' && Array.isArray(r.steps)) ?? null;
+  const plan = legsOf(records).at(-1)?.planExecuted ?? null;
   const spentUsd = detail && typeof detail.spentUsd === 'number' ? detail.spentUsd : null;
   const complete = detail ? detail.spendComplete !== false : true;
   const ids = plan ? plan.steps.map((/** @type {any} */ x) => String(x?.id)) : [];
@@ -1776,7 +1786,7 @@ export function getJobGrid(runid, opts = {}) {
 function rowReadTicket(row) {
   if (Number.isInteger(row.ticket)) return true;
   if (!existsSync(row.spine)) return false;
-  try { return ticketOfStart(readSpine(row.spine, 'view').records.findLast((/** @type {any} */ r) => r && r.type === 'job-start')) !== null; } catch { return false; }
+  try { return ticketOfStart(latestJobStart(readSpine(row.spine, 'view').records)) !== null; } catch { return false; }
 }
 
 /**
@@ -1793,11 +1803,11 @@ function ticketGridOfJob(job, list, opts) {
     /** @type {any[]|null} */
     let records = null;
     if (existsSync(r.spine)) { try { records = readSpine(r.spine, 'view').records; } catch { records = null; } }
-    const startRec = records ? records.findLast((/** @type {any} */ x) => x && x.type === 'job-start') : null;
+    const startRec = records ? latestJobStart(records) : null;
     const t = records ? ticketOfStart(startRec) : null;
     const rc = records ? readChecks(records, null, { spec: resolveSpecForRow(r) }) : null;
     const checks = rc ? checksBoxOf(rc, resolveSpecForRow(r)) : null;
-    const plan = records ? records.findLast((/** @type {any} */ x) => x && x.type === 'plan-executed' && Array.isArray(x.steps)) : null;
+    const plan = records ? (legsOf(records).at(-1)?.planExecuted ?? null) : null;
     const status = e.status ?? { key: 'failed', ...STATUS.failed };
     return {
       runId: r.runid, runNo: nos.get(r.runid) ?? null, at: atMs(r),
@@ -2327,7 +2337,7 @@ function getRunDetailBody(runid, opts) {
     ended,
     // aligned with fwdloop M9 am7: `MM/DD HH:MM · <outcome word> · <reason>` (local end time); null while the run is live
     endedText: (() => {
-      const ts = currentLegView(rawSpineRecords)?.endedTs ?? (death.died ? lastRecordTs(rawSpineRecords) : null);
+      const ts = stoppedAtOf(rawSpineRecords, death);
       const ms = ts === null ? NaN : Date.parse(ts);
       return ended && Number.isFinite(ms) ? `${dateTimeWords(ms)} · ${status.word} · ${ended.reason}` : null;
     })(),
@@ -2443,7 +2453,7 @@ function getRunDetailBody(runid, opts) {
     ...(() => {
       const nowMs = clockOf(opts);
       const live = !death.died && (summary.outcome === null || summary.outcome === undefined) && runIsAlive(row);
-      const stoppedAt = live ? null : (currentLegView(rawSpineRecords)?.endedTs ?? (death.died ? lastRecordTs(rawSpineRecords) : null));
+      const stoppedAt = live ? null : stoppedAtOf(rawSpineRecords, death);
       const st = needsStateFor({ live, records: rawSpineRecords, resume, stoppedAt, nowMs, removedMs: readNeedsRemovals(opts).get(row.runid) });
       /** @type {string|null} */
       let needsAudit = null;
@@ -2924,8 +2934,7 @@ export function getRunRounds(runid, query = {}, opts = {}) {
 
   const { records: spineRecords } = readSpine(row.spine, 'view');
   const roundOf = makeRoundLookup(spineRecords);
-  const roundRecordsInWindow = spineRecords
-    .filter((r) => r && SPEND_RECORD_TYPES.includes(r.type) && typeof r.seq === 'number' && r.seq > window.startSeq && r.seq <= window.endSeq)
+  const roundRecordsInWindow = spendRoundsIn(spineRecords, window.startSeq, window.endSeq)
     .sort((a, b) => a.seq - b.seq);
 
   const auditResult = getRunAudit(runid, opts);
@@ -2996,8 +3005,7 @@ function stepRoundsPage(runid, row, part, q, opts) {
   const tryOfSeq = (/** @type {number} */ seq) => windows.find((w) => seq > w.startSeq && seq <= w.endSeq)?.n ?? windows[windows.length - 1].n;
   const { records: spineRecords } = readSpine(row.spine, 'view');
   const roundOf = makeRoundLookup(spineRecords);
-  const spend = spineRecords
-    .filter((/** @type {any} */ r) => r && SPEND_RECORD_TYPES.includes(r.type) && typeof r.seq === 'number' && r.seq > lo && r.seq <= hi)
+  const spend = spendRoundsIn(spineRecords, lo, hi)
     .sort((/** @type {any} */ a, /** @type {any} */ b) => a.seq - b.seq);
   const auditResult = getRunAudit(runid, opts);
   const toolLogSaved = !!auditResult && auditResult.reason !== 'no-sidecar';
@@ -3816,8 +3824,8 @@ function getRunJobBody(runid, opts) {
     return 'not recorded';
   };
 
-  // Read this run's own job-start record once — feeds the model fallback
-  // below, (b)'s hash comparison, and (d)'s own fallback.
+  // Read this run's job-start records once: the FIRST (when the run began: the Signed row's time) and the LATEST leg's (what the run ended
+  // under: the hash, the caps, the model). A resume under raised caps is a re-signed spec on its latest leg (`latestJobStart`, src/legs.js).
   let jobStart = null;
   /** @type {any[]|null} the spine's records, read once for the Signed row too */
   let spineRecords = null;
@@ -3825,10 +3833,9 @@ function getRunJobBody(runid, opts) {
     try {
       const { records } = readSpine(row.spine, 'view');
       spineRecords = records;
-      jobStart = records.find((r) => r && typeof r === 'object' && r.type === 'job-start') ?? null;
+      jobStart = firstJobStart(records);
     } catch { jobStart = null; }
   }
-  // the hash the run ENDED under: a run resumed under raised caps carries a re-signed hash on its latest leg (like every other panel reader of the signed spec)
   const latestStart = spineRecords ? latestJobStart(spineRecords) : null;
   // A spec is a repeatable SHAPE and may legally omit `model` (resolved at
   // run time — `resolveWorkerModel`, e.g. `resolved-spec.json` for run
@@ -3839,7 +3846,7 @@ function getRunJobBody(runid, opts) {
   // specific of two real fields.
   const modelDisplay = (/** @type {any} */ spec) => notRecorded(
     typeof spec.model === 'string' && spec.model.length > 0 ? spec.model
-      : (typeof jobStart?.model === 'string' ? jobStart.model : null),
+      : (typeof latestStart?.model === 'string' ? latestStart.model : null),
   );
 
   // the Signed row: the run's FIRST job-start, local time (P7)
@@ -3918,7 +3925,7 @@ function getRunJobBody(runid, opts) {
     let spec = null;
     try { spec = JSON.parse(readFileSync(jobsSpecPath, 'utf8')); } catch { spec = null; }
     if (spec && typeof spec === 'object') {
-      const specHash = typeof jobStart?.specHash === 'string' ? jobStart.specHash : null;
+      const specHash = typeof latestStart?.specHash === 'string' ? latestStart.specHash : null;
       let mismatch = false;
       if (specHash) {
         try { mismatch = jobSpecHash(spec) !== specHash; } catch { mismatch = false; }
@@ -3941,21 +3948,23 @@ function getRunJobBody(runid, opts) {
 
   // (d) the run's own job-start record — narrower, unsigned.
   if (jobStart) {
+    // the leg that ran last decides the hash, the cap and the rest; the run's FIRST job-start only says when it began
+    const ls = latestStart ?? jobStart;
     return {
       plan: null, jobLines: null, inputs: [{ n: 1, label: 'repo', value: sourceDisplay() }],
       signedAt: typeof jobStart.ts === 'string' ? jobStart.ts : null,
-      specHash: typeof jobStart.specHash === 'string' ? jobStart.specHash : null,
-      signed: signedLine(jobStart.ts, jobStart.specHash),
+      specHash: typeof ls.specHash === 'string' ? ls.specHash : null,
+      signed: signedLine(jobStart.ts, ls.specHash),
       runid,
-      job: typeof jobStart.job === 'string' ? jobStart.job : row.job,
+      job: typeof ls.job === 'string' ? ls.job : row.job,
       resolved: false,
       resolvedFrom: "the run's own start record",
-      checkType: checkTypeLabel(typeof jobStart.verdictType === 'string' ? jobStart.verdictType : null, row.at),
-      checkTypeTitle: checkTypeTitle(typeof jobStart.verdictType === 'string' ? jobStart.verdictType : null, row.at),
-      model: notRecorded(typeof jobStart.model === 'string' ? jobStart.model : null),
+      checkType: checkTypeLabel(typeof ls.verdictType === 'string' ? ls.verdictType : null, row.at),
+      checkTypeTitle: checkTypeTitle(typeof ls.verdictType === 'string' ? ls.verdictType : null, row.at),
+      model: notRecorded(typeof ls.model === 'string' ? ls.model : null),
       description: null,
-      goal: notRecorded(typeof jobStart.goal === 'string' ? jobStart.goal : null),
-      budgetUsd: typeof jobStart.budgetUsd === 'number' ? jobStart.budgetUsd : null,
+      goal: notRecorded(typeof ls.goal === 'string' ? ls.goal : null),
+      budgetUsd: typeof ls.budgetUsd === 'number' ? ls.budgetUsd : null,
       maxWallMs: null,
       source: sourceDisplay(),
       destination: destDisplay(),
@@ -4124,7 +4133,7 @@ export function getStartFrom(runid, opts = {}) {
   }
   let manifest = null;
   if (near.sourceJsonPath) { try { manifest = JSON.parse(readFileSync(near.sourceJsonPath, 'utf8')); } catch { manifest = null; } }
-  const jobStart = records.find((r) => r && r.type === 'job-start') ?? null;
+  const jobStart = latestJobStart(records);
   const card = reuseCardFromSpec(spec, {
     model: typeof saved.model === 'string' && saved.model ? saved.model
       : (rowModelOf(findRow(rowsForHome(keysHome(opts.home)), { provider: spec.provider, baseUrl: spec.baseUrl, model: spec.model }), spec.model)

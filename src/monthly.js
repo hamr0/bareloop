@@ -25,8 +25,8 @@
 import { existsSync } from 'node:fs';
 import { readConfig, configPath, ConfigError } from './config.js';
 import { readRunList, appendRun, appendLegStart, appendRunEvent, isLiveRunner, runIsAlive, isSettled } from './runlist.js';
-import { legsOf, readSpine } from './legs.js';
-import { SPEND_RECORD_TYPES, spendProvenance, floorsFromRecords, legSpend, runSpend, chainSpend } from './ledger.js';
+import { legsOf, legsWallMs, firstJobStart, readSpine } from './legs.js';
+import { SPEND_RECORD_TYPES, spendProvenance, legSpend, runSpend, chainSpend } from './ledger.js';
 import { findRow } from './providerrows.js';
 import { refusalWords, panelMoney2 } from './refusalwords.js';
 import { readOrphanDraftSpends } from './draftspend.js';
@@ -39,41 +39,16 @@ export { legSpend, runSpend, chainSpend };
 // keeps its provider whatever Settings holds today). No vendor name or host is known here.
 
 /**
- * One run's wall time off its spine: job-start -> job-end when the run ended (exact), else the
- * first -> last record floor (the SAME floor a died / still-running run's "at least" wall uses,
- * `floorsFromRecords`). `ms` null = unknown — never 0.
+ * One run's wall time off its spine: the sum of each leg's own working window (`legsWallMs`, src/legs.js: leg start to its job-end, else
+ * its last record; the gap between legs is nobody's). `complete` = every leg ended on its own `job-end` (the exact figure); a died or
+ * still-running leg makes it a floor, the SAME floor a died run's "at least" wall uses. `ms` null = unknown, never 0.
  * @param {any[]} records one spine's records (one leg or several)
  * @returns {{ ms: number|null, complete: boolean }}
  */
 export function legWall(records) {
   const legs = legsOf(records);
-  if (legs.length > 1) {
-    // P5-R: the sum of each leg's own working window, the gap between legs excluded (hamr 2026-10-02, 2A)
-    let ms = 0;
-    let complete = true;
-    for (const l of legs) {
-      const w = legWallOne(l.records);
-      if (w.ms === null) { complete = false; continue; }
-      ms += w.ms;
-      if (!w.complete) complete = false;
-    }
-    return { ms: legs.every((l) => legWallOne(l.records).ms === null) ? null : ms, complete };
-  }
-  return legWallOne(records);
-}
-
-/**
- * One LEG's wall (the single-leg rule {@link legWall} sums).
- * @param {any[]} records
- * @returns {{ ms: number|null, complete: boolean }}
- */
-function legWallOne(records) {
-  const jobStart = records.find((r) => r && r.type === 'job-start') ?? null;
-  const jobEnd = records.findLast((r) => r && r.type === 'job-end') ?? null;
-  const a = Date.parse(jobStart?.ts);
-  const b = Date.parse(jobEnd?.ts);
-  if (jobEnd && Number.isFinite(a) && Number.isFinite(b) && b >= a) return { ms: b - a, complete: true };
-  return { ms: floorsFromRecords(records).wallFloorMs, complete: false };
+  const w = legsWallMs(legs);
+  return { ms: w.ms, complete: w.complete && legs.every((l) => l.jobEnd !== null) };
 }
 
 /**
@@ -118,15 +93,15 @@ export function legTokens(records) {
  * spend and the leg's own cap — the signed `budgetUsd` on the spine's `job-start` less the fold
  * a resumed leg inherited (`priorSpentUsd`), the same figure the run-start seam computes
  * (`legCapUsd`, src/userrun.js). A spine that records no `budgetUsd` reserves nothing extra.
- * @param {any[]} records the LATEST leg's records
+ * @param {{jobStart: any|null, jobEnd: any|null}} leg the LATEST leg
  * @param {import('./runlist.js').RunRow} row
  * @param {number} nowMs
  * @param {number} usd the leg's spend so far
  * @returns {number}
  */
-function inFlightCapUsd(records, row, nowMs, usd) {
-  if (records.some((r) => r && r.type === 'job-end')) return usd;
-  const start = records.find((r) => r && r.type === 'job-start') ?? null;
+function inFlightCapUsd(leg, row, nowMs, usd) {
+  if (leg.jobEnd !== null) return usd;
+  const start = leg.jobStart;
   if (!start || !(typeof start.budgetUsd === 'number' && Number.isFinite(start.budgetUsd))) return usd;
   if (!runIsAlive(row, nowMs)) return usd; // stale — died, counts its floor
   const fold = typeof start.priorSpentUsd === 'number' && Number.isFinite(start.priorSpentUsd) ? start.priorSpentUsd : 0;
@@ -182,9 +157,9 @@ export function readLegs(opts = {}) {
     // later month is that month's, never silently folded back into the month the run began in. The claim (the
     // hold) belongs to the LATEST leg only.
     const found = legsOf(records);
-    const spineLegs = found.length > 0 ? found : [{ leg: 1, records, start: null, jobStart: null }];
+    const spineLegs = found.length > 0 ? found : [{ leg: 1, records, start: null, jobStart: null, jobEnd: null }];
     const lastLegNo = spineLegs.length;
-    const first = records.find((r) => r && r.type === 'job-start') ?? null;
+    const first = firstJobStart(records);
     for (const sl of spineLegs) {
       const lstart = sl.jobStart ?? first;
       const leg = legSpend(sl.records);
@@ -192,7 +167,7 @@ export function readLegs(opts = {}) {
       const wall = legWall(sl.records);
       const isLast = sl.leg === lastLegNo;
       const legAt = sl.leg === 1 ? at : new Date(sl.start?.ts ?? sl.start?.at ?? row.at);
-      const ended = sl.records.some((r) => r && r.type === 'job-end');
+      const ended = sl.jobEnd !== null;
       legs.push({
         at: Number.isNaN(legAt.getTime()) ? at : legAt,
         model: typeof lstart?.model === 'string' ? lstart.model : null,
@@ -207,7 +182,7 @@ export function readLegs(opts = {}) {
         otherRounds: prov.guessed.rounds + prov.unpriced.rounds + prov.unknown.rounds,
         reservedUsd: !isLast || ownClaim ? leg.usd
           : hasPid ? (ended || heldCap === null ? leg.usd : Math.max(leg.usd, heldCap))
-            : inFlightCapUsd(sl.records, row, nowMs, leg.usd),
+            : inFlightCapUsd(sl, row, nowMs, leg.usd),
         unreadable: false,
       });
     }

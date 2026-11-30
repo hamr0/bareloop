@@ -105,8 +105,8 @@
 
 import { runBehaviour, formatBehaviour } from './behaviour.js';
 import { shortSha } from './codeversion.js';
-import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, chainSpend } from './ledger.js';
-import { legsOf, legIndexOfSeq, endOf, currentLegView, finalCloseOf } from './legs.js';
+import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, chainSpend, spendRoundsIn } from './ledger.js';
+import { legsOf, firstJobStart, legIndexOfSeq, endOf, currentLegView, finalCloseOf } from './legs.js';
 import { isReusableGreen } from './panel/status.js';
 import { thinkingWordsFrom } from './thinking.js';
 
@@ -183,7 +183,7 @@ export function auditWindow(jobStart, jobEnd) {
 export function auditWindowsOf(spineRecords) {
   const legs = legsOf(spineRecords);
   if (legs.length <= 1) {
-    const jobStart = spineRecords.find((e) => e && e.type === 'job-start') ?? null;
+    const jobStart = firstJobStart(spineRecords);
     const jobEnd = legs.at(-1)?.jobEnd ?? null;
     return [auditWindow(jobStart, jobEnd)];
   }
@@ -462,7 +462,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
   // under now); `jobEnd` the run's terminal — the LAST leg's, never an earlier leg's. A spine with no marker is
   // one leg and every figure below reads exactly as it always did.
   const legs = legsOf(spine);
-  const jobStart = spine.find((e) => e.type === 'job-start') ?? null;
+  const jobStart = firstJobStart(spine);
   const latestStart = legs.at(-1)?.jobStart ?? jobStart;
   const jobEnd = legs.at(-1)?.jobEnd ?? null;
 
@@ -534,11 +534,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
   // leg that died has no terminal, so its window ends at its last record (a floor); the LATEST leg without a
   // terminal is unknown, as a one-leg run without one always was.
   /** @param {import('./legs.js').Leg} l @param {boolean} isLast */
-  const legWallMs = (l, isLast) => {
-    const a = parseTs((l.jobStart ?? l.start)?.ts);
-    const b = l.jobEnd ? parseTs(l.jobEnd.ts) : (isLast ? null : parseTs(l.end?.ts));
-    return windowWallMs(a, b);
-  };
+  const legWallMs = (l, isLast) => windowWallMs(l.startMs, l.jobEnd || !isLast ? l.endMs : null);
   const wallMs = legs.length > 1
     ? (() => {
       let sum = 0;
@@ -549,7 +545,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
       }
       return sum;
     })()
-    : windowWallMs(parseTs(jobStart?.ts), parseTs(jobEnd?.ts));
+    : (legs.length === 1 ? legWallMs(legs[0], true) : null);
 
   // chainClock: the SIGNED wall, read off the run's own clock record —
   // src/planrun.js:1203 (`wall-clock`) or `emitWallHalt` (src/planrun.js:1269)
@@ -595,7 +591,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
   // re-spelled so the two can never drift apart.
   const spendRecords = spine.filter((e) => SPEND_RECORD_TYPES.includes(e.type));
   // the model calls inside one try's window, counted the way the Audit rounds endpoint pages them (`seq` in (lo, hi])
-  const countRoundsIn = (/** @type {number} */ lo, /** @type {number} */ hi) => spendRecords.filter((r) => typeof r.seq === 'number' && r.seq > lo && r.seq <= hi).length;
+  const countRoundsIn = (/** @type {number} */ lo, /** @type {number} */ hi) => spendRoundsIn(spine, lo, hi).length;
   const exitEvals = spine.filter((e) => e.type === 'exit-eval');
   // PRD v1.106 Part 5 (D1): which check each `check-passes` result was — the `check-run` record just before its exit-eval
   const checkRuns = spine.filter((e) => e.type === 'check-run');
@@ -1170,8 +1166,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
   // `phase:'replan'` (src/planrun.js:2520, one per replan draft) rather than
   // guessing 0. Both are real counts of a discrete recorded event, never
   // "unknown" — a run that never replanned really did replan 0 times.
-  const planExecutedRecords = spine.filter((e) => e.type === 'plan-executed');
-  const lastPlanExecuted = planExecutedRecords.length ? planExecutedRecords[planExecutedRecords.length - 1] : null;
+  const lastPlanExecuted = legs.at(-1)?.planExecuted ?? null;
   const replans = lastPlanExecuted && typeof lastPlanExecuted.replans === 'number'
     ? lastPlanExecuted.replans
     : spine.filter((e) => e.type === 'materials' && e.phase === 'replan').length;
@@ -1555,9 +1550,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
     for (const p of parts) {
       for (const a of p.attempts) {
         if (typeof a.startSeq === 'number' && typeof a.endSeq === 'number') {
-          for (const r of spendRecords) {
-            if (typeof r.seq === 'number' && r.seq > a.startSeq && r.seq <= a.endSeq) consumedSeqs.add(r.seq);
-          }
+          for (const r of spendRoundsIn(spine, a.startSeq, a.endSeq)) consumedSeqs.add(r.seq);
         }
       }
     }

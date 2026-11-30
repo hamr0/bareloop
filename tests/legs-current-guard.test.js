@@ -18,13 +18,8 @@ const SCAN = /(findLast\(|\.some\(|\.filter\(|\.find\(|\blast\()/;
 
 /** @type {Record<string, {n: number, why: string}>} key `<file>|<type>` - the sites that scan a spine for one of the three on purpose */
 const ALLOWED = {
-  'src/ledger.js|job-end': { n: 1, why: 'legSpend: its input IS one leg\'s records (documented), read for that leg\'s own spend' },
-  'src/monthly.js|job-end': { n: 3, why: 'per-leg slices: legWallOne / inFlightCapUsd get ONE leg\'s records; readLegs walks every leg on its own date' },
   'src/learn.js|job-end': { n: 1, why: 'buildCards folds the WHOLE spine (all legs) into cards at run end, where the last job-end is the leg that just ended' },
-  'src/learnstore.js|job-end': { n: 1, why: 'the stamp of the run-end tally of the whole spine (same call as buildCards)' },
   'src/reuse.js|job-end': { n: 2, why: 'the legacy try loop reads one try\'s own events (a try is one run, both attempts folded) and checkpointAgeGate reads the latest leg it was handed' },
-  'src/u-readout.js|job-end': { n: 1, why: 'deathAtOf already scopes to the latest leg through legsOf before it asks' },
-  'src/userrun.js|job-end': { n: 1, why: 'the run-end settle reads `events`, already the latest leg\'s records (legsOf(...).at(-1))' },
   'src/userrun.js|escalation': { n: 1, why: 'the CLI prints every escalation of the run' },
   'src/userrun.js|money-halt': { n: 1, why: 'the CLI footer reads the same latest-leg `events`' },
   'src/replay.js|escalation': { n: 2, why: 'the per-step trip windows and the part boundaries are seq-bounded and span the whole run on purpose (a leg\'s own cap is asked of endOf, src/legs.js, since Addendum 2026-11-26m)' },

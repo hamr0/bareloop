@@ -15,6 +15,7 @@ import { emptyLedger, redactDeep, countLedger, releasePending, recordHealth, bui
 import { refusalWords, stageQuestionsByName } from './refusalwords.js';
 import { readAdvisoryJsonl } from './jsonlread.js';
 import { clockOf } from './clockof.js';
+import { legsOf } from './legs.js';
 
 /**
  * `<home>/learn/ledger.json`.
@@ -117,7 +118,7 @@ export function learnAtRunEnd({ home, runid, events, auditFiles = [], spec, spec
   const audit = reads.flatMap((r) => r.records);
   const skipped = reads.reduce((n, r) => n + r.skipped, 0);
   const build = buildCards({ runid, events, audit, workdir, spec, questions: stageQuestionsByName(spec) });
-  const at = events.findLast((e) => e?.type === 'job-end')?.ts ?? new Date(when).toISOString();
+  const at = legsOf(events).at(-1)?.jobEnd?.ts ?? new Date(when).toISOString();
   const r = foldRunIntoLedger({
     home, runid, build, workflow: String(spec.job), place: placeOf(spec, realOr), specHash, workflowKey, trust, at, now: () => when,
   });

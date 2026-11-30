@@ -27,7 +27,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { replayRun, summarizeForAllLine } from './replay.js';
-import { readJsonl, readSpine } from './legs.js';
+import { readJsonl, readSpine, firstJobStart } from './legs.js';
 
 /**
  * Parse one JSONL file into records, tolerant of a malformed line (counted
@@ -58,7 +58,7 @@ export function isSidecarByName(name) {
  * @param {any[]} records
  */
 export function looksLikeSpine(records) {
-  return records.some((r) => r && (r.type === 'job-start' || r.type === 'run-start'));
+  return firstJobStart(records) !== null || records.some((r) => r && r.type === 'run-start');
 }
 
 /**

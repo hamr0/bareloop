@@ -36,7 +36,7 @@ import {
   join, dirname, basename, resolve,
 } from 'node:path';
 import { parseJsonl, isSidecarByName, looksLikeSpine, resolveSiblings } from './replayio.js';
-import { readSpine, stampMs } from './legs.js';
+import { readSpine, stampMs, firstJobStart } from './legs.js';
 
 /**
  * `~/.config/bareloop` (or the injected override) — the one home directory
@@ -221,7 +221,7 @@ export function appendLegStart(entry, opts = {}) {
  * @param {{ leg?: number }} e
  * @returns {number}
  */
-const legOf = (e) => (Number.isInteger(e.leg) && /** @type {number} */ (e.leg) >= 1 ? /** @type {number} */ (e.leg) : 1);
+export const legOf = (e) => (Number.isInteger(e.leg) && /** @type {number} */ (e.leg) >= 1 ? /** @type {number} */ (e.leg) : 1);
 
 /**
  * Has this row's LATEST leg been settled? The ONE spelling (the monthly limit and the settle writer share it).
@@ -473,7 +473,7 @@ export function backfillRuns(dir, opts = {}) {
       while (knownRunids.has(`${baseRunid}~${n}`)) n += 1;
       runid = `${baseRunid}~${n}`;
     }
-    const jobStart = parsed.records.find((r) => r && r.type === 'job-start') ?? null;
+    const jobStart = firstJobStart(parsed.records);
     const job = typeof jobStart?.job === 'string' ? jobStart.job : '(unknown job)';
     // `at`: the job-start record's own `ts` (stamped by src/spine.js's
     // `makeSpine`) when present; else the earliest timestamped record on the

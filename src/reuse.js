@@ -569,6 +569,9 @@ function verdictClassOf(outcome) {
  * executor resets its own index and artifacts at a replan, so those greens belong to a
  * plan nobody is executing any more.
  *
+ * The plan read here is the plan of the OPEN TRY (its own last `plan-accepted`, with the steps recorded after it): a resume re-entry window, not a
+ * leg. A leg's plan is `Leg.plan` (src/legs.js), which reads back across legs and is the one the screens show; this one must NOT, because a
+ * plan nobody accepted inside this try cannot seed its steps.
  * @param {any[]} seen the open try's own events, in file order
  * @returns {{phase: string, plan: any, completedSteps: {id: string, seq: number|null, by: string}[], planSeq: number|null}|null}
  */

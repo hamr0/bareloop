@@ -342,10 +342,9 @@ export function deathAtOf({ watchdogAt, events } = {}) {
   // LATEST leg: an earlier leg's job-end says nothing about how the leg now being read stopped, and a
   // watchdog note dated before this leg began is a different leg's note.
   const last = legsOf(list).at(-1) ?? null;
-  const scope = last ? last.records : list;
   // a landed terminal is the run dating its own stop — nothing outside it is better
   // evidence about a run that was never killed
-  if (scope.some((e) => e !== null && typeof e === 'object' && /** @type {any} */ (e).type === 'job-end')) return null;
+  if (last?.jobEnd) return null;
   const at = typeof watchdogAt === 'string' ? Date.parse(watchdogAt) : NaN;
   if (last && last.leg > 1 && last.startMs !== null && Number.isFinite(at) && at < last.startMs) return null;
   // an unreadable stamp is UNKNOWN, never a NaN handed to a fold (F6): the caller's

@@ -34,7 +34,11 @@ export const LEG_RESUME = 'leg-resume';
  * @property {string|null} after leg 1: null. Leg 2+: how the PREVIOUS leg ended, as the marker declares it
  *   (else derived from that leg's own terminal), `'died'` when it recorded none
  * @property {number|null} startMs `Date.parse` of the start record's `ts`
- * @property {number|null} endMs `Date.parse` of the end record's `ts`
+ * @property {number|null} endMs when the leg's WORKING time ended (hamr 2026-11-30): its `job-end` stamp when it has one, else its last record's.
+ *   A door decision or a destination-written record appended after `job-end` (an Accept days later) is not working time.
+ * @property {any|null} plan the PLAN the leg ran: the `plan` of the latest `plan-accepted` at or before the leg's end, searched back across
+ *   earlier legs (a resumed leg that re-emitted no plan runs the last accepted one). Null: no plan was accepted yet.
+ * @property {any|null} planExecuted the latest `plan-executed` record carrying a `steps` list at or before the leg's end, searched back the same way
  */
 
 /**
@@ -68,6 +72,10 @@ export function legsOf(events) {
   }
   /** @type {Leg[]} */
   const legs = [];
+  /** @type {any|null} */
+  let plan = null;
+  /** @type {any|null} */
+  let planExecuted = null;
   groups.forEach((records, i) => {
     const jobStart = records.find((r) => r.type === 'job-start') ?? null;
     const jobEnd = records.findLast((r) => r.type === 'job-end') ?? null;
@@ -79,6 +87,10 @@ export function legsOf(events) {
     /** @type {string|null} */
     let after = null;
     if (i > 0) after = typeof marker?.after === 'string' && marker.after !== '' ? marker.after : (prev?.outcome ?? 'died');
+    for (const r of records) {
+      if (r.type === 'plan-accepted') plan = r.plan ?? null;
+      else if (r.type === 'plan-executed' && Array.isArray(r.steps)) planExecuted = r;
+    }
     legs.push({
       leg: i + 1,
       start: records[0],
@@ -89,7 +101,9 @@ export function legsOf(events) {
       outcome,
       after,
       startMs: tsOf(records[0]),
-      endMs: tsOf(records[records.length - 1]),
+      endMs: (jobEnd ? tsOf(jobEnd) : null) ?? tsOf(records[records.length - 1]),
+      plan,
+      planExecuted,
     });
   });
   return legs;
@@ -136,6 +150,16 @@ export function latestStartedLeg(legs) {
  */
 export function latestJobStart(events) {
   return latestStartedLeg(legsOf(events))?.jobStart ?? null;
+}
+
+/**
+ * The `job-start` of the first leg that has one: when the run BEGAN (its start time, its job, the drafting fold it was signed with). Null when no
+ * leg started. The caps and the hash the run ENDED under are {@link latestJobStart}'s.
+ * @param {any[]} events one spine's parsed records
+ * @returns {any|null}
+ */
+export function firstJobStart(events) {
+  return legsOf(events).find((l) => l.jobStart !== null)?.jobStart ?? null;
 }
 
 /**
@@ -213,7 +237,7 @@ export function finalCloseOf(records) {
 
 /**
  * The legs' WORKING time, gap excluded (hamr 2026-10-02, 2A: only working time charges the wall). Each leg
- * counts first record → last record; the quiet time between one leg's end and the next leg's marker is
+ * counts its first record → its end (`Leg.endMs`: the `job-end` stamp, else the last record); the quiet time between one leg's end and the next leg's marker is
  * nobody's. `null` = unknown (no leg carries two parseable stamps) — never 0. A leg whose stamps are
  * unreadable adds nothing, so the figure is a FLOOR, `complete: false`.
  * @param {Leg[]} legs
