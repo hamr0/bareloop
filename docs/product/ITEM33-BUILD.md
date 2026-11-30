@@ -6621,3 +6621,28 @@ Progress of the cleanup (spec: Addendum 2026-11-30):
 - Sections D, A and C are built; the full suite was green at `692015cb`. Section B is in progress.
 - Survey claims that did not hold (the `worker-turn` under-count, the "escape copies") and the import-closure miss are in F411.
 - Next: finish B, then /self-review, /branch-review, /release; no push without hamr's word.
+
+#### Addendum 2026-11-30c — cleanup outcomes (part 4: B1-B9, L0-L3)
+
+Why: part 4 of the one-owner cleanup (Addendum 2026-11-30, section B and the leg readers) is built; this records what each item did, what was stopped or left and why, and the gate results. Earlier text above stays as written. Rulings are hamr's, 2026-11-30, A (the Q5 ruling below reverses the Q5 line of the rulings above).
+Items (current shas, after the local reword of B5):
+- B1 part 1 (`4cd8d7a2`): `readSpine(file, 'view'|'throw')` and `readJsonl(file, 'throw'|'skip')` in `src/legs.js`. Part 2 (`4552f663`): a damaged middle line of a spine no longer vanishes: views show one plain note, and the readout, the bundle history and the export check stop. Part 2b (`ab0da177`): `replayOne` reads through `readSpine`. Advisory stores (`85ad8075`, `59efcc26`): the learnings audit lines, trigger ledger, imports list, MCP checks and use, and bundle history read through `readAdvisoryJsonl` (`src/jsonlread.js`): a damaged line is skipped, counted and shown. The store names come from the words table (follow-up, because the first commit passed the owner tests but not the text-scanning guard).
+- B2 (`8a922a0e`): a person-facing dollar amount is `panelMoney2`, the `≥` floor sign is `atLeastMoney`; `bareloop run` money reads two decimals (Q1). `2b6499b3` follows the new floor spelling in a door test.
+- B3 (`c845828b`): every sync `git` call is `gitSync` in `src/worktree.js`, each site keeping its own hooks, env, buffer and timeout.
+- B4 (`b51d7bdf`): one atomic write, `writeFileAtomic` (mode 600, temp removed on failure).
+- B5 (`6b4b4ef0`, was `18ad063d` before hamr's reword script): one containment rule, `isInside`/`relEscapes` in `src/movefile.js`; a name that starts with two dots (`..hidden`) is inside the repo (two site bugs fixed).
+- B6 (`f5f4cab3`): `duration` and `minutes` exported by `src/replay.js`; the panel twin is gone; a negative gap reads unknown.
+- B7 (`e04f60bf`): one clock reader, `clockOf`/`clockFnOf` in `src/clockof.js`; a number or a Date handed as a clock is refused (listRuns, runsListPayload, runsListForCount, getRunDetail, the launcher header, foldRunIntoLedger, releaseRun, learnAtRunEnd, hintsForRun, deliveredReporter, createPanelServer `scheduleNow`).
+- B8 (`345aaa38`): a step's answer file is read by `stepFileOf`; one missing review line no longer drops the others' findings.
+- B9 (`ed7220fe`, `be1f65de`): one text-compare `norm` in `src/pickrecord.js` (null reads as empty text, not the word null); one `stampMs` for a recorded time (an unreadable stamp is `null`, sorts last, reads unknown, never 1970).
+- L0 (`0d765ac6`): `isResumedLeg`, `latestStartedLeg`, `latestJobStart` in `src/legs.js` replace four copies (97 of 97 real spines give the same job-start). L1 (`1868d5ca`, money, hamr's explicit go): `legSpend` no longer counts the drafting spend twice on a resumed leg after a $0 first leg. Over 97 archived spines: 0 totals up, 0 per-leg figures up, 3 down: `mwrqzy1u` $0.08906 to $0.04453, `mwsblixt` $0.161034 to $0.111474, `mwt89eey` $0.16174296 to $0.11312796. L2 (`e70a9444`): the Job tab shows the spec a resumed run ended under (`u-mwuxqx4f`: $1.50 / 130 min, not $0.50 / 80 min). L3 (`e78a6314`): the replay header names the code of the last leg (`muux1x96`).
+Rulings and what was stopped or left (hamr "ok", 2026-11-30):
+- Q5 REVERSED (A): `draftspend.js` money lines keep today's "at least" reading on a torn line (`spendComplete=false`); they do not throw, because a throw would block the monthly cap check of every run over one torn orphan draft line. The Q5 line above no longer holds. `monthly.js` spine reads are a pure move to `readSpine('view')` (a throw there would lower counted spend; arbiter territory; parked).
+- B3 not folded: the async git calls in `workbranch.js` and the shell (env and error text differ; the ruling forbids changing them). The sites with no timeout are listed only (Q2) and stay open as hang risks.
+- B4: `u-watchdog.mjs` is out (a standalone process).
+- B5: `src/root.js` (the Layer R ratchet) and the `authoring.js` command floor against `scopeContained` are different jobs; the survey premise was false.
+- B9: the norm owner is `pickrecord.js`. `pickDelivery` (a published export taking a Date) is left as is. `runNumbers` keeps an unknown time as oldest (run-1 stays, numbers never shift). The Job tab Started row leaves the time out when unreadable (no "unknown" word).
+- B7: about 40 ISO stamps are left and listed in the commit body.
+Gate and process:
+- Full suite at `c17ef73d` (now `be1f65de` after the reword): exit 1, 6794 tests; one stale test (the B2 floor line, left by the B2 move to two decimals) fixed in `113ab842` (now `2b6499b3`). At `2b6499b3`: exit 0, 6794 tests, 6792 pass, 0 fail, 2 skipped, prompt-commit-check OK over 190 commits.
+- The B5 commit was reworded by hamr's script (`.claude/scratch/reword-b5.sh`); the first try was refused because filter-branch needs a clean tree (see F412).
