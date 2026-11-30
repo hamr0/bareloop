@@ -23,7 +23,7 @@ import { appendFileSync, existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import { HITL_PAUSE, HITL_DECISION_RED } from './declaredclose.js';
-import { legsOf, readJsonl } from './legs.js';
+import { legsOf, readJsonl, isResumedLeg } from './legs.js';
 
 /** severity order, worst-first (the fold's display order; frequency ranks within) */
 export const LEDGER_CLASSES = Object.freeze([
@@ -564,8 +564,10 @@ export function legSpend(records, { withDraft = true } = {}) {
     usd = typeof eng === 'number' && Number.isFinite(eng) ? eng : pricedSum;
     complete = jobEnd.spendComplete === true && unpriced === 0;
   }
-  // drafting spend: a RESUMED / door-rerun leg carries the flag again but the first leg already counted it
-  const resumed = !!jobStart && 'priorSpentUsd' in jobStart;
+  // drafting spend: a RESUMED / door-rerun leg carries the flag again but the first leg already counted it. A resumed leg is the one that
+  // begins with a `leg-resume` marker (`isResumedLeg`): `priorSpentUsd` is written only when the fold is above zero, so a resume after a $0
+  // first leg has no such key and used to count the drafting a second time. The key still marks a door rerun (a new spine that inherits a fold).
+  const resumed = isResumedLeg(records) || (!!jobStart && 'priorSpentUsd' in jobStart);
   if (withDraft && jobStart && !resumed && typeof jobStart.draftSpentUsd === 'number' && Number.isFinite(jobStart.draftSpentUsd) && jobStart.draftSpentUsd > 0) {
     usd += jobStart.draftSpentUsd;
     if (jobStart.draftSpendComplete === false) complete = false;
