@@ -3815,12 +3815,17 @@ function getRunJobBody(runid, opts) {
   // Read this run's own job-start record once — feeds the model fallback
   // below, (b)'s hash comparison, and (d)'s own fallback.
   let jobStart = null;
+  /** @type {any[]|null} the spine's records, read once for the Signed row too */
+  let spineRecords = null;
   if (existsSync(row.spine)) {
     try {
       const { records } = readSpine(row.spine, 'view');
+      spineRecords = records;
       jobStart = records.find((r) => r && typeof r === 'object' && r.type === 'job-start') ?? null;
     } catch { jobStart = null; }
   }
+  // the hash the run ENDED under: a run resumed under raised caps carries a re-signed hash on its latest leg (like every other panel reader of the signed spec)
+  const latestStart = spineRecords ? latestJobStart(spineRecords) : null;
   // A spec is a repeatable SHAPE and may legally omit `model` (resolved at
   // run time — `resolveWorkerModel`, e.g. `resolved-spec.json` for run
   // mu2p83go carries no `model` key at all, `deepseek-flash` was resolved and
@@ -3834,10 +3839,7 @@ function getRunJobBody(runid, opts) {
   );
 
   // the Signed row: the run's FIRST job-start, local time (P7)
-  let firstStart = null;
-  if (existsSync(row.spine)) {
-    try { firstStart = readSpine(row.spine, 'view').records.find((r) => r && typeof r === 'object' && r.type === 'job-start') ?? null; } catch { firstStart = null; }
-  }
+  let firstStart = jobStart;
   // the check list's rows as the drafting ended, from the run's own session folder (none for a CLI or imported run: the plan then names a row from its key)
   const ledgerOf = () => { const dir = sessionDirForRow(row, opts); return dir ? readDraftLedger(dir) : null; };
   /** @param {any} spec @param {boolean} resolved @param {string} resolvedFrom @param {string|null} note */
@@ -3847,8 +3849,8 @@ function getRunJobBody(runid, opts) {
     jobLines: Array.isArray(spec.jobLines) ? spec.jobLines : null,
     inputs: Array.isArray(spec.inputs) && spec.inputs.length ? spec.inputs : [{ n: 1, label: 'repo', value: sourceDisplay() }],
     signedAt: typeof firstStart?.ts === 'string' ? firstStart.ts : null,
-    specHash: typeof jobStart?.specHash === 'string' ? jobStart.specHash : null,
-    signed: signedLine(firstStart?.ts, typeof jobStart?.specHash === 'string' ? jobStart.specHash : null),
+    specHash: typeof latestStart?.specHash === 'string' ? latestStart.specHash : null,
+    signed: signedLine(firstStart?.ts, typeof latestStart?.specHash === 'string' ? latestStart.specHash : null),
     runid,
     job: typeof spec.job === 'string' ? spec.job : row.job,
     resolved,
@@ -3924,8 +3926,10 @@ function getRunJobBody(runid, opts) {
 
   // (c) NEW — the run's own resolved-spec.json, found beside the spine.
   if (near.specPath) {
-    let spec = null;
-    try { spec = JSON.parse(readFileSync(near.specPath, 'utf8')); } catch { spec = null; }
+    // the spec the LATEST leg ran under (`signedSpecForRun`), else the original file: a resume under raised caps is a re-signed spec beside it
+    const signed = spineRecords ? signedSpecForRun(row, spineRecords) : null;
+    let spec = signed ? signed.spec : null;
+    if (spec === null) { try { spec = JSON.parse(readFileSync(near.specPath, 'utf8')); } catch { spec = null; } }
     if (spec && typeof spec === 'object') {
       return fromSpec(spec, true, "the run's own resolved-spec.json", null);
     }
