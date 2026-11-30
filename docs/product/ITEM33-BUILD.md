@@ -6594,3 +6594,13 @@ B9 `norm` and `tsOf`/`atMs`.
 - Q3: D2 may need one new typedef-only file. Recommendation: no new file; if the loop cannot be cut with an existing file, leave it and keep Test B for D1 only.
 - Q4: `send` (A9) has no owner that the route files may import. Recommendation: one small `src/panel/http.js` with `sendJson`, used by the four route files and `server.js`'s non-HEAD branch; the reason is that `server.js` cannot be imported by what it imports.
 - Q5: B1 makes `draftspend.js` money lines throw on a corrupt line (a skip today). Recommendation: yes; a corrupt spend line must stop, not read as less spend.
+
+##### Rulings 2026-11-30 (hamr: A)
+The addendum text above stays as written; these rulings amend it where they say so.
+- Q1: yes, `bareloop run` money lines move to 2 decimals (`panelMoney2`); no for `replay`.
+- Q2: git calls with no timeout are listed only, unchanged.
+- Q3: no new file for the panel type loop (D2).
+- Q4: a new `src/panel/http.js` owns `send`.
+- Q5: `draftspend.js` money lines throw on a bad line.
+- B1 changed: money and verdict ledgers throw on a bad line. A VIEW (panel, readouts) never becomes unreadable from one bad middle line: it shows what it can read plus one plain note that a line could not be read (note words from `src/refusalwords.js`). Advisory stores skip and count.
+- B3 changed: one `git()` owner, but every call site keeps its CURRENT hooks setting, env handling and timeout exactly (the owner takes them as explicit options). No site gains `NO_HOOKS` or env scrubbing; only the duplicated code goes. B3 is then no behaviour change.
