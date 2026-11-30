@@ -2272,6 +2272,13 @@ export const checkpointExpiredLine = (detail) => `CHECKPOINT EXPIRED \u2014 ${de
  * @param {string} line @returns {boolean} */
 export const isPlainRefusalLine = (line) => /(?:\bNothing spent\.|^DOOR REFUSED \(.*\) \u2014 nothing was recorded|^CHECKPOINT EXPIRED \u2014 )/.test(line);
 
+/** the read-back of the REFUSED line a child's run-u writes to its log: the row 'approve-refused/mismatch' read back into the person's sentence (the job changed since it was signed), or null for any line the table did not write
+ * @param {string} line @returns {string|null} */
+export const refusedLinePlain = (line) => {
+  const [head, tail] = refusalWords('approve-refused', 'mismatch', { approve: '\u0000' }).trim().split('\u0000');
+  return String(line).trim().startsWith(head) && String(line).trim().endsWith(tail) ? refusalWords('start-refused', 'copy-changed', {}) : null;
+};
+
 /** what a door that refuses an Accept writes under {@link doorRefusedLine}: one line per red, then the mechanical re-run's stages. {@link doorRedStagesOf} reads the same lines back (the panel's plain questions name the stages that failed) */
 const DOOR_RED_SEP = ' — ';
 const DOOR_STAGES_HEAD = 'the mechanical re-run, stage by stage:';

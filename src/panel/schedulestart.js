@@ -16,7 +16,7 @@ import { jobSpecHash, workflowKey } from '../job.js';
 import { parseInputs } from '../jobblock.js';
 import { judgePick, keyValueOf } from '../providerrows.js';
 import { recheck } from '../triggerfiles.js';
-import { refusalWords, scheduledWords } from '../refusalwords.js';
+import { refusalWords, refusedLinePlain, scheduledWords } from '../refusalwords.js';
 import { signRun } from './authorroutes.js';
 import { startDestinationProblem } from './authorsession.js';
 import { removePrRef } from '../worktree.js';
@@ -102,12 +102,12 @@ export function createStarter(deps) {
     return refusalWords('start-refused', 'copy-changed', {});
   }
 
-  /** The child's own refusal line from its log, only when it says REFUSED (the log is never quoted otherwise). @param {string} outDir */
+  /** What the child's log says when it refused: the table's own plain sentence for a REFUSED line it wrote (read back by refusedLinePlain), else null - the log is never quoted. @param {string} outDir @returns {string|null} */
   function refusalLine(outDir) {
     try {
-      const line = readFileSync(join(outDir, 'run.log'), 'utf8').split('\n').map((x) => x.trim()).filter((x) => x.startsWith('REFUSED')).at(-1);
-      return line ? `: ${line.slice(0, 200)}` : '';
-    } catch { return ''; }
+      for (const x of readFileSync(join(outDir, 'run.log'), 'utf8').split('\n').reverse()) { const plain = refusedLinePlain(x); if (plain !== null) return plain; }
+    } catch { /* no log: no quote */ }
+    return null;
   }
 
   /** A by-hand start has no card of its own: its Destination is still the ONE record's value, read through the schedule's origin run ('' when that run is gone). @param {any} schedule @returns {string} */
@@ -274,7 +274,7 @@ export function createStarter(deps) {
         // gone with a non-zero code, and wrote no row to the run list, is a refusal.
         while (exitCode === null && Date.now() - spawnedAt < childGraceMs) await new Promise((r) => { setTimeout(r, Math.min(pollMs, 10)); });
         if (exitCode !== null && exitCode !== 0 && !(deps.ranSince?.(job, spawnedAt) ?? false)) {
-          const why = refusalWords('start-refused', 'refused-at-once', { line: refusalLine(outDir) });
+          const why = refusalLine(outDir) ?? refusalWords('start-refused', 'refused-at-once', { line: '' });
           discard(session);
           return { ok: false, why, consumed };
         }
