@@ -1704,10 +1704,10 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
     // spine)"; `code: {version, sha}` with `sha: null` means "recorded, but
     // this process had no `.git` to read a sha from" — the two are never
     // conflated.
-    code: jobStart && jobStart.code && typeof jobStart.code === 'object'
+    code: latestStart && latestStart.code && typeof latestStart.code === 'object'
       ? {
-          version: typeof jobStart.code.version === 'string' ? jobStart.code.version : null,
-          sha: typeof jobStart.code.sha === 'string' ? jobStart.code.sha : null,
+          version: typeof latestStart.code.version === 'string' ? latestStart.code.version : null,
+          sha: typeof latestStart.code.sha === 'string' ? latestStart.code.sha : null,
         }
       : null,
     goal: typeof jobStart?.goal === 'string' ? jobStart.goal : null,
