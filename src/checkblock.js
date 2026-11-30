@@ -7,7 +7,7 @@
 // counts built into rubric-step parts; a repo job (`repo` option) holds `~` rule rows the write fence keeps (or that the person answers about), `!` rows for the drafter's catalogue work stages, and the same `$` rows.
 // The same rows store, the same asks, the same Drop/carry, the same signedRows and closeView serve both.
 import { globToPrefix } from './validate.js';
-import { refusalWords, withoutBuildPrefix, withoutNothingSigned, dropRows, dropSentence } from './refusalwords.js';
+import { refusalWords, withoutBuildPrefix, withoutNothingSigned, dropRows, dropSentence, escapeRe } from './refusalwords.js';
 import { countExact, countPhrase, checkFactWords, keptSetOf } from './factwords.js';
 import { isCountable, keepOrDrop, countCheck, obviousCheck, partOfPick, plainWords, sameRuleWords } from './checkpick.js';
 import { phraseInNoResult, asSeenOf } from './pagedry.js';
@@ -44,7 +44,7 @@ const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' 
 const proved = (/** @type {unknown} */ text, /** @type {unknown} */ w) => typeof text === 'string' && typeof w === 'string' && w.trim() !== '' && (countExact(text, w) > 0 || countPhrase(text, w) > 0);
 const cleanName = (/** @type {unknown} */ n) => String(n ?? '').replace(/[^A-Za-z _-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 64);
 /** does `text` hold `w` as whole words (case and spacing aside)? One reader for "its words appear in the job" */
-const inText = (/** @type {unknown} */ text, /** @type {unknown} */ w) => { const a = norm(w); return a !== '' && new RegExp(`(?<![\\p{L}\\p{N}])${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(norm(text)); };
+const inText = (/** @type {unknown} */ text, /** @type {unknown} */ w) => { const a = norm(w); return a !== '' && new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(a)}(?![\\p{L}\\p{N}])`, 'u').test(norm(text)); };
 const wordSet = (/** @type {unknown} */ t) => new Set(norm(t).match(/[\p{L}\p{N}]+/gu) ?? []);
 
 /**
@@ -961,8 +961,7 @@ export class CheckBlock {
     const said = ` ${String(text).replace(/(^|[\s"'(])\.\//g, '$1')} `;
     const all = new Set(files);
     for (const f of files) for (let i = f.indexOf('/'); i > 0; i = f.indexOf('/', i + 1)) all.add(f.slice(0, i));
-    const esc = (/** @type {string} */ t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return [...all].filter((p) => said.includes(p) && new RegExp(`(?<![\\w./-])${esc(p)}${files.includes(p) ? '(?![\\w-]|\\.\\w)' : '/(?![\\w.-])'}`).test(said));
+    return [...all].filter((p) => said.includes(p) && new RegExp(`(?<![\\w./-])${escapeRe(p)}${files.includes(p) ? '(?![\\w-]|\\.\\w)' : '/(?![\\w.-])'}`).test(said));
   }
 
   /**

@@ -17,6 +17,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 - **One owner per job, A4 (hamr 2026-11-30): `sortedJson` is defined once, in `src/sheetclaims.js`.** The identical copy in `src/rubricstep.js` is deleted and imported; same-input diff byte-identical, guard test added. No behaviour change.
 
+- **One owner per job, A5 (hamr 2026-11-30): the regex escape is `escapeRe` in `src/refusalwords.js`; `factwords.js` and `checkblock.js` (three copies) import it.** The owner is the direction that adds no import edge (`factwords.js` already imports `refusalwords.js`). Same-input diff byte-identical, guard test added. Other files spell the same replace inline (not in the spec; left, reported). No behaviour change.
+
 - **One owner per job, A2 (hamr 2026-11-30): `NO_HOOKS` is one frozen export of `src/shell.js`.** The copies in `src/prcheckout.js`, `src/worktree.js` and `src/source.js` are gone; same value, same call sites. No behaviour change.
 
 - **One owner per job, section A item A1 (hamr 2026-11-30): `rubricStagesOf` is defined once, in `src/runread.js`.** The verbatim copy in `src/panel/server.js` is deleted and imported; output is byte-identical (a same-input diff of the two), and `tests/one-owner-plain-copies.test.js` fails if a second definition appears. No behaviour change.

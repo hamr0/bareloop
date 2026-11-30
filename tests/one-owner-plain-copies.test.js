@@ -37,3 +37,15 @@ test('A3 scrubRed is defined once, in src/authorflow.js (authorjob.js imports it
 test('A4 sortedJson is defined once, in src/sheetclaims.js (rubricstep.js imports it)', () => {
   assert.deepEqual(definers(/^\s*(export\s+)?(const|function) sortedJson\b/), { 'src/sheetclaims.js': 1 });
 });
+
+test('A5 the regex escape is a named function once, escapeRe in src/refusalwords.js, and the three files the spec names carry no inline copy', () => {
+  // other files spell the same replace inline (authorscout, declaredclose, job, legs, panel/server, replay, shapebuild, sheetlook, ...): not in the spec's A5 list, reported, left as they are
+  const ESCAPE_REPLACE = /\.replace\(\/\[\.\*\+\?\^\$\{\}\(\)\|\[\\\]\\\\\]\/g/;
+  assert.deepEqual(definers(/^\s*(export\s+)?(const|function) escapeRe\b/), { 'src/refusalwords.js': 1 });
+  const inline = definers(ESCAPE_REPLACE);
+  assert.equal(inline['src/refusalwords.js'], 1);
+  assert.equal(inline['src/factwords.js'], undefined);
+  assert.equal(inline['src/checkblock.js'], undefined);
+  assert.equal(definers(/\bconst esc = /)['src/refusalwords.js'], undefined);
+  assert.equal(definers(/\bconst esc = /)['src/checkblock.js'], undefined);
+});

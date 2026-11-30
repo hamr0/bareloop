@@ -8,10 +8,9 @@
 
 import { labelOnList, normLabel, scanLabels, renderLabelList, renderKeptLabelList } from './labelscan.js';
 import { asList } from './facts.js';
-import { endNothingSigned, endNothingSpent, refusalWords, dropSentence } from './refusalwords.js';
+import { endNothingSigned, endNothingSpent, refusalWords, dropSentence, escapeRe } from './refusalwords.js';
 
 const WS = /[\s   ]+/g;
-const escapeRe = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** @param {string} t @returns {string} the source with every run of white space made one space */
 export const squash = (t) => String(t ?? '').replace(WS, ' ');

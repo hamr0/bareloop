@@ -2644,15 +2644,15 @@ export function dropLine(row, jobLines, rulesOf) {
 // something left unchecked. The sentences for those reasons are WORD-level; every other sentence (a whole fact left out) keeps the line under
 // Not checked. Classified from the line's own words, so it holds for a signed spec already on disk.
 const WORD_REASONS = ['not-on-page', 'no-value', 'reads-no-amount', 'n2', 'r1', 'sign-twice', 'r1l', 'limit-currency', 'limit-unit', 'unit-too-long'];
-/** @param {string} s */
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** a string made safe to splice into a RegExp: the one owner (src/factwords.js and src/checkblock.js import it) @param {string} s */
+export const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const SENTENCE_RE = (() => {
   const [W, O] = ['\u0001w\u0001', '\u0001o\u0001'];
   /** @type {string[]} */
   const alts = [];
   for (const reason of WORD_REASONS) {
     const probes = reason === 'r1l' ? [{ word: W, other: W }, { word: W, other: O }] : reason === 'sign-twice' ? SIGN_TWICE_AS.map((other) => ({ word: W, other })) : [{ word: W, other: O }];
-    for (const p of probes) alts.push(esc(DROP_WORDS[reason](/** @type {any} */ ({ ...p, reason, line: 0, fact: 'f' }))).split(esc(W)).join('[^"]+').split(esc(O)).join('[^"]+'));
+    for (const p of probes) alts.push(escapeRe(DROP_WORDS[reason](/** @type {any} */ ({ ...p, reason, line: 0, fact: 'f' }))).split(escapeRe(W)).join('[^"]+').split(escapeRe(O)).join('[^"]+'));
   }
   return new RegExp(`^(?:(?:${alts.join('|')})(?: |$))+$`);
 })();
@@ -2660,7 +2660,7 @@ const SENTENCE_RE = (() => {
 /** the s1 sentence as a pattern whose one capture is the OTHER fact's name (the sentence is built from the one DROP_WORDS table) */
 const S1_RE = (() => {
   const [F, O] = ['\u0001f\u0001', '\u0001o\u0001'];
-  return new RegExp(esc(DROP_WORDS['s1'](/** @type {any} */ ({ fact: F, other: O, reason: 's1', line: 0 }))).split(esc(F)).join('[^"]+').split(esc(O)).join('([^"]+)'), 'g');
+  return new RegExp(escapeRe(DROP_WORDS['s1'](/** @type {any} */ ({ fact: F, other: O, reason: 's1', line: 0 }))).split(escapeRe(F)).join('[^"]+').split(escapeRe(O)).join('([^"]+)'), 'g');
 })();
 
 /**
