@@ -4,6 +4,7 @@
 > rubric jobs on pages (page-word map, fit check, asks, Result tab), the launcher.
 > Updated 2026-11-15: the one check list (`~` you, `!` agent, `$` default) for rubric and repo jobs; the fit check and calibration are gone (see "One list, one flow").
 > Updated 2026-11-23: shape jobs, review-the-code jobs (by whole repo, git `range:` or `branch:`), the one Destination record, and how a repo's own checks are run (one 30-minute limit, once per pass, shared across signing, precheck and resume).
+> Updated 2026-11-30: memory in three kinds.
 > The PRD is the contract; this is the map. Status diaries live in the PRD and `docs/wiki/FINDINGS.md`, not here.
 
 ---
@@ -139,6 +140,26 @@ Cancel / modify schedule only set or adjust a schedule, never run.
 
 Layers are build stages, not modes. A user never picks one. The finished product composes all
 four, plus the ledger, inside the one shell.
+
+---
+
+## Memory: three kinds
+
+bareloop remembers in the usual three kinds. None of them is the arbiter's books.
+
+| Kind | What it is here | Who hears it, and when | Where it lives |
+|---|---|---|---|
+| **How to do it** (procedural) | The signed plan of a green run, kept as it was executed. Reuse workflow on a green run with the same job runs that plan with no drafting. An exported bundle carries it to another machine. | The run itself: a reused plan is walked, nobody re-plans it. | `src/reuse.js`, `src/bridges.js`, `src/runexport.js` |
+| **Facts** (semantic) | The scout's notes (a read-only look at the job's files before planning). The code index (litectx: the worker's `recall` and `get` verbs, BM25 search). For research jobs, the facts quoted from saved pages, which code checks against the page. | Scout notes go to the planner at the draft (`planPrompt`, `src/planrun.js:759`; the scout runs at `src/planrun.js:3338`). The index is the worker's, by verb. Page words are mapped by one AI call and decided by code (`src/pagemap.js`). | `src/authorscout.js`, `src/planrun.js`, litectx, `src/pagemap.js` |
+| **What happened** (episodic), inside a run | The carry memo: files read (with function ranges), searches, edit diffs, earlier failures, and the seed failure at start. Facts from the record, written by code. Always on, 12,000-character cap. | The worker only, on a later ask of the same run. The planner does NOT get it. | `src/carrynote.js:11`, `src/carrystore.js`, `src/planrun.js:1146` and `:2826` |
+| **What happened**, across runs | The lessons ledger: cards folded by code, no model anywhere. Rows older than 56 days are not read. | The planner only, at the draft and the first replan. On unless `learningHints` is `false` in `config.json`. | `src/learn.js:28`, `src/learnstore.js`, `src/userrun.js:2010` |
+
+**Not memory:** the signed record and the arbiter's books (spine, gate audit, attempt diffs). The worker can never read them (`isArbiterBook`, `src/kinds.js`), and it is blind to money and time. Only the planner sees budget numbers.
+
+### What changed since 2026-11-23
+
+- **One leg reader.** The facts of a leg (its job-start, job-end, the plan it ran, the plan it executed, how long it worked) are read by `legsOf` in `src/legs.js:62` and nobody else; a `Leg` carries `endMs`, `plan` and `planExecuted`. Every view reads it. A guard fails if another file reads the spine its own way (`tests/leg-reader-guard.test.js`).
+- **One table of refusal words.** Every sentence a person reads when bareloop refuses or stops is written in `src/refusalwords.js`; a site passes a code and facts, never a sentence.
 
 ---
 
