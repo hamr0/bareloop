@@ -4,16 +4,13 @@
 // there ONE question, worded by code, answered yes or no like the fit check's "go on". A made-up file, a path the line does not hold or a malformed reply is no question.
 // Failure is OPEN (a wrong question is the costly mistake): a call that does not finish asks nothing and drafting goes on. The call/book/retry pattern is src/pagemap.js's `runPageMap`.
 
-import { createRequire } from 'node:module';
 import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
 import { redactSecrets, globFolder } from './validate.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { refusalWords, DEST_ANSWER, DEST_ANSWER_APPROVE } from './refusalwords.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
 import { AUTHOR_CALL_TIMEOUT_MS, AUTHOR_SCOUT_MAX_TOKENS } from './authorscout.js';
-
-const require = createRequire(import.meta.url);
-const { Loop } = require('bare-agent');
+import { defaultLoop } from './pagemap.js';
 
 /** the label of the one paid call, as the drafting book sees it */
 export const DEST_CALL_LABEL = 'dest-point';
@@ -151,9 +148,6 @@ export const yesNoOf = (text) => {
   const t = String(text ?? '').trim().replace(/\.$/, '').toLowerCase();
   return t === 'yes' || t === 'y' ? 'yes' : (t === 'no' || t === 'n' ? 'no' : null);
 };
-
-const defaultLoop = (/** @type {any} */ { system, onLlmResult, provider, rates }) =>
-  new Loop({ provider, system, onLlmResult, ...(rates ? { rates } : {}) });
 
 /**
  * Run the pointing call: one call (one retry on a malformed reply, a transport failure or a 429). Never throws on a call casualty; every failure is `absent` (no question).

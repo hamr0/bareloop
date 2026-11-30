@@ -54,3 +54,7 @@ test('A6 isDir is defined once, in src/bridges.js (bundle.js imports it)', () =>
   // src/bundleref.js carries a third copy that is not in the spec's A6 list (found by this guard): reported, left as it is
   assert.deepEqual(definers(/^\s*(export\s+)?(function isDir\b|const isDir = \()/), { 'src/bridges.js': 1, 'src/bundleref.js': 1 });
 });
+
+test('A7 defaultLoop is defined in src/pagemap.js, plus src/authorscout.js whose Loop carries a `policy` field (a different shape, on purpose)', () => {
+  assert.deepEqual(definers(/^\s*(export\s+)?(const|function) defaultLoop\b/), { 'src/pagemap.js': 1, 'src/authorscout.js': 1 });
+});

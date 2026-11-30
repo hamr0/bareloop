@@ -3,16 +3,13 @@
 // (src/checkblock.js buildNote). The AI sees the numbered line text only (no `~` rules). Wording and reply shape are the POC's (.claude/scratch/poc-note-question, 12/12), the call/book/retry
 // pattern is src/destpoint.js's `runDestPoint`. A call that does not finish is `failed` for every asked line (the card says so); never a guess.
 
-import { createRequire } from 'node:module';
 import { priceOf, scrubRaw, tallyCalls, capStop, callCasualty } from './text.js';
 import { redactSecrets } from './validate.js';
 import { refusalWords } from './refusalwords.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
 import { AUTHOR_CALL_TIMEOUT_MS, AUTHOR_SCOUT_MAX_TOKENS } from './authorscout.js';
-
-const require = createRequire(import.meta.url);
-const { Loop } = require('bare-agent');
+import { defaultLoop } from './pagemap.js';
 
 /** the label of the one paid call, as the drafting book sees it */
 export const NOTE_CALL_LABEL = 'note-ask';
@@ -45,9 +42,6 @@ export function decideNote(text, lines) {
   }
   return lines.every((l) => out.has(l.n)) ? out : null;
 }
-
-const defaultLoop = (/** @type {any} */ { system, onLlmResult, provider, rates }) =>
-  new Loop({ provider, system, onLlmResult, ...(rates ? { rates } : {}) });
 
 /**
  * Run the call: one call, one retry on a malformed reply, a transport failure or a 429. Never throws on a call casualty; every failure is `failed` (the lines stay facts-only).
