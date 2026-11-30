@@ -2839,8 +2839,8 @@ file)`.
 the CHAIN total (prior legs folded in — `src/run.js:227`'s `chainFoldUsd`, seeded from
 `job-start.priorSpentUsd`), which can never equal this ONE file's own rounds — measured on
 `u-msf70nei`: header `spentUsd` reads `$5.3389` while its own 55 `worker-round`s sum to exactly
-`$1.2127`. `resumed` reads `job-start.priorSpentUsd > 0` — the SAME condition `src/run.js` itself
-folds on — deliberately NOT `resume-seed`'s presence: `resume-seed` (`src/planrun.js:2622`) is a
+`$1.2127`. `resumed` is true when the run has more than one leg, or its `job-start` carries the `priorSpentUsd` key at all
+(its PRESENCE, not `> 0`: a resumed run whose prior leg spent exactly $0 still carries `priorSpentUsd: 0`; `src/replay.js`) — deliberately NOT `resume-seed`'s presence: `resume-seed` (`src/planrun.js:2622`) is a
 NARROWER record, fired only when a plan is actually reloaded mid-flight, and its absence does not
 mean "not resumed" — measured directly on 4 real archived runs (`litectx-maintainer-bareloop`'s
 `msx7xoe0`/`msx87qqs`/`msxf9129`/`msxf2mwi`) that carry a real `priorSpentUsd` fold with NO
@@ -4412,7 +4412,7 @@ A Rubric job on a repo is allowed ONLY for a Tickets job. Its one input is the t
 `ticketRubricInputs` is the same rule for parsed lines), read by the fresh card, the session, the Destination check, a scheduled start and Reuse (`buildReuseSpec`), so a signed spec's `inputs` run 1, 2, 3.
 The drafting-time read takes the newest ticket the job has not run (`newestUnrunTicket`, `src/ticketnext.js`) and reads it (`readTicket`, `src/ticket.js`); there is no ticket-number box. The frozen
 draft input is that ticket's masked text and carries the list address as its `url`, which run start re-reads (`refreezeUrlInputs`). A rubric card whose first input is a repo and whose flow is not Tickets is
-refused at $0: `REPO_RUBRIC_WORDS` = the `job-block/repo-rubric` row of `src/refusalwords.js`, "The first Inputs line is a folder inside a git repo, so this is a repo job, and a repo job is checked by code (Deterministic). Set Check type to Deterministic, or point that line at a folder that is not in a git repo." (before 2026-11-29 it read "A repo job uses a Deterministic check."; the CLI interview refuses a `soft-green` pick the same way, since it always takes a repo).
+refused at $0: `REPO_RUBRIC_WORDS` = the `job-block/repo-rubric` row of `src/refusalwords.js`, "The first Inputs line is a folder inside a git repo, so this is a repo job, and a repo job is checked by code (Deterministic). Set Check type to Deterministic, or point that line at a folder that is not in a git repo." (the CLI interview refuses a `soft-green` pick the same way, since it always takes a repo).
 
 ### A rubric job on your own local files — no judge yet (Part 1a, `src/rubricstep.js`, `docs/product/ITEM33-BUILD.md` "Addendum 2026-10-12")
 
