@@ -106,7 +106,7 @@
 import { runBehaviour, formatBehaviour } from './behaviour.js';
 import { shortSha } from './codeversion.js';
 import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, chainSpend } from './ledger.js';
-import { legsOf, endOf, currentLegView, finalCloseOf } from './legs.js';
+import { legsOf, legIndexOfSeq, endOf, currentLegView, finalCloseOf } from './legs.js';
 import { isReusableGreen } from './panel/status.js';
 import { thinkingWordsFrom } from './thinking.js';
 
@@ -667,7 +667,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
   };
 
   /** the leg a record's `seq` belongs to (the one leg of an unresumed run) @param {number|undefined} seq */
-  const legOfSeq = (seq) => (legs.length > 1 && typeof seq === 'number' ? legs.reduce((acc, l) => (typeof l.start?.seq === 'number' && seq >= l.start.seq ? l : acc), legs[0]) : (legs[0] ?? null));
+  const legOfSeq = (seq) => legs[legIndexOfSeq(legs, seq)] ?? null;
 
   /** @param {any} e */
   const tripOf = (e) => (e ? {
@@ -1441,26 +1441,23 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
     // holding exactly that leg's rounds/attempts. Before this the whole part sat in one row dated by its last attempt, so an earlier leg
     // (a scout the person stopped, a fix try the provider killed) read empty. A piece the leg's halt cut off carries that leg's own stop words.
     if (legs.length > 1) {
-      /** @param {number} seq */
-      const legIdxOfSeq = (seq) => {
-        let n = 0;
-        legs.forEach((l, i) => { if (typeof l.start?.seq === 'number' && seq >= l.start.seq) n = i; });
-        return n;
-      };
       /** @param {number} i @returns {number|null} */
       const legStartTs = (i) => parseTs(legs[i].start?.ts);
+      /** is this timestamp inside leg `k` (its start up to the next leg's start)? @param {number|null} ts @param {number} k */
+      const inLeg = (ts, k) => ts !== null && ts >= /** @type {number} */ (legStartTs(k)) && (k === legs.length - 1 || ts <= /** @type {number} */ (legStartTs(k + 1)));
       // scout / plan: rounds grouped by the leg that ran them
       /**
        * @param {string} id @param {any[]} rounds
-       * @param {{wallLo: number|null, wallHi: number|null, behLo: number|null, behHi: number|null}} w
+       * @param {{wallHi: number|null, behLo: number|null, behHi: number|null}} w the whole part's own far edges; a piece uses one only when it lies in the piece's own leg
+       * @param {any[]} prevRounds the rounds of the phase before this one: a piece's wall starts at the last of them in its own leg, else at its leg's start
        */
-      const splitRounds = (id, rounds, w) => {
+      const splitRounds = (id, rounds, w, prevRounds) => {
         const at = parts.findIndex((p) => p.id === id);
         if (at === -1) return;
         /** @type {Map<number, any[]>} */
         const groups = new Map();
         for (const r of rounds) {
-          const k = legIdxOfSeq(r.seq);
+          const k = legIndexOfSeq(legs, r.seq);
           groups.set(k, [...(groups.get(k) ?? []), r]);
         }
         if (groups.size < 2) return;
@@ -1476,7 +1473,12 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
           const endSeq = lastPiece ? old.attempts[0].endSeq : group[group.length - 1].seq;
           const endTs = lastPiece ? old.attempts[0].endTs : lastRoundTs;
           const { spentUsd, unpricedRounds } = windowSpend(group);
-          const b = partBehaviour(first ? w.behLo : legStartTs(k), lastPiece ? w.behHi : legStartTs(idxs[n + 1]));
+          // every window below is bounded by the piece's OWN leg: a whole-part edge from another leg never reaches it
+          const prevInLeg = prevRounds.filter((r) => legIndexOfSeq(legs, r.seq) === k);
+          const wallLo = prevInLeg.length ? parseTs(prevInLeg[prevInLeg.length - 1].ts) : (k === 0 ? jobStartTs : legStartTs(k));
+          const behLo = first && inLeg(w.behLo, k) ? w.behLo : legStartTs(k);
+          const behHi = !lastPiece ? legStartTs(idxs[n + 1]) : (inLeg(w.behHi, k) ? w.behHi : lastRoundTs);
+          const b = partBehaviour(behLo, behHi);
           splitPartIds.add(`${id}:L${legs[k].leg}`);
           return {
             ...old,
@@ -1485,22 +1487,20 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
             toolCalls: b ? b.totalCalls : null,
             byTool: b ? b.byTool : null,
             blocked: b ? b.denied : null,
-            wallMs: windowWallMs(first ? w.wallLo : legStartTs(k), lastPiece ? w.wallHi : lastRoundTs),
+            wallMs: windowWallMs(wallLo, lastPiece && inLeg(w.wallHi, k) ? w.wallHi : lastRoundTs),
             spentUsd,
             unpricedRounds,
-            ...(lastPiece ? {} : { stopReason: endOf({ leg: legs[k], cutBy: 'leg' }).words }),
             attempts: wholePartAttempt(startSeq, startTs, endSeq, endTs),
           };
         });
         parts.splice(at, 1, ...pieces);
       };
-      splitRounds('scout', scoutRoundsArr, { wallLo: jobStartTs, wallHi: scoutTsHi, behLo: jobStartTs, behHi: scoutTsHi });
+      splitRounds('scout', scoutRoundsArr, { wallHi: scoutTsHi, behLo: jobStartTs, behHi: scoutTsHi }, []);
       splitRounds('plan', planRoundsInitialArr, {
-        wallLo: scoutRoundsArr.length ? parseTs(scoutRoundsArr[scoutRoundsArr.length - 1].ts) : jobStartTs,
         wallHi: planRoundsInitialArr.length ? parseTs(planRoundsInitialArr[planRoundsInitialArr.length - 1].ts) : null,
         behLo: scoutTsHi,
         behHi: firstTs,
-      });
+      }, scoutRoundsArr);
       // fix: attempts grouped by the leg of the record each one is (an outer-close at its own seq, an iteration at its start)
       const fixAt = parts.findIndex((p) => p.id === 'fix');
       if (fixAt !== -1 && fixLoop) {
@@ -1508,7 +1508,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
         /** @type {Map<number, number[]>} */
         const groups = new Map();
         fl.attempts.forEach((a, n) => {
-          const k = legIdxOfSeq(a.source === 'outer-close' ? a.windowEndSeq : a.windowStartSeq);
+          const k = legIndexOfSeq(legs, a.source === 'outer-close' ? a.windowEndSeq : a.windowStartSeq);
           groups.set(k, [...(groups.get(k) ?? []), n]);
         });
         if (groups.size > 1) {
@@ -1535,7 +1535,6 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
               spentUsd: unpricedRounds > 0 ? null : as.reduce((acc, a) => acc + (a.spentUsd ?? 0), 0),
               unpricedRounds,
               outcome: as[as.length - 1].outcome,
-              ...(n === idxs.length - 1 ? {} : { stopReason: endOf({ leg: legs[k], cutBy: 'leg' }).words }),
               attempts: ix.map((i, at) => ({ ...old.attempts[i], n: at + 1 })),
             };
           });
@@ -1660,12 +1659,7 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
   // near edge, then to leg 1. `resumedNext` marks the part a leg ENDED at: the next part is the leg after.
   if (legs.length > 1) {
     /** @param {number|null|undefined} seq */
-    const legOfSeq = (seq) => {
-      let n = 1;
-      if (typeof seq !== 'number' || !Number.isFinite(seq)) return n;
-      for (const l of legs) if (typeof l.start?.seq === 'number' && seq >= l.start.seq) n = l.leg;
-      return n;
-    };
+    const legOfSeq = (seq) => legs[legIndexOfSeq(legs, seq)].leg;
     for (const p of parts) {
       const atts = Array.isArray(p.attempts) ? p.attempts : [];
       const finiteEnds = atts.map((a) => a.endSeq).filter((v) => typeof v === 'number' && Number.isFinite(v));
@@ -1673,10 +1667,17 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
       if (p.kind === 'step') p.leg = legOfSeq(firstStart);
       else if (p.kind === 'replan' && typeof p.markerSeq === 'number') p.leg = legOfSeq(p.markerSeq);
       else if (finiteEnds.length) p.leg = legOfSeq(Math.max(...finiteEnds));
-      else p.leg = legOfSeq(firstStart);
+      else if (typeof firstStart === 'number' && Number.isFinite(firstStart)) p.leg = legOfSeq(firstStart);
+      else p.leg = null; // no seq to date it by (the door): it stands in the leg of the part before it
     }
-    // legs never go backwards along the part list (a part is dated by file order)
-    for (let i = 1; i < parts.length; i += 1) if (parts[i].leg < parts[i - 1].leg) parts[i].leg = parts[i - 1].leg;
+    parts.forEach((p, i) => { if (p.leg === null) p.leg = i > 0 ? parts[i - 1].leg : 1; });
+    // the part list runs leg-major (a part that spans legs was split in place, part by part): stable, so inside a leg the part order is kept
+    parts.sort((a, b) => a.leg - b.leg);
+    // a leg that ended inside a part that spans legs says so on that leg's LAST part, and only there (the earlier pieces of the leg passed)
+    for (const l of legs.slice(0, -1)) {
+      const lastOfLeg = parts.findLast((p) => p.leg === l.leg);
+      if (lastOfLeg && splitPartIds.has(lastOfLeg.id)) lastOfLeg.stopReason = endOf({ leg: l, cutBy: 'leg' }).words;
+    }
     for (let i = 0; i < parts.length - 1; i += 1) if (parts[i + 1].leg > parts[i].leg) parts[i].resumedNext = true;
   }
 

@@ -106,6 +106,20 @@ export function isResumedLeg(records) {
 }
 
 /**
+ * The ONE answer to "which leg does the record at this `seq` belong to": the index (0-based) of the last leg whose first record sits at or
+ * before it; the first leg for a non-number seq, a seq before every start, or an empty list. Callers take `legs[i]` or `legs[i].leg`.
+ * @param {Leg[]} legs {@link legsOf}'s answer
+ * @param {number|null|undefined} seq
+ * @returns {number}
+ */
+export function legIndexOfSeq(legs, seq) {
+  let n = 0;
+  if (typeof seq !== 'number') return n;
+  legs.forEach((l, i) => { if (typeof l.start?.seq === 'number' && seq >= l.start.seq) n = i; });
+  return n;
+}
+
+/**
  * The latest leg that reached a `job-start` (a leg that died or was refused before runJob wrote one left no checkpoint, and the one behind
  * it still stands), or null. The ONE spelling every "which leg does this run stand on" reader asks.
  * @param {Leg[]} legs {@link legsOf}'s answer
