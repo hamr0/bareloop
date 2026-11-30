@@ -6,14 +6,13 @@
 //   optional decimals. One fitting column with the most rows is the one ask. Two or more fitting columns with equal rows offer nothing (F71 C2, hamr 2026-10-19).
 // Throws away: every column but the winner, the cells' values, and everything but the header and the count of number cells.
 import { parseCsv } from './csv.js';
+import { norm } from './pickrecord.js';
 import { wordForms } from './factwords.js';
 
 /** a column fits when a plain number fills at least this share of the rows (F71 (b)) */
 export const FIT_RATIO = 0.9;
 const PLAIN_NUMBER = /^[-+]?\d[\d,]*(\.\d+)?$/;
 
-/** @param {string} h @returns {string} a header as it is compared: trimmed, white space made one space, lower case */
-const norm = (h) => String(h ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 /**
  * @typedef {{kind: 'header', column: string}} FoundHeader the word IS a column (nothing to ask)

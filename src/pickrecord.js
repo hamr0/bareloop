@@ -25,7 +25,8 @@ export const KEPT_WORDS = 'kept from last draft';
 /** @typedef {{lineWords: string, occurrence: number, ruleText: string, added?: string|null, check: Record<string, any>|null, own: boolean, left: boolean}} Entry */
 /** @typedef {{line: number, rule: number, text: string}} Rule */
 
-const norm = (/** @type {unknown} */ t) => String(t).toLowerCase().replace(/\s+/g, ' ').trim();
+/** a text as it is compared: lower case, white space made one space, trimmed; `null` and `undefined` read as empty text (never the word "null"). The ONE spelling; checkpick, checkblock and sheetfind import it. @param {unknown} t */
+export const norm = (t) => String(t ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 /** @param {unknown} a @param {unknown} b the two texts are the same words (case and spacing aside) */
 export const sameWords = (a, b) => norm(a) === norm(b);
 const id = (/** @type {Rule} */ r) => `${r.line}:${r.rule}`;
