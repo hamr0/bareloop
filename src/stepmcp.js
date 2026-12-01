@@ -14,11 +14,13 @@ import { refusalWords } from './refusalwords.js';
  * `ctx_stash`...), never the tool name (`shell_read`): a list of names denies the step's own reads (tested against the real Gate). A bridge tool has no
  * translation, so its type IS its name (`github_issue_read`). So: the types of the step's granted verbs, taken from `toolAction` itself (no second spelling that
  * could drift), plus the signed bridge names. Anything else, an unsigned bridge tool included, is denied by `tools.allowlist.exclusive`.
- * @param {string[]} granted the step's verbs @param {string} server @param {string[]} mcpTools @param {string} workdir @returns {string[]}
+ * bareguard #86 (closed defaults): an unset allowlist no longer allows, so EVERY gate lists its verbs. A gate with no MCP (a non-MCP step, the authoring scout)
+ * passes no `server`/`mcpTools` and gets the verb types alone.
+ * @param {readonly string[]} granted the step's verbs @param {string|undefined} server @param {string[]|undefined} mcpTools @param {string} workdir @returns {string[]}
  */
 export function mcpAllowlist(granted, server, mcpTools, workdir) {
   const types = new Set(granted.map((v) => /** @type {string} */ (toolAction(/** @type {Record<string, string>} */ (TOOL_BY_VERB)[v], { path: workdir }, workdir).type)));
-  return [...types, ...mcpTools.map((t) => mcpToolName(server, t))];
+  return [...types, ...(server && mcpTools ? mcpTools.map((t) => mcpToolName(server, t)) : [])];
 }
 
 /**

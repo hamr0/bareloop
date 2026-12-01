@@ -8,6 +8,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Gate } from 'bareguard';
+import { mcpAllowlist } from '../src/stepmcp.js';
 import * as range from '../src/rangereview.js';
 import { GATE_AUDIT_FILE, ARBITER_BOOK_STORES } from '../src/kinds.js';
 import { scriptedProvider, initPatientRepo } from './helpers.js';
@@ -20,7 +21,7 @@ test('the real Gate refuses a worker WRITE and EDIT under output/review-diff/, a
   const pat = range.REVIEW_DIFF_WRITE_PATTERN;
   const gate = new Gate({
     fs: { writeScope: [join(wd, 'output')], readScope: [wd], deny: [join(wd, GATE_AUDIT_FILE), ...ARBITER_BOOK_STORES.map((s) => join(wd, s))] },
-    tools: { denyArgPatterns: { write: pat ? [pat] : [], edit: pat ? [pat] : [] } },
+    tools: { denyArgPatterns: { write: pat ? [pat] : [], edit: pat ? [pat] : [] }, allowlist: mcpAllowlist(['read', 'write', 'edit'], undefined, undefined, wd) }, // allowlist: bareguard #86, closed by default
     audit: { path: null },
   });
   const diff = join(wd, 'output', 'review-diff', 'src', 'x.js.diff');

@@ -2561,13 +2561,14 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       // chain, node_modules/bareguard/src/gate.js) — i.e. only the residual
       // case of an in-fence path that still carries one of these segments.
       //
-      // R2c (MCP+tickets piece 6): a step that grants MCP tools ALSO gets `tools.allowlist` — and only such a step (every other step's gate is exactly as
-      // before). bareguard's allowlist is exclusive for EVERY action and matches the action TYPE (`read`/`write`/`edit`/`ctx_stash`..., see toolAction), so it
+      // R2c (MCP+tickets piece 6) + bareguard #86: EVERY step gets `tools.allowlist` (closed by default); an MCP step's also lists the signed bridge names. bareguard's allowlist is exclusive for EVERY action and matches the action TYPE (`read`/`write`/`edit`/`ctx_stash`..., see toolAction), so it
       // lists the granted verbs' types plus the signed bridge names (src/stepmcp.js, proven against the real Gate): an unsigned bridge tool is denied by name.
       tools: {
         denyArgPatterns: { write: [FORBIDDEN_WRITE_SEGMENT_PATTERN, REVIEW_DIFF_WRITE_PATTERN], edit: [FORBIDDEN_WRITE_SEGMENT_PATTERN, REVIEW_DIFF_WRITE_PATTERN] },
-        ...(mcpRun ? { allowlist: mcpAllowlist(granted, mcpRun.server, mcpRun.mcpTools, workdir) } : {}),
+        allowlist: mcpAllowlist(granted, mcpRun?.server, mcpRun?.mcpTools, workdir),
       },
+      // bareguard #86: net is closed by default; only a step with MCP tools may carry a url (the bridge), every other step opens nothing
+      ...(mcpRun ? { net: { allowDomains: ['*'] } } : {}),
       budget: { maxCostUsd: Math.max(remainingUsd(), 1e-4) },
       limits: { maxTurns },
       audit: { path: auditPath },

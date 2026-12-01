@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 
 import { toolAction, gatedShellOptions } from '../src/tools.js';
+import { mcpAllowlist } from '../src/stepmcp.js';
 import { ARBITER_BOOK_STORES, GATE_AUDIT_FILE } from '../src/kinds.js';
 
 const require = createRequire(import.meta.url);
@@ -35,6 +36,7 @@ async function fixture() {
   // the same fence planrun builds (src/planrun.js): readScope = the tree, deny = audit + book stores
   const gate = new Gate({
     fs: { writeScope: [], readScope: [wd], deny: [auditPath, ...ARBITER_BOOK_STORES.map((s) => join(wd, s))] },
+    tools: { allowlist: mcpAllowlist(['read', 'grep'], undefined, undefined, wd) }, // bareguard #86: closed by default, the same list planrun builds
     limits: { maxTurns: 50 },
     audit: { path: auditPath },
     humanChannel: async () => ({ decision: 'terminate' }),
