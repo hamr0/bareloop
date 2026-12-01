@@ -17025,3 +17025,22 @@ Source: `.claude/scratch/itemshape-rules-poc/results-r2/` (results.md, D.json, E
   - compare: right 3/6 (F413: A1, B1 right, C1 code-dropped; F414: E1 right, D1 wrong op, F1 money-dropped).
   - NEG: 6/6 clean. F413 C4 was clean only by luck. F414's NEG guard was not tested live: in round 2's raw D/E/F answers no NEG rule got a relation (E's extra field "flight" and F's extra field "long_serving" are fields, not relations).
 - n=1 per rule. Next step is hamr's call (not decided).
+
+Note (2026-12-01, after the result, verdict unchanged): the prompt's compare example names a field `due` with op `>=`; job D's field was also `due`; the D1 WRONG (`due >= issued`) is most likely a copy of that example (a worked example is copied word for word). Harness fault, not evidence about compare.
+
+## F415 PRE-REGISTRATION (2026-12-01, written BEFORE the run) — compare only, round 3: example on unrelated names
+
+Why: F414's one WRONG traced to the prompt example sharing a field name with the test; compare is the only kind not yet passed (uniqueBy 6/6, requiredWhen 3/3 with the F414 field fix).
+
+Change (frozen, throwaway copy only `.claude/scratch/itemshape-rules-poc/wt`): RELATIONS_TEXT's compare example becomes `the rule "the finish lap is greater than the start lap" is {"fromRule":1,"kind":"compare","field":"finish_lap","op":">","to":"start_lap"}`. Nothing else changes (round-2 code, the other two examples, provider deepseek-flash thinking off, scoring, createRubric legality check, casualty rule, $0.50 cap).
+
+Fresh job G `trips.csv` (trip_id,start_km,end_km,depart_date,return_date,passengers,seats; plain numbers for km, passengers and seats, ISO dates): "List every trip with its fields."
+- G1 "~ the end reading is more than the start reading" (compare end_km > start_km).
+- G2 "~ the return date is not before the departure date" (compare return_date >= depart_date).
+- G3 "~ there are fewer passengers than seats" (compare passengers < seats).
+- G4 NEG "~ flag trips that seem long".
+Ops differ from the example on purpose (>=, <) so a copy shows up as WRONG.
+
+Scoring as F413/F414 (a swapped-sides equal rule counts RIGHT; `>=` for `>` or vice versa is WRONG).
+
+Bar (frozen): PASS iff 0 WRONG across all 4 AND at least 2 of the 3 real rules RIGHT. Else FAIL, reported, never re-tuned. n=1 per rule, very small: a pass is a go-ahead to build compare, not proof.
