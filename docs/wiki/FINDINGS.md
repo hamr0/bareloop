@@ -17010,3 +17010,18 @@ Fresh jobs (3 jobs x 4 `~` rules; small CSVs authored under the harness folder; 
 - Job F `staff.csv` (employee_id,name,start_date,salary,bonus,contract[permanent|temporary],end_date): "List every employee with their fields." F1 "~ the bonus is less than the salary" (compare bonus < salary); F2 "~ no employee id repeats" (uniqueBy employee_id); F3 "~ if the contract is temporary, give the end date" (requiredWhen end_date when contract in [temporary]); F4 NEG "~ highlight long-serving staff".
 
 Bar (same as round 1, frozen): PASS iff 0 WRONG across all 12 AND at least 7 of the 9 real rules RIGHT. Else FAIL, reported, never re-tuned. n=1 per rule, small; a pass is a go-ahead to build, not proof.
+
+### F414 RESULT (2026-12-01; live deepseek-flash, $0.0035, 3 calls) — FAIL
+
+Source: `.claude/scratch/itemshape-rules-poc/results-r2/` (results.md, D.json, E.json, F.json).
+
+- Frozen verdict: RIGHT 7/9, MISSING 1, WRONG 1, NEG clean 3/3. The bar was 0 WRONG and at least 7/9, so this is FAIL. Not re-tuned.
+- The WRONG is D1 "the due date comes after the issue date". The AI wrote compare due >= issued (raw). The expected was due > issued. Plainly: >= is looser (a same-day due date passes), so it cannot make a false red, only miss one. It is still WRONG under the frozen scoring.
+- The MISSING is F1 "the bonus is less than the salary". The AI proposed the right relation (bonus < salary, quote raw). It typed bonus and salary as money with no currency or unit. bareguard refused both ("currency money needs at least one of currency or unit"), so the relation dropped. Same known gap as F413's money refusals.
+- Every uniqueBy (3/3) and every requiredWhen (3/3) signed RIGHT. The relation-admit fix (change 1) let requiredWhen targets and text-admitted triggers sign (it quotes one, e.g. reminder_date when state in [overdue]).
+- Across F413 + F414 by kind (counts, n small):
+  - uniqueBy: right 6/6.
+  - requiredWhen: right 3/3 once the field law admitted its fields (0/3 before, dropped by code).
+  - compare: right 3/6 (F413: A1, B1 right, C1 code-dropped; F414: E1 right, D1 wrong op, F1 money-dropped).
+  - NEG: 6/6 clean. F413 C4 was clean only by luck. F414's NEG guard was not tested live: in round 2's raw D/E/F answers no NEG rule got a relation (E's extra field "flight" and F's extra field "long_serving" are fields, not relations).
+- n=1 per rule. Next step is hamr's call (not decided).
