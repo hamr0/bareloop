@@ -22,7 +22,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { buildSheetPart } from './sheetclaims.js';
 import { sheetCheckSentence } from './sheetchecks.js';
 import { sheetCheckName, sheetPlainText, coversWords, sheetCheckBody, sheetRowKey, sheetDefaultKey } from './sheetrows.js';
-import { shapeRowKey, shapeDefaultKey, shapeFieldText, buildShapePart, SHAPE_TRUTH_WORDS } from './shaperows.js';
+import { shapeRowKey, shapeDefaultKey, shapeFieldText, buildShapePart, relationFieldNames, SHAPE_TRUTH_WORDS } from './shaperows.js';
 import { defaultsOf } from './sourcedefaults.js';
 import { fieldSpec } from './shapebuild.js';
 import { isRowChoice, norm } from './pickrecord.js';
@@ -253,7 +253,8 @@ export class CheckBlock {
     if (this.repo !== null || r.kind !== 'rule' || this.isSheetLine(r.line) || NEGATING_RE.test(String(r.text))) return null;
     const rs = this.shapeBuilt?.built[r.line]?.rows.find((x) => x.rule === r.rule && x.text === r.text);
     // a rule the item count's floor carries ("at least N") has no field name: its row is still built, the `[default]` count row says it
-    return rs && rs.state === 'built' && (typeof rs.name === 'string' || this.shapeBuilt?.built[r.line]?.itemCount?.rule === r.rule) ? { name: rs.name ?? '' } : null;
+    // (or a rule a relation between fields carries: compare / requiredWhen / uniqueBy, src/shapebuild.js)
+    return rs && rs.state === 'built' && (typeof rs.name === 'string' || this.shapeBuilt?.built[r.line]?.itemCount?.rule === r.rule || this.shapeBuilt?.built[r.line]?.relations.some((x) => x.rule === r.rule)) ? { name: rs.name ?? '' } : null;
   }
 
   /**
@@ -282,7 +283,7 @@ export class CheckBlock {
         if (have.some((r) => r.key === shapeRowKey(n, f.name))) continue;
         this.addRow({ key: shapeRowKey(n, f.name), line: n, kind: 'shape', by: 'default', from: 'default', field: f, state: 'not-checked', reason: NOT_YET_MATCHED });
       }
-      for (const f of b.fields.filter((x) => x.by === 'agent')) {
+      for (const f of b.fields.filter((x) => x.by === 'agent' && !x.rel)) { // (a field only a relation names has no row: the rule's row says the relation)
         if (have.some((r) => r.key === shapeRowKey(n, f.name))) continue;
         const row = this.addRow({ key: shapeRowKey(n, f.name), line: n, kind: 'shape', by: 'agent', from: 'agent', field: f, state: 'not-checked', reason: NOT_YET_MATCHED });
         if (this.shapeDrops.agent.has(`${n}:${f.name}`)) row.choice = 'drop';
@@ -774,8 +775,17 @@ export class CheckBlock {
   buildShapePartOf(l, shapeRows, lineParts, lineRows) {
     const b = this.shapeBuilt?.built[l.n];
     // the source's `[default]` fields are always on the line; one a rule was mapped onto is carried by that rule's own row, unless the person dropped the rule (then it stands as the plain `[default]` field)
-    const fields = (b?.fields ?? []).filter((f) => f.by === 'default' || shapeRows.some((r) => (f.by === 'you' && r.kind === 'rule' && r.rule === f.rule) || (f.by === 'agent' && r.key === shapeRowKey(l.n, f.name)))).map((f) => (f.by === 'default' && Number.isInteger(f.rule) && !shapeRows.some((r) => r.kind === 'rule' && r.rule === f.rule) ? { ...f, rule: null } : f));
-    if (!b || !fields.some((f) => f.by === 'you' || f.by === 'default')) { for (const r of shapeRows) { r.state = 'dropped'; r.reason = null; } return; }
+    const fields = (b?.fields ?? []).filter((f) => !f.rel && (f.by === 'default' || shapeRows.some((r) => (f.by === 'you' && r.kind === 'rule' && r.rule === f.rule) || (f.by === 'agent' && r.key === shapeRowKey(l.n, f.name))))).map((f) => (f.by === 'default' && Number.isInteger(f.rule) && !shapeRows.some((r) => r.kind === 'rule' && r.rule === f.rule) ? { ...f, rule: null } : f));
+    // the relations between fields (compare / requiredWhen / uniqueBy) of the rules that took them; a relation stands only with every field it names (a field the person dropped takes the rule back to Not checked)
+    const carried = (b?.relations ?? []).filter((x) => shapeRows.some((r) => r.kind === 'rule' && r.rule === x.rule));
+    const standing = new Set([...fields.map((f) => f.name), ...(b?.fields ?? []).filter((f) => f.rel).map((f) => f.name)]);
+    const lostRules = new Set(carried.filter((x) => relationFieldNames(x).some((n) => !standing.has(n))).map((x) => x.rule));
+    const relations = carried.filter((x) => !lostRules.has(x.rule));
+    for (const r of shapeRows.filter((x) => x.kind === 'rule' && lostRules.has(x.rule))) { r.state = 'not-checked'; r.reason = refusalWords('block-reason', 'relation-field-dropped', {}); }
+    shapeRows = shapeRows.filter((x) => !(x.kind === 'rule' && lostRules.has(x.rule)));
+    const named = new Set(relations.flatMap((x) => relationFieldNames(x)));
+    const partFields = [...fields, ...(b?.fields ?? []).filter((f) => f.rel && named.has(f.name))];
+    if (!b || !(fields.some((f) => f.by === 'you' || f.by === 'default') || relations.length > 0)) { for (const r of shapeRows) { r.state = 'dropped'; r.reason = null; } return; }
     // M19 am11 items 1, 2: the `~` rules that count items set the line's count (all of them: the largest at-least and the smallest at-most hold); then code's own per-input count is Not checked, with its reason
     const countRows = shapeRows.filter((r) => r.kind === 'rule' && r.can?.count);
     const ruleCount = countRows.length === 0 ? null : {
@@ -786,7 +796,7 @@ export class CheckBlock {
       for (const r of shapeRows.filter((x) => x.kind === 'shape' && x.by === 'default' && x.key === shapeDefaultKey(l.n))) { r.state = 'not-checked'; r.reason = REASON.itemCountByRule; }
       shapeRows = shapeRows.filter((r) => !(r.kind === 'shape' && r.by === 'default' && r.key === shapeDefaultKey(l.n)));
     }
-    const part = buildShapePart({ text: `the items of line ${l.n}`, fields: fields.map((f) => ({ name: f.name, spec: fieldSpec(f), rule: f.rule, by: f.by })), itemCount: ruleCount ?? b.itemCount, countRules: countRows.map((r) => Number(r.rule)), ...(this.defaults.cite ? { cite: this.defaults.cite } : {}) });
+    const part = buildShapePart({ text: `the items of line ${l.n}`, fields: partFields.map((f) => ({ name: f.name, spec: fieldSpec(f), rule: f.rule, by: f.by, ...(f.rel ? { rel: true } : {}) })), relations, itemCount: ruleCount ?? b.itemCount, countRules: countRows.map((r) => Number(r.rule)), ...(this.defaults.cite ? { cite: this.defaults.cite } : {}) });
     const reds = rubricStepShapeReds({ step: l.n, parts: [...lineParts.filter((p) => p.class === 'fact'), part] }, 'trial');
     if (reds.length) { for (const r of shapeRows) { r.state = 'not-checked'; r.reason = refusalWords('block-reason', 'part-not-built', { part: 'shape', detail: reds[0]?.detail }); } return; }
     lineParts.push(part);

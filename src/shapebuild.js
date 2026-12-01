@@ -16,7 +16,8 @@ import { createRubric } from 'bareguard';
 import { wordsSaidOn } from './rubricstep.js';
 import { lineRules } from './jobline.js';
 import { underNumbers, atMostNumbers } from './checkpick.js';
-import { SHAPE_KINDS, ENTRY_KINDS, GROUNDED_BOUNDS, UPPER_BOUNDS, COUNT_BOUNDS, nameWhy, shapeNameRules } from './shapemenu.js';
+import { SHAPE_KINDS, ENTRY_KINDS, GROUNDED_BOUNDS, UPPER_BOUNDS, COUNT_BOUNDS, RELATION_KINDS, COMPARE_OPS, COMPARE_KINDS, UNIQUE_MAX_FIELDS, WHEN_TRIGGER_KINDS, nameWhy, shapeNameRules } from './shapemenu.js';
+import { shapeItemCheck } from './shaperows.js';
 import { refusalWords, escapeRe } from './refusalwords.js';
 
 /** @param {unknown} v @returns {v is Record<string, any>} */
@@ -52,9 +53,9 @@ const norm = (/** @type {unknown} */ s) => String(s).toLowerCase().replace(/\b0(
 const words = (/** @type {unknown} */ s) => String(s).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().match(/[a-z0-9]+/g) ?? [];
 
 /**
- * @typedef {{name: string, kind: string, required: boolean, bounds: Record<string, any>, rule: number|null, by: 'you'|'agent'|'default', held: boolean, why?: string}} ShapeField
+ * @typedef {{name: string, kind: string, required: boolean, bounds: Record<string, any>, rule: number|null, by: 'you'|'agent'|'default', held: boolean, why?: string, rel?: true}} ShapeField
  * @typedef {{rule: number, text: string, state: 'built'|'not-checked', reason: string|null, name: string|null}} ShapeRule
- * @typedef {{line: number, ok: boolean, fields: ShapeField[], itemCount: {labels: string[], n: number, atLeast?: boolean, rule?: number}|null, rows: ShapeRule[], refused: {helper: string, why: string}[], reservedChecked: boolean}} LineShape
+ * @typedef {{line: number, ok: boolean, fields: ShapeField[], relations: Record<string, any>[], itemCount: {labels: string[], n: number, atLeast?: boolean, rule?: number}|null, rows: ShapeRule[], refused: {helper: string, why: string}[], reservedChecked: boolean}} LineShape
  */
 
 /**
@@ -163,6 +164,54 @@ function buildBounds({ kind, bounds, required, ruleText, refuse, top = true }) {
 }
 
 /**
+ * Keep a relation the AI suggested (compare / requiredWhen / uniqueBy, F413-F415) only when its rule is one of the line's, every field it names stands or `resolve` admits it FOR this relation, the guard holds and bareguard signs it.
+ * The guard (code, no word lists for ops or for "twice"): compare = two DIFFERENT fields of the SAME kind, number, money, date or time; uniqueBy = 1 to 5 distinct fields; requiredWhen = target and trigger differ, the trigger is text or oneOf and each value it waits for is in the rule's own words (and in a oneOf trigger's values).
+ * A refusal says its plain reason (`refuse(rule, why)`, the rule's own row says it too). `commit` makes the fields of a kept relation stand.
+ * @param {{list: unknown, rules: string[], refuse: (rule: number|null, why: string) => void, resolve: (name: unknown, ruleText: string) => {f: ShapeField|null, why: string}, commit: (f: ShapeField) => void}} o
+ * @returns {Record<string, any>[]}
+ */
+function buildRelations({ list, rules, refuse, resolve, commit }) {
+  /** @type {Record<string, any>[]} */
+  const kept = [];
+  for (const r of Array.isArray(list) ? list : []) {
+    if (!isRec(r)) { refuse(null, refusalWords('shape-build', 'relation-not-object', {})); continue; }
+    const rule = Number.isInteger(r.fromRule) && r.fromRule >= 1 && r.fromRule <= rules.length ? /** @type {number} */ (r.fromRule) : null;
+    if (rule === null) { refuse(null, refusalWords('shape-build', 'relation-no-rule', {})); continue; }
+    const text = rules[rule - 1];
+    const no = (/** @type {string} */ why) => refuse(rule, why);
+    if (!RELATION_KINDS.includes(r.kind)) { no(refusalWords('shape-build', 'relation-kind', { kind: String(r.kind) })); continue; }
+    const names = r.kind === 'compare' ? [r.field, r.to] : r.kind === 'requiredWhen' ? [r.target, r.field] : (Array.isArray(r.fields) ? r.fields : []);
+    if (r.kind === 'uniqueBy' && (names.length < 1 || names.length > UNIQUE_MAX_FIELDS || new Set(names).size !== names.length)) { no(refusalWords('shape-build', 'relation-key-count', { max: UNIQUE_MAX_FIELDS, names: names.join(', ') })); continue; }
+    const got = names.map((n) => resolve(n, text));
+    const lost = got.find((g) => g.f === null);
+    if (lost) { no(lost.why); continue; }
+    const fs = /** @type {ShapeField[]} */ (got.map((g) => g.f));
+    /** @type {Record<string, any>} */
+    let rel;
+    if (r.kind === 'compare') {
+      if (r.field === r.to) { no(refusalWords('shape-build', 'relation-self', { field: r.field })); continue; }
+      if (!COMPARE_OPS.includes(r.op)) { no(refusalWords('shape-build', 'relation-op', { op: String(r.op) })); continue; }
+      if (!COMPARE_KINDS.includes(fs[0].kind) || fs[0].kind !== fs[1].kind) { no(refusalWords('shape-build', 'relation-kinds', { field: r.field, to: r.to })); continue; }
+      rel = { rule, kind: 'compare', field: r.field, op: r.op, to: r.to };
+    } else if (r.kind === 'requiredWhen') {
+      if (r.target === r.field) { no(refusalWords('shape-build', 'relation-same-field', { field: r.field })); continue; }
+      if (!WHEN_TRIGGER_KINDS.includes(fs[1].kind)) { no(refusalWords('shape-build', 'relation-trigger', { field: r.field, kind: fs[1].kind })); continue; }
+      const vals = Array.isArray(r.in) ? r.in : [];
+      const said = vals.length >= 1 && vals.every((v) => typeof v === 'string' && boundGrounded('values', v, text) && (fs[1].kind !== 'oneOf' || !Array.isArray(fs[1].bounds.values) || fs[1].bounds.values.includes(v)));
+      if (!said) { no(refusalWords('shape-build', 'relation-values', { field: r.field })); continue; }
+      rel = { rule, kind: 'requiredWhen', target: r.target, field: r.field, in: [...vals] };
+    } else rel = { rule, kind: 'uniqueBy', fields: [...names] };
+    // bareguard is the judge of whether the relation can be signed with these fields (two money fields that sign different currencies, say): ask it here, at $0
+    try { createRubric({ schema: 1, goal: 'relation', inputs: [], checkpoints: { relation: { gating: false, checks: [shapeItemCheck({ fields: [...new Set(fs)].map((f) => ({ name: f.name, spec: fieldSpec(f) })), relations: [rel] }, 'relation')] } } }); } catch (e) {
+      no(refusalWords('shape-build', 'relation-unsignable', { message: String(/** @type {any} */ (e)?.message ?? e).replace(/^invalid rubric: \S+ /, '') })); continue;
+    }
+    for (const f of fs) commit(f);
+    kept.push(rel);
+  }
+  return kept;
+}
+
+/**
  * Build the shape of ONE job line from the AI's suggestion, or refuse each part with its plain reason.
  * `defaultFields` (the SOURCE's row, src/sourcedefaults.js): fields code adds to the line whatever the AI suggested (`[default]`, never dropped). A rule the AI mapped onto one of them (its `fromRule` with exactly that field's name) is carried by THAT field.
  * @param {{line: {n: number, text?: string, rules?: string[], rule?: string}, labels: string[], suggestion: unknown, nameRules?: ReturnType<typeof shapeNameRules>, defaultFields?: readonly {name: string, kind: string, required: boolean, bounds: Record<string, any>}[]}} o
@@ -182,6 +231,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
   const seen = new Set();
   for (const d of defaultFields) { fields.push({ name: d.name, kind: d.kind, required: d.required, bounds: { ...d.bounds }, rule: null, by: 'default', held: false }); seen.add(d.name); }
   const lists = /** @type {[string, unknown][]} */ ([['fields', s.fields], ['extraFields', s.extraFields]]);
+  const askedAsTrigger = (/** @type {unknown} */ nm) => (Array.isArray(s.relations) ? s.relations : []).some((/** @type {unknown} */ x) => isRec(x) && x.kind === 'requiredWhen' && x.field === nm);
   for (const [listName, arr] of lists) {
     for (const f of Array.isArray(arr) ? arr : []) {
       const nm = isRec(f) ? f.name : undefined;
@@ -201,6 +251,8 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
           continue;
         }
       }
+      // a oneOf field a requiredWhen waits on, whose values the person's words give only in part, is no oneOf of its own: it would refuse every other value (a `permanent` contract); it is admitted for the relation as text below
+      if (f.kind === 'oneOf' && isRec(f.bounds) && Array.isArray(f.bounds.values) && askedAsTrigger(nm) && !f.bounds.values.every((/** @type {unknown} */ v) => typeof v === 'string' && boundGrounded('values', v, rule === null ? '' : rules[rule - 1]))) continue;
       if (seen.has(nm)) { refuse('name', refusalWords('shape-build', 'name-twice', { name: nm })); continue; }
       if (f.kind === 'object') { refuse('menu', refusalWords('shape-build', 'nested-object', {})); continue; }
       if (typeof f.kind !== 'string' || !Object.hasOwn(SHAPE_KINDS, f.kind)) { refuse('menu', refusalWords('shape-build', 'kind-not-on-menu', { kind: String(f.kind) })); continue; }
@@ -219,8 +271,43 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
       fields.push({ name: nm, kind: f.kind, required, bounds, rule, by: own ? 'you' : 'agent', held: !derived, ...(own ? {} : { why: derived ? 'job-derived' : 'suggested' }) });
     }
   }
+  // relations between the fields of one item (compare / requiredWhen / uniqueBy). A field a relation names that the field law refused is admitted FOR that relation (not required, the AI's kind, no bound the person's words do not give,
+  // a oneOf whose values are not all in the rule's words is text) and must still be one bareguard accepts; a field a kept relation names stands, on, whatever it was before
+  /** @type {Map<string, {f: ShapeField|null, why: string}>} */
+  const prospects = new Map();
+  const resolve = (/** @type {unknown} */ name, /** @type {string} */ ruleText) => {
+    const have = fields.find((x) => x.name === name);
+    if (have) return { f: have, why: '' };
+    const key = String(name);
+    const made = prospects.get(key);
+    if (made) return made;
+    /** @type {{f: ShapeField|null, why: string}} */
+    let out = { f: null, why: refusalWords('shape-build', 'relation-field', { names: key }) };
+    const raw = typeof name === 'string' ? [...(Array.isArray(s.fields) ? s.fields : []), ...(Array.isArray(s.extraFields) ? s.extraFields : [])].find((x) => isRec(x) && x.name === name) : undefined;
+    if (isRec(raw) && nameWhy(key, nameRules) === null && typeof raw.kind === 'string' && raw.kind !== 'object' && Object.hasOwn(SHAPE_KINDS, raw.kind)) {
+      let kind = raw.kind; let given = raw.bounds;
+      if (kind === 'oneOf') {
+        const vs = isRec(given) && Array.isArray(given.values) ? given.values : [];
+        if (!(vs.length >= 1 && vs.every((/** @type {unknown} */ v) => typeof v === 'string' && boundGrounded('values', v, ruleText)))) { kind = 'text'; given = {}; }
+      }
+      const bounds = buildBounds({ kind, bounds: given, required: false, ruleText, refuse: () => {} });
+      try {
+        createRubric({ schema: 1, goal: 'field', inputs: [], checkpoints: { field: { gating: false, checks: [{ id: 'f', rule: 'itemShape', field: 'results', fields: { [key]: { kind, ...bounds } } }] } } });
+        out = { f: { name: key, kind, required: false, bounds, rule: null, by: 'agent', held: false, why: 'job-derived', rel: true }, why: '' };
+      } catch (e) { out = { f: null, why: plainRefusal(key, /** @type {any} */ (e)?.message ?? e) }; }
+    }
+    prospects.set(key, out);
+    return out;
+  };
+  const commit = (/** @type {ShapeField} */ f) => { if (!fields.includes(f)) fields.push(f); f.held = false; };
+  /** @type {Map<number, string>} the plain reason a refused relation gives the rule that named it */
+  const relationRefusedFor = new Map();
+  // a field only a relation names stands after the others, in the order the AI sent the fields
+  const sent = [...(Array.isArray(s.fields) ? s.fields : []), ...(Array.isArray(s.extraFields) ? s.extraFields : [])].map((x) => (isRec(x) ? x.name : undefined));
+  const sentAt = (/** @type {string} */ n) => { const i = sent.indexOf(n); return i < 0 ? Infinity : i; };
+  const relations = buildRelations({ list: s.relations, rules, resolve, commit, refuse: (rule, why) => { refused.push({ helper: 'relation', why }); if (rule !== null && !relationRefusedFor.has(rule)) relationRefusedFor.set(rule, refusalWords('shape-build', 'relation-refused', { why })); } });
   // the rule fields in rule order first, then the agent's, in the order sent
-  const ordered = [...fields.filter((x) => x.by === 'default'), ...fields.filter((x) => x.by === 'you').sort((a, b) => /** @type {number} */ (a.rule) - /** @type {number} */ (b.rule)), ...fields.filter((x) => x.by === 'agent')];
+  const ordered = [...fields.filter((x) => x.by === 'default'), ...fields.filter((x) => x.by === 'you').sort((a, b) => /** @type {number} */ (a.rule) - /** @type {number} */ (b.rule)), ...fields.filter((x) => x.by === 'agent' && !x.rel), ...fields.filter((x) => x.rel).sort((a, b) => sentAt(a.name) - sentAt(b.name))];
   // R4: the item count
   /** @type {{labels: string[], n: number, atLeast?: boolean, rule?: number}|null} */
   let itemCount = null;
@@ -245,13 +332,15 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
   const rows = rules.map((text, i) => {
     const n = i + 1;
     const f = ordered.find((x) => x.rule === n);
+    // a rule a relation carries has no field of its own: its row is built, the rule's own row says the relation
+    if (!f && relations.some((x) => x.rule === n)) return { rule: n, text, state: /** @type {const} */ ('built'), reason: null, name: null };
     // a rule the item count's floor carries has no field: its row is built, and the line's `[default]` count row says it
     if (!f && itemCount?.rule === n) return { rule: n, text, state: /** @type {const} */ ('built'), reason: null, name: null };
-    return f ? { rule: n, text, state: /** @type {const} */ ('built'), reason: null, name: f.name } : { rule: n, text, state: /** @type {const} */ ('not-checked'), reason: refusedFor.get(n) ?? NO_FIELD_WHY, name: null };
+    return f ? { rule: n, text, state: /** @type {const} */ ('built'), reason: null, name: f.name } : { rule: n, text, state: /** @type {const} */ ('not-checked'), reason: relationRefusedFor.get(n) ?? refusedFor.get(n) ?? NO_FIELD_WHY, name: null };
   });
-  const ok = ordered.some((x) => x.by === 'you' || x.by === 'default');
+  const ok = relations.length > 0 || ordered.some((x) => x.by === 'you' || x.by === 'default');
   if (!ok && fields.length === 0 && refused.length === 0 && !isRec(suggestion)) refused.push({ helper: 'schema', why: refusalWords('shape-build', 'no-shape', {}) });
-  return { line: line.n, ok, fields: ordered, itemCount, rows, refused, reservedChecked: nameRules.reserved !== null };
+  return { line: line.n, ok, fields: ordered, relations, itemCount, rows, refused, reservedChecked: nameRules.reserved !== null };
 }
 
 /**

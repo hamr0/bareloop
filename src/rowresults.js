@@ -10,13 +10,30 @@
 // and the line shows it as its own item. When the file itself could not be read (the floor is red), the line's other rows were not looked at: they read `unread`, never passed.
 import { plainFactItem } from './facts.js';
 import { plainStepGap } from './rubricstep.js';
-import { plainShapeItem, itemFieldOf } from './shapewords.js';
-import { shapePartOf, shapeRowKey, shapeDefaultKey } from './shaperows.js';
+import { plainShapeItem, itemFieldOf, parseShapeItem } from './shapewords.js';
+import { shapePartOf, shapeRowKey, shapeDefaultKey, relationFieldNames } from './shaperows.js';
 
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** the check kinds a row may be, for the rows a step file is judged by */
 const LINE_KINDS = ['rule', 'fact', 'phrase', 'count', 'cited', 'numbers', 'note', 'floor', 'sheet', 'shape'];
+
+/**
+ * The `~` rules whose RELATION (compare / requiredWhen / uniqueBy) owns one item red: a red a relation made (`compare-failed`, `compare-unlike`, `missing-when`, `duplicate-of`), or a red on a field only relations name. Null when the red is neither.
+ * @param {any} shape the signed shape part @param {unknown} it `#<i>:<path>:<reason>` @param {any} field the signed field the red names, or null @returns {number[]|null}
+ */
+function relationRulesOf(shape, it, field) {
+  const rels = (Array.isArray(shape?.relations) ? shape.relations : []).filter(isRec);
+  const p = parseShapeItem(it);
+  if (rels.length === 0 || p === null) return null;
+  const dup = /^duplicate-of:\d+:(\d+)$/.exec(p.reason);
+  if (p.path === null) return dup ? [rels.filter((/** @type {any} */ x) => x.kind === 'uniqueBy')[Number(dup[1])]?.rule].filter(Number.isInteger) : null;
+  const cmp = /^compare-(?:failed|unlike)(?::([^:]+):(.+))?$/.exec(p.reason);
+  if (cmp) return rels.filter((/** @type {any} */ x) => x.kind === 'compare' && x.field === p.path && (cmp[2] === undefined || (x.op === cmp[1] && x.to === cmp[2]))).map((/** @type {any} */ x) => x.rule);
+  const when = /^missing-when:(.+)$/.exec(p.reason);
+  if (when) return rels.filter((/** @type {any} */ x) => x.kind === 'requiredWhen' && x.target === p.path && x.field === when[1]).map((/** @type {any} */ x) => x.rule);
+  return field?.rel === true ? rels.filter((/** @type {any} */ x) => relationFieldNames(x).includes(p.path ?? '')).map((/** @type {any} */ x) => x.rule) : null;
+}
 
 /**
  * @typedef {{key: string, result: 'passed'|'failed'|'unread', why?: string}} RowResult
@@ -70,8 +87,9 @@ export function rowResultsOf(list, params, graded) {
         items.push(String(it));
         const name = itemFieldOf(it);
         const field = name === null ? null : (shape?.fields ?? []).find((/** @type {any} */ f) => isRec(f) && f.name === name);
-        const owners = field ? rows.filter((r) => (r.kind === 'shape' && r.key === shapeRowKey(n, name ?? '')) || (r.kind === 'rule' && field.row !== 'agent' && r.rule === field.rule)) : defaults;
-        if (owners.length === 0) unclaimed.push(plainShapeItem(it)); else for (const r of owners) hit(r, plainShapeItem(it));
+        const viaRelation = relationRulesOf(shape, it, field);
+        const owners = viaRelation !== null ? rows.filter((r) => r.kind === 'rule' && viaRelation.includes(Number(r.rule))) : field ? rows.filter((r) => (r.kind === 'shape' && r.key === shapeRowKey(n, name ?? '')) || (r.kind === 'rule' && field.row !== 'agent' && r.rule === field.rule)) : defaults;
+        if (owners.length === 0) unclaimed.push(plainShapeItem(it, shape)); else for (const r of owners) hit(r, plainShapeItem(it, shape));
       }
       continue;
     }

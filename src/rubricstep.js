@@ -12,7 +12,7 @@ import { factPartOf, factShapeReds, factDecides, factClaims, factRows, plainFact
 import { sortedJson, sheetPartOf, sheetChecksOf, sheetRolesOfParams, sheetShapeReds, sheetBrief, sheetViewRel, gradedChecks } from './sheetclaims.js';
 import { sheetRowsOf } from './sheetrows.js';
 import { plainShapeGap, shapeGapCount } from './shapewords.js';
-import { shapeRowsOf, shapePartOf, shapePartOfLine, shapeShapeReds, shapeItemCheck, shapeFieldSentence, shapeExampleItem } from './shaperows.js';
+import { shapeRowsOf, shapePartOf, shapePartOfLine, shapeShapeReds, shapeItemCheck, shapeFieldSentence, shapeExampleItem, shapeRelationText } from './shaperows.js';
 
 // PART 1a (docs/product/ITEM33-BUILD.md, "Addendum 2026-10-12"): the rubric job on LOCAL FILES — what one job line leaves
 // behind and how it is told to the worker.
@@ -97,6 +97,12 @@ export function toldPicks(picked) {
   });
 }
 
+/** the relations between the fields of one item, as the worker is told them (the check row's own words); none for a part with no relations @param {any} sp the shape part @returns {string[]} */
+const relationBriefOf = (sp) => {
+  const rels = (Array.isArray(sp.relations) ? sp.relations : []).filter(isRec);
+  return rels.length === 0 ? [] : ['  Between the fields of ONE item, every item keeps these:', ...rels.map((/** @type {any} */ r) => `    - ${shapeRelationText(r, sp.fields)}`)];
+};
+
 /**
  * FACTS + SHAPE: the extra lines of a fact line's brief when its step also carries a shape part (code-written, never model-written): each result also carries the shape fields, in plain words, with ONE example
  * result built by code (the quote and values placeholders, then a legal value for each shape field). Nothing is added for a line with no shape part.
@@ -110,7 +116,8 @@ function shapeBriefOf(params, fp) {
   return [
     '  Each result ALSO carries these fields (named exactly as written; a field marked optional may be left out when it does not apply):',
     ...fields.map((/** @type {any} */ f) => `    - ${f.name}: ${shapeFieldSentence(f.spec)}${f.spec.required === true ? '' : ' (optional)'}`),
-    `  One example result: ${JSON.stringify({ quote: '<words copied from the page>', values, ...shapeExampleItem(fields) })}`,
+    ...relationBriefOf(sp),
+    `  One example result: ${JSON.stringify({ quote: '<words copied from the page>', values, ...shapeExampleItem(fields, sp.relations) })}`,
   ];
 }
 
@@ -172,7 +179,8 @@ export function lineBriefs(closeDecl) {
             : `Job line ${n} is a LIST line. Write ${stepFileRel(n)} as {"results": [{...}, {...}]} and nothing else — no "text", no "cites". One object per item: ${count}.`,
           '  Every item has these fields, named exactly as written (a field marked optional may be left out when it does not apply):',
           ...fields.map((/** @type {any} */ f) => `    - ${f.name}: ${shapeFieldSentence(f.spec)}${f.spec.required === true ? '' : ' (optional)'}`),
-          `  One example item: ${JSON.stringify(shapeExampleItem(fields))}`,
+          ...relationBriefOf(sp),
+          `  One example item: ${JSON.stringify(shapeExampleItem(fields, sp.relations))}`,
           '  Write each value as plain text or a plain number or yes/no (true or false) as the field says, never as a sentence about the value.',
           // a shape part with a cite: what "file" and "quote" mean, and that code checks every quote against the files named
           ...(typeof sp.cite === 'string' ? ['  "file" is the path of ONE file of the repo, written as the repo lists it (for example src/example.js), nothing else. "quote" is copied exactly, word for word, from that file (a few lines at most). Code checks every quote against the files you name.'] : []),
@@ -293,7 +301,7 @@ export const COUNT_CHECKS = Object.freeze({
   numbersFromFacts: Object.freeze(['from']),
 });
 /** every field a part may carry, whatever its class */
-const PART_FIELDS = Object.freeze(['text', 'class', 'check', 'value', 'names', 'wordsPerSection', 'source', 'domains', 'phrases', 'size', 'covers', 'rules', 'from', 'record', 'facts', 'count', 'tested', 'sample', 'asSeen', 'checks', 'fields', 'minItems', 'maxItems', 'cite']);
+const PART_FIELDS = Object.freeze(['text', 'class', 'check', 'value', 'names', 'wordsPerSection', 'source', 'domains', 'phrases', 'size', 'covers', 'rules', 'from', 'record', 'facts', 'count', 'tested', 'sample', 'asSeen', 'checks', 'fields', 'relations', 'minItems', 'maxItems', 'cite']);
 
 /** @typedef {{code: string, path: string, detail: string}} ShapeRed */
 
@@ -339,7 +347,7 @@ export function rubricStepShapeReds(p, at) {
     if (Object.hasOwn(part, 'asSeen') && part.class !== 'fact') red('invalid-value', `${w}.asSeen`, 'only a fact part carries the as-seen example');
     if (Object.hasOwn(part, 'checks') && part.class !== 'sheet') red('invalid-value', `${w}.checks`, 'only a sheet part carries sheet checks');
     if (Object.hasOwn(part, 'cite') && part.class !== 'shape') red('invalid-value', `${w}.cite`, 'only a shape part (a list of items whose quotes are found in the source) carries the label its quotes are found under');
-    for (const k of ['fields', 'minItems', 'maxItems']) if (Object.hasOwn(part, k) && part.class !== 'shape') red('invalid-value', `${w}.${k}`, 'only a shape part carries the fields and the item count of a list of items');
+    for (const k of ['fields', 'relations', 'minItems', 'maxItems']) if (Object.hasOwn(part, k) && part.class !== 'shape') red('invalid-value', `${w}.${k}`, 'only a shape part carries the fields and the item count of a list of items');
     if (part.class === 'shape') { shapeShapeReds(part, w, (c, path, d) => red(c, path, d), p.parts.find((/** @type {any} */ x) => isRec(x) && x.class === 'fact') ?? null); return; }
     if (part.class === 'fact') { factShapeReds(part, w, (c, path, d) => red(c, path, d)); return; }
     if (part.class === 'sheet') { sheetShapeReds(part, Number.isInteger(p.step) ? p.step : 0, w, (c, path, d) => red(c, path, d)); return; }
@@ -557,7 +565,7 @@ export function plainStepGap(step, why, g, params = null) {
     return g.check === 'min' ? refusalWords('step-gap', 'results-min', { at, measured: g.measured ?? 0, limit: g.limit }) : refusalWords('step-gap', 'results-max', { at, measured: g.measured, limit: g.limit });
   }
   // shape jobs (clause 7): a bareguard `itemShape` gap says which item and which field, in plain words (the items are `results`, the shape answer's one list)
-  if (g.check === 'itemShape') return plainShapeGap({ at, file }, g);
+  if (g.check === 'itemShape') return plainShapeGap({ at, file }, g, params ? shapePartOf(params) : null);
   if (g.check === 'happened' || g.id === 'happened') {
     return refusalWords('step-gap', 'file', { at, file, why });
   }
