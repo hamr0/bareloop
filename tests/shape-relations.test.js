@@ -50,7 +50,7 @@ test('the look tells the AI the three forms, one example each, only when a ~ rul
   assert.equal(parseShapeAnswer(JSON.stringify({ shapes: [{ line: 1, relations: 'x' }] })).ok, false, 'relations is a list or absent');
 });
 
-test('each relation kind is built from a realistic AI answer; a field only a relation names is admitted for it (not required, no unearned bound, ungrounded oneOf is text)', () => {
+test('each relation kind is built from a realistic AI answer; a field only a relation names is admitted for it (not required, no unearned bound, ungrounded oneOf is text, a requiredWhen target is text)', () => {
   const r = build(ANSWER);
   assert.equal(r.ok, true);
   assert.deepEqual(r.relations, [
@@ -61,7 +61,8 @@ test('each relation kind is built from a realistic AI answer; a field only a rel
   const by = (/** @type {string} */ n) => r.fields.find((x) => x.name === n);
   assert.deepEqual([by('start_reading')?.kind, by('start_reading')?.required, by('start_reading')?.bounds, by('start_reading')?.rel], ['number', false, {}, true]);
   assert.deepEqual([by('contract')?.kind, by('contract')?.bounds], ['text', {}], 'the oneOf values "permanent" is not in the rule words: the field is text, the values are dropped');
-  assert.deepEqual([by('end_date')?.kind, by('end_date')?.required, by('end_date')?.rel], ['date', false, true]);
+  // a requiredWhen target is presence only: text, even when the AI said date (hamr 2026-12-01)
+  assert.deepEqual([by('end_date')?.kind, by('end_date')?.required, by('end_date')?.rel], ['text', false, true]);
   assert.deepEqual(r.rows.map((x) => [x.state, x.name]), [['built', null], ['built', null], ['built', null]], 'each rule a relation carries is built, with no field of its own');
   assert.equal(r.fields.some((x) => x.by === 'you'), false, 'no ~ rule row owns a field here');
 });
@@ -145,7 +146,7 @@ test('the signed itemShape carries compare / uniqueBy / requiredWhen exactly as 
   const chk = shapeItemCheck(part, 'p1-shape');
   assert.deepEqual(chk.compare, [{ field: 'end_reading', op: '>', to: 'start_reading' }]);
   assert.deepEqual(chk.uniqueBy, [{ fields: ['employee_id'] }]);
-  assert.deepEqual(chk.fields.end_date, { kind: 'date', requiredWhen: { field: 'contract', in: ['temporary'] } }, 'required only through requiredWhen');
+  assert.deepEqual(chk.fields.end_date, { kind: 'text', requiredWhen: { field: 'contract', in: ['temporary'] } }, 'required only through requiredWhen; a target is presence only (text), whatever kind the AI proposed');
   assert.deepEqual(chk.fields.contract, { kind: 'text' });
   assert.ok(createRubric({ schema: 1, goal: 'shape', inputs: [], checkpoints: { shape: { gating: false, checks: [chk] } } }));
   /** @type {string[]} */ const reds = [];

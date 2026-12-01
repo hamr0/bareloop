@@ -277,7 +277,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
   // a oneOf whose values are not all in the rule's words is text) and must still be one bareguard accepts; a field a kept relation names stands, on, whatever it was before
   /** @type {Map<string, {f: ShapeField|null, why: string}>} */
   const prospects = new Map();
-  // `presenceOnly`: the field a requiredWhen asks to be GIVEN (its target). Code only needs it present, so one bareguard refuses for its kind (money with no currency or unit) is admitted as text, no bound
+  // `presenceOnly`: the field a requiredWhen asks to be GIVEN (its target). Code only needs it present, so it is ALWAYS text with no bound and no read option, whatever kind the AI proposed (a money kind would demand a sign the page may not write)
   const resolve = (/** @type {unknown} */ name, /** @type {string} */ ruleText, presenceOnly = false) => {
     const have = fields.find((x) => x.name === name);
     if (have) return { f: have, why: '' };
@@ -290,14 +290,15 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
     const raw = typeof name === 'string' ? [...(Array.isArray(s.fields) ? s.fields : []), ...(Array.isArray(s.extraFields) ? s.extraFields : [])].find((x) => isRec(x) && x.name === name) : undefined;
     if (isRec(raw) && nameWhy(key, nameRules) === null && typeof raw.kind === 'string' && raw.kind !== 'object' && Object.hasOwn(SHAPE_KINDS, raw.kind)) {
       let kind = raw.kind; let given = raw.bounds;
-      if (kind === 'oneOf') {
+      if (presenceOnly) { kind = 'text'; given = {}; }
+      else if (kind === 'oneOf') {
         const vs = isRec(given) && Array.isArray(given.values) ? given.values : [];
         if (!(vs.length >= 1 && vs.every((/** @type {unknown} */ v) => typeof v === 'string' && boundGrounded('values', v, ruleText)))) { kind = 'text'; given = {}; }
       }
-      let bounds = buildBounds({ kind, bounds: given, required: false, ruleText, refuse: () => {} });
+      const bounds = buildBounds({ kind, bounds: given, required: false, ruleText, refuse: () => {} });
       const signs = () => createRubric({ schema: 1, goal: 'field', inputs: [], checkpoints: { field: { gating: false, checks: [{ id: 'f', rule: 'itemShape', field: 'results', fields: { [key]: { kind, ...bounds } } }] } } });
       try {
-        try { signs(); } catch (e) { if (!presenceOnly || kind === 'text') throw e; kind = 'text'; bounds = {}; signs(); }
+        signs();
         out = { f: { name: key, kind, required: false, bounds, rule: null, by: 'agent', held: false, why: 'job-derived', rel: true }, why: '' };
       } catch (e) { out = { f: null, why: plainRefusal(key, /** @type {any} */ (e)?.message ?? e) }; }
     }
