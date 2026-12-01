@@ -73,3 +73,31 @@ test('shape: REAL bareguard grade of the signed close: "24.50" is green, a non-n
   assert.doesNotMatch(await grade('24.50'), /refund/);
   assert.match(await grade('about twenty'), /refund/);
 });
+
+// hamr 2026-12-01 ruling: a currency the person's OWN ~ rule writes is never dropped as not on the input and the field/fact is never turned into a number; on an input without it the run goes red honestly.
+const EUR_JOB = [{ n: 1, text: 'List the orders', rules: ['the refund is under 100 €'] }];
+const EUR_MAP = { facts: [{ name: 'refund', from: 'line 1 rule 1', shape: 'money', words: ['Refund amount'], currency: ['€'] }] };
+
+test('truth: the rule writes "€", the page only "$" -> the fact stays money "€" (not dropped, not a number fact)', () => {
+  const r = applyPageRules(PAGE('$24.50'), EUR_MAP, EUR_JOB);
+  assert.deepEqual(r.facts.map((f) => [f.shape, f.currency]), [['money', ['€']]]);
+});
+
+test('truth: the rule does NOT write "€" -> the same page still drops it (no number fact either, the page writes a "$")', () => {
+  const r = applyPageRules(PAGE('$24.50'), EUR_MAP, JOB);
+  assert.deepEqual(r.facts, []);
+});
+
+test('truth: a page that writes the amount with a WORD after it ("43 US dollars") is never read as a plain number', () => {
+  const r = applyPageRules('Refund amount: 43 US dollars\nRefund amount: 43 US dollars\n', EUR_MAP, JOB);
+  assert.deepEqual(r.facts, []);
+});
+
+test('shape: the person\'s rule writes "€", the input has none -> refund_amount stays money "€"', () => {
+  const lines = [{ ...LINES[0], rules: [LINES[0].rules[0], LINES[0].rules[1], 'the refund amount is under 100 €'] }];
+  const s = suggestion();
+  s.fields.find((/** @type {any} */ f) => f.name === 'refund_amount').bounds.currency = '€';
+  const f = /** @type {any} */ (buildShapes({ lines, labels: ['Orders'], suggestions: [s], nameRules: NR, texts: { Orders: TEXT } }).built[1].fields.find((/** @type {any} */ x) => x.name === 'refund_amount'));
+  assert.equal(f.kind, 'money');
+  assert.equal(f.bounds.currency, '€');
+});
