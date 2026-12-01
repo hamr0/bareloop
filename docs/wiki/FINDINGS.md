@@ -17044,3 +17044,19 @@ Ops differ from the example on purpose (>=, <) so a copy shows up as WRONG.
 Scoring as F413/F414 (a swapped-sides equal rule counts RIGHT; `>=` for `>` or vice versa is WRONG).
 
 Bar (frozen): PASS iff 0 WRONG across all 4 AND at least 2 of the 3 real rules RIGHT. Else FAIL, reported, never re-tuned. n=1 per rule, very small: a pass is a go-ahead to build compare, not proof.
+
+### F415 RESULT (2026-12-01; live deepseek-flash, $0.0011, 1 call) — PASS
+
+Source: `.claude/scratch/itemshape-rules-poc/results-r3/results.md` and `G.json`.
+
+- Frozen verdict: RIGHT 3/3, MISSING 0, WRONG 0, NEG clean 1/1. PASS (bar: 0 WRONG and at least 2 of 3 RIGHT).
+- The three raw relations the AI proposed: `end_km > start_km`, `return_date >= depart_date`, `passengers < seats`.
+- The ops `>=` and `<` differ from the prompt example's `>`, so this is not an example copy.
+- The six compared fields were refused by the old field law ("start_km: no limit from your rule") and admitted by their relation (F414 change 1).
+- The AI proposed NO relation for NEG G4 ("flag trips that seem long"), so the relation guard (self-compare, non-number kinds) is still not tested live. It is stub-proven only.
+- n=1 per rule, very small: this is a go-ahead to build compare, not proof.
+- Across F413-F415 (counts):
+  - uniqueBy: 6/6.
+  - requiredWhen: 3/3 with the field fix.
+  - compare: 3/3 in F415 after the example fix (F414's one WRONG traced to the example).
+- Known gap kept: a money field with no currency or unit is refused by bareguard, so its relation drops (Not checked).
