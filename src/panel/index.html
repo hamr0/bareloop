@@ -598,6 +598,10 @@
   /* T Part 7: the When field (sub-boxes show and hide; 44px controls) */
   .when-sub{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;}
   .when-sub[hidden]{display:none;}
+  .day-ticks{display:flex;flex-wrap:wrap;gap:6px 12px;flex:1 1 100%;}
+  .day-ticks[hidden]{display:none;}
+  .day-tick{display:inline-flex;align-items:center;gap:4px;min-height:44px;}
+  .when-sub .day-tick input{flex:0 0 auto;width:auto;min-height:0;}
   .when-sub select,.when-sub input{flex:1 1 120px;min-width:0;width:auto;min-height:44px;}
   #jf-when{min-height:44px;}
   .jf-err{color:var(--red);font-size:12px;overflow-wrap:anywhere;}
@@ -1017,8 +1021,11 @@
               <select id="jf-sched" data-testid="jf-sched" aria-label="Schedule">
               </select>
               <div class="when-sub" id="jf-sched-clock" hidden>
-                <input id="jf-sched-time" type="time" value="09:00" data-testid="jf-sched-time" aria-label="Time, HH:MM">
-                <input id="jf-sched-minute" type="text" inputmode="numeric" maxlength="2" size="3" autocomplete="off" placeholder="__BARELOOP_SCHED_MINUTE__" data-testid="jf-sched-minute" aria-label="__BARELOOP_SCHED_MINUTE__" hidden>
+                <div class="day-ticks" id="jf-sched-days" data-testid="jf-sched-days" hidden></div>
+                <input id="jf-sched-time" type="time" value="09:00" data-testid="jf-sched-time" aria-label="__BARELOOP_SCHED_TIME__">
+              </div>
+              <div class="when-sub" id="jf-sched-filebox" hidden>
+                <input id="jf-sched-path" type="text" autocomplete="off" spellcheck="false" data-testid="jf-sched-path" aria-label="File or folder">
               </div>
               <div class="hint" id="jf-sched-hint" data-testid="jf-sched-hint" hidden>__BARELOOP_SCHED_HINT__</div>
               <div class="hint" id="jf-sched-hint-rubric" data-testid="jf-sched-hint-rubric" hidden>__BARELOOP_SCHED_HINT_RUBRIC__</div>
@@ -1035,8 +1042,8 @@
               <label for="jf-when" id="jf-when-label">When</label>
               <select id="jf-when" data-testid="jf-when" aria-label="When this job runs"></select>
               <div class="when-sub" id="jf-when-clock" hidden>
-                <input id="jf-when-time" type="time" value="09:00" data-testid="jf-when-time" aria-label="Time, HH:MM">
-                <input id="jf-when-minute" type="text" inputmode="numeric" maxlength="2" size="3" autocomplete="off" data-testid="jf-when-minute" aria-label="Minute past the hour, 0 to 59" hidden>
+                <div class="day-ticks" id="jf-when-days" data-testid="jf-when-days" hidden></div>
+                <input id="jf-when-time" type="time" value="09:00" data-testid="jf-when-time" aria-label="__BARELOOP_SCHED_TIME__">
               </div>
               <div class="when-sub" id="jf-when-ticketbox" hidden>
                 <select id="jf-when-input" data-testid="jf-when-input" aria-label="The ticket list to watch"></select>
@@ -5709,9 +5716,28 @@
     // piece 9 (R7): the Schedule row, signed with the job; off until the first green run (a rubric job: until that run is accepted)
     var cardSchedEl = document.getElementById("jf-sched");
     var cardSchedTimeEl = document.getElementById("jf-sched-time");
-    var cardSchedMinuteEl = document.getElementById("jf-sched-minute");
+    var cardSchedPathEl = document.getElementById("jf-sched-path");
     // the New job card's schedule choices per Flow, written by the server from src/schedulechoices.js (the ONE list); the page lists no kind
     var SCHED_CHOICES = __BARELOOP_SCHED_CHOICES__;
+    // the day ticks, in the table's own order and words ([["mon","Mon"],...]); both cards paint theirs from it, so the page lists no day
+    var SCHED_DAYS = __BARELOOP_SCHED_DAYS__;
+    function paintDayTicks(boxId, prefix, onChange){
+      var box = document.getElementById(boxId);
+      box.innerHTML = "";
+      SCHED_DAYS.forEach(function(d){
+        var lab = document.createElement("label"); lab.className = "day-tick";
+        var cb = document.createElement("input"); cb.type = "checkbox"; cb.id = prefix + d[0]; cb.checked = true; cb.setAttribute("data-testid", prefix + d[0]);
+        if(onChange) cb.addEventListener("change", onChange);
+        lab.appendChild(cb); lab.appendChild(document.createTextNode(" " + d[1]));
+        box.appendChild(lab);
+      });
+    }
+    // the ticked days, in week order (what the page sends; the server maps them to the stored kind)
+    function ticksRead(prefix){ return SCHED_DAYS.map(function(d){ return d[0]; }).filter(function(d){ return document.getElementById(prefix + d).checked === true; }); }
+    function ticksWrite(prefix, days){ SCHED_DAYS.forEach(function(d){ document.getElementById(prefix + d[0]).checked = !!days && days.indexOf(d[0]) !== -1; }); }
+    function ticksDisable(prefix, on){ SCHED_DAYS.forEach(function(d){ var el = document.getElementById(prefix + d[0]); el.disabled = on; }); }
+    paintDayTicks("jf-sched-days", "jf-sched-day-", function(){ renderMain(); });
+    paintDayTicks("jf-when-days", "jf-when-day-", function(){ whenEdited(); });
     var schedPainted = null;   // the list the Schedule select currently shows: repainted only when the Flow gives another one, so an open menu is never rebuilt under the person
     var cardSchedFieldEl = document.getElementById("jf-sched-field");
     var mcpServers = [];   // the MCPs Settings > MCP lists as usable (not remote, not shadowed); the page only READS the list
@@ -5787,8 +5813,8 @@
       flowTypeEl.disabled = flowLocked; mcpEl.disabled = flowLocked;
       [flowTypeEl, mcpEl].forEach(function(el){ el.classList.toggle("locked", flowLocked); });
       // the Schedule is chosen before the start and signed with the job: frozen while a session is live
-      cardSchedEl.disabled = live; cardSchedTimeEl.disabled = live; cardSchedMinuteEl.disabled = live;
-      cardSchedEl.classList.toggle("locked", live); cardSchedTimeEl.classList.toggle("locked", live); cardSchedMinuteEl.classList.toggle("locked", live);
+      cardSchedEl.disabled = live; cardSchedTimeEl.disabled = live; cardSchedPathEl.disabled = live; ticksDisable("jf-sched-day-", live);
+      cardSchedEl.classList.toggle("locked", live); cardSchedTimeEl.classList.toggle("locked", live); cardSchedPathEl.classList.toggle("locked", live);
       paintFlowType();
       syncThinking();
     }
@@ -5809,7 +5835,10 @@
     }
     // The Schedule row: the options are the server's list for this Flow (SCHED_CHOICES, from scheduleChoicesOf: "When a new ticket arrives" only on a Tickets flow); the boxes and the hints follow the pick.
     // A rubric job's hint says Accepted. Hidden on a resume (no run starts there) and on the two-click schedule card (its own When field).
-    function cardChoices(){ return SCHED_CHOICES[flowTypeEl.value] || SCHED_CHOICES.plain; }
+    function cardChoices(){
+      var byCheck = SCHED_CHOICES[flowTypeEl.value] || SCHED_CHOICES.plain;
+      return byCheck[(verdictValue() === "reuse" ? reuseCheckType : verdictValue()) === "rubric" ? "rubric" : "deterministic"];
+    }
     function choiceOf(list, id){ return list.filter(function(c){ return c.id === id; })[0] || null; }
     function paintCardSchedule(){
       var list = cardChoices();
@@ -5824,9 +5853,10 @@
       cardSchedFieldEl.hidden = resumeRun !== null || sched !== null;
       var rubric = (verdictValue() === "reuse" ? reuseCheckType : verdictValue()) === "rubric";
       var needs = pick ? pick.needs : null;
-      document.getElementById("jf-sched-clock").hidden = needs !== "time" && needs !== "minute";
-      cardSchedTimeEl.hidden = needs !== "time";
-      cardSchedMinuteEl.hidden = needs !== "minute";
+      document.getElementById("jf-sched-clock").hidden = needs !== "days";
+      document.getElementById("jf-sched-days").hidden = needs !== "days";
+      document.getElementById("jf-sched-filebox").hidden = needs !== "path";
+      cardSchedPathEl.placeholder = pick && pick.field === "folder" ? "/full/path/to/folder" : "/full/path/to/file";
       document.getElementById("jf-sched-hint").hidden = cardSchedEl.value === "hand" || rubric;
       document.getElementById("jf-sched-hint-rubric").hidden = cardSchedEl.value === "hand" || !rubric;
       document.getElementById("jf-sched-ticket-hint").hidden = cardSchedEl.value !== "new-ticket";
@@ -5836,24 +5866,28 @@
       var pick = choiceOf(cardChoices(), cardSchedEl.value);
       if(!pick || !pick.trigger) return null;
       var o = Object.assign({}, pick.trigger);
-      if(pick.needs === "time"){
+      if(pick.needs === "days"){
         var t = /^(\d{2}):(\d{2})$/.exec(cardSchedTimeEl.value || "");
+        o.days = ticksRead("jf-sched-day-");
         o.hour = t ? Number(t[1]) : NaN; o.minute = t ? Number(t[2]) : NaN;
-      } else if(pick.needs === "minute"){
-        o.minute = /^\d{1,2}$/.test((cardSchedMinuteEl.value || "").trim()) ? Number(cardSchedMinuteEl.value) : NaN;
+      } else if(pick.needs === "path"){
+        o[pick.field] = (cardSchedPathEl.value || "").trim();
       }
       return o;
     }
     // which choice of the list is this typed schedule? the one whose template fields it carries (the page knows no kind)
     function choiceOfTrigger(list, sc){
       if(!sc) return list[0];
-      return list.filter(function(c){ return c.trigger && Object.keys(c.trigger).every(function(k){ return sc[k] === c.trigger[k]; }); })[0] || list[0];
+      return list.filter(function(c){ return c.kinds ? c.kinds.indexOf(sc.kind) !== -1 || sc.kind === "ticks" : c.trigger && Object.keys(c.trigger).every(function(k){ return sc[k] === c.trigger[k]; }); })[0] || list[0];
     }
     function setCardSchedule(sc){
       var pick = choiceOfTrigger(cardChoices(), sc);
       cardSchedEl.value = pick.id;
-      if(sc && pick.needs === "time" && Number.isInteger(sc.hour) && Number.isInteger(sc.minute)) cardSchedTimeEl.value = ("0" + sc.hour).slice(-2) + ":" + ("0" + sc.minute).slice(-2);
-      if(sc && pick.needs === "minute" && Number.isInteger(sc.minute)) cardSchedMinuteEl.value = ("0" + sc.minute).slice(-2);
+      if(sc && pick.needs === "days"){
+        ticksWrite("jf-sched-day-", sc.days);   // the server sends the days an old kind ticks (daily = all seven, weekdays = Mon-Fri, weekly = its one day)
+        if(Number.isInteger(sc.hour) && Number.isInteger(sc.minute)) cardSchedTimeEl.value = ("0" + sc.hour).slice(-2) + ":" + ("0" + sc.minute).slice(-2);
+      }
+      if(sc && pick.needs === "path") cardSchedPathEl.value = sc[pick.field] || "";
       paintCardSchedule();
     }
     function setFlow(type, server){
@@ -5906,6 +5940,7 @@
     function setVerdict(v){
       document.querySelectorAll('input[name="jf-verdict"]').forEach(function(r){ r.checked = (r.value === v); });
       setJobPlaceholders(v);
+      paintCardSchedule();   // the Schedule choices follow the Check type
     }
     function clearCardBoxes(){
       CARD_BOX_IDS.forEach(function(id){ document.getElementById(id).value = ""; });
@@ -6117,6 +6152,7 @@
     // Check type: Deterministic / Rubric / Reuse workflow. Reuse opens the picker on an empty card; Deterministic or
     // Rubric while the picker is showing (picked or not) LEAVES reuse — boxes untouched (clearStartFrom(true)).
     function onVerdictChange(v){
+      paintCardSchedule();   // the Schedule choices follow the Check type (the file choices are for a Rubric job)
       if(v === "reuse"){
         if(startFrom !== null){ clearStartFrom(true); setVerdict("reuse"); openPicker(); return; }
         if(rwBox.hidden) openPicker();
@@ -7036,12 +7072,10 @@
       var pick = whenChoice();
       if(!pick || !pick.trigger) return null;
       var o = Object.assign({}, pick.trigger);
-      if(pick.needs === "time"){
+      if(pick.needs === "days"){
         var m = /^(\d{2}):(\d{2})$/.exec(byId("jf-when-time").value);
+        o.days = ticksRead("jf-when-day-");
         if(m){ o.hour = Number(m[1]); o.minute = Number(m[2]); }   // an empty time goes to the server, which says so
-      } else if(pick.needs === "minute"){
-        var mm = (byId("jf-when-minute").value || "").trim();
-        if(/^\d{1,2}$/.test(mm)) o.minute = Number(mm);   // anything else goes to the server, which says so
       } else if(pick.needs === "path"){
         o[pick.field] = byId("jf-when-path").value.trim();
       } else if(pick.needs === "input"){
@@ -7052,7 +7086,9 @@
     // one comparable spelling of a trigger (or By hand), so "changed" is a plain string compare
     function whenCanon(t){
       if(!t) return "hand";
-      return [t.kind, t.hour === undefined ? "" : t.hour, t.minute === undefined ? "" : t.minute, t.day || "", t.minutes === undefined ? "" : t.minutes, t.path || t.folder || t.input || ""].join("|");
+      // the day kinds (daily, weekdays, weekly, days) and the ticked days are ONE spelling: the ticks, so a signed daily re-opened with all seven ticked reads as unchanged
+      var days = t.days ? t.days.join(",") : "";
+      return [t.days ? "days" : t.kind, t.hour === undefined ? "" : t.hour, t.minute === undefined ? "" : t.minute, days, t.minutes === undefined ? "" : t.minutes, t.path || t.folder || t.input || ""].join("|");
     }
     // Is the card changed from what was signed? The ONE reader. A schedule card (Schedule run, Cancel / modify schedule) never starts a run: the main
     // button is Sign schedule while this is true and disabled while it is not. On a scheduled job any When, Inputs, Destination or cap edit counts
@@ -7068,9 +7104,8 @@
     function whenShowSubs(){
       var pick = whenChoice();
       var needs = pick ? pick.needs : null;
-      byId("jf-when-clock").hidden = needs !== "time" && needs !== "minute";
-      byId("jf-when-time").hidden = needs !== "time";
-      byId("jf-when-minute").hidden = needs !== "minute";
+      byId("jf-when-clock").hidden = needs !== "days";
+      byId("jf-when-days").hidden = needs !== "days";
       byId("jf-when-filebox").hidden = needs !== "path";
       byId("jf-when-ticketbox").hidden = needs !== "input";
       byId("jf-when-path").placeholder = pick && pick.field === "folder" ? "/full/path/to/folder" : "/full/path/to/file";
@@ -7094,9 +7129,8 @@
       var t = sched.cur;
       var curPick = choiceOfTrigger(choices, t);
       sel.value = curPick ? curPick.id : "hand";
-      byId("jf-when-minute").placeholder = w.minuteBox || "";
       if(t && t.hour !== undefined){ byId("jf-when-time").value = ("0" + t.hour).slice(-2) + ":" + ("0" + t.minute).slice(-2); }
-      if(t && t.hour === undefined && t.minute !== undefined) byId("jf-when-minute").value = ("0" + t.minute).slice(-2);
+      ticksWrite("jf-when-day-", t && t.days ? t.days : SCHED_DAYS.map(function(d){ return d[0]; }));
       byId("jf-when-path").value = t ? (t.path || t.folder || "") : "";
       var inSel = byId("jf-when-input");
       inSel.innerHTML = "";
@@ -7107,7 +7141,8 @@
       if(t && t.input) inSel.value = t.input;
       // refused = the select and every sub-box are DISABLED and the reason stands where "Now:" would be
       var refused = !!sched.refusal;
-      sel.disabled = byId("jf-when-minute").disabled = byId("jf-when-time").disabled = byId("jf-when-path").disabled = byId("jf-when-input").disabled = refused;
+      ticksDisable("jf-when-day-", refused);
+      sel.disabled = byId("jf-when-time").disabled = byId("jf-when-path").disabled = byId("jf-when-input").disabled = refused;
       byId("jf-when-now").textContent = refused ? sched.refusal : (sched.now ? (w.nowPrefix || "") + sched.now : "");
       byId("jf-err-when").textContent = "";
       whenShowSubs();
@@ -7124,7 +7159,6 @@
       renderMain();
     }
     ["jf-when", "jf-when-time", "jf-when-input"].forEach(function(id){ byId(id).addEventListener("change", whenEdited); });
-    byId("jf-when-minute").addEventListener("input", whenEdited);
     byId("jf-when-path").addEventListener("input", whenEdited);
     // the hash binds the WHOLE card (inputs, destination, caps), so a change to any of them drops it too (and repaints the button: on a scheduled job a box edit is Sign schedule)
     ["jf-inputs", "jf-dest", "jf-cap-money", "jf-cap-time"].forEach(function(id){ byId(id).addEventListener("input", function(){ if(!sched) return; if(whenHash !== null) whenEdited(); else renderMain(); }); });
