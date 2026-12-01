@@ -67,6 +67,26 @@ export function measuredWords(measured) {
 }
 /** the unit a too-long / too-short red names (`chars` or `words`), in a person's words */
 const SHAPE_UNIT_WORDS = Object.freeze({ chars: 'characters', words: 'words' });
+/** how each compare op reads, as [when it holds, when it fails]: numbers and money, and dates and times (`is after`, `is before`). ONE table for the check row, the worker's brief and the red */
+const COMPARE_WORDS = Object.freeze({
+  '=': ['equals', 'does not equal'], '!=': ['differs from', 'is the same as'], '<': ['is less than', 'is not less than'], '<=': ['is at most', 'is not at most'], '>': ['is more than', 'is not more than'], '>=': ['is at least', 'is not at least'],
+});
+const COMPARE_WHEN_WORDS = Object.freeze({
+  ...COMPARE_WORDS, '<': ['is before', 'is not before'], '<=': ['is on or before', 'is not on or before'], '>': ['is after', 'is not after'], '>=': ['is on or after', 'is not on or after'],
+});
+/** @param {unknown} op @param {unknown} kind the kind of the compared fields @param {boolean} failed @returns {string} one compare op as words (an op this table does not know is printed as it came) */
+const compareWords = (op, kind, failed) => {
+  const t = /** @type {Record<string, string[]>} */ (kind === 'date' || kind === 'time' ? COMPARE_WHEN_WORDS : COMPARE_WORDS);
+  return Object.hasOwn(t, String(op)) ? t[String(op)][failed ? 1 : 0] : failed ? `does not satisfy "${op}" with` : String(op);
+};
+/** @param {unknown} name @returns {string} a field's name as a person says it: `end_km` is `end km` */
+const fieldWords = (name) => String(name).replace(/[_-]+/g, ' ');
+/** @param {unknown} list names or values @param {string} last `and` / `or` @param {(x: unknown) => string} [each] @returns {string} `a`, `a and b`, `a, b and c` (a string is kept as it came) */
+const listWords = (list, last, each = String) => {
+  if (!Array.isArray(list)) return each(list);
+  const xs = list.map(each);
+  return xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs[xs.length - 1]}`;
+};
 /** a close script that no longer hashes to what was signed (said by the run's start, and by the shell when it checks before a close runs) */
 const CLOSE_TAMPERED = "A close script's bytes no longer match its signed sha256 — it would run something other than what was approved";
 /** the words every claim-count check names its source with ("at least 2 claim(s) are listed under "in""), said once: the gap line and the card's signed check text read the same words */
@@ -985,6 +1005,7 @@ export const REFUSAL_WORDS = {
   'signing-stop/head': () => 'The checks before signing did not all pass, so nothing was signed.',
   'signing-stop/cost-note': (f) => ` (about ${f.spent} to reach here)`,
   // why a row of the check list is Not checked (src/checkblock.js REASON and the row builders): what the card, the Job tab and the Audit read from the row
+  'block-reason/relation-field-dropped': () => 'A field this check needs was dropped, so it is Not checked and you judge it at Accept.',
   'block-reason/left': () => 'You chose to leave it Not checked, so you judge it at Accept.',
   'block-reason/nothing-on-page': () => 'Your own words are on the line; the machine has no check for them, so you judge it at Accept.',
   'block-reason/no-rule': () => 'No rule can check this, so you judge it at Accept.',
@@ -1469,6 +1490,14 @@ export const REFUSAL_WORDS = {
   'shape-item/entries-under': (f) => `${f.at}: ${f.field} has ${f.n} entries, at least ${f.bound} are required`,
   'shape-item/too-many': (f) => `${f.at}: ${f.field} has too many entries to check (${f.n} against a limit of ${f.limit})`,
   ...Object.fromEntries(Object.entries(SHAPE_REASON_WORDS).map(([reason, words]) => [`shape-item/${reason}`, (/** @type {Facts} */ f) => `${f.at}: ${f.field} ${words}`])),
+  // the three relations between the fields of one item (bareguard 0.39 compare / requiredWhen / uniqueBy): the check row, as the person reads it, and the red as one sentence (src/shapewords.js reads the red, src/shaperows.js writes the row)
+  'shape-relation/compare': (f) => `${fieldWords(f.field)} ${compareWords(f.op, f.kind, false)} ${fieldWords(f.to)}`,
+  'shape-relation/required-when': (f) => `if ${fieldWords(f.trigger)} is ${listWords(f.values, 'or')}, ${fieldWords(f.target)} is given`,
+  'shape-relation/unique': (f) => `no two items share ${listWords(f.fields, 'and', fieldWords)}`,
+  'shape-item/compare-failed': (f) => `${f.at}: ${fieldWords(f.field)} ${compareWords(f.op, f.kind, true)} ${fieldWords(f.to)}`,
+  'shape-item/compare-unlike': (f) => (f.to === undefined ? `${f.at}: ${fieldWords(f.field)} is read in a different currency than the field it is compared with` : `${f.at}: ${fieldWords(f.field)} and ${fieldWords(f.to)} use different currencies`),
+  'shape-item/missing-when': (f) => `${f.at}: ${fieldWords(f.field)} is missing (${f.values === undefined ? `${fieldWords(f.trigger)} says it is needed` : `${fieldWords(f.trigger)} is ${listWords(f.values, 'or')}`})`,
+  'shape-item/duplicate-of': (f) => (f.fields === undefined ? `${f.at} has the same values as item ${f.first} in the fields that must differ` : `${f.at} has the same ${listWords(f.fields, 'and', fieldWords)} as item ${f.first}`),
   // a shape job's answer: a whole-field gap as a sentence (src/shapewords.js plainShapeGap); `field` is the answer field's name in quotes
   'shape-gap/missing': (f) => `${f.at}: ${f.file} has no ${f.field} list — give a list of items, one object per item`,
   'shape-gap/unreadable': (f) => `${f.at}: ${f.field} in ${f.file} could not be read`,
@@ -1753,6 +1782,7 @@ export const REFUSAL_WORDS = {
   'sheet-check/claim-is-box': (f) => `the claim name "${f.claim}" is the name of an answer box or of a step-file key, so the worker would confuse the box with its name; use another name (for example "ageDays", not "days")`,
 
   // the reds of a shape part's fields (src/shaperows.js shapeShapeReds)
+  'shape-field/relation-field-absent': (f) => `a relation names ${f.names}, which the shape does not hold`,
   'shape-field/name-twice': (f) => `the field name "${f.name}" is used twice`,
   'shape-field/fact-key': (f) => `"${f.name}" is a key of the fact results on this line, so it cannot name a shape field`,
   'shape-field/cite-needs': (f) => `items that are cited carry "${f.need}" as required text (the cite reads it)`,
@@ -2001,6 +2031,20 @@ export const REFUSAL_WORDS = {
   'shape-build/nested-object': () => 'a nested object field is not offered yet',
   'shape-build/kind-not-on-menu': (f) => `${f.kind} is not a field kind on the menu`,
   'shape-build/rule-has-field': (f) => `rule ${f.rule} already has a field`,
+  // a relation between fields (compare / requiredWhen / uniqueBy) that code refused: the plain reason, and the sentence the rule's own row says
+  'shape-build/relation-refused': (f) => `The check it asks for could not be built (${f.why}), so you judge it at Accept.`,
+  'shape-build/relation-not-object': () => 'a relation is not an object',
+  'shape-build/relation-no-rule': () => 'a relation names no rule of this line',
+  'shape-build/relation-kind': (f) => `${f.kind} is not a relation between fields that can be checked`,
+  'shape-build/relation-field': (f) => `${f.names} cannot be used as a field here`,
+  'shape-build/relation-self': (f) => `${f.field} is compared with itself`,
+  'shape-build/relation-op': (f) => `${f.op} is not a way to compare`,
+  'shape-build/relation-kinds': (f) => `${f.field} and ${f.to} are not both numbers, amounts of money, dates or times of one kind`,
+  'shape-build/relation-same-field': (f) => `${f.field} is both the field to give and the field that decides`,
+  'shape-build/relation-trigger': (f) => `${f.field} is a ${f.kind} field, not text or one of a list`,
+  'shape-build/relation-values': (f) => `a value to wait for is not in your rule or in the values of ${f.field}`,
+  'shape-build/relation-key-count': (f) => `a key needs 1 to ${f.max} different fields (${f.names})`,
+  'shape-build/relation-unsignable': (f) => `it cannot be signed: ${f.message}`,
   'shape-result/empty': (f) => `${f.at} is empty (it has no text)`,
   'shape-result/too-long': (f) => `${f.at} is too long (${f.n} ${f.unit}, ${f.limit})`,
   'shape-result/too-short': (f) => `${f.at} is too short (${f.n} ${f.unit}, at least ${f.min})`,

@@ -1,7 +1,8 @@
 // SHAPE JOBS (itemShape), docs/product/ITEM33-BUILD.md "Addendum 2026-11-18: shape jobs", clause 7 "Words": the plain sentence of a bareguard `itemShape` gap, so a red says what to fix and never a raw code.
 // bareguard's item reds read `#<i>:<path>:<reason>` (0-based item, dotted path, `name[j]` for a list entry; reasons `missing`, `wrong-type`, `not-one-of`, `bad-number|money|date|time|url`, `wrong-value`, `under`, `over`,
 // `too-short|too-long:chars|words:<n><|><bound>`, `unknown-field:<key>`, and a list's `not-a-list`, `unreadable`, `count-under|count-over:<n><|><bound>`, `too-many:<n>><cap>`, `duplicate`); an item with no field part is
-// `#<i>:item-not-object` or `#<i>:unreadable`. The whole-field gaps are `missing`, `unreadable`, `not-a-list`, `too-many`, `count-under`, `count-over`. A gap carries names, counts and bounds, never the worker's values, so
+// `#<i>:item-not-object` or `#<i>:unreadable`. The three relations of bareguard 0.39 add `#<i>:<field>:compare-failed:<op>:<to>`, `#<i>:<field>:compare-unlike[:<op>:<to>]`, `#<i>:<path>:missing-when:<trigger>` and `#<j>:duplicate-of:<i>:<k>` (the
+// FIRST holder `i`, the `k`-th `uniqueBy` of the check); their sentences need the signed part (the values a requiredWhen waits for, the fields of a key, the kind of the compared fields), so the readers pass it. The whole-field gaps are `missing`, `unreadable`, `not-a-list`, `too-many`, `count-under`, `count-over`. A gap carries names, counts and bounds, never the worker's values, so
 // neither does a sentence here. The item is shown 1-based ("item 2" for `#1`). A reason this table does not know falls back to its raw text: nothing is dropped.
 // Pure. `plainShapeGap` is called by src/rubricstep.js `plainStepGap`; `plainShapeItem` and `itemFieldOf` by src/rowresults.js. The sentences are the rows `shape-item/*` and `shape-gap/*` of src/refusalwords.js, which
 // also reads them back (`shapeItemOfPlain`) and words the measured value (`measuredWords`, `MEASURED_WORDS`): this file parses the red and picks the row.
@@ -12,6 +13,11 @@ export { shapeItemOfPlain, measuredWords, MEASURED_WORDS } from './refusalwords.
 /** one path as words: `tags[2]` is `tags, entry 3` (entries count from 1 for a person) @param {string} path @returns {string} */
 const pathWords = (path) => path.replace(/\[(\d+)\]/g, (_m, j) => `, entry ${Number(j) + 1}`);
 
+/** the signed relations of one kind in a shape part (none when no part is given) @param {any} part @param {string} kind @returns {any[]} */
+const relationsOf = (part, kind) => (Array.isArray(part?.relations) ? part.relations.filter((/** @type {any} */ x) => x !== null && typeof x === 'object' && x.kind === kind) : []);
+/** the kind of a signed field of the part, or undefined @param {any} part @param {string} name @returns {string|undefined} */
+const fieldKindOf = (part, name) => (Array.isArray(part?.fields) ? part.fields.find((/** @type {any} */ x) => x !== null && typeof x === 'object' && x.name === name)?.spec?.kind : undefined);
+
 /**
  * Split one item red into its item (0-based), its field path (null when the red is about the item as a whole) and its reason. Null when the text is not an item red.
  * @param {unknown} item @returns {{i: number, path: string|null, reason: string}|null}
@@ -21,7 +27,7 @@ export function parseShapeItem(item) {
   if (!m) return null;
   const rest = m[2];
   const i = Number(m[1]);
-  if (rest === 'item-not-object' || rest === 'unreadable' || rest.startsWith('unknown-field:')) return { i, path: null, reason: rest };
+  if (rest === 'item-not-object' || rest === 'unreadable' || rest.startsWith('unknown-field:') || rest.startsWith('duplicate-of:')) return { i, path: null, reason: rest };
   const at = rest.indexOf(':');
   return at < 0 ? { i, path: null, reason: rest } : { i, path: rest.slice(0, at), reason: rest.slice(at + 1) };
 }
@@ -34,9 +40,9 @@ export function itemFieldOf(item) {
 
 /**
  * One item red as a plain sentence: `item 2: "summary" is too long (201 characters, at most 200)`.
- * @param {unknown} item `#<i>:<path>:<reason>` @returns {string}
+ * @param {unknown} item `#<i>:<path>:<reason>` @param {any} [part] the signed shape part: a relation's red names fields and values only it holds (without it the sentence says what the red alone says) @returns {string}
  */
-export function plainShapeItem(item) {
+export function plainShapeItem(item, part = null) {
   const p = parseShapeItem(item);
   if (p === null) return String(item);
   const at = `item ${p.i + 1}`;
@@ -45,7 +51,21 @@ export function plainShapeItem(item) {
     if (r === 'item-not-object') return refusalWords('shape-item', 'not-object', { at });
     if (r === 'unreadable') return refusalWords('shape-item', 'item-unreadable', { at });
     if (r.startsWith('unknown-field:')) return refusalWords('shape-item', 'unknown-field', { at, key: r.slice('unknown-field:'.length) });
+    const d = /^duplicate-of:(\d+):(\d+)$/.exec(r);
+    if (d) {
+      const key = relationsOf(part, 'uniqueBy')[Number(d[2])];
+      return refusalWords('shape-item', 'duplicate-of', { at, first: Number(d[1]) + 1, ...(key ? { fields: key.fields } : {}) });
+    }
     return `${at}: ${r}`;
+  }
+  const cmp = /^compare-failed:([^:]+):(.+)$/.exec(r);
+  if (cmp) return refusalWords('shape-item', 'compare-failed', { at, field: p.path, op: cmp[1], to: cmp[2], kind: fieldKindOf(part, p.path) });
+  const unlike = /^compare-unlike(?::([^:]+):(.+))?$/.exec(r);
+  if (unlike) return refusalWords('shape-item', 'compare-unlike', { at, field: p.path, ...(unlike[2] === undefined ? {} : { to: unlike[2] }) });
+  const when = /^missing-when:(.+)$/.exec(r);
+  if (when) {
+    const rel = relationsOf(part, 'requiredWhen').find((x) => x.target === p.path && x.field === when[1]);
+    return refusalWords('shape-item', 'missing-when', { at, field: p.path, trigger: when[1], ...(rel ? { values: rel.in } : {}) });
   }
   const field = `"${pathWords(p.path)}"`;
   const w = /^(too-short|too-long):(chars|words):(\d+)([<>])(\d+)$/.exec(r);
@@ -77,9 +97,9 @@ export function plainShapeItem(item) {
 /**
  * One bareguard `itemShape` gap as plain lines (one per item red, or one for a whole-field gap).
  * @param {{at: string, file: string, field?: string}} where `at` = `line N`, `file` = the step file's path, `field` = the answer field holding the items (default `results`)
- * @param {any} g the gap @returns {string}
+ * @param {any} g the gap @param {any} [part] the signed shape part (words of a relation's red) @returns {string}
  */
-export function plainShapeGap({ at, file, field = 'results' }, g) {
+export function plainShapeGap({ at, file, field = 'results' }, g, part = null) {
   const f = `"${field}"`;
   switch (g.kind) {
     case 'missing': return refusalWords('shape-gap', 'missing', { at, file, field: f });
@@ -90,7 +110,7 @@ export function plainShapeGap({ at, file, field = 'results' }, g) {
     case 'count-over': return refusalWords('shape-gap', 'count-over', { at, field: f, measured: g.measured, limit: g.limit });
     case 'item-shape': {
       const items = Array.isArray(g.items) ? g.items : [];
-      const lines = items.map((/** @type {unknown} */ it) => `${at}: ${plainShapeItem(it)}`);
+      const lines = items.map((/** @type {unknown} */ it) => `${at}: ${plainShapeItem(it, part)}`);
       const more = typeof g.itemsTotal === 'number' ? g.itemsTotal - items.length : 0;
       return [...lines, ...(more > 0 ? [refusalWords('shape-gap', 'more-problems', { at, more })] : [])].join('\n');
     }

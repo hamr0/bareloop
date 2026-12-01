@@ -28,6 +28,19 @@ export const UPPER_BOUNDS = Object.freeze(['max', 'maxChars', 'maxWords', 'maxEn
 /** the bounds that count characters, words or entries: whole numbers, 0 or more */
 export const COUNT_BOUNDS = Object.freeze(['minChars', 'maxChars', 'minWords', 'maxWords', 'minEntries', 'maxEntries']);
 
+/** bareguard's descriptor of the whole `itemShape` check: beside its fields it lists the two relations that sit on the check (`compare`, `uniqueBy`); the third, `requiredWhen`, sits on a field spec (`common`) @type {any} */
+const ITEM = /** @type {any} */ (rubricVocabulary).rules.itemShape.fields;
+/** the relations between the fields of ONE item, in the order bareguard 0.39 documents them (ruling #85). The AI only suggests one (src/shapelook.js); CODE guards and signs it (src/shapebuild.js). */
+export const RELATION_KINDS = Object.freeze([...(isRec(ITEM.compare) ? ['compare'] : []), ...(isRec(IS.common?.requiredWhen) ? ['requiredWhen'] : []), ...(isRec(ITEM.uniqueBy) ? ['uniqueBy'] : [])]);
+/** the ops a `compare` reads, as bareguard lists them */
+export const COMPARE_OPS = Object.freeze((ITEM.compare?.ops ?? []).map(String));
+/** the kinds both sides of a `compare` may be (the same kind on both sides) */
+export const COMPARE_KINDS = Object.freeze((ITEM.compare?.kinds ?? []).map(String));
+/** the most fields one `uniqueBy` key may hold */
+export const UNIQUE_MAX_FIELDS = Number(ITEM.uniqueBy?.maxFields);
+/** the kinds of the sibling field that a `requiredWhen` waits on */
+export const WHEN_TRIGGER_KINDS = Object.freeze((IS.common?.requiredWhen?.triggerKinds ?? []).map(String));
+
 /** the longest a field name may be (bareguard's `nameMaxLength`) */
 export const NAME_MAX_CHARS = Number(IS.nameMaxLength);
 /** a field name holds none of these (they separate the path in a red item: bareguard's `nameForbiddenChars`) */

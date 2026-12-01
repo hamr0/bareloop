@@ -30,12 +30,12 @@ function cellText(spec, v) {
 
 /**
  * One item red in the Result tab's words: `item 3: status is "done", not one of: in progress, closed, finished`.
- * @param {string} red `#<i>:<path>:<reason>` @param {Record<string, any>|null} field the signed field `{name, spec, rule?}` or null @param {unknown} value the worker's value @param {string} said the person's rule for the field
+ * @param {string} red `#<i>:<path>:<reason>` @param {Record<string, any>|null} field the signed field `{name, spec, rule?}` or null @param {unknown} value the worker's value @param {string} said the person's rule for the field @param {any} [part] the signed shape part (the words of a relation's red)
  * @returns {string}
  */
-export function shapeViewRed(red, field, value, said) {
+export function shapeViewRed(red, field, value, said, part = null) {
   const p = parseShapeItem(red);
-  if (p === null || p.path === null || field === null) return plainShapeItem(red);
+  if (p === null || p.path === null || field === null) return plainShapeItem(red, part);
   const at = `item ${p.i + 1}: ${field.name}`;
   const r = p.reason;
   const w = /^(too-short|too-long):(chars|words):(\d+)([<>])(\d+)$/.exec(r);
@@ -47,7 +47,7 @@ export function shapeViewRed(red, field, value, said) {
   if (r === 'not-one-of') return refusalWords('shape-result', 'not-one-of', { at, shown: typeof value === 'string' ? `"${clip(value)}"` : refusalWords('shape-result', 'not-a-word', {}), values: (Array.isArray(field.spec.values) ? field.spec.values : []).join(', ') });
   if (r === 'missing') return refusalWords('shape-result', 'missing', { at });
   if (r === 'wrong-value') return refusalWords('shape-result', 'wrong-value', { at, shown: typeof value === 'boolean' ? (value ? 'yes' : 'no') : refusalWords('shape-result', 'not-what-asked', {}), wanted: field.spec.equals === true ? 'yes' : 'no' });
-  return plainShapeItem(red).replace(/^item (\d+): "([^"]*)"/, (_m, n, f) => `item ${n}: ${f}`);
+  return plainShapeItem(red, part).replace(/^item (\d+): "([^"]*)"/, (_m, n, f) => `item ${n}: ${f}`);
 }
 
 /**
@@ -70,7 +70,7 @@ export function shapeResultModel({ part, results, reds = [], rules = [] }) {
     const title = first !== undefined && typeof val(first.name) === 'string' && String(val(first.name)).trim() !== '' ? ` · ${clip(String(val(first.name)).trim())}` : '';
     /** @type {Record<string, string>} */
     const why = {};
-    for (const x of mine) { const nm = itemFieldOf(x); const f = fields.find((y) => y.name === nm) ?? null; const e = shapeViewRed(x, f, f ? val(f.name) : undefined, f ? said(f) : ''); errors.push(e); if (f) why[f.name] = e.replace(`item ${i + 1}: ${f.name} `, ''); }
+    for (const x of mine) { const nm = itemFieldOf(x); const f = fields.find((y) => y.name === nm) ?? null; const e = shapeViewRed(x, f, f ? val(f.name) : undefined, f ? said(f) : '', part); errors.push(e); if (f) why[f.name] = e.replace(`item ${i + 1}: ${f.name} `, ''); }
     const cells = fields.map((f) => {
       const bad = whole || mine.some((x) => itemFieldOf(x) === f.name);
       return { mark: /** @type {'g'|'r'} */ (bad ? 'r' : 'g'), text: cellText(f.spec, val(f.name)), ...(why[f.name] !== undefined ? { why: why[f.name] } : {}) };
