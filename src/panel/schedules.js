@@ -28,7 +28,7 @@ import { createFileTrigger, queueOf, readSeen, recordDropped, recordRan } from '
 import { lookProblemOf, recordAnyway, recordTicketRan } from '../triggertickets.js';
 import { ticketLookOf } from '../ticketschedule.js';
 import { buildReuseSpec, startDestinationProblem, validateReuseCard } from './authorsession.js';
-import { refusalWords, SCHEDULE_WORDS, dateTimeWords, gaveUpDateWords, lateRefusalWords, nextInWords, nextSlotShort, nextTimeWords, retryNextWords, sameMonthAs, scheduledNextFor, scheduledWords, lookProblemWords, skippedWords } from '../refusalwords.js';
+import { refusalWords, endNothingChanged, endNothingSigned, SCHEDULE_WORDS, dateTimeWords, gaveUpDateWords, lateRefusalWords, nextInWords, nextSlotShort, nextTimeWords, retryNextWords, sameMonthAs, scheduledNextFor, scheduledWords, lookProblemWords, skippedWords } from '../refusalwords.js';
 
 /** a spawn error after the consuming row releases it at most this many times; then it stays consumed (bounded rows) */
 export const MAX_RELEASES = 3;
@@ -286,7 +286,7 @@ export function createScheduleDoor(deps) {
     const ip = parseInputs(card.inputs);
     // the ONE sign check (`triggerSignProblem`, shared with the New job card): a trigger this job is not offered (a file trigger on a repo or code job, I.3) is never signed, and a folder or file that cannot be watched is refused
     const first = ip.ok ? ip.inputs[0]?.value : '';
-    const problem = triggerSignProblem(trigger, { door: 'schedule-set', choices: scheduleChoicesOf({ spec: pre.spec, verdictType: pre.spec.verdictType, firstInput: first ?? '' }), firstInput: first ?? '' });
+    const problem = triggerSignProblem(trigger, { end: endNothingChanged, choices: scheduleChoicesOf({ spec: pre.spec, verdictType: pre.spec.verdictType, firstInput: first ?? '' }), firstInput: first ?? '' });
     if (problem !== null) return reply(400, { refused: 'bad-trigger', say: problem });
     const spec = buildReuseSpec(pre.spec, card, rows);
     spec.trigger = trigger;
@@ -661,7 +661,7 @@ export function createScheduleDoor(deps) {
       if (!tv.ok) return { ok: false, say: refusalWords('schedule-sign', 'bad-trigger', { say: tv.say }) };
       // the ONE sign check, as the existing card's clicks run it: offered for this Flow and Check type, not a repo, a folder or file that can be watched
       const problem = triggerSignProblem(tv.trigger, {
-        door: 'schedule-sign', choices: scheduleChoicesOf({ newCard: true, flowType: o.spec?.flowType, verdictType: o.spec?.verdictType }), firstInput: o.spec?.inputs?.[0]?.value ?? '',
+        end: endNothingSigned, choices: scheduleChoicesOf({ newCard: true, flowType: o.spec?.flowType, verdictType: o.spec?.verdictType }), firstInput: o.spec?.inputs?.[0]?.value ?? '',
       });
       if (problem !== null) return { ok: false, say: problem };
       if (readSchedule(job)) return { ok: false, say: refusalWords('schedule-sign', 'already-has-schedule', { job }) };

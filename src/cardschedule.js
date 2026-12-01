@@ -8,7 +8,7 @@ import { scheduleChoicesOf, triggerSignProblem } from './schedulechoices.js';
 import { clockTriggerOfTicks } from './triggerclock.js';
 import { ticketInputLabels, ticketLookOf } from './ticketschedule.js';
 import { parseTicketList } from './ticketshape.js';
-import { refusalWords, withoutNothingChanged } from './refusalwords.js';
+import { refusalWords, withoutNothingChanged, endNothingSpent } from './refusalwords.js';
 
 /**
  * @param {any} card the card as submitted (`card.schedule` = {kind:'ticks', days, hour, minute}, {kind:'every-minutes', minutes}, a file trigger {kind, folder|path}, {kind:'new-ticket'}, or absent / null / {kind: 'hand'})
@@ -50,7 +50,7 @@ export function cardScheduleOf(card, o) {
   if (!tv.ok) return no(refusalWords('card-schedule', 'trigger-red', { say: tv.say }));
   // the ONE sign check (`triggerSignProblem`, over the ONE list `scheduleChoicesOf`): a trigger this job is not offered, a file trigger on a repo, a folder or file that cannot be watched
   const problem = triggerSignProblem(tv.trigger, {
-    door: 'card-schedule', choices: scheduleChoicesOf({ newCard: true, flowType: o.flowType, verdictType: o.rubric === true ? 'soft-green' : 'green' }), firstInput: o.inputs[0]?.value ?? '',
+    end: endNothingSpent, choices: scheduleChoicesOf({ newCard: true, flowType: o.flowType, verdictType: o.rubric === true ? 'soft-green' : 'green' }), firstInput: o.inputs[0]?.value ?? '',
   });
   if (problem !== null) return no(problem);
   return { ok: true, trigger: tv.trigger };

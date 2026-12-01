@@ -70,19 +70,19 @@ export function allowsTrigger(choices, t) {
  * The ONE sign-time check of a trigger (ITEM33-BUILD 2026-12-01), run by the New job card's $0 check, by signing a schedule with the job and by the existing card's two clicks. A file
  * trigger on a job whose first Inputs line is a repo is refused (the backstop, in plain words); a trigger the job's choices do not offer is refused; a file trigger's folder or file must be
  * usable NOW (`checkTarget`, and a watched file's folder must exist). A ticket trigger is the ticket owner's (`ticketLookOf`). Pure reads, $0.
- * @param {unknown} trigger a validated trigger @param {{door: 'card-schedule'|'schedule-sign'|'schedule-set', choices: Choice[], firstInput?: string}} o
+ * @param {unknown} trigger a validated trigger @param {{end: (words: string) => string, choices: Choice[], firstInput?: string}} o
  * @returns {string|null} the plain words of the refusal, or null when it may be signed
  */
 export function triggerSignProblem(trigger, o) {
   if (isTicketTrigger(trigger)) return null;
-  if (isFileTrigger(trigger) && o.firstInput && looksLikeRepoSource(o.firstInput)) return refusalWords(o.door, 'repo-file-trigger', {});
-  if (!allowsTrigger(o.choices, trigger)) return refusalWords(o.door, 'file-trigger', {});
+  if (isFileTrigger(trigger) && o.firstInput && looksLikeRepoSource(o.firstInput)) return o.end(refusalWords('trigger-sign', 'repo-file-trigger', {}));
+  if (!allowsTrigger(o.choices, trigger)) return o.end(refusalWords('trigger-sign', 'file-trigger', {}));
   if (!isFileTrigger(trigger)) return null;
   try {
     checkTarget(trigger.kind === 'new-file' ? 'new' : 'updated', trigger.kind === 'new-file' ? trigger.folder : trigger.path);
     if (trigger.kind === 'file-updated' && !existsSync(dirname(trigger.path))) throw new Error(refusalWords('schedule-set', 'folder-missing', { path: trigger.path }));
   } catch (e) {
-    return refusalWords(o.door, 'trigger-unusable', { message: /** @type {Error} */ (e).message });
+    return o.end(refusalWords('trigger-sign', 'trigger-unusable', { message: /** @type {Error} */ (e).message.replace(/\.$/, '') + '.' }));
   }
   return null;
 }

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scheduleChoicesOf, triggerSignProblem } from '../src/schedulechoices.js';
+import { endNothingSpent, endNothingSigned, endNothingChanged } from '../src/refusalwords.js';
 import { validateTrigger } from '../src/trigger.js';
 import { validateJob } from '../src/job.js';
 import { specOf } from './trigger-world.mjs';
@@ -25,7 +26,8 @@ test('triggerSignProblem: a clock trigger passes, a ticket is the ticket owner\'
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const notes = join(dir, 'n.txt');
   writeFileSync(notes, 'x\n');
-  const ask = (trigger, choices, firstInput = notes, door = 'card-schedule') => triggerSignProblem(trigger, { door, choices, firstInput });
+  const ends = { 'card-schedule': endNothingSpent, 'schedule-sign': endNothingSigned, 'schedule-set': endNothingChanged };
+  const ask = (trigger, choices, firstInput = notes, door = 'card-schedule') => triggerSignProblem(trigger, { end: ends[door], choices, firstInput });
   assert.equal(ask({ kind: 'daily', hour: 9, minute: 0 }, detPlain), null);
   assert.equal(ask({ kind: 'days', days: ['mon', 'fri'], hour: 9, minute: 0 }, detPlain), null);
   assert.equal(ask({ kind: 'every-minutes', minutes: 60 }, detPlain), null);
@@ -48,7 +50,7 @@ test('guard: ONE sign check - only triggerSignProblem asks allowsTrigger or chec
   assert.deepEqual(filesWith(/\btriggerSignProblem\(/), ['cardschedule.js', 'panel/schedules.js', 'schedulechoices.js']);
   const sched = codeLines(join(SRC, 'panel/schedules.js')).filter(([, l]) => /\btriggerSignProblem\(/.test(l));
   assert.equal(sched.length, 2, 'the existing card\'s two clicks (inspect) and signWithJob');
-  assert.deepEqual(codeLines(join(SRC, 'panel/schedules.js')).filter(([, l]) => /refusalWords\('schedule-set', 'repo-file-trigger'|refusalWords\('schedule-sign', 'file-trigger'/.test(l)), [], 'no copy of the refusal beside the owner');
+  assert.deepEqual(codeLines(join(SRC, 'panel/schedules.js')).filter(([, l]) => /refusalWords\('schedule-set', 'repo-file-trigger'|refusalWords\('schedule-sign', 'file-trigger'|refusalWords\('card-schedule', 'file-trigger'/.test(l)), [], 'no copy of the refusal beside the owner');
 });
 
 test('guard: ONE mapping owner of the ticked days - clockTriggerOfTicks is called only by the doors that take the page\'s ticks, and `ticks` is stored nowhere', () => {
