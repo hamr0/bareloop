@@ -2563,3 +2563,4 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 - Left as is (hamr 2026-11-27): a check-only first pass labelled "fix · 0 calls" (its fold says the opening close ran before any model call).
 - [ ] New job card Schedule row: see "NEXT BRANCH, FIRST: one schedule list" in the Next-release list above (hamr 2026-11-30).
 - [ ] Schedule "When a new email / chat message arrives" (hamr idea 2026-12-01): needs a watcher per source (likely MCP, like tickets), its own spec and POC; not on the menu until built.
+- [ ] Schedule "When a new PR arrives" (hamr 2026-12-01): today the new-ticket watcher reads issue lists only (src/ticketshape.js ticketListsOf); a pulls list runs by hand or on a clock. Needs its own spec; not on the menu until built.
