@@ -135,10 +135,12 @@ test('a rule left Not checked makes ONE shape call that names it; code builds th
   assert.ok(phases.some(([p]) => p === 'shape-built'));
 });
 
-test('a negating rule is never a candidate (it stays with the person): no shape call for "not a red-eye"', async () => {
-  let calls = 0;
-  await draftWith({ text: TXT, jobLines: [{ n: 1, text: 'List the flights', rule: 'not a red-eye', rules: ['not a red-eye'] }], shapeFn: async () => { calls += 1; return { state: 'ABSENT', shapes: [], reason: 'x', cause: 'x', raws: [], calls: [], budgetStop: null }; } });
-  assert.equal(calls, 0);
+test('a negating rule is a candidate marked relation-only (hamr 2026-12-01): the shape look is asked, and the rule still gets no field or bound of its own', async () => {
+  /** @type {any[]} */
+  const lefts = [];
+  const { seen } = await draftWith({ text: TXT, jobLines: [{ n: 1, text: 'List the flights', rule: 'not a red-eye', rules: ['not a red-eye'] }], shapeFn: async (/** @type {any} */ o) => { lefts.push(o.left); return { state: 'PRESENT', shapes: [{ line: 1, fields: [{ name: 'red_eye', kind: 'boolean', required: true, bounds: { equals: false }, fromRule: 1 }], extraFields: [] }], raws: [], calls: [], budgetStop: null }; } });
+  assert.deepEqual(lefts, [[{ line: 1, rules: [1] }]]);
+  assert.equal(seen.block.rows.find((/** @type {any} */ r) => r.kind === 'rule')?.state, 'not-checked');
 });
 
 test('soft fail: a shape look that did not complete says so as a phase, its spend stays booked, and the rules take the usual path (still Not checked)', async () => {

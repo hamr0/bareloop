@@ -249,9 +249,11 @@ export class CheckBlock {
    * @param {Row} r @returns {{name: string}|null}
    */
   takesShape(r) {
-    // a rule code marks as negating says what is NOT needed: it stays with the person (NEGATING_RE, the old ruling), never a shape field ("no nonstop" must not become nonstop = false)
-    if (this.repo !== null || r.kind !== 'rule' || this.isSheetLine(r.line) || NEGATING_RE.test(String(r.text))) return null;
+    if (this.repo !== null || r.kind !== 'rule' || this.isSheetLine(r.line)) return null;
     const rs = this.shapeBuilt?.built[r.line]?.rows.find((x) => x.rule === r.rule && x.text === r.text);
+    // a rule code marks as negating says what is NOT needed: it never takes a shape field of its own (NEGATING_RE, the old ruling: "no nonstop" must not become nonstop = false);
+    // only a kept relation between fields (compare / requiredWhen / uniqueBy) may carry it (hamr 2026-12-01)
+    if (NEGATING_RE.test(String(r.text))) return rs && rs.state === 'built' && this.shapeBuilt?.built[r.line]?.relations.some((x) => x.rule === r.rule) ? { name: '' } : null;
     // a rule the item count's floor carries ("at least N") has no field name: its row is still built, the `[default]` count row says it
     // (or a rule a relation between fields carries: compare / requiredWhen / uniqueBy, src/shapebuild.js)
     return rs && rs.state === 'built' && (typeof rs.name === 'string' || this.shapeBuilt?.built[r.line]?.itemCount?.rule === r.rule || this.shapeBuilt?.built[r.line]?.relations.some((x) => x.rule === r.rule)) ? { name: rs.name ?? '' } : null;
@@ -260,11 +262,12 @@ export class CheckBlock {
   /**
    * The rules that are still Not checked once every truth check, the person's answers and the pending asks are settled, and that may still take a shape field (not a sheet or repo job, not left or negating by the person's words):
    * the ONLY rules the shape look is asked about, and only when there is one. Call after `reconcile`.
-   * @returns {{line: number, rule: number}[]}
+   * A negating rule (NEGATING_RE) is asked too, marked `relationOnly`: the shape builder gives it no field or bound, only a relation between fields may carry it (the ONE reader of NEGATING_RE for this).
+   * @returns {{line: number, rule: number, relationOnly?: true}[]}
    */
   shapeCandidates() {
     if (this.repo !== null) return [];
-    return this.rows.filter((r) => r.kind === 'rule' && !r.left && (!r.can?.ok || r.truthRefused) && !r.can?.ask && !this.isSheetLine(r.line) && !NEGATING_RE.test(String(r.text))).map((r) => ({ line: r.line, rule: Number(r.rule) }));
+    return this.rows.filter((r) => r.kind === 'rule' && !r.left && (!r.can?.ok || r.truthRefused) && !r.can?.ask && !this.isSheetLine(r.line)).map((r) => ({ line: r.line, rule: Number(r.rule), ...(NEGATING_RE.test(String(r.text)) ? { relationOnly: /** @type {const} */ (true) } : {}) }));
   }
 
   /**

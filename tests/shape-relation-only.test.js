@@ -39,7 +39,7 @@ test('REAL live shape-map: the three rules end CHECKED as shape rows with the th
     { rule: 3, kind: 'requiredWhen', target: 'refund_amount', field: 'status', in: ['refunded'] },
   ]);
   const amount = part.fields.find((/** @type {any} */ x) => x.name === 'refund_amount');
-  assert.equal(amount.kind, 'text', 'a requiredWhen target needs presence only');
+  assert.equal(amount.spec.kind, 'text', 'a requiredWhen target needs presence only');
   // the signed step builds into a rubric bareguard accepts
   assert.doesNotThrow(() => createRubric(buildStepSpec(close.stages[0].params, { Orders: sha256Of(TEXT) })));
 });
@@ -75,5 +75,5 @@ test('money with no currency: as a requiredWhen target it signs as text presence
   assert.equal(rule(b, 2)?.state, 'not-checked', 'a compare keeps the kind rules');
   const part = b.closeView().stages.flatMap((/** @type {any} */ s) => s.params.parts ?? []).find((/** @type {any} */ p) => p.class === 'shape');
   assert.deepEqual(part.relations.map((/** @type {any} */ x) => x.kind), ['requiredWhen']);
-  assert.equal(part.fields.find((/** @type {any} */ x) => x.name === 'refund').kind, 'text');
+  assert.equal(part.fields.find((/** @type {any} */ x) => x.name === 'refund').spec.kind, 'text');
 });

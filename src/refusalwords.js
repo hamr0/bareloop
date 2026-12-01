@@ -2033,6 +2033,7 @@ export const REFUSAL_WORDS = {
   'shape-build/rule-has-field': (f) => `rule ${f.rule} already has a field`,
   // a relation between fields (compare / requiredWhen / uniqueBy) that code refused: the plain reason, and the sentence the rule's own row says
   'shape-build/relation-refused': (f) => `The check it asks for could not be built (${f.why}), so you judge it at Accept.`,
+  'shape-build/relation-only-rule': () => 'this rule says what is not wanted, so it can be checked only as a relation between fields, not as a field of its own',
   'shape-build/relation-not-object': () => 'a relation is not an object',
   'shape-build/relation-no-rule': () => 'a relation names no rule of this line',
   'shape-build/relation-kind': (f) => `${f.kind} is not a relation between fields that can be checked`,
