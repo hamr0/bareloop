@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  GRACE_MS, validateSchedule, due, nextSlot, armTrigger as arm, recordFire as fire,
+  GRACE_MS, validateSchedule, due, nextSlot, clockTriggerOfTicks, ticksOfTrigger, skipsWhenBusy, armTrigger as arm, recordFire as fire,
 } from '../src/triggerclock.js';
 import { readLedger } from '../src/triggerledger.js';
 import { track } from './tmp-track.mjs';
@@ -30,7 +30,7 @@ test('validateSchedule: three kinds, typed object, anything else refused by name
   assert.deepEqual(validateSchedule({ kind: 'weekdays', hour: 0, minute: 0 }), { kind: 'weekdays', hour: 0, minute: 0 });
   assert.deepEqual(validateSchedule({ kind: 'weekly', day: 'mon', hour: 23, minute: 59 }), { kind: 'weekly', day: 'mon', hour: 23, minute: 59 });
   const bad = [
-    ['*/5 * * * *', /schedule/], [null, /schedule/], [{ kind: 'hourly', hour: 1, minute: 0 }, /hour/], [{ kind: 'cron', hour: 1, minute: 0 }, /kind "cron"/],
+    ['*/5 * * * *', /schedule/], [null, /schedule/], [{ kind: 'hourly', hour: 1, minute: 0 }, /kind "hourly"/], [{ kind: 'cron', hour: 1, minute: 0 }, /kind "cron"/],
     [{ kind: 'daily', hour: 24, minute: 0 }, /hour/], [{ kind: 'daily', hour: 9, minute: 60 }, /minute/],
     [{ kind: 'daily', hour: 9.5, minute: 0 }, /hour/], [{ kind: 'daily', hour: '9', minute: 0 }, /hour/],
     [{ kind: 'weekly', hour: 9, minute: 0 }, /day/], [{ kind: 'weekly', day: 'monday', hour: 9, minute: 0 }, /day/],
@@ -195,51 +195,109 @@ test('a refused slot records nothing and stays due on every later tick (retry wh
   assert.equal(readFileSync(f, 'utf8'), before, 'due is a pure read');
 });
 
-// ---- one schedule list (ITEM33-BUILD addendum 2026-11-30e, R4): two new clock kinds, every-minutes {15|30} and hourly {minute} ----
-test('validateSchedule: every-minutes takes 15 or 30 only, hourly a minute 0-59, nothing else rides along', () => {
-  assert.deepEqual(validateSchedule({ kind: 'every-minutes', minutes: 15 }), { kind: 'every-minutes', minutes: 15 });
-  assert.deepEqual(validateSchedule({ kind: 'every-minutes', minutes: 30 }), { kind: 'every-minutes', minutes: 30 });
-  assert.deepEqual(validateSchedule({ kind: 'hourly', minute: 0 }), { kind: 'hourly', minute: 0 });
-  assert.deepEqual(validateSchedule({ kind: 'hourly', minute: 59 }), { kind: 'hourly', minute: 59 });
+// ---- one schedule list (ITEM33-BUILD addenda 2026-11-30e and 2026-12-01): every-minutes {15|30|60} and days {days, hour, minute}; no hourly kind ----
+test('validateSchedule: every-minutes takes 15, 30 or 60 only, nothing else rides along; hourly is gone', () => {
+  for (const minutes of [15, 30, 60]) assert.deepEqual(validateSchedule({ kind: 'every-minutes', minutes }), { kind: 'every-minutes', minutes });
   const bad = [
     [{ kind: 'every-minutes', minutes: 20 }, /minutes/], [{ kind: 'every-minutes' }, /minutes/], [{ kind: 'every-minutes', minutes: '15' }, /minutes/],
-    [{ kind: 'every-minutes', minutes: 15, hour: 1 }, /hour/], [{ kind: 'hourly', minute: 60 }, /minute/], [{ kind: 'hourly', minute: -1 }, /minute/],
-    [{ kind: 'hourly', minute: 1.5 }, /minute/], [{ kind: 'hourly' }, /minute/], [{ kind: 'hourly', minute: 5, day: 'mon' }, /day/],
+    [{ kind: 'every-minutes', minutes: 45 }, /minutes/], [{ kind: 'every-minutes', minutes: 15, hour: 1 }, /hour/],
+    [{ kind: 'hourly', minute: 5 }, /kind "hourly"/],
   ];
   for (const [b, re] of bad) assert.throws(() => validateSchedule(b), re, JSON.stringify(b));
 });
 
-test('every 15 minutes fires at :00 :15 :30 :45 and every 30 at :00 :30 (local time); the next slot is strictly after', () => {
+test('every 15 minutes fires at :00 :15 :30 :45, every 30 at :00 :30, every 60 on the hour (local time); the next slot is strictly after', () => {
   const m15 = { kind: 'every-minutes', minutes: 15 };
   const m30 = { kind: 'every-minutes', minutes: 30 };
+  const m60 = { kind: 'every-minutes', minutes: 60 };
   assert.equal(nextSlot(m15, at(2026, 10, 12, 10, 0)), at(2026, 10, 12, 10, 15));
   assert.equal(nextSlot(m15, at(2026, 10, 12, 10, 14, 59)), at(2026, 10, 12, 10, 15));
   assert.equal(nextSlot(m15, at(2026, 10, 12, 23, 50)), at(2026, 10, 13, 0, 0));
   assert.equal(nextSlot(m30, at(2026, 10, 12, 10, 1)), at(2026, 10, 12, 10, 30));
   assert.equal(nextSlot(m30, at(2026, 10, 12, 10, 30)), at(2026, 10, 12, 11, 0));
+  assert.equal(nextSlot(m60, at(2026, 10, 12, 10, 0)), at(2026, 10, 12, 11, 0));
+  assert.equal(nextSlot(m60, at(2026, 10, 12, 10, 59, 59)), at(2026, 10, 12, 11, 0));
+  assert.equal(nextSlot(m60, at(2026, 10, 12, 23, 20)), at(2026, 10, 13, 0, 0));
   const armed = [{ id: 'a', kind: 'armed', at: at(2026, 10, 12, 10, 1) }];
   assert.equal(due(m15, armed, at(2026, 10, 12, 10, 14)).fire, false);
   const d = due(m15, armed, at(2026, 10, 12, 10, 15));
   assert.deepEqual([d.fire, d.catchUp, d.slot], [true, false, at(2026, 10, 12, 10, 15)]);
+  const h = due(m60, armed, at(2026, 10, 12, 11, 0));
+  assert.deepEqual([h.fire, h.catchUp, h.slot], [true, false, at(2026, 10, 12, 11, 0)]);
 });
 
-test('hourly fires at :MM of every hour; minute 0 is the top of the hour', () => {
-  const h15 = { kind: 'hourly', minute: 15 };
-  assert.equal(nextSlot(h15, at(2026, 10, 12, 10, 14)), at(2026, 10, 12, 10, 15));
-  assert.equal(nextSlot(h15, at(2026, 10, 12, 10, 15)), at(2026, 10, 12, 11, 15));
-  assert.equal(nextSlot(h15, at(2026, 10, 12, 23, 20)), at(2026, 10, 13, 0, 15));
-  assert.equal(nextSlot({ kind: 'hourly', minute: 0 }, at(2026, 10, 12, 10, 0)), at(2026, 10, 12, 11, 0));
-  assert.equal(nextSlot({ kind: 'hourly', minute: 59 }, at(2026, 10, 12, 10, 59)), at(2026, 10, 12, 11, 59));
-});
-
-test('slots missed while off collapse to ONE catch-up for the new kinds (the latest slot, marked)', () => {
+test('slots missed while off collapse to ONE catch-up for every-minutes (the latest slot, marked)', () => {
   const armed = [{ id: 'a', kind: 'armed', at: at(2026, 10, 12, 10, 1) }];
   const d = due({ kind: 'every-minutes', minutes: 15 }, armed, at(2026, 10, 12, 12, 1));
   assert.deepEqual([d.fire, d.catchUp, d.slot, d.missed], [true, true, at(2026, 10, 12, 12, 0), 8]);
-  const h = due({ kind: 'hourly', minute: 30 }, armed, at(2026, 10, 12, 15, 40));
-  assert.deepEqual([h.fire, h.catchUp, h.slot, h.missed], [true, true, at(2026, 10, 12, 15, 30), 6]);
+  const h = due({ kind: 'every-minutes', minutes: 60 }, armed, at(2026, 10, 12, 15, 40));
+  assert.deepEqual([h.fire, h.catchUp, h.slot, h.missed], [true, true, at(2026, 10, 12, 15, 0), 5]);
   const f = dir() + '/ledger.jsonl';
   armTrigger(f, at(2026, 10, 12, 10, 1));
   recordFire(f, d, at(2026, 10, 12, 12, 1));
   assert.equal(due({ kind: 'every-minutes', minutes: 15 }, readRows(f), at(2026, 10, 12, 12, 2)).fire, false, 'the old slots never fire later');
+});
+
+// ---- the ONE mapping owner: ticked days -> the stored kind ----
+test('clockTriggerOfTicks: all 7 = daily, Mon-Fri = weekdays, one = weekly, any other set = days (week order); none or junk refused', () => {
+  const all = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const t = (days) => clockTriggerOfTicks(days, 9, 5);
+  assert.deepEqual(t(all), { ok: true, trigger: { kind: 'daily', hour: 9, minute: 5 } });
+  assert.deepEqual(t([...all].reverse()), { ok: true, trigger: { kind: 'daily', hour: 9, minute: 5 } }, 'tick order never matters');
+  assert.deepEqual(t(['fri', 'mon', 'wed', 'thu', 'tue']), { ok: true, trigger: { kind: 'weekdays', hour: 9, minute: 5 } });
+  assert.deepEqual(t(['wed']), { ok: true, trigger: { kind: 'weekly', day: 'wed', hour: 9, minute: 5 } });
+  assert.deepEqual(t(['sun']), { ok: true, trigger: { kind: 'weekly', day: 'sun', hour: 9, minute: 5 } });
+  assert.deepEqual(t(['fri', 'wed', 'mon']), { ok: true, trigger: { kind: 'days', days: ['mon', 'wed', 'fri'], hour: 9, minute: 5 } });
+  assert.deepEqual(t(['sun', 'sat']), { ok: true, trigger: { kind: 'days', days: ['sat', 'sun'], hour: 9, minute: 5 } }, 'week order is Monday first');
+  assert.deepEqual(t(['mon', 'tue', 'wed', 'thu', 'fri', 'sat']), { ok: true, trigger: { kind: 'days', days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'], hour: 9, minute: 5 } });
+  assert.equal(t([]).ok, false);
+  assert.match(t([]).say, /day/i);
+  for (const bad of [['mon', 'mon'], ['funday'], 'mon', null, [1]]) assert.equal(t(bad).ok, false, JSON.stringify(bad));
+  assert.equal(clockTriggerOfTicks(['mon'], 24, 0).ok, false);
+  assert.equal(clockTriggerOfTicks(['mon'], 9, 60).ok, false);
+});
+
+test('ticksOfTrigger is the inverse: old kinds read back as their ticks, others as none', () => {
+  assert.deepEqual(ticksOfTrigger({ kind: 'daily', hour: 9, minute: 0 }), ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+  assert.deepEqual(ticksOfTrigger({ kind: 'weekdays', hour: 9, minute: 0 }), ['mon', 'tue', 'wed', 'thu', 'fri']);
+  assert.deepEqual(ticksOfTrigger({ kind: 'weekly', day: 'sun', hour: 9, minute: 0 }), ['sun']);
+  assert.deepEqual(ticksOfTrigger({ kind: 'days', days: ['mon', 'fri'], hour: 9, minute: 0 }), ['mon', 'fri']);
+  assert.equal(ticksOfTrigger({ kind: 'every-minutes', minutes: 15 }), null);
+  assert.equal(ticksOfTrigger(null), null);
+  // the round trip lands on the same stored trigger for every old kind
+  for (const t of [{ kind: 'daily', hour: 1, minute: 2 }, { kind: 'weekdays', hour: 1, minute: 2 }, { kind: 'weekly', day: 'sat', hour: 1, minute: 2 }, { kind: 'days', days: ['tue', 'thu'], hour: 1, minute: 2 }]) {
+    assert.deepEqual(clockTriggerOfTicks(ticksOfTrigger(t), t.hour, t.minute), { ok: true, trigger: t }, t.kind);
+  }
+});
+
+test('validateSchedule: days is validated; one that equals daily, weekdays or weekly (the owner decides) is refused', () => {
+  assert.deepEqual(validateSchedule({ kind: 'days', days: ['mon', 'wed', 'fri'], hour: 9, minute: 0 }), { kind: 'days', days: ['mon', 'wed', 'fri'], hour: 9, minute: 0 });
+  const bad = [
+    [{ kind: 'days', days: ['mon'], hour: 9, minute: 0 }, /weekly/], [{ kind: 'days', days: ['mon', 'tue', 'wed', 'thu', 'fri'], hour: 9, minute: 0 }, /weekdays/],
+    [{ kind: 'days', days: ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], hour: 9, minute: 0 }, /daily/], [{ kind: 'days', days: ['wed', 'mon'], hour: 9, minute: 0 }, /week order/],
+    [{ kind: 'days', days: ['mon', 'mon', 'fri'], hour: 9, minute: 0 }, /day/], [{ kind: 'days', days: ['mon', 'xxx'], hour: 9, minute: 0 }, /day/],
+    [{ kind: 'days', hour: 9, minute: 0 }, /days/], [{ kind: 'days', days: 'mon,fri', hour: 9, minute: 0 }, /days/], [{ kind: 'days', days: ['mon', 'fri'], hour: 24, minute: 0 }, /hour/],
+    [{ kind: 'days', days: ['mon', 'fri'], hour: 9, minute: 0, day: 'mon' }, /day/], [{ kind: 'ticks', days: ['mon', 'fri'], hour: 9, minute: 0 }, /kind "ticks"/],
+  ];
+  for (const [b, re] of bad) assert.throws(() => validateSchedule(b), re, JSON.stringify(b));
+});
+
+test('days: the next slot lands on a ticked day, including across a week wrap', () => {
+  const mwf = { kind: 'days', days: ['mon', 'wed', 'fri'], hour: 9, minute: 30 };
+  // 2026-10-12 is a Monday
+  assert.equal(nextSlot(mwf, at(2026, 10, 12, 8, 0)), at(2026, 10, 12, 9, 30));
+  assert.equal(nextSlot(mwf, at(2026, 10, 12, 9, 30)), at(2026, 10, 14, 9, 30), 'Monday 09:30 is past: Wednesday');
+  assert.equal(nextSlot(mwf, at(2026, 10, 14, 10, 0)), at(2026, 10, 16, 9, 30));
+  assert.equal(nextSlot(mwf, at(2026, 10, 16, 10, 0)), at(2026, 10, 19, 9, 30), 'Friday after the slot wraps to next Monday');
+  const weekend = { kind: 'days', days: ['sat', 'sun'], hour: 7, minute: 0 };
+  assert.equal(nextSlot(weekend, at(2026, 10, 18, 8, 0)), at(2026, 10, 24, 7, 0), 'Sunday after the slot wraps to the next Saturday');
+  const armed = [{ id: 'a', kind: 'armed', at: at(2026, 10, 12, 10, 0) }];
+  assert.equal(due(mwf, armed, at(2026, 10, 13, 12, 0)).fire, false, 'Tuesday is not ticked');
+  const d = due(mwf, armed, at(2026, 10, 16, 9, 31));
+  assert.deepEqual([d.fire, d.slot, d.missed], [true, at(2026, 10, 16, 9, 30), 2], 'Wednesday and Friday were missed: ONE catch-up');
+});
+
+test('R5 owner: only every-minutes skips a busy slot', () => {
+  for (const t of [{ kind: 'daily' }, { kind: 'weekdays' }, { kind: 'weekly' }, { kind: 'days' }, { kind: 'new-file' }]) assert.equal(skipsWhenBusy(t), false, t.kind);
+  assert.equal(skipsWhenBusy({ kind: 'every-minutes' }), true);
 });

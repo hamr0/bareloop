@@ -199,7 +199,7 @@ export function createAuthorRoutes(opts) {
     if (ticketProblem !== null) return Promise.resolve({ ok: /** @type {false} */ (false), status: 400, error: ticketProblem, box: BOX.inputs });
     // piece 9 (R7): the card's Schedule row, decided at $0 before any session exists. A scheduled fire is a headless start with no Schedule row, so it never reaches this.
     const sch = o.headless ? { ok: /** @type {const} */ (true), trigger: null } : cardScheduleOf(card, {
-      flowType: flow.flowType, pick: flow.pick, inputs, hasSchedule: (job) => { try { return !!opts.schedules?.readSchedule(job); } catch { return false; } },
+      flowType: flow.flowType, pick: flow.pick, inputs, rubric, hasSchedule: (job) => { try { return !!opts.schedules?.readSchedule(job); } catch { return false; } },
     });
     if (!sch.ok) return Promise.resolve({ ok: /** @type {false} */ (false), status: 400, error: sch.error, box: null });
     /** @typedef {{ok: true, session: ReturnType<typeof createSession>}|{ok: false, status: number, error: string, box: import('./refusal.js').RefusalBox|null}} StartResult */

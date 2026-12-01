@@ -1,16 +1,19 @@
 // MCP + tickets piece 9 (ITEM33-BUILD R7, port of fwd's `cardSchedule`, src/panel/authortrigger.js@v0.29.0): the $0 check of the New job card's Schedule row, before any session exists.
-// The row's pick becomes the typed trigger the job is signed with (`spec.trigger`): "Every day at HH:MM" is the card's own data, "When a new ticket arrives" is filled from the card's
-// Inputs (exactly one issues-list line) and the pick's tools, the same `ticketLookOf` the sign-time check and the scheduler's look read. By hand = no schedule at all: the key stays absent,
+// The row's pick becomes the typed trigger the job is signed with (`spec.trigger`): the ticked days and the time are the card's own data (mapped to the stored kind by the ONE owner,
+// `clockTriggerOfTicks`), "When a new ticket arrives" is filled from the card's Inputs (exactly one issues-list line) and the pick's tools, the same `ticketLookOf` the sign-time check and the
+// scheduler's look read, and a file choice carries its folder or file (checked by `triggerSignProblem`, the one sign check the existing card's clicks and `signWithJob` run too; ITEM33-BUILD 2026-12-01). By hand = no schedule at all: the key stays absent,
 // so a job with no schedule hashes exactly as before. Pure; writes nothing.
 import { validateTrigger } from './trigger.js';
-import { scheduleChoicesOf, allowsTrigger } from './schedulechoices.js';
+import { scheduleChoicesOf, triggerSignProblem } from './schedulechoices.js';
+import { clockTriggerOfTicks } from './triggerclock.js';
 import { ticketInputLabels, ticketLookOf } from './ticketschedule.js';
 import { parseTicketList } from './ticketshape.js';
 import { refusalWords, withoutNothingChanged } from './refusalwords.js';
 
 /**
- * @param {any} card the card as submitted (`card.schedule` = {kind, hour?, minute?, day?} or absent / null / {kind: 'hand'})
- * @param {{ flowType: 'plain'|'mcp'|'tickets', pick: {server: string, tools: string[]}|null, inputs: Array<{label: string, value: string}>, hasSchedule?: (job: string) => boolean }} o
+ * @param {any} card the card as submitted (`card.schedule` = {kind:'ticks', days, hour, minute}, {kind:'every-minutes', minutes}, a file trigger {kind, folder|path}, {kind:'new-ticket'}, or absent / null / {kind: 'hand'})
+ * @param {{ flowType: 'plain'|'mcp'|'tickets', pick: {server: string, tools: string[]}|null, inputs: Array<{label: string, value: string}>, rubric?: boolean, hasSchedule?: (job: string) => boolean }} o
+ *   `rubric` = the card's Check type is Rubric (a rubric job on Plain files may start on a file)
  *   `hasSchedule(job)` = the job (by the card's name) already has a schedule file: the card does not overwrite it
  * @returns {{ok: true, trigger: import('./trigger.js').Trigger|null} | {ok: false, error: string}}
  */
@@ -37,9 +40,18 @@ export function cardScheduleOf(card, o) {
     if (labels.length !== 1) return no(refusalWords('card-schedule', 'one-ticket-list', {}));
     want = { kind: 'new-ticket', input: labels[0] };
   }
+  if (pick.kind === 'ticks') {
+    // the ticked days -> the stored kind (all 7 daily, Mon-Fri weekdays, one weekly, else days): the ONE owner
+    const made = clockTriggerOfTicks(pick.days, pick.hour, pick.minute);
+    if (!made.ok) return no(refusalWords('card-schedule', 'trigger-red', { say: made.say }));
+    want = made.trigger;
+  }
   const tv = validateTrigger(want);
   if (!tv.ok) return no(refusalWords('card-schedule', 'trigger-red', { say: tv.say }));
-  // the ONE list (`scheduleChoicesOf`): a trigger the New job card does not offer (the two file choices) is refused with the card's own words
-  if (!allowsTrigger(scheduleChoicesOf({ newCard: true, flowType: o.flowType }), tv.trigger)) return no(refusalWords('card-schedule', 'file-trigger', {}));
+  // the ONE sign check (`triggerSignProblem`, over the ONE list `scheduleChoicesOf`): a trigger this job is not offered, a file trigger on a repo, a folder or file that cannot be watched
+  const problem = triggerSignProblem(tv.trigger, {
+    door: 'card-schedule', choices: scheduleChoicesOf({ newCard: true, flowType: o.flowType, verdictType: o.rubric === true ? 'soft-green' : 'green' }), firstInput: o.inputs[0]?.value ?? '',
+  });
+  if (problem !== null) return no(problem);
   return { ok: true, trigger: tv.trigger };
 }

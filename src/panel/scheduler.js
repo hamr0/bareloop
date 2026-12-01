@@ -189,8 +189,8 @@ export function createScheduler(opts) {
           if (inflight.has(job) || door.paused(job)) continue;
           const d = due(trigger, readLedger(ledger).rows, nowMs);
           if (d.fire && skipsWhenBusy(trigger) && isBusy()) {
-            // R5 (ITEM33-BUILD 2026-11-30e): every-minutes / hourly SKIP a slot that arrives while the job's run is still going: the slot is consumed (never retried) and the
-            // `busy` row says so once; the next run waits for the next slot. daily / weekdays / weekly keep today's rule below (a busy slot stays due).
+            // R5 (ITEM33-BUILD 2026-12-01, amends 2026-11-30e): every-minutes alone SKIPS a slot that arrives while the job's run is still going: the slot is consumed (never retried) and the
+            // `busy` row says so once; the next run waits for the next slot. daily / weekdays / weekly / days keep today's rule below (a busy slot stays due).
             recordFire(ledger, d, nowMs, sig);
             pending.push(door.fire(job, { kind: 'clock', slot: /** @type {number} */ (d.slot), catchUp: d.catchUp, missed: d.missed }, { busy: true })
               .catch((e) => { door.tellOnce(job, sig, `fire|${/** @type {Error} */ (e).message}`, refusalWords('schedule-fire', 'could-not-start', { message: /** @type {Error} */ (e).message })); }));

@@ -22,6 +22,7 @@
 
 import { judgePick, keyValueOf, modelChoiceFor, ratesOfLine, rowsForHome } from '../providerrows.js';
 import { withoutNotSpent, refusalWords } from '../refusalwords.js';
+import { withTicks } from '../triggerclock.js';
 import {
   mkdirSync, existsSync, writeFileSync, readdirSync,
 } from 'node:fs';
@@ -312,7 +313,7 @@ export function cardFileFields(card) {
 export function cardFields(card) {
   /** @type {Record<string, any>} */
   const out = {};
-  for (const f of CARD_FIELDS) if (card?.[f] !== undefined) out[f] = card[f];
+  for (const f of CARD_FIELDS) if (card?.[f] !== undefined) out[f] = f === 'schedule' && card[f] && typeof card[f] === 'object' ? withTicks(card[f]) : card[f];
   return out;
 }
 

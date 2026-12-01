@@ -3,9 +3,10 @@
 // about the same job (the build doc's Unchecked item: sign with a schedule, Cancel, then set it again through the door). The REAL card routes, door, scheduler; fake MCP; injected clock.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { appendRow, readLedger } from '../src/triggerledger.js';
+import { readSeen } from '../src/triggerfiles.js';
 import { jobSpecHash } from '../src/job.js';
 import { cardWorld } from './schedule-card-world.mjs';
 import { DAILY } from './trigger-world.mjs';
@@ -122,7 +123,7 @@ test('signWithJob is the card\'s door only: a file trigger, a bad trigger and a 
   const sign = (over, trigger) => { const spec = { ...base, ...over, trigger }; return f.door.signWithJob({ spec, specHash: jobSpecHash(spec), trigger, inputsText: 'repo: /r' }); };
   const file = sign({ job: 'tk-file' }, { kind: 'new-file', folder: '/tmp' });
   assert.equal(file.ok, false);
-  assert.match(file.say, /A file trigger is set after the first good run\. Nothing was signed\.$/);
+  assert.equal(file.say, 'A job that works on a repo cannot start when a file arrives. Only a job on your own files can. Nothing was signed.', 'the repo backstop, in plain words, before any spend');
   assert.match(sign({ job: 'tk-bad' }, { kind: 'daily', hour: 30, minute: 0 }).say, / Nothing was signed\.$/);
   assert.match(sign({ job: 'Bad Name' }, { kind: 'daily', hour: 9, minute: 0 }).say, /no name a schedule can be kept under/);
   assert.equal(existsSync(path.join(f.dir('tk-file'), 'schedule.json')), false);
@@ -148,4 +149,60 @@ test('the check is cheap while a job waits: a tick asks the green gate from the 
   const before = readFileSync(path.join(f.dir('tk-cheap'), 'ledger.jsonl'), 'utf8');
   for (let i = 0; i < 50; i += 1) { f.now.add(500); await f.scheduler.tick(); }
   assert.equal(readFileSync(path.join(f.dir('tk-cheap'), 'ledger.jsonl'), 'utf8'), before, '50 ticks, not one row');
+});
+
+// ---- ITEM33-BUILD 2026-12-01: the New job card offers the file choices to a Rubric job on Plain files; signed WITH the job, the schedule waits OFF and the baseline is taken at the first green ----
+test('a file trigger signed WITH the job records its baseline when it turns on at the first green (what is in the folder then, never what arrived after)', async (t) => {
+  const f = await cardWorld(t);
+  const base = (await f.signCard(plainCard(f, { jobName: 'tk-fbase' }))).spec;
+  const inbox = path.join(f.w.base, 'inbox');
+  mkdirSync(inbox, { recursive: true });
+  writeFileSync(path.join(inbox, 'old.txt'), 'already here\n');
+  // a rubric job on plain files: its first input is a file, no repo
+  const spec = { ...base, job: 'tk-fbase', verdictType: 'soft-green', flowType: 'plain', inputs: [{ n: 1, label: 'notes', value: path.join(inbox, 'old.txt') }], trigger: { kind: 'new-file', folder: inbox } };
+  const hash = jobSpecHash(spec);
+  const signed = f.door.signWithJob({ spec, specHash: hash, trigger: spec.trigger, inputsText: `notes: ${path.join(inbox, 'old.txt')}` });
+  assert.equal(signed.ok, true, JSON.stringify(signed));
+  assert.deepEqual(kinds(f, 'tk-fbase'), ['signed', 'waiting'], 'signed OFF: no armed row');
+  assert.deepEqual(readSeen(f.door.ledgerOf('tk-fbase'), hash), [], 'nothing is looked at, nothing is recorded, while it waits');
+  writeFileSync(path.join(inbox, 'between.txt'), 'dropped before the first green\n');
+  // a rubric job turns on only at its HONOURED Accept: a green without one does not
+  f.run(spec, { runid: 'g1', outcome: 'green' });
+  await tickAll(f);
+  assert.equal(kinds(f, 'tk-fbase').includes('armed'), false, 'a rubric green waits for the Accept');
+  f.run(spec, { runid: 'g2', outcome: 'green', accepted: true });
+  await tickAll(f);
+  assert.equal(kinds(f, 'tk-fbase').filter((k) => k === 'armed').length, 1, 'armed at the first honoured green');
+  const seen = readSeen(f.door.ledgerOf('tk-fbase'), hash);
+  assert.deepEqual(seen.filter((r) => r.kind === 'baseline').map((r) => r.name).sort(), ['between.txt', 'old.txt'], 'the baseline is what is there AT the first green');
+  assert.equal(seen.some((r) => r.kind === 'arrived'), false, 'the baseline never runs');
+  assert.equal(kinds(f, 'tk-fbase').includes('fire'), false);
+  // only a file that arrives AFTER the turn-on queues
+  writeFileSync(path.join(inbox, 'fresh.txt'), 'new one\n');
+  for (let i = 0; i < 6; i += 1) { f.now.add(2000); await f.scheduler.tick(); }
+  await f.scheduler.settled();
+  const after = readSeen(f.door.ledgerOf('tk-fbase'), hash).filter((r) => r.kind === 'arrived').map((r) => r.name);
+  assert.deepEqual(after, ['fresh.txt'], 'old.txt and between.txt never run; fresh.txt does');
+});
+
+test('signWithJob: the file choices are signed only for a Rubric job on Plain files; a Deterministic job, a repo first input and a folder that is gone are refused in words and write nothing', async (t) => {
+  const f = await cardWorld(t);
+  const base = (await f.signCard(plainCard(f, { jobName: 'tk-fgate' }))).spec;
+  const inbox = path.join(f.w.base, 'inbox2');
+  mkdirSync(inbox, { recursive: true });
+  const notes = path.join(inbox, 'n.txt');
+  writeFileSync(notes, 'x\n');
+  const rubric = { ...base, verdictType: 'soft-green', flowType: 'plain', inputs: [{ n: 1, label: 'notes', value: notes }] };
+  const sign = (over, trigger) => { const spec = { ...rubric, ...over, trigger }; return f.door.signWithJob({ spec, specHash: jobSpecHash(spec), trigger, inputsText: 'notes: x' }); };
+  const det = sign({ job: 'tk-f1', verdictType: 'green' }, { kind: 'new-file', folder: inbox });
+  assert.match(det.say, /needs Check type Rubric and Flow Plain.* Nothing was signed\.$/);
+  assert.match(sign({ job: 'tk-f2', flowType: 'mcp' }, { kind: 'new-file', folder: inbox }).say, /needs Check type Rubric and Flow Plain/);
+  assert.match(sign({ job: 'tk-f3', inputs: [{ n: 1, label: 'repo', value: f.repo }] }, { kind: 'new-file', folder: inbox }).say, /^A job that works on a repo cannot start when a file arrives/);
+  const gone = sign({ job: 'tk-f4' }, { kind: 'new-file', folder: path.join(inbox, 'nope') });
+  assert.equal(gone.ok, false);
+  assert.match(gone.say, / Nothing was signed\.$/);
+  assert.match(sign({ job: 'tk-f5' }, { kind: 'file-updated', path: path.join(inbox, 'no', 'such', 'f.csv') }).say, / Nothing was signed\.$/, 'a watched file needs its folder');
+  for (const j of ['tk-f1', 'tk-f2', 'tk-f3', 'tk-f4', 'tk-f5']) assert.equal(existsSync(path.join(f.dir(j), 'schedule.json')), false, j);
+  assert.equal(sign({ job: 'tk-f6' }, { kind: 'file-updated', path: notes }).ok, true);
+  assert.equal(sign({ job: 'tk-f7' }, { kind: 'new-file', folder: inbox }).ok, true);
 });

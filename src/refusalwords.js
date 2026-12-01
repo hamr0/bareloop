@@ -46,8 +46,10 @@ const BROKEN_CONFIG = 'Your settings file (config.json) cannot be read. Fix or r
 const hasScheduleWords = (job) => `The job "${job}" already has a schedule. Change it with Cancel / modify schedule on one of its runs.`;
 /** the saved copy of a signed job no longer hashes to what was signed (said by the sign-time check and by a start) */
 const COPY_CHANGED = 'The saved copy of this job no longer matches what was signed. Sign the schedule again with the Sign schedule button.';
-/** what the New job card's Schedule row can sign (a clock or a ticket; a file trigger is set after the first good run) */
-const CARD_TRIGGERS = 'The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run.';
+/** what a job's Schedule choices do not offer it (ITEM33-BUILD 2026-12-01: a file trigger needs a Rubric job with a Plain Flow; a ticket trigger needs a Tickets flow) */
+const CARD_TRIGGERS = 'This job is not offered that way to start. Starting when a file arrives needs Check type Rubric and Flow Plain; starting on a new ticket needs the Tickets MCP flow.';
+/** the repo backstop: a file trigger on a job whose first Inputs line is a repo (said at the sign-time checks of both cards) */
+const REPO_FILE_TRIGGER = 'A job that works on a repo cannot start when a file arrives. Only a job on your own files can.';
 /** a monthly limit that cannot be read is never guessed @param {unknown} message the config error's own words @returns {string} */
 const monthlyConfigWords = (message) => `${message} \u2014 refusing rather than guess the monthly limit`;
 /** what one field's red says after the field, said for the reasons that name nothing more than the reason (shapewords' `plainShapeItem` writes them; {@link shapeItemOfPlain} reads them back) */
@@ -526,7 +528,12 @@ export const REFUSAL_WORDS = {
   'card-schedule/one-ticket-list': () => `When a new ticket arrives needs exactly one ticket list in Inputs. ${NOTHING_SPENT}`,
   'card-schedule/trigger-red': (f) => `${f.say}. ${NOTHING_SPENT}`,
   'card-schedule/file-trigger': () => `${CARD_TRIGGERS} ${NOTHING_SPENT}`,
+  'card-schedule/repo-file-trigger': () => `${REPO_FILE_TRIGGER} ${NOTHING_SPENT}`,
+  'card-schedule/trigger-unusable': (f) => `${f.message}. ${NOTHING_SPENT}`,
   'schedule-sign/file-trigger': () => endNothingSigned(CARD_TRIGGERS),
+  'schedule-sign/repo-file-trigger': () => endNothingSigned(REPO_FILE_TRIGGER),
+  'schedule-sign/trigger-unusable': (f) => endNothingSigned(`${f.message}.`),
+  'schedule-set/file-trigger': () => endNothingChanged(CARD_TRIGGERS),
   // the Schedule card's words (SCHEDULE_WORDS below.notGreen / .stale)
   'schedule-card/not-green': () => endNothingChanged('This job has not had a good run yet. Run it by hand and get it right first; then you can set when it runs. A rubric job also needs your Accept once.'),
   'schedule-card/stale': () => `What you were shown is not what is on the card now. ${NOTHING_SIGNED} Look again, then sign.`,
@@ -1375,7 +1382,7 @@ export const REFUSAL_WORDS = {
   'schedule-set/bad-trigger': (f) => endNothingChanged(`${f.say}.`),
   'schedule-set/bad-card': (f) => endNothingChanged(`${f.error}.`),
   'schedule-set/bad-destination': (f) => endNothingChanged(withoutNotSpent(String(f.problem))),
-  'schedule-set/repo-file-trigger': () => endNothingChanged('A job that works on a repo cannot start when a file arrives. Only a job on your own files can.'),
+  'schedule-set/repo-file-trigger': () => endNothingChanged(REPO_FILE_TRIGGER),
   'schedule-set/trigger-unusable': (f) => endNothingChanged(`${f.message}.`),
   'schedule-set/spec-not-valid': (f) => endNothingChanged(`The job this would sign is not valid (${joined(Array.isArray(f.reds) ? f.reds.map((/** @type {{code: string, path: string}} */ r) => `${r.code} at ${r.path}`) : f.reds, '; ')}).`),
   'schedule-set/spec-not-the-good-run': () => endNothingChanged('The job this would sign is not the one that had the good run.'),
@@ -2749,6 +2756,7 @@ export function atLeastMoney(n, complete) {
 const fileNameOf = (p) => p.replace(/\/+$/, '').split('/').pop() ?? '';
 const DAY_PLURAL = { mon: 'Mondays', tue: 'Tuesdays', wed: 'Wednesdays', thu: 'Thursdays', fri: 'Fridays', sat: 'Saturdays', sun: 'Sundays' };
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAYS_INDEX = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** @param {number} n */
@@ -2766,6 +2774,13 @@ function tilde(p, home) {
  * Every schedule button/word the page shows lives here, so a reword is ONE edit (hamr will reword on his walk).
  * The server sends this table with the run detail and the schedule card; the page reads every label from it.
  */
+/** why ticked days make no schedule (`clockTriggerOfTicks`, src/triggerclock.js) */
+export const SCHEDULE_DAYS_SAY = Object.freeze({
+  none: 'Tick at least one day',
+  bad: 'The days ticked are not days of the week',
+  time: 'The time must be a whole hour 0-23 and minute 0-59',
+});
+
 export const SCHEDULE_WORDS = Object.freeze({
   byHand: 'By hand',
   cancelSchedule: 'Cancel schedule',
@@ -2782,27 +2797,20 @@ export const SCHEDULE_WORDS = Object.freeze({
   nowPrefix: 'Now: ',
   scheduledLabel: 'SCHEDULE',
   nextLabel: 'NEXT',
-  // ITEM33-BUILD addendum 2026-11-30e (R1, R2): the ONE list of schedule choices, read by both cards. WHICH of these a job gets is `scheduleChoicesOf` (src/schedulechoices.js), never this table.
+  // ITEM33-BUILD addenda 2026-11-30e and 2026-12-01 (R1, R2): the ONE list of schedule choices, read by both cards. WHICH of these a job gets is `scheduleChoicesOf` (src/schedulechoices.js), never this table.
   choice: Object.freeze({
     hand: 'By hand',
     'every-15': 'Every 15 minutes',
     'every-30': 'Every 30 minutes',
-    hourly: 'Every hour',
-    daily: 'Every day',
-    weekdays: 'Every weekday',
-    'weekly-mon': 'Every Monday',
-    'weekly-tue': 'Every Tuesday',
-    'weekly-wed': 'Every Wednesday',
-    'weekly-thu': 'Every Thursday',
-    'weekly-fri': 'Every Friday',
-    'weekly-sat': 'Every Saturday',
-    'weekly-sun': 'Every Sunday',
+    'every-60': 'Every 60 minutes',
+    days: 'Every day ticked, at',
     'new-file': 'When a new file arrives in <folder>',
     'file-updated': 'When <file> is updated',
     'new-ticket': 'When a new ticket arrives in <input>',
   }),
-  // the minute box of "Every hour" (the minute past the hour the run starts at)
-  minuteBox: 'minute past the hour, 0 to 59',
+  // the day tick boxes of the "Every day ticked" choice, in week order (the page paints them from this list)
+  dayTicks: Object.freeze([['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']]),
+  timeBox: 'Time, HH:MM',
   // RULED 2026-10-15: the Needs-you pill of a schedule that gave up (hamr may reword)
   gaveUpPill: 'Check',
   // RULED 2026-10-15 (aligned with fwdloop M9 am7): the SCHEDULE row's second line when the last fire started nothing
@@ -2834,7 +2842,9 @@ export function scheduleCardFill(choicesByFlow) {
   const c = SCHEDULE_WORDS.card;
   return {
     __BARELOOP_SCHED_LABEL__: markup(c.label),
-    __BARELOOP_SCHED_MINUTE__: markup(SCHEDULE_WORDS.minuteBox),
+    // the day ticks and the time box label, from the table (`<` escaped so the JSON can never close the page's script)
+    __BARELOOP_SCHED_DAYS__: JSON.stringify(SCHEDULE_WORDS.dayTicks).replace(/</g, '\\u003c'),
+    __BARELOOP_SCHED_TIME__: markup(SCHEDULE_WORDS.timeBox),
     __BARELOOP_SCHED_HINT__: markup(c.hint),
     __BARELOOP_SCHED_HINT_RUBRIC__: markup(c.rubricHint),
     __BARELOOP_SCHED_HINT_TICKET__: markup(c.ticketHint),
@@ -2854,7 +2864,7 @@ export function scheduledWords(t, home) {
   if (t.kind === 'weekdays') return `Weekdays at ${hhmm(t)}`;
   if (t.kind === 'weekly') return `${DAY_PLURAL[/** @type {keyof typeof DAY_PLURAL} */ (t.day)] ?? t.day} at ${hhmm(t)}`;
   if (t.kind === 'every-minutes') return `Every ${t.minutes} minutes`;
-  if (t.kind === 'hourly') return `Every hour at :${two(t.minute)}`;
+  if (t.kind === 'days') return `Every ${t.days.map((/** @type {string} */ d) => DAY_SHORT[DAYS_INDEX[d]] ?? d).join(', ')} at ${hhmm(t)}`;
   if (t.kind === 'file-updated') return `When ${fileNameOf(t.path)} is updated`;
   if (t.kind === 'new-ticket') return `When a new ticket arrives in ${t.input}`;
   const folder = tilde(/** @type {{folder: string}} */ (t).folder, home);

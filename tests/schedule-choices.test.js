@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scheduleChoicesOf, allowsTrigger } from '../src/schedulechoices.js';
+import { scheduleChoicesOf, allowsTrigger, newCardChoices } from '../src/schedulechoices.js';
 import { validateTrigger } from '../src/trigger.js';
 import { SCHEDULE_WORDS } from '../src/refusalwords.js';
 import { jobSpecHash } from '../src/job.js';
@@ -13,29 +13,47 @@ import { fireWorld } from './trigger-world.mjs';
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
 const ids = (cs) => cs.map((c) => c.id);
-const CLOCK_IDS = ['every-15', 'every-30', 'hourly', 'daily', 'weekdays', 'weekly-mon', 'weekly-tue', 'weekly-wed', 'weekly-thu', 'weekly-fri', 'weekly-sat', 'weekly-sun'];
+const CLOCK_IDS = ['every-15', 'every-30', 'every-60', 'days'];
 const TICKET_SPEC = { flowType: 'tickets', mcp: { server: 'github', tools: ['list_issues'] }, inputs: [{ n: 1, label: 'issues', value: 'https://github.com/o/r/issues' }] };
 
-test('R2: By hand then Every 15 minutes, 30 minutes, hour, day, weekday, Monday..Sunday, with the words from the one table', () => {
+test('R2 (amended 2026-12-01): By hand, Every 15 / 30 / 60 minutes, the day ticks; the words come from the one table; no hourly, no weekday list', () => {
   const cs = scheduleChoicesOf({ newCard: true, flowType: 'plain' });
   assert.deepEqual(ids(cs), ['hand', ...CLOCK_IDS]);
-  assert.deepEqual(cs.map((c) => c.words), ['By hand', 'Every 15 minutes', 'Every 30 minutes', 'Every hour', 'Every day', 'Every weekday', 'Every Monday', 'Every Tuesday', 'Every Wednesday', 'Every Thursday', 'Every Friday', 'Every Saturday', 'Every Sunday']);
+  assert.deepEqual(cs.map((c) => c.words), ['By hand', 'Every 15 minutes', 'Every 30 minutes', 'Every 60 minutes', 'Every day ticked, at']);
   for (const c of cs) assert.equal(c.words, SCHEDULE_WORDS.choice[c.id]);
   assert.deepEqual(cs[0].trigger, null);
   assert.deepEqual(cs[1].trigger, { kind: 'every-minutes', minutes: 15 });
-  assert.deepEqual(cs[3], { id: 'hourly', words: 'Every hour', trigger: { kind: 'hourly' }, needs: 'minute' });
-  assert.deepEqual(cs.find((c) => c.id === 'weekly-fri').trigger, { kind: 'weekly', day: 'fri' });
-  assert.deepEqual(cs.map((c) => c.needs), [null, null, null, 'minute', 'time', 'time', ...Array(7).fill('time')]);
+  assert.deepEqual(cs[3].trigger, { kind: 'every-minutes', minutes: 60 });
+  assert.deepEqual(cs[4], { id: 'days', words: 'Every day ticked, at', trigger: { kind: 'ticks' }, needs: 'days', kinds: ['daily', 'weekdays', 'weekly', 'days'] });
+  assert.deepEqual(cs.map((c) => c.needs), [null, null, null, null, 'days']);
+  assert.deepEqual(SCHEDULE_WORDS.dayTicks.map((d) => d[0]), ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], 'the ticks row is in week order, from the table');
+  assert.equal('hourly' in SCHEDULE_WORDS.choice, false);
 });
 
-test('R3: the two file choices only for a non-repo rubric job, only on the existing-job card', () => {
+test('R3 (amended 2026-12-01): the two file choices for a rubric job: on the existing card when the first input is not a repo, on the New card by Check type = Rubric and Flow = Plain', () => {
   const rubric = { verdictType: 'soft-green', firstInput: '/tw/in/notes.txt' };
   assert.deepEqual(ids(scheduleChoicesOf({ ...rubric })), ['hand', ...CLOCK_IDS, 'new-file', 'file-updated']);
   const files = scheduleChoicesOf({ ...rubric }).filter((c) => c.needs === 'path');
   assert.deepEqual(files.map((c) => [c.id, c.field, c.trigger]), [['new-file', 'folder', { kind: 'new-file' }], ['file-updated', 'path', { kind: 'file-updated' }]]);
-  assert.deepEqual(ids(scheduleChoicesOf({ newCard: true, ...rubric })), ['hand', ...CLOCK_IDS], 'never on the New job card (a brand-new job\'s folder is not proven yet)');
   assert.deepEqual(ids(scheduleChoicesOf({ verdictType: 'green', firstInput: '/tw/in/notes.txt' })), ['hand', ...CLOCK_IDS], 'a code (repo) job');
   assert.deepEqual(ids(scheduleChoicesOf({ verdictType: 'soft-green', firstInput: fileURLToPath(new URL('..', import.meta.url)) })), ['hand', ...CLOCK_IDS], 'a rubric job whose first input is a repo folder');
+  // the New job card: no repo check in the page; the choices are by Flow and Check type
+  const nc = (flowType, verdictType) => ids(scheduleChoicesOf({ newCard: true, flowType, verdictType }));
+  assert.deepEqual(nc('plain', 'soft-green'), ['hand', ...CLOCK_IDS, 'new-file', 'file-updated'], 'Rubric + Plain');
+  assert.deepEqual(nc('plain', 'green'), ['hand', ...CLOCK_IDS], 'Deterministic: By hand, Every minutes, Every days only');
+  assert.deepEqual(nc('plain', undefined), ['hand', ...CLOCK_IDS]);
+  assert.deepEqual(nc('mcp', 'soft-green'), ['hand', ...CLOCK_IDS], 'an MCP flow gets no file choices');
+  assert.deepEqual(nc('tickets', 'soft-green'), ['hand', ...CLOCK_IDS, 'new-ticket'], 'Tickets: a new ticket and no file choices');
+  assert.deepEqual(nc('tickets', 'green'), ['hand', ...CLOCK_IDS, 'new-ticket']);
+});
+
+test('newCardChoices bakes the New card\'s lists per Flow and Check type (the page picks by its two selects)', () => {
+  const all = newCardChoices();
+  assert.deepEqual(Object.keys(all), ['plain', 'mcp', 'tickets']);
+  for (const f of Object.keys(all)) assert.deepEqual(Object.keys(all[f]), ['deterministic', 'rubric']);
+  assert.deepEqual(ids(all.plain.rubric), ids(scheduleChoicesOf({ newCard: true, flowType: 'plain', verdictType: 'soft-green' })));
+  assert.deepEqual(ids(all.plain.deterministic), ['hand', ...CLOCK_IDS]);
+  assert.equal(ids(all.tickets.deterministic).at(-1), 'new-ticket');
 });
 
 test('R3: a new ticket only for a Tickets MCP job with an issues-list input; on the New card by Flow, on the existing card by the signed input labels', () => {
@@ -53,7 +71,7 @@ test('R3: a new ticket only for a Tickets MCP job with an issues-list input; on 
 
 test('allowsTrigger: the sign check reads the same list', () => {
   const cs = scheduleChoicesOf({ verdictType: 'green', firstInput: '/x' });
-  for (const t of [{ kind: 'every-minutes', minutes: 30, }, { kind: 'hourly', minute: 5 }, { kind: 'daily', hour: 1, minute: 2 }, { kind: 'weekdays', hour: 1, minute: 2 }, { kind: 'weekly', day: 'sun', hour: 1, minute: 2 }]) assert.equal(allowsTrigger(cs, t), true, JSON.stringify(t));
+  for (const t of [{ kind: 'every-minutes', minutes: 30, }, { kind: 'every-minutes', minutes: 60 }, { kind: 'daily', hour: 1, minute: 2 }, { kind: 'weekdays', hour: 1, minute: 2 }, { kind: 'weekly', day: 'sun', hour: 1, minute: 2 }, { kind: 'days', days: ['mon', 'fri'], hour: 1, minute: 2 }]) assert.equal(allowsTrigger(cs, t), true, JSON.stringify(t));
   assert.equal(allowsTrigger(cs, { kind: 'new-file', folder: '/in' }), false);
   assert.equal(allowsTrigger(cs, { kind: 'file-updated', path: '/in/f' }), false);
   const rub = scheduleChoicesOf({ verdictType: 'soft-green', firstInput: '/tw/in/notes.txt' });
@@ -81,7 +99,7 @@ test('R4: the old kinds validate to the same shape and hash exactly as before (a
 
 test('R1 guard: no other site in src/ lists trigger kinds for a card', () => {
   const OWNERS = new Set(['trigger.js', 'triggerclock.js', 'schedulechoices.js']);
-  const KINDS = ['daily', 'weekdays', 'weekly', 'every-minutes', 'hourly', 'new-file', 'file-updated', 'new-ticket'];
+  const KINDS = ['daily', 'weekdays', 'weekly', 'days', 'ticks', 'every-minutes', 'new-file', 'file-updated', 'new-ticket'];
   const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
   const bad = [];
   for (const f of walk(SRC).filter((p) => /\.(js|html)$/.test(p))) {
@@ -94,7 +112,7 @@ test('R1 guard: no other site in src/ lists trigger kinds for a card', () => {
   assert.deepEqual(bad, [], 'a list of trigger kinds lives only in trigger.js / triggerclock.js / schedulechoices.js');
   const page = readFileSync(join(SRC, 'panel/index.html'), 'utf8');
   assert.doesNotMatch(page, /WHEN_KINDS/, 'the page lists nothing: it shows what the server returned');
-  assert.doesNotMatch(page, /<option value="(daily|weekdays|weekly|new-ticket)"/);
+  assert.doesNotMatch(page, /<option value="(daily|weekdays|weekly|days|new-ticket)"/);
   assert.equal('options' in SCHEDULE_WORDS, false, 'the old existing-card option list is gone');
   assert.equal('options' in SCHEDULE_WORDS.card, false, 'the old New-card option list is gone');
   assert.equal(typeof SCHEDULE_WORDS.choice, 'object', 'ONE list');
@@ -107,8 +125,22 @@ test('the existing-job card and the sign check read the one list: cardFor sends 
   assert.equal(card.choices.some((c) => c.id === 'new-file'), true, 'a non-repo rubric job');
   const prep = (when) => w.p.post('/api/author/schedule-prepare', { ...w.body, when });
   assert.equal((await prep({ kind: 'every-minutes', minutes: 30 })).status, 200);
-  assert.equal((await prep({ kind: 'hourly', minute: 5 })).status, 200);
+  assert.equal((await prep({ kind: 'every-minutes', minutes: 60 })).status, 200);
+  assert.equal((await prep({ kind: 'ticks', days: ['mon', 'wed'], hour: 9, minute: 0 })).status, 200, 'the ticks form is mapped by the one owner');
+  const noTicks = await prep({ kind: 'ticks', days: [], hour: 9, minute: 0 });
+  assert.equal(noTicks.status, 400);
+  assert.match(noTicks.body.say, /Tick at least one day/);
+  assert.equal((await prep({ kind: 'hourly', minute: 5 })).status, 400, 'hourly is gone');
+  assert.equal((await prep({ kind: 'days', days: ['mon', 'tue', 'wed', 'thu', 'fri'], hour: 9, minute: 0 })).status, 400, 'a hand-made days that is weekdays is refused');
   const bad = await prep({ kind: 'every-minutes', minutes: 20 });
   assert.equal(bad.status, 400);
   assert.equal(bad.body.refused, 'bad-trigger');
+});
+
+test('days and ticks: the old signed kinds still hash the same; `ticks` is page input only and can never be stored or signed', () => {
+  for (const t of [{ kind: 'ticks', days: ['mon', 'wed'], hour: 9, minute: 0 }, { kind: 'ticks' }]) assert.equal(validateTrigger(t).ok, false, JSON.stringify(t));
+  const v = validateTrigger({ kind: 'days', days: ['mon', 'wed'], hour: 9, minute: 0 });
+  assert.equal(v.ok, true);
+  assert.deepEqual(v.trigger, { kind: 'days', days: ['mon', 'wed'], hour: 9, minute: 0 });
+  assert.equal(allowsTrigger(scheduleChoicesOf({ newCard: true, flowType: 'plain' }), { kind: 'ticks' }), false, 'no choice lists ticks as a stored kind');
 });

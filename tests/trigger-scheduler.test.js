@@ -223,16 +223,30 @@ test('R5: every 15 minutes - a slot that arrives while the job\'s run is still g
   assert.equal(w.rows().filter((r) => r.kind === 'fire').length, 2);
 });
 
-test('R5: hourly skips a busy slot the same way', async () => {
-  const w = await world({ when: { kind: 'hourly', minute: 15 } });
+test('R5: every 60 minutes skips a busy slot the same way', async () => {
+  const w = await world({ when: { kind: 'every-minutes', minutes: 60 } });
   const s = createScheduler({ door: w.door, now: w.now, intervalMs: 0 });
-  w.now.set(T0 + 15 * 60_000 + 30_000);
+  w.now.set(T0 + 60 * 60_000 + 30_000);
   live(w);
   await sleep(50);
   await s.tick();
   assert.equal(w.rows().filter((r) => r.kind === 'busy').length, 1);
-  assert.equal(w.rows().filter((r) => r.id === `fire:${T0 + 15 * 60_000}`).length, 1, 'consumed');
+  assert.equal(w.rows().filter((r) => r.id === `fire:${T0 + 60 * 60_000}`).length, 1, 'consumed');
   assert.equal(w.spawnFn.spawns.length, 0);
+});
+
+test('R5 (2026-12-01): days keeps the stay-due rule like daily - a busy slot stays due (no fire row) and starts as soon as the run ends', async () => {
+  const w = await world({ when: { kind: 'days', days: ['wed', 'thu'], hour: 9, minute: 0 } });
+  const s = createScheduler({ door: w.door, now: w.now, intervalMs: 0 });
+  const c = live(w);
+  await sleep(50);
+  for (let i = 0; i < 5; i += 1) await s.tick();
+  assert.deepEqual(kinds(w), ['signed', 'armed', 'busy'], 'told once, consumed nothing');
+  c.kill('SIGKILL');
+  await sleep(100);
+  await s.tick();
+  assert.deepEqual(kinds(w), ['signed', 'armed', 'busy', 'fire', 'started']);
+  assert.equal(w.spawnFn.spawns.length, 1);
 });
 
 test('R5: daily keeps today\'s rule - a busy slot stays due (no fire row) and starts as soon as the run ends', async () => {
