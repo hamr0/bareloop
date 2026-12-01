@@ -6739,3 +6739,10 @@ Storage: ONE owner function maps the ticked days to the stored kind.
 R5 (skip when busy) now applies to `every-minutes` only. `daily`, `weekdays`, `weekly` and `days` keep the stay-due rule: a busy slot stays due and fires when the run ends. Missed slots still collapse to ONE catch-up for every kind.
 
 Later ideas, not built: "When a new email arrives" and "When a new chat message arrives". Each needs a watcher (likely through an MCP server, like tickets), its own spec and its own POC.
+
+Ruling added the same day (hamr, 2026-12-01): no splitting between the cards. This reverses Q1 ruling A of Addendum 2026-11-30e.
+- The New job card shows ALL the choices that fit the job from the start, including "a new file arrives in <folder>" and "<file> is updated".
+- The R3 job-type filter is the same on both cards: file choices only for a non-repo rubric job (on the New card: Check type = Rubric and the first Inputs line is not a repo); the ticket choice only for Flow = Tickets MCP. The list updates when Check type, Flow or Inputs change.
+- The schedule is signed with the job and stays off until the first green run (a rubric job: the honoured Accept), then it is armed. This is the existing "Schedule waiting for a green run" path.
+- The New card's `file-trigger` refusal (src/cardschedule.js) goes. The folder/file check the existing card's sign runs (checkTarget, folder exists, the repo-file-trigger refusal) runs at the New card's sign through the same owner, never a copy.
+- A file trigger armed at the first green records what is already there first (`armFor` in src/panel/schedules.js). That path must work for a schedule signed with the job, and it gets a test.
