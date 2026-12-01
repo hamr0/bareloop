@@ -179,6 +179,10 @@ const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seven
 
 /** the symbols a currency may be (src/facts.js); a code like "EUR" is a word read after the number, so it is a unit */
 const CURRENCY_SYMBOLS = ['$', '€', '£'];
+/** is this currency sign (as written) or unit (as whole words) written in `text`? The ONE test of "the input wrote it" (page money facts and shape money fields) @param {string} text @param {string} form @returns {boolean} */
+export const isWritten = (text, form) => (CURRENCY_SYMBOLS.includes(form) ? countExact(text, form) : countPhrase(text, form)) >= 1;
+/** does a currency sign come right after this label on any of the lines? (a sign the page writes there: such a label is read as money, never as a plain number) @param {string[]} lines @param {string} w @returns {boolean} */
+const signLed = (lines, w) => occs(lines, w).some(([l, i]) => /^\s*[$€£]/.test(l.slice(i + w.length)));
 
 /**
  * The page FORMS of a currency sign in `lines`: `glued` = right after a number ("29,99€"), `spaced` = after a number and one space ("29,99 €"),
@@ -418,12 +422,12 @@ export function applyPageRules(text, mapping, jobLines) {
         // a WORD listed in both boxes is one form, said once (a record of the double listing is kept, as R1L always said it)
         for (const w of new Set(plainCurrencies.filter((c) => plainUnits.includes(c)))) drop(f, w, 'r1l', w);
         const units = [...new Set([...moved, ...plainUnits, ...plainCurrencies, ...signUni])].filter((u) => {
-          if (CURRENCY_SYMBOLS.includes(u) ? countExact(text, u) >= 1 : countPhrase(text, u) >= 1) return true;
+          if (isWritten(text, u)) return true;
           drop(f, u, 'not-on-page');
           return false;
         });
         const curs = [...new Set(signCur)].filter((c) => {
-          if (countExact(text, c) >= 1) return true;
+          if (isWritten(text, c)) return true;
           drop(f, c, 'not-on-page');
           return false;
         });
@@ -528,6 +532,8 @@ export function applyPageRules(text, mapping, jobLines) {
       // a fact left with no label is dropped, unless U1 moved every label to a unit/currency form of a money fact (it then reads that form
       // alone); a money fact also needs a currency or a unit the page holds
       const forms = p.cur.length + p.uni.length;
+      // hamr 2026-12-01 (nothing is added): a money fact the page writes no sign or unit for, with a plain number after its label, is a NUMBER fact on that label
+      if (p.f.shape === 'money' && forms === 0 && p.kept.length > 0 && !p.kept.some((w) => signLed(lines, w))) { const asNumber = { ...p.f, shape: 'number' }; ties.set(asNumber, /** @type {{line: number, rule?: number}} */ (ties.get(p.f))); signed.push(make({ ...p, f: asNumber })); continue; }
       const ok = p.f.shape === 'money' ? forms > 0 && (p.kept.length > 0 || p.anchorless === true) : p.kept.length > 0;
       if (!ok) { drop(p.f, undefined, 'no-label'); continue; }
       signed.push(make(p));
