@@ -15,6 +15,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Fixed
 
+- **A number written with a unit or sign next to it is never read as a plain number, and a currency the person's own rule writes is never dropped (hamr 2026-12-01).** The page money fact that becomes a number fact needs its label's number plain: no sign right before it and no sign or word ("43 US dollars", "29,99 €") right after it; otherwise it stays Not checked as before (the sfo1 page "From 43 US dollars" went wrong in the first fix). A currency or unit the person's `~` rule writes stays on the money fact or shape money field even when the page or input lacks it, so the run goes red honestly.
+
 - **A money field or fact carries a sign or unit only when the input writes it (hamr 2026-12-01, "if it's a number it's used, if it's a number with a sign it is used, no invention or adding").** A shape money field whose currency or unit is not written on the input is signed as a number read from text, and a page money fact the page writes no sign or unit for (with no sign right after its label) is signed as a number fact on its label; nothing is ever added. Run mx515syg signed refund_amount as money `$` though the input said "Refund amount: 24.50", and the worker then wrote `$24.50`.
 
 - **The field a "if X, give Y" rule asks for is checked as present only (hamr 2026-12-01, "just shape, fix it").** It is signed as plain text with no limit and no read option, whatever kind the AI picked. Before, a refund amount the page writes as `24.50` was signed as money with a `$` sign, so the check failed until the worker wrote a `$` the page never had (run mx515syg). A field that also has its own `~` rule keeps that rule's check.

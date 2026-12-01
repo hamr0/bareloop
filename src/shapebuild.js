@@ -120,15 +120,15 @@ function lawOfWords(kind, out, text) {
 
 /**
  * hamr 2026-12-01 (nothing is added): a money field keeps a currency or unit only when the input writes it (the page money facts' own test, `isWritten`); with none left it is a NUMBER read from text. No `texts` = not known, left as it is.
- * @param {string} kind @param {Record<string, any>} bounds @param {Record<string, string>|null} texts @returns {{kind: string, bounds: Record<string, any>}}
+ * @param {string} kind @param {Record<string, any>} bounds @param {Record<string, string>|null} texts @param {string|null} ruleText the person's own rule text: a sign or unit it writes is kept even when the input has none @returns {{kind: string, bounds: Record<string, any>}}
  */
-function signsOnInput(kind, bounds, texts) {
+function signsOnInput(kind, bounds, texts, ruleText) {
   if (kind !== 'money' || texts === null) return { kind, bounds };
   const all = Object.values(texts).join('\n');
   const { currency, unit, decimal, ...rest } = bounds;
   const out = { ...rest };
   const keep = (/** @type {'currency'|'unit'} */ k, /** @type {unknown} */ v) => {
-    const kept = asList(v).filter((x) => isWritten(all, String(x)));
+    const kept = asList(v).filter((x) => isWritten(all, String(x)) || (ruleText !== null && isWritten(ruleText, String(x))));
     if (kept.length) out[k] = Array.isArray(v) ? kept : kept[0];
     return kept.length;
   };
@@ -285,7 +285,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
       const own = rule !== null;
       // R2: an AI-added field with none of its words in the job is Suggested (held out, off until Add); one with a word in the job is job-derived
       const derived = own || words(nm).some((w) => jobWords.has(w));
-      const { kind: fkind, bounds } = signsOnInput(f.kind, buildBounds({ kind: f.kind, bounds: f.bounds, required, ruleText, refuse: (what, why) => refuse(`${nm}.${what}`, why) }), texts);
+      const { kind: fkind, bounds } = signsOnInput(f.kind, buildBounds({ kind: f.kind, bounds: f.bounds, required, ruleText, refuse: (what, why) => refuse(`${nm}.${what}`, why) }), texts, ruleText);
       // a field picked for the person's own rule must carry a real bound from that rule, else it checks nothing and the rule stays Not checked
       if (own && !hasRealBound(bounds)) { refused.push({ helper: 'bound', why: refusalWords('shape-build', 'no-limit', { name: nm }) }); refusedFor.set(/** @type {number} */ (rule), NO_BOUND_WHY); continue; }
       // bareguard is the judge of the field: a combination it refuses (a currency word it has no sign for) is this field's refusal, told in plain words, and never the whole shape's
@@ -316,7 +316,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
         const vs = isRec(given) && Array.isArray(given.values) ? given.values : [];
         if (!(vs.length >= 1 && vs.every((/** @type {unknown} */ v) => typeof v === 'string' && boundGrounded('values', v, ruleText)))) { kind = 'text'; given = {}; }
       }
-      const built = signsOnInput(kind, buildBounds({ kind, bounds: given, required: false, ruleText, refuse: () => {} }), texts);
+      const built = signsOnInput(kind, buildBounds({ kind, bounds: given, required: false, ruleText, refuse: () => {} }), texts, ruleText);
       kind = built.kind;
       const bounds = built.bounds;
       const signs = () => createRubric({ schema: 1, goal: 'field', inputs: [], checkpoints: { field: { gating: false, checks: [{ id: 'f', rule: 'itemShape', field: 'results', fields: { [key]: { kind, ...bounds } } }] } } });
