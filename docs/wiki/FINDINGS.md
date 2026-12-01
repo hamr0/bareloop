@@ -16974,3 +16974,21 @@ Frozen design:
 - Code grounding (POC version, frozen): code keeps a new rule only if every field it names is a field of that item's shape, and for requiredWhen the trigger value appears in the person's rule words and in that field's oneOf values (clarification, same commit: when the trigger field is a oneOf; a text trigger field has no values to check, only the rule words). No word lists for ops or for "twice/once" — the op and the uniqueness come from the AI; that is what is measured.
 - Row-invalid (casualty, not evidence): provider error, cut-off answer, harness crash — rerun that job once; a second casualty stops the POC.
 - Cost: the harness stops itself at $0.50 total.
+
+### F413 RESULT (2026-12-01; live deepseek-flash, $0.0034, 3 calls) — FAIL
+
+- Frozen verdict: RIGHT 5/9 real rules, MISSING 4, WRONG 0, NEG clean 3/3. The bar was 0 WRONG and at least 7/9, so this is a FAIL. The bar was not re-tuned.
+- Source: `.claude/scratch/itemshape-rules-poc/results/results.md` and `results/{A,B,C}.json` (raw answer, refused list, scores). n=1 per rule, one attempt per job; small.
+- The AI proposed the expected relation for all 9 real rules (raw answers):
+  - A1: compare ship_date > order_date. A2: uniqueBy [order_id]. A3: requiredWhen target refund_amount, field status, in ["refunded"].
+  - B1: compare check_out > check_in. B2: uniqueBy [guest, room]. B3: requiredWhen target invoice_number, field payment, in ["invoice"].
+  - C1: compare sale_price < list_price. C2: uniqueBy [sku]. C3: requiredWhen target allergens, field category, in ["food"].
+- The 4 MISSING (A3, B3, C1, C3) were dropped by code, not by the AI. The existing field law refused a field the relation names, then `buildRelations` dropped the relation:
+  - A3: refund_amount refused with "no limit from your rule"; then "requiredWhen: a field is not in the shape (refund_amount, status)".
+  - B3: payment oneOf refused with "values [\"card\",\"invoice\",\"cash\"] is not in your rule for this field"; invoice_number refused with "no limit from your rule"; then "requiredWhen: a field is not in the shape (invoice_number, payment)".
+  - C1: list_price and sale_price refused with "no limit from your rule"; then "compare: a field is not in the shape (sale_price, list_price)".
+  - C3: category oneOf refused with the same "is not in your rule" text; allergens refused; then "requiredWhen: a field is not in the shape (allergens, category)".
+- The AI also proposed a relation on the NEG rule C4 ("prefer the newest products"): compare name >= name. Code dropped it only because "name" was not in the built shape ("compare: a field is not in the shape (name, name)"). No rule designed to catch it fired. So NEG 3/3 clean is partly luck, not proof the guard works.
+- Unrelated existing refusals seen: money fields without currency or unit ("amount: currency money needs at least one of currency or unit", same for price).
+- The 5 relations that signed were A1, A2, B1, B2 and C2, each with its fields already in the shape.
+- Open, hamr's call, not decided: a second, separately frozen round would need a design change to the field law. A field named by a kept relation would be admitted from the relation's own words (for example the "refund amount" target as optional, or a oneOf trigger's values grounded from the rule's trigger word). It would also need a code check that refuses a relation comparing a field with itself, or comparing a field that is not number, money, date or time.
