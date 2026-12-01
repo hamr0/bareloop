@@ -47,7 +47,7 @@ function fakeDom() {
 /** the page's When functions over a fake DOM, with `sched` as the card holds it */
 function whenOf(sched) {
   const dom = fakeDom();
-  const f = new Function('document', 'sched', `function byId(id){ return document.getElementById(id); }\n${fnSrc('whenChoice')}\n${fnSrc('choiceOfTrigger')}\n${fnSrc('whenTriggerFromBoxes')}\n${fnSrc('whenCanon')}\n${fnSrc('whenShowSubs')}\n${fnSrc('paintWhen')}\nreturn {whenTriggerFromBoxes: whenTriggerFromBoxes, whenCanon: whenCanon, whenShowSubs: whenShowSubs, paintWhen: paintWhen};`)(dom.document, sched);
+  const f = new Function('document', 'sched', `var SCHED_DAYS = [["mon","Mon"],["tue","Tue"],["wed","Wed"],["thu","Thu"],["fri","Fri"],["sat","Sat"],["sun","Sun"]];\n${fnSrc('ticksRead')}\n${fnSrc('ticksWrite')}\n${fnSrc('ticksDisable')}\nfunction byId(id){ return document.getElementById(id); }\n${fnSrc('whenChoice')}\n${fnSrc('choiceOfTrigger')}\n${fnSrc('whenTriggerFromBoxes')}\n${fnSrc('whenCanon')}\n${fnSrc('whenShowSubs')}\n${fnSrc('paintWhen')}\nreturn {whenTriggerFromBoxes: whenTriggerFromBoxes, whenCanon: whenCanon, whenShowSubs: whenShowSubs, paintWhen: paintWhen};`)(dom.document, sched);
   return { dom, ...f };
 }
 const optionValues = (dom) => dom.els['jf-when'].children.map((o) => o.value);

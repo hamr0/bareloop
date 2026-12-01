@@ -286,7 +286,7 @@ export function createScheduleDoor(deps) {
     const ip = parseInputs(card.inputs);
     // the ONE sign check (`triggerSignProblem`, shared with the New job card): a trigger this job is not offered (a file trigger on a repo or code job, I.3) is never signed, and a folder or file that cannot be watched is refused
     const first = ip.ok ? ip.inputs[0]?.value : '';
-    const problem = triggerSignProblem(trigger, { end: endNothingChanged, choices: scheduleChoicesOf({ spec: pre.spec, verdictType: pre.spec.verdictType, firstInput: first ?? '' }), firstInput: first ?? '' });
+    const problem = triggerSignProblem(trigger, { existingCard: true, end: endNothingChanged, choices: scheduleChoicesOf({ spec: pre.spec, verdictType: pre.spec.verdictType, firstInput: first ?? '' }), firstInput: first ?? '' });
     if (problem !== null) return reply(400, { refused: 'bad-trigger', say: problem });
     const spec = buildReuseSpec(pre.spec, card, rows);
     spec.trigger = trigger;
