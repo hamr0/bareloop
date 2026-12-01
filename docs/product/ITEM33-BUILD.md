@@ -6714,3 +6714,28 @@ Call sites the build touches (each exists today):
 Out of scope: any other gaps, cron text, a free "every N" box.
 After the build: tell fwd facts-only.
 Open: none.
+
+#### Addendum 2026-12-01 — schedule menu, simpler (hamr: go)
+
+This amends R2, R4 and R5 of Addendum 2026-11-30e. R1 (one owner of the choices), R3 (filter by job type) and R6 stay.
+
+The menu has four choices:
+- "By hand".
+- "Every [15 | 30 | 60] minutes". 60 means every hour on the hour. 15 fires at :00 :15 :30 :45. 30 fires at :00 :30. Local time.
+- "Every [Sun Mon Tue Wed Thu Fri Sat] at HH:MM": a row of day tick boxes, with one, some or all ticked.
+- "When [a new file arrives in <folder> | <file> is updated | a new ticket arrives in <input>]". The R3 filters are unchanged.
+
+The `hourly` kind ("Every hour at :MM") is removed before release. It was never pushed or released. Every-minutes 60 replaces it. `every-minutes` takes minutes 15, 30 or 60.
+
+Storage: ONE owner function maps the ticked days to the stored kind.
+- All 7 days: `daily`.
+- Monday to Friday exactly: `weekdays`.
+- Exactly one day: `weekly` with that day.
+- Any other set: a new kind `days` {days (in week order, Mon first), hour, minute}.
+- Old signed schedules therefore keep the same hash. Re-opening one shows the matching ticks and reads as unchanged.
+- No day ticked: refused in plain words from the words table.
+- A hand-made `days` that equals one of the first three sets is refused. The mapping owner decides that.
+
+R5 (skip when busy) now applies to `every-minutes` only. `daily`, `weekdays`, `weekly` and `days` keep the stay-due rule: a busy slot stays due and fires when the run ends. Missed slots still collapse to ONE catch-up for every kind.
+
+Later ideas, not built: "When a new email arrives" and "When a new chat message arrives". Each needs a watcher (likely through an MCP server, like tickets), its own spec and its own POC.
