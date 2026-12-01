@@ -251,7 +251,9 @@ test('clockTriggerOfTicks: all 7 = daily, Mon-Fri = weekdays, one = weekly, any 
   assert.deepEqual(t(['sun', 'sat']), { ok: true, trigger: { kind: 'days', days: ['sat', 'sun'], hour: 9, minute: 5 } }, 'week order is Monday first');
   assert.deepEqual(t(['mon', 'tue', 'wed', 'thu', 'fri', 'sat']), { ok: true, trigger: { kind: 'days', days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'], hour: 9, minute: 5 } });
   assert.equal(t([]).ok, false);
-  assert.match(t([]).say, /day/i);
+  assert.equal(t([]).why, 'none');
+  assert.equal(t(['mon', 'mon']).why, 'bad');
+  assert.equal(clockTriggerOfTicks(['mon'], 24, 0).why, 'time');
   for (const bad of [['mon', 'mon'], ['funday'], 'mon', null, [1]]) assert.equal(t(bad).ok, false, JSON.stringify(bad));
   assert.equal(clockTriggerOfTicks(['mon'], 24, 0).ok, false);
   assert.equal(clockTriggerOfTicks(['mon'], 9, 60).ok, false);

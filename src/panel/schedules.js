@@ -28,7 +28,7 @@ import { createFileTrigger, queueOf, readSeen, recordDropped, recordRan } from '
 import { lookProblemOf, recordAnyway, recordTicketRan } from '../triggertickets.js';
 import { ticketLookOf } from '../ticketschedule.js';
 import { buildReuseSpec, startDestinationProblem, validateReuseCard } from './authorsession.js';
-import { refusalWords, endNothingChanged, endNothingSigned, SCHEDULE_WORDS, dateTimeWords, gaveUpDateWords, lateRefusalWords, nextInWords, nextSlotShort, nextTimeWords, retryNextWords, sameMonthAs, scheduledNextFor, scheduledWords, lookProblemWords, skippedWords } from '../refusalwords.js';
+import { refusalWords, SCHEDULE_DAYS_SAY, endNothingChanged, endNothingSigned, SCHEDULE_WORDS, dateTimeWords, gaveUpDateWords, lateRefusalWords, nextInWords, nextSlotShort, nextTimeWords, retryNextWords, sameMonthAs, scheduledNextFor, scheduledWords, lookProblemWords, skippedWords } from '../refusalwords.js';
 
 /** a spawn error after the consuming row releases it at most this many times; then it stays consumed (bounded rows) */
 export const MAX_RELEASES = 3;
@@ -264,7 +264,7 @@ export function createScheduleDoor(deps) {
     if (!green.ok) return reply(409, { refused: 'no-green-run', say: green.say });
     // the page sends the ticked days as {kind:'ticks', days, hour, minute}: the ONE owner maps them to the stored kind (a signed daily/weekdays/weekly keeps its hash)
     const when = body?.when?.kind === 'ticks' ? clockTriggerOfTicks(body.when.days, body.when.hour, body.when.minute) : null;
-    if (when && !when.ok) return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'bad-trigger', { say: when.say }) });
+    if (when && !when.ok) return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'bad-trigger', { say: SCHEDULE_DAYS_SAY[when.why] }) });
     const tv = validateTrigger(when ? when.trigger : body?.when);
     if (!tv.ok) return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'bad-trigger', { say: tv.say }) });
     const { trigger } = tv;

@@ -15,7 +15,6 @@
 // RULED 2026-10-14: `recordFire` is the CONSUMING row; the scheduler's starter calls it only after busy,
 // monthly and wouldAccept have all said yes, so a refused or busy slot stays due and retries.
 import { appendRow, withoutReleased } from './triggerledger.js';
-import { SCHEDULE_DAYS_SAY } from './refusalwords.js';
 
 /** @typedef {{kind:'daily'|'weekdays', hour:number, minute:number} | {kind:'weekly', day:string, hour:number, minute:number} | {kind:'days', days:string[], hour:number, minute:number} | {kind:'every-minutes', minutes:15|30|60}} Schedule */
 /** @typedef {import('./triggerledger.js').LedgerRow} ClockRow */
@@ -36,11 +35,11 @@ export const skipsWhenBusy = (t) => t.kind === 'every-minutes';
  * (in week order), so a signed daily/weekdays/weekly schedule hashes as it always did. No day, a repeated or unknown day, or a bad time is refused in plain words. Both cards, the sign checks and
  * `validateSchedule` (a hand-made `days` that maps to another kind) read this and nothing else.
  * @param {unknown} days the ticked days, any order @param {unknown} hour @param {unknown} minute
- * @returns {{ok: true, trigger: Schedule} | {ok: false, say: string}}
+ * @returns {{ok: true, trigger: Schedule} | {ok: false, why: 'none'|'bad'|'time'}} `why` is a code; its plain words are `SCHEDULE_DAYS_SAY` in src/refusalwords.js (this file imports no words, so the words owner and the trigger types never form a loop)
  */
 export function clockTriggerOfTicks(days, hour, minute) {
-  /** @param {keyof typeof SCHEDULE_DAYS_SAY} why */
-  const no = (why) => ({ ok: /** @type {const} */ (false), say: SCHEDULE_DAYS_SAY[why] });
+  /** @param {'none'|'bad'|'time'} why */
+  const no = (why) => ({ ok: /** @type {const} */ (false), why });
   if (!Array.isArray(days) || days.length === 0) return no('none');
   if (days.some((d) => typeof d !== 'string' || !DAYS.includes(d)) || new Set(days).size !== days.length) return no('bad');
   if (!Number.isInteger(hour) || /** @type {number} */ (hour) < 0 || /** @type {number} */ (hour) > 23 || !Number.isInteger(minute) || /** @type {number} */ (minute) < 0 || /** @type {number} */ (minute) > 59) return no('time');
@@ -89,7 +88,7 @@ export function validateSchedule(s) {
   if (o.kind === 'days') {
     if (!Array.isArray(o.days)) throw new Error(`schedule days must be a list of days from ${DAYS.join(', ')}`);
     const made = clockTriggerOfTicks(o.days, hour, minute);
-    if (!made.ok) throw new Error(`schedule days: ${made.say}`);
+    if (!made.ok) throw new Error(`schedule days are not valid (${made.why})`);
     if (made.trigger.kind !== 'days') throw new Error(`schedule days ${o.days.join(', ')} is a ${made.trigger.kind} schedule: store it as ${made.trigger.kind}`);
     if (made.trigger.days.join() !== o.days.join()) throw new Error('schedule days must be listed in week order, Monday first');
     return made.trigger;

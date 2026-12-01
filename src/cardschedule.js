@@ -8,7 +8,7 @@ import { scheduleChoicesOf, triggerSignProblem } from './schedulechoices.js';
 import { clockTriggerOfTicks } from './triggerclock.js';
 import { ticketInputLabels, ticketLookOf } from './ticketschedule.js';
 import { parseTicketList } from './ticketshape.js';
-import { refusalWords, withoutNothingChanged, endNothingSpent } from './refusalwords.js';
+import { refusalWords, withoutNothingChanged, endNothingSpent, SCHEDULE_DAYS_SAY } from './refusalwords.js';
 
 /**
  * @param {any} card the card as submitted (`card.schedule` = {kind:'ticks', days, hour, minute}, {kind:'every-minutes', minutes}, a file trigger {kind, folder|path}, {kind:'new-ticket'}, or absent / null / {kind: 'hand'})
@@ -43,7 +43,7 @@ export function cardScheduleOf(card, o) {
   if (pick.kind === 'ticks') {
     // the ticked days -> the stored kind (all 7 daily, Mon-Fri weekdays, one weekly, else days): the ONE owner
     const made = clockTriggerOfTicks(pick.days, pick.hour, pick.minute);
-    if (!made.ok) return no(refusalWords('card-schedule', 'trigger-red', { say: made.say }));
+    if (!made.ok) return no(refusalWords('card-schedule', 'trigger-red', { say: SCHEDULE_DAYS_SAY[made.why] }));
     want = made.trigger;
   }
   const tv = validateTrigger(want);
