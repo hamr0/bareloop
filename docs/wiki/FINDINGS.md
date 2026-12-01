@@ -16992,3 +16992,21 @@ Frozen design:
 - Unrelated existing refusals seen: money fields without currency or unit ("amount: currency money needs at least one of currency or unit", same for price).
 - The 5 relations that signed were A1, A2, B1, B2 and C2, each with its fields already in the shape.
 - Open, hamr's call, not decided: a second, separately frozen round would need a design change to the field law. A field named by a kept relation would be admitted from the relation's own words (for example the "refund amount" target as optional, or a oneOf trigger's values grounded from the rule's trigger word). It would also need a code check that refuses a relation comparing a field with itself, or comparing a field that is not number, money, date or time.
+
+## F414 PRE-REGISTRATION (2026-12-01, written BEFORE the run) — F413 round 2: relation fields admitted by their relation; fresh jobs
+
+Why a round 2: F413 failed on code's field law, not on the AI (the AI proposed all 9 relations right; code refused fields the relation names, then dropped the relation). hamr said go to a second, separately frozen round. The code changes below are made before any round-2 data, in the throwaway copy only (`.claude/scratch/itemshape-rules-poc/wt`). Round-1 jobs are NOT reused: a fix scored on the rules it came from is a fit. Round 1's record (`results/`) stays untouched; round 2 writes `results-r2/`.
+
+Frozen code changes (throwaway copy only, `src/shapebuild.js`):
+
+1. A field named by a relation the AI proposed is admitted for that relation even with no bound from the person's words. It is not required (a requiredWhen target is required only through requiredWhen), its kind is the AI's, and no bound is signed for it unless grounded the existing way. A oneOf field whose values are not grounded in the rule's words is admitted as kind text (values dropped), so it can still be a requiredWhen trigger. A relation-admitted field that bareguard still refuses (for example money with no currency or unit) drops its relation (MISSING).
+2. Relation guard: a compare names two DIFFERENT fields, both of kind number, money, date or time; a uniqueBy names 1-5 distinct fields; a requiredWhen's target and trigger differ, and its trigger value appears in the rule's own words (and in the trigger's values when it is a grounded oneOf). Anything else is dropped. No word lists for ops or uniqueness.
+3. Everything else as round 1: same prompt text RELATIONS_TEXT and examples, same provider (DeepSeek direct, deepseek-flash, thinking off), same scoring definitions (RIGHT / MISSING / WRONG), createRubric legality check, casualty rule (rerun that job once; a second casualty stops the POC), $0.50 cap.
+
+Fresh jobs (3 jobs x 4 `~` rules; small CSVs authored under the harness folder; plain-number money columns where a compare uses them):
+
+- Job D `invoices.csv` (invoice_no,client,issued,due,amount,state[open|paid|overdue],reminder_date): "List every invoice with its fields." D1 "~ the due date comes after the issue date" (compare due > issued); D2 "~ never list the same invoice number twice" (uniqueBy invoice_no); D3 "~ when the state is overdue, include the reminder date" (requiredWhen reminder_date when state in [overdue]); D4 NEG "~ be brief about paid invoices".
+- Job E `flights.csv` (flight,origin,destination,departs,arrives,price,cabin[economy|business],lounge; departs/arrives are HH:MM same-day times): "List every flight with its fields." E1 "~ the arrival time is later than the departure time" (compare arrives > departs); E2 "~ each flight number shows up once" (uniqueBy flight); E3 "~ for the business cabin, say which lounge" (requiredWhen lounge when cabin in [business]); E4 NEG "~ sort the cheapest first".
+- Job F `staff.csv` (employee_id,name,start_date,salary,bonus,contract[permanent|temporary],end_date): "List every employee with their fields." F1 "~ the bonus is less than the salary" (compare bonus < salary); F2 "~ no employee id repeats" (uniqueBy employee_id); F3 "~ if the contract is temporary, give the end date" (requiredWhen end_date when contract in [temporary]); F4 NEG "~ highlight long-serving staff".
+
+Bar (same as round 1, frozen): PASS iff 0 WRONG across all 12 AND at least 7 of the 9 real rules RIGHT. Else FAIL, reported, never re-tuned. n=1 per rule, small; a pass is a go-ahead to build, not proof.
