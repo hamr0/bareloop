@@ -77,14 +77,15 @@ test('the close-stage cite reads the 1252 input as "Café": a quote of it is fou
 
 test('sheetrun: the run start and the close read ONE table (same cells, same tableSha) from the 1252 sheet', async () => {
   const f = await freeze();
-  const closeDecl = { stages: [{ name: 'line-1', kind: 'rubric-step', params: { step: 1, parts: [{ text: 't', class: 'countable', check: 'sheet', source: 'Sheet' }] } }] };
+  const closeDecl = { stages: [{ name: 'line-1', kind: 'rubric-step', params: { step: 1, parts: [{ text: 't', class: 'sheet', checks: [{ table: 'Sheet' }] }] } }] };
   const rec = await recordSheetShas({ into: f.into, closeDecl });
   assert.equal(rec.ok !== false, true, JSON.stringify(rec));
   const manifest = JSON.parse(readFileSync(join(f.into, 'source.json'), 'utf8'));
   const row = manifest.inputs.find((/** @type {any} */ r) => r.label === 'Sheet');
   const want = sheetTable(parseCsv('name,city,amount\nCafé,Zürich,12\n'));
   assert.deepEqual(want.rows[0].cells, ['Café', 'Zürich', '12']);
-  const read = await readStageSheets({ workdir: f.tree, recorded: manifest.inputs, params: { parts: [{ check: 'sheet', source: 'Sheet' }], step: 1 } });
+  const read = await readStageSheets({ workdir: f.tree, recorded: manifest.inputs, params: { step: 1, parts: [{ class: 'sheet', checks: [{ table: 'Sheet' }] }] } });
+  assert.equal(read.ok, true, JSON.stringify(read));
   if (read.ok) {
     assert.deepEqual(read.tables.Sheet, want, 'the close reads the same table the text decodes to');
     assert.equal(read.shas.Sheet, row.tableSha, 'the close table carries the sha recorded at the run start');

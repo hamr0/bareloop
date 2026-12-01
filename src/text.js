@@ -357,3 +357,12 @@ export function stampRaw(raw, { cause = null, reason = null }) {
 export function rateSourceFields(arg) {
   return arg && typeof arg === 'object' && 'rateSource' in arg ? { rateSource: arg.rateSource } : {};
 }
+
+/**
+ * M21 am3 (copied from fwdloop v0.41.0): the ONE decoder of an input file's bytes into text. Valid UTF-8 reads as UTF-8, byte for byte as `toString('utf8')` (a BOM is kept, not stripped); anything else reads
+ * as Windows-1252, so a "Café" saved by a spreadsheet keeps its é instead of becoming U+FFFD. No other guess. The hash is never taken on this text: it is on the bytes.
+ * @param {Buffer} bytes @returns {string}
+ */
+export function decodeInputBytes(bytes) {
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
+}

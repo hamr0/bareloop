@@ -304,7 +304,6 @@ export const REFUSAL_WORDS = {
   'input-not-file': (f) => rubricAt(f, `${f.path} is not a file \u2014 each input line is one file.`),
   'input-env-file': (f) => rubricAt(f, WORDS.envFile(f.path)),
   'input-oversize': (f) => rubricAt(f, WORDS.tooBig(f.path, f.sizeMb, f.maxMb)),
-  'input-not-utf8': (f) => rubricAt(f, WORDS.notText(f.path)),
   'input-not-text': (f) => rubricAt(f, WORDS.notText(f.path)),
   // the run start's fresh copy of the web inputs (src/source.js refreezeUrlInputs) and of the files the run wrote (commitFrozenFiles)
   'run-start-input/no-ticket-list': () => `This job reads a ticket, but none of its Inputs (after the repo) is the issues or pulls page of a GitHub repository (owner/repo/issues or owner/repo/pulls). ${NOT_STARTED}`,

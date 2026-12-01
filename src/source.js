@@ -34,6 +34,7 @@ import { git } from './shell.js';
 import { NO_HOOKS, addWorktree, hideBareloopDir } from './worktree.js';
 import { MAX_BUFFER } from './shell.js';
 import { PROVIDER_TIMEOUT_MS } from './clock.js';
+import { decodeInputBytes } from './text.js';
 import { scanSecrets, SECRET_PATTERNS, SECRET_PATTERN_NAMES, globFolder } from './validate.js';
 import { fetchPageText, isWebUrl } from './pagefetch.js';
 import { parseTicketList } from './ticketshape.js';
@@ -713,7 +714,7 @@ export async function prepareSource({ source, into, destination, worktree, fetch
     // P6 item 2 (hamr 2026-10-05 Q2=A): a repo going onto a WORKTREE is the person's OWN repo, left in place — a secret
     // already in it is MASKED wherever bareloop records it (`redactSecrets`), not a refusal. Every other kind keeps the scan.
     if (worktree !== undefined && frozen.kind === 'repo') continue;
-    const names = secretPatternNames(buf.toString(isBinary ? 'latin1' : 'utf8'));
+    const names = secretPatternNames(isBinary ? buf.toString('latin1') : decodeInputBytes(buf));
     if (names.length) secretHits.push({ rel: f.rel, names });
   }
   if (secretHits.length) {
@@ -1454,7 +1455,7 @@ export function isRubricFilesManifest(manifest) {
  * rubric's `cited` check will search a quote in, hashed once, here. A line that is a web address is fetched ONCE with
  * barebrowse (PART 1c, read only) and its text frozen under `input/` like a file (the manifest row also records its `url`,
  * so run start can fetch it again); a `search:` line is a named refusal (a later build); so is a relative path, a missing file, a folder, a file over
- * {@link RUBRIC_INPUT_MAX_BYTES}, and text that is not valid UTF-8. Every refusal is plain words naming the line and
+ * {@link RUBRIC_INPUT_MAX_BYTES}, and a file with a NUL byte (not text). A file that is not valid UTF-8 reads as Windows-1252 (`decodeInputBytes`, src/text.js). Every refusal is plain words naming the line and
  * ends "Nothing spent." — nothing here touches a model.
  * @param {{inputs: {n: number, label: string, value: string}[], into: string, destination?: string, fetchUrl?: (url: string) => Promise<{ok: true, text: string, url: string}|{ok: false, error: string, attempts?: {chars: number, ms: number, head: string}[]}>}} o `fetchUrl` - how a web address is read (default barebrowse via `fetchPageText`; a test injects a stub, never the network)
  * @returns {Promise<{ok: true, prep: {stop: null, into: string, tree: string, manifestPath: string, manifest: Record<string, any>}}|{ok: false, error: string, code: string, attempts?: {chars: number, ms: number, head: string}[]}>}
@@ -1469,7 +1470,6 @@ export async function proveRubricInputs({ inputs, into, destination, fetchUrl = 
   const staged = [];
   /** @type {Set<string>} */
   const names = new Set();
-  const utf8 = new TextDecoder('utf-8', { fatal: true });
   for (const inp of inputs) {
     const { n, label, value } = inp;
     if (/^search$/i.test(label) || (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) && !isWebUrl(value))) {
@@ -1499,7 +1499,6 @@ export async function proveRubricInputs({ inputs, into, destination, fetchUrl = 
     if (ENV_FILE.test(base)) return bad(refuse('input-env-file', { line: n, path: abs }));
     if (ls.size > RUBRIC_INPUT_MAX_BYTES) return bad(refuse('input-oversize', { line: n, path: abs, sizeMb: overLimitMb(ls.size), maxMb: RUBRIC_INPUT_MAX_BYTES / 1048576 }));
     const buf = await readFile(abs);
-    try { utf8.decode(buf); } catch { return bad(refuse('input-not-utf8', { line: n, path: abs })); }
     if (hasNulByte(buf)) return bad(refuse('input-not-text', { line: n, path: abs }));
     // two files with one name keep the line number in front, so neither overwrites the other under input/
     const name = names.has(base) ? `${n}-${base}` : base;

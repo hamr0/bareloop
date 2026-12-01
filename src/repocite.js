@@ -7,6 +7,7 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { quoteIn } from 'bareguard';
 import { overLimitMb } from './source.js';
+import { decodeInputBytes } from './text.js';
 import { refusalWords } from './refusalwords.js';
 
 /** bareguard's own source cap (its rubric reads one input of at most this many bytes), so the cite text is built within it or the item reds in plain words */
@@ -85,7 +86,7 @@ export function namedFilesText(dir, results) {
     reds.push(refusalWords('repo-cite', 'too-big', { sizeMb: overLimitMb(total), maxMb: CITE_CAP_BYTES / 1048576 }));
     return { text: '', reds, files: named };
   }
-  return { text: readable.map((x) => readFileSync(x.abs, 'utf8')).join('\n'), reds, files: named };
+  return { text: readable.map((x) => decodeInputBytes(readFileSync(x.abs))).join('\n'), reds, files: named };
 }
 
 /**
@@ -117,6 +118,6 @@ export function itemQuoteLine(dir, file, quote) {
     const abs = join(dir, path);
     const st = lstatSync(abs);
     if (!st.isFile() || st.size > CITE_CAP_BYTES) return null;
-    return quoteLineOf(readFileSync(abs, 'utf8'), quote);
+    return quoteLineOf(decodeInputBytes(readFileSync(abs)), quote);
   } catch { return null; }
 }

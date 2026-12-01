@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { refusalWords, claimCountText, OFFERED, plainWords, stageQuestionsByName, guardQuestionText, fenceQuestionText, fencePlace, dropRows, dropLine } from './refusalwords.js';
+import { decodeInputBytes } from './text.js';
 import { lineRules } from './jobline.js';
 import { repoListingText } from './repocite.js';
 import { readFile, lstat } from 'node:fs/promises';
@@ -1384,7 +1385,7 @@ export async function readFrozenInputs(workdir, labels, source = 'files') {
     let buf;
     try { buf = await readFile(join(workdir, row.rel)); } catch (e) { return { ok: false, why: refusalWords('recorded-inputs', 'unreadable', { label, message: /** @type {Error} */ (e).message }) }; }
     if (sha256Of(buf) !== row.sha256) return { ok: false, why: refusalWords('input-changed', '', { label, rel: row.rel }) };
-    texts[label] = buf.toString('utf8');
+    texts[label] = decodeInputBytes(buf);
   }
   return { ok: true, texts };
 }
