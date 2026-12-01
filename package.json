@@ -29,7 +29,7 @@
   "dependencies": {
     "bare-agent": "^0.62.0",
     "barebrowse": "^0.31.0",
-    "bareguard": "^0.37.0",
+    "bareguard": "^0.39.0",
     "litectx": "^0.41.0"
   },
   "devDependencies": {
