@@ -13,7 +13,7 @@ import { AUTHOR_CALL_TIMEOUT_MS, AUTHOR_SCOUT_MAX_TOKENS, SURVEY_CAUSES } from '
 import { defaultLoop } from './pagemap.js';
 import { refusalWords } from './refusalwords.js';
 import { lineRules } from './jobline.js';
-import { SHAPE_KINDS, SHAPE_OPTION_VALUES, NAME_MAX_CHARS } from './shapemenu.js';
+import { SHAPE_KINDS, SHAPE_OPTION_VALUES, NAME_MAX_CHARS, COMPARE_OPS, COMPARE_KINDS, WHEN_TRIGGER_KINDS, UNIQUE_MAX_FIELDS } from './shapemenu.js';
 
 /** the label of the one paid call about a shape, as the drafting book and the progress line see it (the sibling of `SHEET_CALL_LABEL`) */
 export const SHAPE_CALL_LABEL = 'shape-map';
@@ -36,6 +36,22 @@ export const haveWords = (have) => (have.length === 0 ? '' : `Every item already
   + 'give a field with exactly that name, kind text, required true, and that rule\'s number as "fromRule"; its bounds only from that rule\'s own words.\n'
   + `Do not add a second field for what ${have.join(', ')} already hold. An extra field only for something else the job asks for.\n`);
 
+/** @param {readonly string[]} xs @returns {string} `a, b or c` */
+const orList = (xs) => `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`;
+
+/**
+ * The three relations between the fields of ONE item that bareguard can check (the ops, the kinds and the key size are bareguard's own, src/shapemenu.js), each with ONE example on names unrelated to any job (F415: an example is copied word for word).
+ * Said only where the shape look already runs for a `~` rule left Not checked; code guards and signs every relation it gets (src/shapebuild.js).
+ */
+export const RELATIONS_TEXT = 'A ~ rule may be about how the fields of ONE item relate. Put such a rule in "relations" (its "fromRule" is the rule\'s number on the line) and give every field it names in "extraFields" (fromRule null, with its kind). Only these three forms exist:\n'
+  + `- {"fromRule":N,"kind":"compare","field":"a","op":">=","to":"b"}: field a is ${orList(COMPARE_OPS)} field b of the same item; both fields are of the same kind: ${orList(COMPARE_KINDS)}. `
+  + 'Example: the rule "the finish lap is greater than the start lap" is {"fromRule":1,"kind":"compare","field":"finish_lap","op":">","to":"start_lap"}.\n'
+  + `- {"fromRule":N,"kind":"requiredWhen","target":"x","field":"t","in":["v"]}: field x must be given only when field t holds one of the values the rule names; t is kind ${orList(WHEN_TRIGGER_KINDS)}. `
+  + 'Example: the rule "if the type is express, give the courier" is {"fromRule":1,"kind":"requiredWhen","target":"courier","field":"type","in":["express"]}.\n'
+  + `- {"fromRule":N,"kind":"uniqueBy","fields":["a","b"]}: no two items hold the same value in all these fields together (at most ${UNIQUE_MAX_FIELDS} fields). `
+  + 'Example: the rule "no seat is sold twice for one show" is {"fromRule":1,"kind":"uniqueBy","fields":["show","seat"]}.\n'
+  + 'A rule that is not one of these three forms gets no relation.\n';
+
 /**
  * What the AI is told: the job (its `~` rules numbered per line), the inputs (bounded), the kind menu and the answer form.
  * @param {{jobLines: {n: number, text: string, rule?: string, rules?: string[]}[], lineNums: number[], texts: Record<string, string>, left?: {line: number, rules: number[]}[], have?: readonly string[]}} o `lineNums` the lines a shape can be offered for, `left` the rules still without a check, `have` the item fields the source already adds
@@ -49,6 +65,7 @@ export function shapeLookPrompt({ jobLines, lineNums, texts, left = [], have = [
   return `THE JOB (each ~ rule applies to the line above it):\n${job}\n\nTHE INPUTS:\n${inputs}\n\n`
     + `A job line whose answer is a LIST OF ITEMS with named fields (for example one item per flight, per resume or per research topic) gets a shape. The lines a shape can be offered for: ${lineNums.join(', ')}. A line whose answer is not such a list gets none.\n`
     + needs
+    + (left.length ? RELATIONS_TEXT : '')
     + haveWords(have)
     + '- "extraFields": any other field you think would help (none is fine); its "fromRule" is null and code shows it to the person as a suggestion.\n'
     + '- "kind" is one of the kinds below; "bounds" holds only the bounds that kind accepts, taken from that field\'s own rule. A yes/no rule ("the flight is nonstop") is kind boolean with "equals": true.\n'
@@ -57,7 +74,7 @@ export function shapeLookPrompt({ jobLines, lineNums, texts, left = [], have = [
     + `- A field name is at most ${NAME_MAX_CHARS} characters and holds none of . : [ ] ; a list field writes its entries as "of": {"kind": "text", ...bounds}.\n\n`
     + `The field kinds (and the bounds each kind accepts):\n${shapeMenuLines().join('\n')}\n\n`
     + 'Return ONLY a JSON object, no prose, no code fence, with "shapes" empty when no line is a list of items:\n'
-    + '{"shapes":[{"line":1,"fields":[{"name":"...","kind":"...","required":true,"bounds":{},"fromRule":1}],"extraFields":[{"name":"...","kind":"...","required":false,"bounds":{},"fromRule":null}],"itemCountFrom":[],"countFromRule":null}]}';
+    + `{"shapes":[{"line":1,"fields":[{"name":"...","kind":"...","required":true,"bounds":{},"fromRule":1}],"extraFields":[{"name":"...","kind":"...","required":false,"bounds":{},"fromRule":null}],${left.length ? '"relations":[],' : ''}"itemCountFrom":[],"countFromRule":null}]}`;
 }
 
 /**
@@ -72,7 +89,7 @@ export function parseShapeAnswer(text) {
   for (const s of m.shapes) {
     if (s === null || typeof s !== 'object' || Array.isArray(s) || !Number.isInteger(s.line)) return { ok: false };
     if (s.countFromRule !== undefined && s.countFromRule !== null && !Number.isInteger(s.countFromRule)) return { ok: false };
-    for (const k of ['fields', 'extraFields', 'itemCountFrom']) if (s[k] !== undefined && s[k] !== null && !Array.isArray(s[k])) return { ok: false };
+    for (const k of ['fields', 'extraFields', 'itemCountFrom', 'relations']) if (s[k] !== undefined && s[k] !== null && !Array.isArray(s[k])) return { ok: false };
   }
   return { ok: true, shapes: m.shapes };
 }
