@@ -15,6 +15,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Fixed
 
+- **The field a "if X, give Y" rule asks for is checked as present only (hamr 2026-12-01, "just shape, fix it").** It is signed as plain text with no limit and no read option, whatever kind the AI picked. Before, a refund amount the page writes as `24.50` was signed as money with a `$` sign, so the check failed until the worker wrote a `$` the page never had (run mx515syg). A field that also has its own `~` rule keeps that rule's check.
+
 - **A rule with a word like "after" or "no" is now checked when it is a relation between fields (hamr 2026-12-01).** "The ship date is after the order date" and "no order is listed twice" went Not checked because of the negating word, although they are a compare and a uniqueBy; "if the status is refunded, give the refund amount" was refused because the amount field is money with no currency. Now such a rule is asked of the shape look marked relation-only: it never gets a field or a bound of its own ("no nonstop" still never becomes nonstop = false), only a kept relation carries it. A field a requiredWhen asks to be given is checked for presence only (text). `CheckBlock.shapeCandidates` owns the mark; `buildShapes` takes it as `relationOnly`.
 
 ### Changed
