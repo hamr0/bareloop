@@ -3,7 +3,7 @@
 // the check can never disagree. The page lists no kind. Every word is src/refusalwords.js `SCHEDULE_WORDS.choice`.
 //   choice = { id, words, trigger, needs, field?, inputs?, kinds? }
 //     trigger  the typed trigger WITHOUT what the person fills in (null = by hand); the page adds the box the choice `needs`
-//     needs    null | 'days' (ticked days + HH:MM -> {kind:'ticks', days, hour, minute}, mapped by `clockTriggerOfTicks`) | 'path' (-> trigger[field]) | 'input' (-> trigger.input, one of `inputs`)
+//     needs    null | 'minutes' (15 | 30 | 60 radio -> trigger.minutes) | 'days' (ticked days + HH:MM -> {kind:'ticks', days, hour, minute}, mapped by `clockTriggerOfTicks`) | 'path' (-> trigger[field]) | 'input' (-> trigger.input, one of `inputs`)
 //     kinds    the stored kinds this choice stands for (the day ticks: daily, weekdays, weekly, days), so a signed old schedule opens on it and is allowed by it
 import { SCHEDULE_WORDS, refusalWords } from './refusalwords.js';
 import { ticketInputLabels } from './ticketschedule.js';
@@ -13,7 +13,7 @@ import { checkTarget } from './triggerfiles.js';
 import { dirname } from 'node:path';
 import { existsSync } from 'node:fs';
 
-/** @typedef {{id: string, words: string, trigger: Record<string, unknown>|null, needs: null|'days'|'path'|'input', field?: 'folder'|'path', inputs?: string[], kinds?: string[]}} Choice */
+/** @typedef {{id: string, words: string, trigger: Record<string, unknown>|null, needs: null|'minutes'|'days'|'path'|'input', field?: 'folder'|'path', inputs?: string[], kinds?: string[]}} Choice */
 
 /** @param {keyof typeof SCHEDULE_WORDS.choice} id @param {Record<string, unknown>|null} trigger @param {Choice['needs']} needs @param {Partial<Choice>} [more] @returns {Choice} */
 const choice = (id, trigger, needs, more = {}) => ({ id, words: SCHEDULE_WORDS.choice[id], trigger, needs, ...more });
@@ -33,7 +33,7 @@ export function scheduleChoicesOf(o = {}) {
   /** @type {Choice[]} */
   const out = [
     choice('hand', null, null),
-    ...[15, 30, 60].map((m) => choice(/** @type {'every-15'} */ (`every-${m}`), { kind: 'every-minutes', minutes: m }, null)),
+    choice('every-minutes', { kind: 'every-minutes' }, 'minutes'),
     choice('days', { kind: 'ticks' }, 'days', { kinds: ['daily', 'weekdays', 'weekly', 'days'] }),
   ];
   const rubric = verdictType === 'soft-green';

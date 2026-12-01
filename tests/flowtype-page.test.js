@@ -101,7 +101,7 @@ test('syncCardLock locks Flow type and MCP like the job text (live, resume, sche
   const mkSel = () => el({ classList: { toggle(c, on) { this.on = on; } } });
   const flowTypeEl = mkSel(); const mcpEl = mkSel();
   const doc = { getElementById: (id) => els[id], querySelectorAll: () => ({ forEach() {} }) };
-  const run = (vars) => build(PAGE, ['syncCardLock'], { document: doc, flowTypeEl, mcpEl, cardSchedEl: mkSel(), cardSchedTimeEl: mkSel(), cardSchedPathEl: mkSel(), ticksDisable() {}, paintFlowType() {}, syncThinking() {} },
+  const run = (vars) => build(PAGE, ['syncCardLock'], { document: doc, flowTypeEl, mcpEl, cardSchedEl: mkSel(), cardSchedTimeEl: mkSel(), cardSchedPathEl: mkSel(), ticksDisable() {}, minutesDisable() {}, paintFlowType() {}, syncThinking() {} },
     `var LOCKED_IDS = ["jf-name", "jf-job"]; var OPEN_IDS = ["jf-inputs"]; var CAP_IDS = []; var sched = null; ${vars}`).syncCardLock;
   run('var sessionLive = false, reuseOn = false, resumeRun = null;')();
   assert.deepEqual([flowTypeEl.disabled, mcpEl.disabled], [false, false], 'a fresh card is open');

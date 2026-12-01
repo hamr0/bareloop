@@ -238,10 +238,10 @@ function card({ post } = {}) {
   const authorPost = (path, body) => { posts.push({ path, body }); return Promise.resolve(post ? post(path, body, posts) : { status: 200, body: { ok: true, words: 'Every day at 13:15', hash: 'h1', cancel: false } }); };
   const src = [
     fnSrc('byId'), fnSrc('whenChoice'), fnSrc('choiceOfTrigger'), fnSrc('whenTriggerFromBoxes'), fnSrc('whenCanon'), fnSrc('whenChanged'), fnSrc('whenShowSubs'), fnSrc('paintWhen'),
-    fnSrc('whenEdited'), fnSrc('doWhenSign'), fnSrc('mainButtonFor'), fnSrc('ticksRead'), fnSrc('ticksWrite'), fnSrc('ticksDisable'),
+    fnSrc('whenEdited'), fnSrc('doWhenSign'), fnSrc('mainButtonFor'), fnSrc('ticksRead'), fnSrc('ticksWrite'), fnSrc('ticksDisable'), fnSrc('minutesRead'), fnSrc('minutesWrite'), fnSrc('minutesDisable'),
   ].join('\n');
   const ctx = new Function('document', 'authorPost', 'resetCard', 'chatActionFailed', 'refreshRunsList', 'selectRun', 'renderMain', 'setTimeout', `
-    var SCHED_DAYS = ${JSON.stringify(W.dayTicks)};
+    var SCHED_DAYS = ${JSON.stringify(W.dayTicks)}; var SCHED_MINUTES = ${JSON.stringify(W.minuteChoices)};
     var sched = null, whenHash = null, whenConfirm = null, whenBusy = false, whenLocked = false, currentRunid = 'r1';
     ${src}
     return {
@@ -266,7 +266,7 @@ test('card: When options come from the server table; the first option reads Canc
   const sel = c.g('jf-when');
   assert.deepEqual(sel.children.map((o) => o.textContent), ['Cancel schedule', ...CHOICES.slice(1).map((c) => c.words)]);
   assert.deepEqual(sel.children.map((o) => o.value), CHOICES.map((c) => c.id), 'the options are the one list, in its order');
-  assert.equal(sel.children[1].textContent, 'Every 15 minutes');
+  assert.equal(sel.children[1].textContent, 'Every … minutes');
   assert.equal(sel.value, 'days', 'a signed daily opens on the day ticks, all seven ticked');
   assert.deepEqual(ALL_DAYS.map((d) => c.g(`jf-when-day-${d}`).checked), Array(7).fill(true));
   assert.equal(c.g('jf-when-time').value, '09:00');
@@ -283,12 +283,12 @@ test('card: sub-boxes show and hide with what the choice needs (the server\'s `n
   const c = card();
   c.setSched(SCHED_NONE);
   c.paintWhen();
-  const seen = (id) => { c.g('jf-when').value = id; c.whenEdited(); return [c.g('jf-when-clock').hidden, c.g('jf-when-days').hidden, c.g('jf-when-filebox').hidden]; };
-  assert.deepEqual(seen('hand'), [true, true, true]);
-  for (const id of ['every-15', 'every-30', 'every-60']) assert.deepEqual(seen(id), [true, true, true], id);
-  assert.deepEqual(seen('days'), [false, false, true]);
-  assert.deepEqual(seen('file-updated'), [true, true, false]);
-  assert.deepEqual(seen('new-file'), [true, true, false]);
+  const seen = (id) => { c.g('jf-when').value = id; c.whenEdited(); return [c.g('jf-when-clock').hidden, c.g('jf-when-days').hidden, c.g('jf-when-filebox').hidden, c.g('jf-when-minbox').hidden]; };
+  assert.deepEqual(seen('hand'), [true, true, true, true]);
+  assert.deepEqual(seen('every-minutes'), [true, true, true, false], 'the 15 / 30 / 60 radios only');
+  assert.deepEqual(seen('days'), [false, false, true, true]);
+  assert.deepEqual(seen('file-updated'), [true, true, false, true]);
+  assert.deepEqual(seen('new-file'), [true, true, false, true]);
   assert.equal(c.g('jf-when-path').placeholder, '/full/path/to/folder');
 });
 
@@ -297,9 +297,8 @@ test('card: the trigger sent is the choice\'s template plus its box: every 15 / 
   c.setSched(SCHED_NONE);
   c.paintWhen();
   const sent = (id, set = () => {}) => { c.g('jf-when').value = id; set(); return c.whenTriggerFromBoxes(); };
-  assert.deepEqual(sent('every-15'), { kind: 'every-minutes', minutes: 15 });
-  assert.deepEqual(sent('every-30'), { kind: 'every-minutes', minutes: 30 });
-  assert.deepEqual(sent('every-60'), { kind: 'every-minutes', minutes: 60 });
+  assert.deepEqual(sent('every-minutes'), { kind: 'every-minutes', minutes: 60 }, 'a new card starts on 60');
+  assert.deepEqual(sent('every-minutes', () => { c.g('jf-when-min-60').checked = false; c.g('jf-when-min-15').checked = true; }), { kind: 'every-minutes', minutes: 15 });
   assert.deepEqual(sent('days', () => { c.g('jf-when-time').value = '13:15'; }), { kind: 'ticks', days: ALL_DAYS, hour: 13, minute: 15 }, 'a new card starts with every day ticked');
   assert.deepEqual(sent('days', () => { c.g('jf-when-time').value = '07:30'; for (const d of ALL_DAYS) c.g(`jf-when-day-${d}`).checked = ['sat', 'sun'].includes(d); }), { kind: 'ticks', days: ['sat', 'sun'], hour: 7, minute: 30 });
   assert.deepEqual(sent('file-updated', () => { c.g('jf-when-path').value = ' /a/b.csv '; }), { kind: 'file-updated', path: '/a/b.csv' });
@@ -322,8 +321,10 @@ test('card: a signed schedule opens on its own choice and ticks (a weekly one on
   const some = open({ kind: 'days', days: ['mon', 'wed', 'fri'], hour: 9, minute: 0 });
   assert.deepEqual([some.g('jf-when').value, ticked(some)], ['days', ['mon', 'wed', 'fri']]);
   assert.equal(same(some, { kind: 'days', days: ['mon', 'wed', 'fri'], hour: 9, minute: 0 }), true);
-  assert.equal(open({ kind: 'every-minutes', minutes: 30 }).g('jf-when').value, 'every-30');
-  assert.equal(open({ kind: 'every-minutes', minutes: 60 }).g('jf-when').value, 'every-60');
+  const m30 = open({ kind: 'every-minutes', minutes: 30 });
+  assert.deepEqual([m30.g('jf-when').value, [15, 30, 60].filter((m) => m30.g(`jf-when-min-${m}`).checked)], ['every-minutes', [30]], 'a signed 30 re-opens with 30 checked');
+  assert.equal(m30.whenCanon(m30.whenTriggerFromBoxes()), m30.whenCanon({ kind: 'every-minutes', minutes: 30 }), 'and reads unchanged');
+  assert.notEqual(m30.whenCanon({ kind: 'every-minutes', minutes: 15 }), m30.whenCanon({ kind: 'every-minutes', minutes: 30 }));
   const un = open({ kind: 'daily', hour: 9, minute: 0, days: ALL_DAYS });
   un.g('jf-when-day-sun').checked = false;
   assert.equal(same(un, { kind: 'daily', hour: 9, minute: 0, days: ALL_DAYS }), false, 'unticking a day is a change');
@@ -333,7 +334,7 @@ test('card: a refused job (no good run) disables the select and every sub-box an
   const c = card();
   c.setSched({ ...SCHED_NONE, refusal: 'This job has not had a good run yet. Nothing was changed.' });
   c.paintWhen();
-  for (const id of ['jf-when', 'jf-when-time', 'jf-when-path', ...ALL_DAYS.map((d) => `jf-when-day-${d}`)]) assert.equal(c.g(id).disabled, true, id);
+  for (const id of ['jf-when', 'jf-when-time', 'jf-when-path', ...ALL_DAYS.map((d) => `jf-when-day-${d}`), 'jf-when-min-15', 'jf-when-min-30', 'jf-when-min-60']) assert.equal(c.g(id).disabled, true, id);
   assert.equal(c.g('jf-when-now').textContent, 'This job has not had a good run yet. Nothing was changed.');
   assert.equal(c.whenChanged(), false, 'a refused card never offers Sign schedule');
 });
@@ -486,7 +487,7 @@ test('schedule card: no state of the card ever yields the start or sign (run) ac
     const c = card();
     c.setSched(base);
     c.paintWhen();
-    for (const kind of ['hand', 'days', 'every-15', 'new-file']) {
+    for (const kind of ['hand', 'days', 'every-minutes', 'new-file']) {
       c.g('jf-when').value = kind; c.g('jf-when-time').value = '10:00'; c.g('jf-when-path').value = '/p'; c.whenEdited();
       for (const confirm of [null, 'every day at 10:00']) {
         const b = c.mainButtonFor({ session: false, startOk: true, when: { ...c.stateForButton(), confirm } }, true, true);

@@ -22,7 +22,7 @@ const build = (PAGE, names, scope = {}, vars = '') => {
   return new Function(...keys, `${vars}\n${names.map((n) => fnSrcOf(PAGE, n)).join('\n')}\nreturn {${names.join(',')}};`)(...keys.map((k) => scope[k]));
 };
 /** a tiny DOM: elements by id, each remembering value / hidden / disabled; the Schedule select takes the options the page paints into it */
-function dom({ flow = 'plain', verdict = 'deterministic', resume = null, sched = null, sel = 'hand', time = '09:00', path = '', days = ALL_DAYS } = {}) {
+function dom({ flow = 'plain', verdict = 'deterministic', resume = null, sched = null, sel = 'hand', time = '09:00', path = '', days = ALL_DAYS, mins = 60 } = {}) {
   const els = {};
   const el = (id, o = {}) => (els[id] ??= { id, value: '', hidden: false, disabled: false, ...o });
   const schedEl = el('jf-sched', { value: sel, children: [], appendChild(c) { this.children.push(c); } });
@@ -30,6 +30,7 @@ function dom({ flow = 'plain', verdict = 'deterministic', resume = null, sched =
   const timeEl = el('jf-sched-time', { value: time });
   const pathEl = el('jf-sched-path', { value: path });
   for (const d of ALL_DAYS) el(`jf-sched-day-${d}`, { checked: days.includes(d) });
+  for (const m of [15, 30, 60]) el(`jf-sched-min-${m}`, { checked: m === mins, value: String(m) });
   const field = el('jf-sched-field');
   const scope = {
     document: { getElementById: (id) => el(id), createElement: () => ({ value: '', textContent: '' }) }, cardSchedEl: schedEl, cardSchedTimeEl: timeEl, cardSchedPathEl: pathEl, cardSchedFieldEl: field, flowTypeEl: { value: flow },
@@ -38,13 +39,14 @@ function dom({ flow = 'plain', verdict = 'deterministic', resume = null, sched =
   return { els, scope, options: () => schedEl.children.map((o) => o.value) };
 }
 const CHOICES = newCardChoices();
-const vars = `var carryFromId = null; var reuseCheckType = "deterministic"; var SCHED_CHOICES = ${JSON.stringify(CHOICES)}; var SCHED_DAYS = ${JSON.stringify(SCHEDULE_WORDS.dayTicks)}; var schedPainted = null;`;
-const TICKS = ['ticksRead', 'ticksWrite', 'ticksDisable'];
+const vars = `var carryFromId = null; var reuseCheckType = "deterministic"; var SCHED_CHOICES = ${JSON.stringify(CHOICES)}; var SCHED_DAYS = ${JSON.stringify(SCHEDULE_WORDS.dayTicks)}; var SCHED_MINUTES = ${JSON.stringify(SCHEDULE_WORDS.minuteChoices)}; var schedPainted = null;`;
+const TICKS = ['ticksRead', 'ticksWrite', 'ticksDisable', 'minutesRead', 'minutesWrite', 'minutesDisable'];
+const MINS = [15, 30, 60];
 
 test('the SERVED card has the Schedule row with fwd\'s ids and the table\'s words, once each, between Flow type / MCP and Destination, in the card\'s own classes', async (t) => {
   const PAGE = await served(t);
   const once = (id) => assert.equal(PAGE.split(` id="${id}"`).length - 1, 1, `${id} appears exactly once`);
-  for (const id of ['jf-sched-field', 'jf-sched', 'jf-sched-clock', 'jf-sched-days', 'jf-sched-time', 'jf-sched-filebox', 'jf-sched-path', 'jf-sched-hint', 'jf-sched-hint-rubric', 'jf-sched-ticket-hint']) once(id);
+  for (const id of ['jf-sched-field', 'jf-sched', 'jf-sched-clock', 'jf-sched-days', 'jf-sched-minbox', 'jf-sched-time', 'jf-sched-filebox', 'jf-sched-path', 'jf-sched-hint', 'jf-sched-hint-rubric', 'jf-sched-ticket-hint']) once(id);
   const card = PAGE.slice(PAGE.indexOf('id="job-card"'));
   assert.ok(card.indexOf('id="jf-mcp"') < card.indexOf('id="jf-sched"') && card.indexOf('id="jf-sched-field"') < card.indexOf('id="jf-dest"'));
   const W = SCHEDULE_WORDS.card;
@@ -56,6 +58,7 @@ test('the SERVED card has the Schedule row with fwd\'s ids and the table\'s word
   assert.deepEqual(served_choices.tickets.deterministic.at(-1).id, 'new-ticket');
   assert.deepEqual(served_choices.plain.deterministic.map((c) => c.id).filter((id) => id.includes('file')), [], 'a Deterministic job is offered no file choice');
   assert.deepEqual(served_choices.plain.rubric.map((c) => c.id).filter((id) => id.includes('file')), ['new-file', 'file-updated']);
+  assert.deepEqual(JSON.parse(PAGE.match(/var SCHED_MINUTES = (\[.*\]);/)[1]), SCHEDULE_WORDS.minuteChoices, 'the minute radios come from the table');
   assert.deepEqual(JSON.parse(PAGE.match(/var SCHED_DAYS = (\[.*\]);/)[1]), SCHEDULE_WORDS.dayTicks, 'the day ticks and their words come from the table');
   const hint = (id) => PAGE.match(new RegExp(`<div class="hint" id="${id}"[^>]*hidden>([^<]*)</div>`))[1];
   assert.equal(hint('jf-sched-hint'), W.hint);
@@ -77,9 +80,9 @@ test('scheduleOfCard: by hand is nothing; a new ticket sends only its kind (the 
   const of = (o) => { const d = dom(o); return build(PAGE, ['cardChoices', 'choiceOf', 'scheduleOfCard', ...TICKS], d.scope, vars).scheduleOfCard(); };
   assert.equal(of({ sel: 'hand' }), null);
   assert.deepEqual(of({ flow: 'tickets', sel: 'new-ticket' }), { kind: 'new-ticket' });
-  assert.deepEqual(of({ sel: 'every-15' }), { kind: 'every-minutes', minutes: 15 });
-  assert.deepEqual(of({ sel: 'every-30' }), { kind: 'every-minutes', minutes: 30 });
-  assert.deepEqual(of({ sel: 'every-60' }), { kind: 'every-minutes', minutes: 60 });
+  assert.deepEqual(of({ sel: 'every-minutes' }), { kind: 'every-minutes', minutes: 60 }, 'the default radio is 60');
+  assert.deepEqual(of({ sel: 'every-minutes', mins: 15 }), { kind: 'every-minutes', minutes: 15 });
+  assert.deepEqual(of({ sel: 'every-minutes', mins: 30 }), { kind: 'every-minutes', minutes: 30 });
   // the ticked days go to the server as page input; the ONE owner (clockTriggerOfTicks) maps them to the stored kind, the page maps nothing
   assert.deepEqual(of({ sel: 'days', time: '06:30' }), { kind: 'ticks', days: ALL_DAYS, hour: 6, minute: 30 });
   assert.deepEqual(of({ sel: 'days', time: '18:00', days: ['mon', 'wed', 'fri'] }), { kind: 'ticks', days: ['mon', 'wed', 'fri'], hour: 18, minute: 0 });
@@ -115,8 +118,9 @@ test('paintCardSchedule: the menu is the server\'s list for the Flow ("When a ne
   const days = paint({ flow: 'plain', sel: 'days' });
   assert.deepEqual([days.els['jf-sched-clock'].hidden, days.els['jf-sched-days'].hidden, days.els['jf-sched-filebox'].hidden], [false, false, true], 'the day ticks and the time');
   assert.equal(days.els['jf-sched-ticket-hint'].hidden, true);
-  assert.equal(paint({ flow: 'plain', sel: 'every-15' }).els['jf-sched-clock'].hidden, true, 'every 15 minutes takes no time');
-  assert.equal(paint({ flow: 'plain', sel: 'every-60' }).els['jf-sched-clock'].hidden, true, 'every 60 minutes takes no time');
+  const em = paint({ flow: 'plain', sel: 'every-minutes' });
+  assert.deepEqual([em.els['jf-sched-clock'].hidden, em.els['jf-sched-minbox'].hidden], [true, false], 'the 15 / 30 / 60 radios, no time');
+  assert.equal(days.els['jf-sched-minbox'].hidden, true);
   // the file choices follow the Check type: a Rubric job on Plain gets them, Deterministic (or an MCP flow) does not, and a pick left over falls back to by hand
   const files = paint({ flow: 'plain', sel: 'new-file', verdict: 'rubric' });
   assert.deepEqual(files.options().slice(-2), ['new-file', 'file-updated']);
@@ -160,8 +164,8 @@ test('setCardSchedule fills the row from a card (a re-attached session) and a mi
   assert.deepEqual([one.els['jf-sched'].value, ticked(one)], ['days', ['wed']]);
   const some = set({ kind: 'days', days: ['sat', 'sun'], hour: 7, minute: 5 });
   assert.deepEqual([some.els['jf-sched'].value, ticked(some)], ['days', ['sat', 'sun']]);
-  assert.equal(set({ kind: 'every-minutes', minutes: 30 }).els['jf-sched'].value, 'every-30');
-  assert.equal(set({ kind: 'every-minutes', minutes: 60 }).els['jf-sched'].value, 'every-60');
+  const m30 = set({ kind: 'every-minutes', minutes: 30 });
+  assert.deepEqual([m30.els['jf-sched'].value, MINS.filter((m) => m30.els[`jf-sched-min-${m}`].checked)], ['every-minutes', [30]]);
   assert.equal(set({ kind: 'new-ticket' }, { flow: 'tickets' }).els['jf-sched'].value, 'new-ticket');
 });
 
@@ -172,16 +176,17 @@ test('syncCardLock freezes the Schedule row while a drafting session is live (it
   const mkSel = () => ({ classList: { toggle(c, on) { this.on = on; } } });
   const flowTypeEl = mkSel(); const mcpEl = mkSel(); const ticketEl = mkSel(); const cardSchedEl = mkSel(); const cardSchedTimeEl = mkSel(); const cardSchedPathEl = mkSel();
   for (const d of ALL_DAYS) els[`jf-sched-day-${d}`] = mkSel();
+  for (const m of MINS) els[`jf-sched-min-${m}`] = mkSel();
   const doc = { getElementById: (id) => els[id], querySelectorAll: () => ({ forEach() {} }) };
-  const run = (vars) => build(PAGE, ['syncCardLock', 'ticksDisable'], { document: doc, flowTypeEl, mcpEl, ticketEl, cardSchedEl, cardSchedTimeEl, cardSchedPathEl, paintFlowType() {}, syncThinking() {} },
-    `var LOCKED_IDS = ["jf-name", "jf-job"]; var OPEN_IDS = ["jf-inputs"]; var CAP_IDS = []; var sched = null; var SCHED_DAYS = ${JSON.stringify(SCHEDULE_WORDS.dayTicks)}; ${vars}`).syncCardLock;
+  const run = (vars) => build(PAGE, ['syncCardLock', 'ticksDisable', 'minutesDisable'], { document: doc, flowTypeEl, mcpEl, ticketEl, cardSchedEl, cardSchedTimeEl, cardSchedPathEl, paintFlowType() {}, syncThinking() {} },
+    `var LOCKED_IDS = ["jf-name", "jf-job"]; var OPEN_IDS = ["jf-inputs"]; var CAP_IDS = []; var sched = null; var SCHED_DAYS = ${JSON.stringify(SCHEDULE_WORDS.dayTicks)}; var SCHED_MINUTES = ${JSON.stringify(SCHEDULE_WORDS.minuteChoices)}; ${vars}`).syncCardLock;
   run('var sessionLive = false, reuseOn = false, resumeRun = null;')();
-  const frozen = () => [cardSchedEl.disabled, cardSchedTimeEl.disabled, cardSchedPathEl.disabled, ...ALL_DAYS.map((d) => els[`jf-sched-day-${d}`].disabled)];
-  assert.deepEqual(frozen(), Array(10).fill(false));
+  const frozen = () => [cardSchedEl.disabled, cardSchedTimeEl.disabled, cardSchedPathEl.disabled, ...ALL_DAYS.map((d) => els[`jf-sched-day-${d}`].disabled), ...MINS.map((m) => els[`jf-sched-min-${m}`].disabled)];
+  assert.deepEqual(frozen(), Array(13).fill(false));
   run('var sessionLive = true, reuseOn = false, resumeRun = null;')();
-  assert.deepEqual(frozen(), Array(10).fill(true), 'a live session: the select, the time, the path and every day tick are frozen');
+  assert.deepEqual(frozen(), Array(13).fill(true), 'a live session: the select, the time, the path and every day tick are frozen');
   run('var sessionLive = false, reuseOn = true, resumeRun = null;')();
-  assert.deepEqual(frozen(), Array(10).fill(false), 'a Reuse is a fresh start: the person may schedule it');
+  assert.deepEqual(frozen(), Array(13).fill(false), 'a Reuse is a fresh start: the person may schedule it');
 });
 
 test('the page file on disk holds NO schedule word for the card\'s row: tokens only, filled by the server from the schedule words table (a reword is one edit in src/refusalwords.js)', async () => {

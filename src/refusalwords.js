@@ -2794,14 +2794,14 @@ export const SCHEDULE_WORDS = Object.freeze({
   // ITEM33-BUILD addenda 2026-11-30e and 2026-12-01 (R1, R2): the ONE list of schedule choices, read by both cards. WHICH of these a job gets is `scheduleChoicesOf` (src/schedulechoices.js), never this table.
   choice: Object.freeze({
     hand: 'By hand',
-    'every-15': 'Every 15 minutes',
-    'every-30': 'Every 30 minutes',
-    'every-60': 'Every 60 minutes',
-    days: 'Every day ticked, at',
+    'every-minutes': 'Every … minutes',
+    days: 'Every … at',
     'new-file': 'When a new file arrives in <folder>',
     'file-updated': 'When <file> is updated',
     'new-ticket': 'When a new ticket arrives in <input>',
   }),
+  // the radios under "Every … minutes" (the page paints them from this list; the last, 60, is the default: fewest runs)
+  minuteChoices: Object.freeze([15, 30, 60]),
   // the day tick boxes of the "Every day ticked" choice, in week order (the page paints them from this list)
   dayTicks: Object.freeze([['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']]),
   timeBox: 'Time, HH:MM',
@@ -2838,6 +2838,7 @@ export function scheduleCardFill(choicesByFlow) {
     __BARELOOP_SCHED_LABEL__: markup(c.label),
     // the day ticks and the time box label, from the table (`<` escaped so the JSON can never close the page's script)
     __BARELOOP_SCHED_DAYS__: JSON.stringify(SCHEDULE_WORDS.dayTicks).replace(/</g, '\\u003c'),
+    __BARELOOP_SCHED_MINUTES__: JSON.stringify(SCHEDULE_WORDS.minuteChoices),
     __BARELOOP_SCHED_TIME__: markup(SCHEDULE_WORDS.timeBox),
     __BARELOOP_SCHED_HINT__: markup(c.hint),
     __BARELOOP_SCHED_HINT_RUBRIC__: markup(c.rubricHint),

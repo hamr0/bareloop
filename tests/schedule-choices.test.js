@@ -13,19 +13,19 @@ import { fireWorld } from './trigger-world.mjs';
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
 const ids = (cs) => cs.map((c) => c.id);
-const CLOCK_IDS = ['every-15', 'every-30', 'every-60', 'days'];
+const CLOCK_IDS = ['every-minutes', 'days'];
 const TICKET_SPEC = { flowType: 'tickets', mcp: { server: 'github', tools: ['list_issues'] }, inputs: [{ n: 1, label: 'issues', value: 'https://github.com/o/r/issues' }] };
 
 test('R2 (amended 2026-12-01): By hand, Every 15 / 30 / 60 minutes, the day ticks; the words come from the one table; no hourly, no weekday list', () => {
   const cs = scheduleChoicesOf({ newCard: true, flowType: 'plain' });
   assert.deepEqual(ids(cs), ['hand', ...CLOCK_IDS]);
-  assert.deepEqual(cs.map((c) => c.words), ['By hand', 'Every 15 minutes', 'Every 30 minutes', 'Every 60 minutes', 'Every day ticked, at']);
+  assert.deepEqual(cs.map((c) => c.words), ['By hand', 'Every … minutes', 'Every … at']);
   for (const c of cs) assert.equal(c.words, SCHEDULE_WORDS.choice[c.id]);
   assert.deepEqual(cs[0].trigger, null);
-  assert.deepEqual(cs[1].trigger, { kind: 'every-minutes', minutes: 15 });
-  assert.deepEqual(cs[3].trigger, { kind: 'every-minutes', minutes: 60 });
-  assert.deepEqual(cs[4], { id: 'days', words: 'Every day ticked, at', trigger: { kind: 'ticks' }, needs: 'days', kinds: ['daily', 'weekdays', 'weekly', 'days'] });
-  assert.deepEqual(cs.map((c) => c.needs), [null, null, null, null, 'days']);
+  assert.deepEqual(cs[1], { id: 'every-minutes', words: 'Every … minutes', trigger: { kind: 'every-minutes' }, needs: 'minutes' });
+  assert.deepEqual(SCHEDULE_WORDS.minuteChoices, [15, 30, 60], 'the radios come from the table, 60 is the default');
+  assert.deepEqual(cs[2], { id: 'days', words: 'Every … at', trigger: { kind: 'ticks' }, needs: 'days', kinds: ['daily', 'weekdays', 'weekly', 'days'] });
+  assert.deepEqual(cs.map((c) => c.needs), [null, 'minutes', 'days']);
   assert.deepEqual(SCHEDULE_WORDS.dayTicks.map((d) => d[0]), ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], 'the ticks row is in week order, from the table');
   assert.equal('hourly' in SCHEDULE_WORDS.choice, false);
 });
@@ -71,7 +71,7 @@ test('R3: a new ticket only for a Tickets MCP job with an issues-list input; on 
 
 test('allowsTrigger: the sign check reads the same list', () => {
   const cs = scheduleChoicesOf({ verdictType: 'green', firstInput: '/x' });
-  for (const t of [{ kind: 'every-minutes', minutes: 30, }, { kind: 'every-minutes', minutes: 60 }, { kind: 'daily', hour: 1, minute: 2 }, { kind: 'weekdays', hour: 1, minute: 2 }, { kind: 'weekly', day: 'sun', hour: 1, minute: 2 }, { kind: 'days', days: ['mon', 'fri'], hour: 1, minute: 2 }]) assert.equal(allowsTrigger(cs, t), true, JSON.stringify(t));
+  for (const t of [{ kind: 'every-minutes', minutes: 15 }, { kind: 'every-minutes', minutes: 30 }, { kind: 'every-minutes', minutes: 60 }, { kind: 'daily', hour: 1, minute: 2 }, { kind: 'weekdays', hour: 1, minute: 2 }, { kind: 'weekly', day: 'sun', hour: 1, minute: 2 }, { kind: 'days', days: ['mon', 'fri'], hour: 1, minute: 2 }]) assert.equal(allowsTrigger(cs, t), true, JSON.stringify(t));
   assert.equal(allowsTrigger(cs, { kind: 'new-file', folder: '/in' }), false);
   assert.equal(allowsTrigger(cs, { kind: 'file-updated', path: '/in/f' }), false);
   const rub = scheduleChoicesOf({ verdictType: 'soft-green', firstInput: '/tw/in/notes.txt' });

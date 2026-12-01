@@ -1024,6 +1024,9 @@
                 <div class="day-ticks" id="jf-sched-days" data-testid="jf-sched-days" hidden></div>
                 <input id="jf-sched-time" type="time" value="09:00" data-testid="jf-sched-time" aria-label="__BARELOOP_SCHED_TIME__">
               </div>
+              <div class="when-sub" id="jf-sched-minbox" hidden>
+                <div class="day-ticks" id="jf-sched-mins" data-testid="jf-sched-mins"></div>
+              </div>
               <div class="when-sub" id="jf-sched-filebox" hidden>
                 <input id="jf-sched-path" type="text" autocomplete="off" spellcheck="false" data-testid="jf-sched-path" aria-label="File or folder">
               </div>
@@ -1044,6 +1047,9 @@
               <div class="when-sub" id="jf-when-clock" hidden>
                 <div class="day-ticks" id="jf-when-days" data-testid="jf-when-days" hidden></div>
                 <input id="jf-when-time" type="time" value="09:00" data-testid="jf-when-time" aria-label="__BARELOOP_SCHED_TIME__">
+              </div>
+              <div class="when-sub" id="jf-when-minbox" hidden>
+                <div class="day-ticks" id="jf-when-mins" data-testid="jf-when-mins"></div>
               </div>
               <div class="when-sub" id="jf-when-ticketbox" hidden>
                 <select id="jf-when-input" data-testid="jf-when-input" aria-label="The ticket list to watch"></select>
@@ -5721,6 +5727,7 @@
     var SCHED_CHOICES = __BARELOOP_SCHED_CHOICES__;
     // the day ticks, in the table's own order and words ([["mon","Mon"],...]); both cards paint theirs from it, so the page lists no day
     var SCHED_DAYS = __BARELOOP_SCHED_DAYS__;
+    var SCHED_MINUTES = __BARELOOP_SCHED_MINUTES__;
     function paintDayTicks(boxId, prefix, onChange){
       var box = document.getElementById(boxId);
       box.innerHTML = "";
@@ -5735,8 +5742,26 @@
     // the ticked days, in week order (what the page sends; the server maps them to the stored kind)
     function ticksRead(prefix){ return SCHED_DAYS.map(function(d){ return d[0]; }).filter(function(d){ return document.getElementById(prefix + d).checked === true; }); }
     function ticksWrite(prefix, days){ SCHED_DAYS.forEach(function(d){ document.getElementById(prefix + d[0]).checked = !!days && days.indexOf(d[0]) !== -1; }); }
+    // the 15 / 30 / 60 radios under "Every … minutes" (the table's list, 60 the default)
+    function paintMinuteRadios(boxId, prefix, onChange){
+      var box = document.getElementById(boxId);
+      box.innerHTML = "";
+      SCHED_MINUTES.forEach(function(m){
+        var lab = document.createElement("label"); lab.className = "day-tick";
+        var rb = document.createElement("input"); rb.type = "radio"; rb.name = prefix + "radio"; rb.id = prefix + m; rb.value = String(m); rb.checked = m === SCHED_MINUTES[SCHED_MINUTES.length - 1];
+        rb.setAttribute("data-testid", prefix + m);
+        if(onChange) rb.addEventListener("change", onChange);
+        lab.appendChild(rb); lab.appendChild(document.createTextNode(" " + m));
+        box.appendChild(lab);
+      });
+    }
+    function minutesRead(prefix){ var got = SCHED_MINUTES.filter(function(m){ return document.getElementById(prefix + m).checked === true; })[0]; return got === undefined ? NaN : got; }
+    function minutesWrite(prefix, minutes){ var want = SCHED_MINUTES.indexOf(minutes) === -1 ? SCHED_MINUTES[SCHED_MINUTES.length - 1] : minutes; SCHED_MINUTES.forEach(function(m){ document.getElementById(prefix + m).checked = m === want; }); }
+    function minutesDisable(prefix, on){ SCHED_MINUTES.forEach(function(m){ document.getElementById(prefix + m).disabled = on; }); }
     function ticksDisable(prefix, on){ SCHED_DAYS.forEach(function(d){ var el = document.getElementById(prefix + d[0]); el.disabled = on; }); }
     paintDayTicks("jf-sched-days", "jf-sched-day-", function(){ renderMain(); });
+    paintMinuteRadios("jf-sched-mins", "jf-sched-min-", function(){ renderMain(); });
+    paintMinuteRadios("jf-when-mins", "jf-when-min-", function(){ whenEdited(); });
     paintDayTicks("jf-when-days", "jf-when-day-", function(){ whenEdited(); });
     var schedPainted = null;   // the list the Schedule select currently shows: repainted only when the Flow gives another one, so an open menu is never rebuilt under the person
     var cardSchedFieldEl = document.getElementById("jf-sched-field");
@@ -5813,7 +5838,7 @@
       flowTypeEl.disabled = flowLocked; mcpEl.disabled = flowLocked;
       [flowTypeEl, mcpEl].forEach(function(el){ el.classList.toggle("locked", flowLocked); });
       // the Schedule is chosen before the start and signed with the job: frozen while a session is live
-      cardSchedEl.disabled = live; cardSchedTimeEl.disabled = live; cardSchedPathEl.disabled = live; ticksDisable("jf-sched-day-", live);
+      cardSchedEl.disabled = live; cardSchedTimeEl.disabled = live; cardSchedPathEl.disabled = live; ticksDisable("jf-sched-day-", live); minutesDisable("jf-sched-min-", live);
       cardSchedEl.classList.toggle("locked", live); cardSchedTimeEl.classList.toggle("locked", live); cardSchedPathEl.classList.toggle("locked", live);
       paintFlowType();
       syncThinking();
@@ -5855,6 +5880,7 @@
       var needs = pick ? pick.needs : null;
       document.getElementById("jf-sched-clock").hidden = needs !== "days";
       document.getElementById("jf-sched-days").hidden = needs !== "days";
+      document.getElementById("jf-sched-minbox").hidden = needs !== "minutes";
       document.getElementById("jf-sched-filebox").hidden = needs !== "path";
       cardSchedPathEl.placeholder = pick && pick.field === "folder" ? "/full/path/to/folder" : "/full/path/to/file";
       document.getElementById("jf-sched-hint").hidden = cardSchedEl.value === "hand" || rubric;
@@ -5870,6 +5896,8 @@
         var t = /^(\d{2}):(\d{2})$/.exec(cardSchedTimeEl.value || "");
         o.days = ticksRead("jf-sched-day-");
         o.hour = t ? Number(t[1]) : NaN; o.minute = t ? Number(t[2]) : NaN;
+      } else if(pick.needs === "minutes"){
+        o.minutes = minutesRead("jf-sched-min-");
       } else if(pick.needs === "path"){
         o[pick.field] = (cardSchedPathEl.value || "").trim();
       }
@@ -5887,6 +5915,7 @@
         ticksWrite("jf-sched-day-", sc.days);   // the server sends the days an old kind ticks (daily = all seven, weekdays = Mon-Fri, weekly = its one day)
         if(Number.isInteger(sc.hour) && Number.isInteger(sc.minute)) cardSchedTimeEl.value = ("0" + sc.hour).slice(-2) + ":" + ("0" + sc.minute).slice(-2);
       }
+      if(sc && pick.needs === "minutes") minutesWrite("jf-sched-min-", sc.minutes);
       if(sc && pick.needs === "path") cardSchedPathEl.value = sc[pick.field] || "";
       paintCardSchedule();
     }
@@ -7076,6 +7105,8 @@
         var m = /^(\d{2}):(\d{2})$/.exec(byId("jf-when-time").value);
         o.days = ticksRead("jf-when-day-");
         if(m){ o.hour = Number(m[1]); o.minute = Number(m[2]); }   // an empty time goes to the server, which says so
+      } else if(pick.needs === "minutes"){
+        o.minutes = minutesRead("jf-when-min-");
       } else if(pick.needs === "path"){
         o[pick.field] = byId("jf-when-path").value.trim();
       } else if(pick.needs === "input"){
@@ -7106,6 +7137,7 @@
       var needs = pick ? pick.needs : null;
       byId("jf-when-clock").hidden = needs !== "days";
       byId("jf-when-days").hidden = needs !== "days";
+      byId("jf-when-minbox").hidden = needs !== "minutes";
       byId("jf-when-filebox").hidden = needs !== "path";
       byId("jf-when-ticketbox").hidden = needs !== "input";
       byId("jf-when-path").placeholder = pick && pick.field === "folder" ? "/full/path/to/folder" : "/full/path/to/file";
@@ -7130,6 +7162,7 @@
       var curPick = choiceOfTrigger(choices, t);
       sel.value = curPick ? curPick.id : "hand";
       if(t && t.hour !== undefined){ byId("jf-when-time").value = ("0" + t.hour).slice(-2) + ":" + ("0" + t.minute).slice(-2); }
+      minutesWrite("jf-when-min-", t && t.minutes);
       ticksWrite("jf-when-day-", t && t.days ? t.days : SCHED_DAYS.map(function(d){ return d[0]; }));
       byId("jf-when-path").value = t ? (t.path || t.folder || "") : "";
       var inSel = byId("jf-when-input");
@@ -7141,7 +7174,7 @@
       if(t && t.input) inSel.value = t.input;
       // refused = the select and every sub-box are DISABLED and the reason stands where "Now:" would be
       var refused = !!sched.refusal;
-      ticksDisable("jf-when-day-", refused);
+      ticksDisable("jf-when-day-", refused); minutesDisable("jf-when-min-", refused);
       sel.disabled = byId("jf-when-time").disabled = byId("jf-when-path").disabled = byId("jf-when-input").disabled = refused;
       byId("jf-when-now").textContent = refused ? sched.refusal : (sched.now ? (w.nowPrefix || "") + sched.now : "");
       byId("jf-err-when").textContent = "";
