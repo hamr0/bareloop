@@ -1,0 +1,89 @@
+// Per-item labels (poc/money-no-label, fix 2): a page that labels each item on its own line ("Basic plan:", "Pro plan:", "Team plan:") reads each plan's price by the money
+// form on that item's quote, with no label signed (src/pagerules.js anchorless; src/checkblock.js label-less money link and no `anchor` key). A shared label ("From") or a lone
+// labelled line is unchanged. Real applyPageRules, real dry read, real CheckBlock, real bareguard grading through runStage; only the page-word map (the AI's answer) is written here.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { applyPageRules } from '../src/pagerules.js';
+import { dryReadMoney } from '../src/pagedry.js';
+import { lookFactOf } from '../src/inputlook.js';
+import { CheckBlock } from '../src/checkblock.js';
+import { proveRubricInputs } from '../src/source.js';
+import { runStage } from '../src/kinds.js';
+import { stepFileRel } from '../src/rubricstep.js';
+
+/** @type {string[]} */
+const made = [];
+after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
+const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'per-item-')); made.push(d); return d; };
+const fixture = (/** @type {string} */ n) => join(import.meta.dirname, 'fixtures', 'per-item-labels', n);
+
+const jobOf = (/** @type {string} */ sign) => [{ n: 1, text: 'List the 3 plans with their prices', rules: [`each price is under ${sign}100`] }];
+const JOB = jobOf('$');
+const WORDS = ['Basic plan:', 'Pro plan:', 'Team plan:'];
+
+/** the AI's page-word map -> the look fact -> the close's parts, through the real seams */
+async function closeFor(/** @type {string} */ file, /** @type {string[]} */ words, /** @type {string} */ sign) {
+  const text = readFileSync(fixture(file), 'utf8');
+  const map = { facts: [{ name: 'price', from: 'rule 1', shape: 'money', words, currency: [sign], reading: { op: 'lt', value: 100 } }] };
+  const kept = applyPageRules(text, map, jobOf(sign));
+  const read = await dryReadMoney(text, kept.facts);
+  const b = new CheckBlock({ texts: { Plans: text }, labels: ['Plans'], asks: false });
+  b.fromJob(jobOf(sign));
+  b.addLook(read.facts.map((k) => lookFactOf(k, 'Plans')), []);
+  const close = b.reconcile();
+  return { kept, read, b, close };
+}
+
+async function grade(/** @type {string} */ file, /** @type {any} */ close, /** @type {any[]} */ results) {
+  const into = join(tmp(), 'seed');
+  const r = await proveRubricInputs({ inputs: [{ n: 1, label: 'Plans', value: fixture(file) }], into });
+  assert.equal(r.ok, true);
+  if (!r.ok) throw new Error('unreachable');
+  mkdirSync(join(r.prep.tree, 'output', 'steps'), { recursive: true });
+  writeFileSync(join(r.prep.tree, stepFileRel(1)), JSON.stringify({ results }));
+  const parts = close.parts.filter((/** @type {any} */ p) => p.class === 'fact');
+  return runStage({ name: 'line-1', kind: 'rubric-step', params: { step: 1, parts } }, { workdir: r.prep.tree, seedRef: r.prep.manifest.seed, gapKeep: '' });
+}
+
+for (const [file, sign] of [['plans-usd.txt', '$'], ['plans-eur.txt', '€']]) {
+  test(`per-item labels (${sign}): the price rule is a truth fact with no anchor; the right answer is green, wrong ones red`, async () => {
+    const { kept, b, close } = await closeFor(file, WORDS, sign);
+    assert.equal(kept.facts.length, 1, 'the price fact is signed, not dropped for no label');
+    assert.deepEqual(kept.facts[0].words, [], 'no one label is signed');
+    const fact = close.parts.flatMap((/** @type {any} */ p) => p.facts ?? []).find((/** @type {any} */ f) => f.name === 'price');
+    assert.ok(fact, 'the close carries the price fact');
+    assert.equal(Object.hasOwn(fact, 'anchor'), false, 'no anchor key');
+    assert.deepEqual(fact.rule, { op: 'lt', value: 100 });
+    assert.equal(b.rows.find((r) => r.kind === 'rule' && r.line === 1)?.state, 'built', 'the price rule is checked');
+    const f = (/** @type {number} */ n) => `${sign}${n}`;
+    const q = (/** @type {string} */ name, /** @type {number} */ n) => `${name}: ${f(n)} a month`;
+    // the worker writes the plain number as the value and copies the item's own line as the quote
+    const good = [['Basic plan', 12], ['Pro plan', 29], ['Team plan', 79]].map(([nm, n]) => ({ quote: q(String(nm), Number(n)), values: { price: String(n) } }));
+    assert.equal((await grade(file, close, good)).verdict, 'green');
+    const big = [good[0], good[1], { quote: q('Team plan', 129), values: { price: '129' } }];
+    const over = await grade(file.replace('.txt', '-over.txt'), close, big); // the same plan priced at 129 on the page itself
+    assert.equal(over.verdict, 'red', 'a value over the limit');
+    assert.match(over.gapLines.join('\n'), /result 3, fact "price"/);
+    const wrong = [good[0], { quote: good[1].quote, values: { price: '12' } }, good[2]];
+    assert.equal((await grade(file, close, wrong)).verdict, 'red', 'the value of another plan');
+    const nosign = [good[0], good[1], { quote: 'Team plan: 79 a month', values: { price: '79' } }];
+    assert.equal((await grade(file, close, nosign)).verdict, 'red', 'a quote with no currency sign');
+    const euros = [good[0], good[1], { quote: 'Team plan: 79 euros a month', values: { price: '79' } }];
+    assert.equal((await grade(file, close, euros)).verdict, 'red', 'a quote with words for a currency the page does not write');
+  });
+}
+
+test('unchanged: a label that repeats on every item ("From") keeps its anchor', () => {
+  const text = 'Flights\n\nMadrid to Rome From €89 round trip\n\nMadrid to Rome From €120 round trip\n';
+  const r = applyPageRules(text, { facts: [{ name: 'price', from: 'rule 1', shape: 'money', words: ['From'], currency: ['€'] }] }, JOB);
+  assert.deepEqual(r.facts[0].words, ['From']);
+});
+
+test('unchanged: one labelled line keeps its label (today\'s behaviour)', () => {
+  const text = readFileSync(fixture('plans-usd.txt'), 'utf8');
+  const r = applyPageRules(text, { facts: [{ name: 'price', from: 'rule 1', shape: 'money', words: ['Basic plan:'], currency: ['$'] }] }, JOB);
+  assert.deepEqual(r.facts[0].words, ['Basic plan:']);
+});
