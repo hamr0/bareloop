@@ -17084,18 +17084,17 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 
 ## F418 (2026-12-02) — new-shape5: the shape AI picked currency "$" although the unit sentence was in the prompt
 
-- Walk: new-shape5 (session smx6dqp1xruyk), same prices job. The shape AI picked kind money with currency "$" (fromRule 2). The input does not write a sign, so code dropped it (the F-series rule: a sign is kept only when the input writes it) and rule 1 went Not checked.
+- Walk: new-shape5 (session smx6dqp1xruyk), same prices job. The shape AI picked kind money with currency "$" (fromRule 2). The input does not write a sign, so code dropped it (c238269a: a money field keeps a sign or unit only when the input writes it) and rule 1 went Not checked.
 - The unit sentence (`QUANTITY_TEXT`, src/shapelook.js) was already in the prompt after bc40aacf ("copies a unit exactly as the input writes it, never a sign for words"). That fix was made for session smx61j1dtirut (new-shape2), run mx5r6zvm.
 - Rate since bc40aacf: the AI wrote "US dollars" in 3 of the 4 drafts; the 4th is this one. n=4, an anecdote. Source: orchestrator's count; the four drafts are not itemised here.
 - Not a code defect in the drop: the drop is the safe direction (a rule goes Not checked, never a wrong check). The cost is a missed check.
 
 ## F419 (2026-12-02) — fourth change to src/shapebuild.js in one day: stopped, redesign proposed
 
-- The same spot was touched today by 8838fa8c (many rules per field), 7212e3c0 (both ways), and a third and fourth change after the walks above (rule row text in src/shaperows.js was the fourth touch of the shape build path; the F418 sign pick would be the next). Rule: a third fix on one spot means the design is wrong, so work stopped.
+- src/shapebuild.js commits today (git log): e1072715 (quantity field, 11:21), 8838fa8c (many rules per field, 14:10), 7212e3c0 (both ways, 15:24). The fix for F418 would have been the fourth change to that spot in one day (per the orchestrator's stop). Rule: a third fix on one spot means the design is wrong, so work stopped. Related touches in src/shaperows.js: dfa769ea, c102f2a4.
 - Cause named: the shape look asks the AI by FIELD and code later works out which rules fed which bound. The link between a rule and a bound is rebuilt after the fact, which is why F416 and F417 happened, and why the AI's pick in F418 is not tied to one rule's own words.
 - Proposed redesign: ask the shape look PER RULE (one entry per Not-checked rule with its fields and bounds; code merges same-name fields; each bound remembers the rule that gave it and is grounded only in that rule's words).
 - Pre-registered POC: `.claude/scratch/poc-shape-per-rule-spec.md`, copied to ITEM33-BUILD.md "Addendum 2026-12-02b". Arms A today, B per rule, C per rule plus a JSON menu; frozen bars with n=10 per arm per job. Status: running, results pending. Nothing is built from it before the result. A paid call needs the sha256 of the frozen bars first (the spec says "committed with sha256 BEFORE any paid call"; no hash exists yet in this repo).
-- Open: I could not source the exact list of the four touches from commits alone; the commits listed in F416 and F417 are the ones in git.
 
 ## F420 (2026-12-02) — one reason per Not-checked row, and the Result name column
 
