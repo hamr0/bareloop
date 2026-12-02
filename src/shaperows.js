@@ -163,7 +163,7 @@ export function shapeFieldText(f, rules) {
 export function shapeRuleRowText(fs, rules, rel, rule) {
   const text = [...fs.map((f) => shapeFieldText(f, rules)), rel].filter(Boolean).join('; ');
   const said = rule === undefined ? undefined : rules[rule - 1];
-  return typeof said === 'string' && fs.some((f) => fieldRulesOf(f).length > 1) ? refusalWords('shape-rule-row', 'quoted', { said, text }) : text;
+  return typeof said === 'string' && fs.some((f) => fieldRulesOf(f).length > 1) ? `"${said}" \u2192 ${text}` : text;
 }
 
 /**
