@@ -17060,3 +17060,46 @@ Source: `.claude/scratch/itemshape-rules-poc/results-r3/results.md` and `G.json`
   - requiredWhen: 3/3 with the field fix.
   - compare: 3/3 in F415 after the example fix (F414's one WRONG traced to the example).
 - Known gap kept: a money field with no currency or unit is refused by bareguard, so its relation drops (Not checked).
+
+## F416 (2026-12-02) — the shape link was one-way: a field took the first rule that grounds a limit, and a rule fed only one field
+
+Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt, run mx66wori), job prices.txt with `~1 each price is in US dollars` and `~2 each price is under 100 US dollars`.
+
+- Seen: in new-shape4, field monthly_price was CHECKED "a number followed by US dollars, under 100" with rules [2] only; `~1` stayed Not checked although the field's unit bound checks exactly `~1`'s words (commit 7212e3c0 message; spec `.claude/scratch/spec-shape-rules-both-ways.md`, copied to ITEM33-BUILD.md "Addendum 2026-12-02").
+- Cause, read from src/shapebuild.js at c28536f4 (the spec's own read, not re-run here): `buildBounds.ground` grounded a bound in the pointed rule FIRST and stopped, so a second rule whose words also ground the bound got no credit; and `others` plus the `rule-has-field` refusal let one rule feed only ONE field (a rule "12 MP and 33 mm" could give a megapixels field or a lens field, never both).
+- Fix, in two steps, each test first with a real session's replies, red on old code:
+  - many rules per field: tests 030e0b57 (new-shape3 shape-map and page-map, red 6 of 6), build 8838fa8c (a field's `rules` list holds every candidate rule of its line that grounds a bound; one reader `fieldRulesOf`; a one-rule field signs as before, several sign `rules`).
+  - both ways: tests 807a3b9f (new-shape4 replies, red 2 of 3), build 7212e3c0 (`rule-has-field` removed, a rule may feed several fields, one row per rule naming each). Landed as ONE revertable commit (hamr chose "try").
+- Seen live: newh-shape4 (draft, hamr's walk) read both rules CHECKED (see F417). The new-shape5 walk asked for after the fix is F418.
+- Test-proven part: the fixtures. The both-ways commit changes the signed shape of a field only when two or more rules ground it.
+
+## F417 (2026-12-02) — a shared row showed the WHOLE field, not the rule's own part
+
+- Seen: newh-shape4 (hamr's walk, a draft): both rules CHECKED, but rule 1's row read "under 100" although rule 1 never said it. Source: the walk as reported to this session; no run id kept for the draft.
+- Cause: the field records which rules fed it, not which bound came from which rule, so every rule's row printed the whole field's text.
+- Fix: 71986174 (test, real new-shape4 replies, red 1 of 4) then dfa769ea: a rule whose field two or more rules carry shows its own words in quotes, an arrow, then the field text; one owner `shapeRuleRowText` (src/shaperows.js).
+- Not fixed, by design: the arrow row shows the rule's words and the whole field text; the row still does not say which bound came from which rule. A per-bound origin is not recorded.
+- Misstep, same day: dfa769ea put the quote-arrow layout into the words table (src/refusalwords.js). The full suite went red at a8840d34 in tests/refusal-words.test.js ("every row renders plain words"), because the table only holds sentences. c102f2a4 builds the layout inside `shapeRuleRowText` and takes it out of the table. Lesson: layout is not a sentence; only sentences go in the words table.
+- Test-proven only: the rule-words row; the walk that showed the whole-field text (newh-shape4) has not been repeated on the fixed code.
+
+## F418 (2026-12-02) — new-shape5: the shape AI picked currency "$" although the unit sentence was in the prompt
+
+- Walk: new-shape5 (session smx6dqp1xruyk), same prices job. The shape AI picked kind money with currency "$" (fromRule 2). The input does not write a sign, so code dropped it (the F-series rule: a sign is kept only when the input writes it) and rule 1 went Not checked.
+- The unit sentence (`QUANTITY_TEXT`, src/shapelook.js) was already in the prompt after bc40aacf ("copies a unit exactly as the input writes it, never a sign for words"). That fix was made for session smx61j1dtirut (new-shape2), run mx5r6zvm.
+- Rate since bc40aacf: the AI wrote "US dollars" in 3 of the 4 drafts; the 4th is this one. n=4, an anecdote. Source: orchestrator's count; the four drafts are not itemised here.
+- Not a code defect in the drop: the drop is the safe direction (a rule goes Not checked, never a wrong check). The cost is a missed check.
+
+## F419 (2026-12-02) — fourth change to src/shapebuild.js in one day: stopped, redesign proposed
+
+- The same spot was touched today by 8838fa8c (many rules per field), 7212e3c0 (both ways), and a third and fourth change after the walks above (rule row text in src/shaperows.js was the fourth touch of the shape build path; the F418 sign pick would be the next). Rule: a third fix on one spot means the design is wrong, so work stopped.
+- Cause named: the shape look asks the AI by FIELD and code later works out which rules fed which bound. The link between a rule and a bound is rebuilt after the fact, which is why F416 and F417 happened, and why the AI's pick in F418 is not tied to one rule's own words.
+- Proposed redesign: ask the shape look PER RULE (one entry per Not-checked rule with its fields and bounds; code merges same-name fields; each bound remembers the rule that gave it and is grounded only in that rule's words).
+- Pre-registered POC: `.claude/scratch/poc-shape-per-rule-spec.md`, copied to ITEM33-BUILD.md "Addendum 2026-12-02b". Arms A today, B per rule, C per rule plus a JSON menu; frozen bars with n=10 per arm per job. Status: running, results pending. Nothing is built from it before the result. A paid call needs the sha256 of the frozen bars first (the spec says "committed with sha256 BEFORE any paid call"; no hash exists yet in this repo).
+- Open: I could not source the exact list of the four touches from commits alone; the commits listed in F416 and F417 are the ones in git.
+
+## F420 (2026-12-02) — one reason per Not-checked row, and the Result name column
+
+- Failure: run mx61wqtq (new-shape3, session smx61zusocao9) and session smx61j1dtirut (new-shape2): a Not-checked row's "why" was every reading note glued together, ending `"US dollar price under 100" would read the same value as "US dollar price under 100"` (26010bf2 message).
+- Cause: S1 (src/pagerules.js) looked the dropped fact up by NAME and got the kept one, so the note landed on the wrong fact; and addLook, dropLine and renderLookReport each joined every sentence of a fact group into one reason.
+- Fix: fb428bb2 (test, real page-maps of both sessions, red 6 of 6), then 26010bf2: `lookWhyOf` (src/refusalwords.js) is the one owner of a look reason; S1 drops the actual later fact; two facts of one name say "was listed twice; it is checked once" (new `s1-twice` word). Test-proven only.
+- Result tab: edd27932 gives shape fields one name column as wide as the longest field name, and wraps Not-checked text inside its box (src/panel/index.html). The orchestrator took a screenshot; phone width is NOT checked (barebrowse cannot emulate a phone; needs hamr's DevTools).
