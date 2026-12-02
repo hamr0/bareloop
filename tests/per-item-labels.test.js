@@ -87,3 +87,32 @@ test('unchanged: one labelled line keeps its label (today\'s behaviour)', () => 
   const r = applyPageRules(text, { facts: [{ name: 'price', from: 'rule 1', shape: 'money', words: ['Basic plan:'], currency: ['$'] }] }, JOB);
   assert.deepEqual(r.facts[0].words, ['Basic plan:']);
 });
+
+// self-review 2026-12-02 (fix ledger 1 and 2): a label-less money fact is made ONLY by the per-item loop, which keeps the item labels (`itemLabels`) and only when every price on the page sits on an item line.
+test('a label-less money fact from the look alone (no item labels) is Not checked, never a check that reads every amount on the page', async () => {
+  const text = readFileSync(fixture('total-and-fees.txt'), 'utf8');
+  const job = [{ n: 1, text: 'Give the flight price', rules: ['price is under $100'] }];
+  const map = { facts: [{ name: 'price', from: 'rule 1', shape: 'money', words: [], currency: ['$'], reading: { op: 'lt', value: 100 } }] };
+  const kept = applyPageRules(text, map, job);
+  const read = await dryReadMoney(text, kept.facts);
+  const b = new CheckBlock({ texts: { Page: text }, labels: ['Page'], asks: false });
+  b.fromJob(job);
+  b.addLook(read.facts.map((k) => lookFactOf(k, 'Page')), []);
+  b.reconcile();
+  assert.notEqual(b.rows.find((r) => r.kind === 'rule' && r.line === 1)?.state, 'built', 'the rule must not be checked by a fact that reads Baggage fee $30 as the price');
+});
+
+test('per-item labels: a price on a line with none of the labels stops the per-item reading (the label list stays as before)', () => {
+  const text = readFileSync(fixture('plans-stray-amount.txt'), 'utf8');
+  const map = { facts: [{ name: 'price', from: 'rule 1', shape: 'money', words: ['Basic plan:', 'Pro plan:', 'Team plan:'], currency: ['$'] }] };
+  const kept = applyPageRules(text, map, JOB);
+  assert.equal(kept.facts[0]?.itemLabels, undefined, 'no per-item reading: the $5000 line is not a plan');
+  assert.ok(kept.facts[0]?.words.length > 0, 'a label stays signed');
+});
+
+test('per-item labels: the fact keeps the item labels, and a quote with no item label (a bare "$12 a month") is red', async () => {
+  const { kept, close } = await closeFor('plans-usd.txt', WORDS, '$');
+  assert.deepEqual(kept.facts[0].itemLabels, WORDS);
+  const bare = [{ quote: '$12 a month', values: { price: '12' } }, { quote: 'Pro plan: $29 a month', values: { price: '29' } }, { quote: 'Team plan: $79 a month', values: { price: '79' } }];
+  assert.equal((await grade('plans-usd.txt', close, bare)).verdict, 'red');
+});
