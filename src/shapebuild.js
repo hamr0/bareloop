@@ -8,7 +8,7 @@
 //   R3              `oneOf` keeps each grounded value and drops only the ungrounded ones.
 //   R4              an item count is signed only when every label the AI picked is a REAL input label and the person's words say "per <label stem>" or "each <label stem>" (stem: the label without a trailing `-N`).
 //   R5              `equals` is allowed only on a field with its own `~` rule, and only as the JSON true or false.
-// One writer per field: a field's `rule` (the `~` rule it comes from) is the AI's `fromRule`, proved here to be a rule of THIS line; `by`, `held` and every bound that stands are assigned here.
+// One writer per field: a field's `rules` (the `~` rules whose words ground its bounds; `fromRule` is only the AI's POINTER, in the set only when it grounded a bound; others: a candidate rule of THIS line with no field yet) are decided here; `by`, `held` and every bound that stands are assigned here.
 // What this throws away: a refused field or bound (only its plain reason is kept, in `refused`, and on the rule that named it); the AI's `required` on an AI-added field's bounds; a second field for one rule.
 // Not built (named): the `object` kind (src/shapemenu.js); an item count read from the person's words alone (a number, not a label): the spec says "else the count comes only from the person's words" and gives no
 // mechanism, so none is invented here. The part code signs from this (`buildShapePartOf`) and the run's brief are clauses 5 and 6, waiting for the bareguard release that carries `itemShape`.
@@ -56,7 +56,7 @@ const norm = (/** @type {unknown} */ s) => String(s).toLowerCase().replace(/\b0(
 const words = (/** @type {unknown} */ s) => String(s).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().match(/[a-z0-9]+/g) ?? [];
 
 /**
- * @typedef {{name: string, kind: string, required: boolean, bounds: Record<string, any>, rule: number|null, by: 'you'|'agent'|'default', held: boolean, why?: string, rel?: true}} ShapeField
+ * @typedef {{name: string, kind: string, required: boolean, bounds: Record<string, any>, rules: number[], by: 'you'|'agent'|'default', held: boolean, why?: string, rel?: true}} ShapeField
  * @typedef {{rule: number, text: string, state: 'built'|'not-checked', reason: string|null, name: string|null}} ShapeRule
  * @typedef {{line: number, ok: boolean, fields: ShapeField[], relations: Record<string, any>[], itemCount: {labels: string[], n: number, atLeast?: boolean, rule?: number}|null, rows: ShapeRule[], refused: {helper: string, why: string}[], reservedChecked: boolean}} LineShape
  */
@@ -155,10 +155,11 @@ function signsOnInput(kind, bounds, texts, ruleText) {
 
 /**
  * One field's bounds, built or refused: the menu check, then grounding. Pure.
- * @param {{kind: string, bounds: unknown, required: boolean, ruleText: string|null, refuse: (what: string, why: string) => void, top?: boolean}} o `ruleText` null = the field has no `~` rule of its own
+ * `others`: the other candidate rules of the line `{n, text}`: a bound not in `ruleText` may be grounded in one of them; `groundedIn` is told each rule number that grounded a bound (`0` = `ruleText`).
+ * @param {{kind: string, bounds: unknown, required: boolean, ruleText: string|null, refuse: (what: string, why: string) => void, top?: boolean, others?: {n: number, text: string}[], groundedIn?: Set<number>}} o `ruleText` null = the field has no `~` rule of its own
  * @returns {Record<string, any>}
  */
-function buildBounds({ kind, bounds, required, ruleText, refuse, top = true }) {
+function buildBounds({ kind, bounds, required, ruleText, refuse, top = true, others = [], groundedIn = new Set() }) {
   /** @type {Record<string, any>} */
   const out = {};
   const given = isRec(bounds) ? bounds : {};
@@ -169,30 +170,37 @@ function buildBounds({ kind, bounds, required, ruleText, refuse, top = true }) {
       const entry = typeof v === 'string' ? { kind: v } : isRec(v) ? v : null;
       if (entry === null || !ENTRY_KINDS.includes(String(entry.kind))) { refuse(k, refusalWords('shape-build', 'entry-kinds', { kinds: ENTRY_KINDS.join(', ') })); continue; }
       const { kind: ek, ...rest } = entry;
-      out.of = { kind: ek, ...buildBounds({ kind: String(ek), bounds: rest, required: false, ruleText, refuse, top: false }) };
+      out.of = { kind: ek, ...buildBounds({ kind: String(ek), bounds: rest, required: false, ruleText, refuse, top: false, others, groundedIn }) };
       continue;
     }
     const typed = boundTypeWhy(kind, k, v);
     if (typed !== null) { refuse(k, typed); continue; }
     if (k === 'equals') { // R5
       if (ruleText === null || typeof v !== 'boolean') refuse(k, ruleText === null ? refusalWords('shape-build', 'equals-needs-rule', {}) : refusalWords('shape-build', 'bound-boolean', { key: 'equals' }));
-      else out[k] = v;
+      else { out[k] = v; groundedIn.add(0); }
       continue;
     }
     if (!GROUNDED_BOUNDS.includes(k)) { out[k] = v; continue; } // a modifier (currency, unit, fromText ...): how the value is read, not a bound
     // R1: only the field's own rule grounds a bound
     if (ruleText === null && !(k === 'minChars' && v === 1 && required)) { refuse(k, refusalWords('shape-build', 'bound-not-in-rule', { key: k, value: JSON.stringify(v) })); continue; }
     const text = ruleText ?? '';
+    /** the rule whose words ground this bound: the field's own first, then another candidate rule (0 = the own one); null = none */
+    const ground = (/** @type {string} */ key, /** @type {unknown} */ val) => {
+      if (boundGrounded(key, val, text, required)) { groundedIn.add(0); return true; }
+      const o = others.find((x) => boundGrounded(key, val, x.text, required));
+      if (o) { groundedIn.add(o.n); return true; }
+      return false;
+    };
     if (k === 'values') { // R3: each value on its own
-      const good = /** @type {string[]} */ (v).filter((x) => boundGrounded(k, x, text));
+      const good = /** @type {string[]} */ (v).filter((x) => ground(k, x));
       for (const x of /** @type {string[]} */ (v)) if (!good.includes(x)) refuse(`values:${x}`, refusalWords('shape-build', 'value-not-in-rule', { value: x }));
       if (good.length > 0) out.values = good;
       continue;
     }
-    if (!boundGrounded(k, v, text, required)) { refuse(k, refusalWords('shape-build', 'bound-not-in-rule', { key: k, value: JSON.stringify(v) })); continue; }
+    if (!ground(k, v)) { refuse(k, refusalWords('shape-build', 'bound-not-in-rule', { key: k, value: JSON.stringify(v) })); continue; }
     out[k] = v;
   }
-  if (ruleText !== null) lawOfWords(kind, out, ruleText);
+  if (ruleText !== null) lawOfWords(kind, out, [ruleText, ...others.filter((o) => groundedIn.has(o.n)).map((o) => o.text)].join('; '));
   // an empty range is bareguard's refusal at sign time; say it here, at $0, in the same direction
   for (const [lo, hi] of [['minChars', 'maxChars'], ['minWords', 'maxWords'], ['minEntries', 'maxEntries']]) {
     if (Number.isInteger(out[lo]) && Number.isInteger(out[hi]) && out[lo] > out[hi]) { refuse(hi, refusalWords('shape-build', 'range-empty', { hi, lo })); delete out[hi]; }
@@ -252,10 +260,10 @@ function buildRelations({ list, rules, refuse, resolve, commit }) {
  * Build the shape of ONE job line from the AI's suggestion, or refuse each part with its plain reason.
  * `defaultFields` (the SOURCE's row, src/sourcedefaults.js): fields code adds to the line whatever the AI suggested (`[default]`, never dropped). A rule the AI mapped onto one of them (its `fromRule` with exactly that field's name) is carried by THAT field.
  * `relationOnly`: the rule numbers of this line that say what is NOT wanted (CheckBlock.shapeCandidates): no field, bound or item count of their own, only a kept relation carries them.
- * @param {{line: {n: number, text?: string, rules?: string[], rule?: string}, labels: string[], suggestion: unknown, nameRules?: ReturnType<typeof shapeNameRules>, defaultFields?: readonly {name: string, kind: string, required: boolean, bounds: Record<string, any>}[], relationOnly?: ReadonlySet<number>, texts?: Record<string, string>|null}} o `texts`: the inputs' text by label; a money field keeps only the sign the input writes (`signsOnInput`)
+ * @param {{line: {n: number, text?: string, rules?: string[], rule?: string}, labels: string[], suggestion: unknown, nameRules?: ReturnType<typeof shapeNameRules>, defaultFields?: readonly {name: string, kind: string, required: boolean, bounds: Record<string, any>}[], relationOnly?: ReadonlySet<number>, candidates?: ReadonlySet<number>|null, texts?: Record<string, string>|null}} o `candidates`: the rule numbers of this line still Not checked by truth (a bound may be grounded in one of them); null = every rule of the line. `texts`: the inputs' text by label; a money field keeps only the sign the input writes (`signsOnInput`)
  * @returns {LineShape}
  */
-export function buildShapeLine({ line, labels, suggestion, nameRules = shapeNameRules(), defaultFields = [], relationOnly = new Set(), texts = null }) {
+export function buildShapeLine({ line, labels, suggestion, nameRules = shapeNameRules(), defaultFields = [], relationOnly = new Set(), candidates = null, texts = null }) {
   const rules = lineRules(line);
   const said = wordsSaidOn({ text: line.text, rules });
   const jobWords = new Set(words(said));
@@ -267,7 +275,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
   /** @type {ShapeField[]} */
   const fields = [];
   const seen = new Set();
-  for (const d of defaultFields) { fields.push({ name: d.name, kind: d.kind, required: d.required, bounds: { ...d.bounds }, rule: null, by: 'default', held: false }); seen.add(d.name); }
+  for (const d of defaultFields) { fields.push({ name: d.name, kind: d.kind, required: d.required, bounds: { ...d.bounds }, rules: [], by: 'default', held: false }); seen.add(d.name); }
   const lists = /** @type {[string, unknown][]} */ ([['fields', s.fields], ['extraFields', s.extraFields]]);
   const askedAsTrigger = (/** @type {unknown} */ nm) => (Array.isArray(s.relations) ? s.relations : []).some((/** @type {unknown} */ x) => isRec(x) && x.kind === 'requiredWhen' && x.field === nm);
   for (const [listName, arr] of lists) {
@@ -281,12 +289,12 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
       if (nameBad !== null) { refuse('name', nameBad); continue; }
       // a rule the AI mapped onto one of the source's own default fields (it gave that field's name with `fromRule`) is carried by THAT field: the rule's own row shows the field's check. Only a text field, only a rule no field holds
       // yet, and only when every bound the AI gave is grounded in the rule's own words (a refused bound leaves the rule Not checked, never shown as checked by a field that does not say it)
-      if (rule !== null && !fields.some((x) => x.rule === rule)) {
-        const def = fields.find((x) => x.name === nm && x.by === 'default' && x.rule === null);
+      if (rule !== null && !fields.some((x) => x.rules.includes(rule))) {
+        const def = fields.find((x) => x.name === nm && x.by === 'default' && x.rules.length === 0);
         if (def && f.kind === 'text') {
           const before = refused.length;
           const bounds = buildBounds({ kind: 'text', bounds: f.bounds, required: true, ruleText: rules[rule - 1] ?? null, refuse });
-          if (refused.length === before) { def.bounds = { ...bounds, minChars: bounds.minChars ?? 1 }; def.rule = rule; }
+          if (refused.length === before) { def.bounds = { ...bounds, minChars: bounds.minChars ?? 1 }; def.rules = [rule]; }
           continue;
         }
       }
@@ -295,19 +303,24 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
       if (seen.has(nm)) { refuse('name', refusalWords('shape-build', 'name-twice', { name: nm })); continue; }
       if (f.kind === 'object') { refuse('menu', refusalWords('shape-build', 'nested-object', {})); continue; }
       if (typeof f.kind !== 'string' || !Object.hasOwn(SHAPE_KINDS, f.kind)) { refuse('menu', refusalWords('shape-build', 'kind-not-on-menu', { kind: String(f.kind) })); continue; }
-      if (rule !== null && fields.some((x) => x.rule === rule)) { refuse('rule', refusalWords('shape-build', 'rule-has-field', { rule })); continue; }
+      if (rule !== null && fields.some((x) => x.rules.includes(rule))) { refuse('rule', refusalWords('shape-build', 'rule-has-field', { rule })); continue; }
       const required = f.required === true;
       const ruleText = rule === null ? null : rules[rule - 1];
       const own = rule !== null;
       // R2: an AI-added field with none of its words in the job is Suggested (held out, off until Add); one with a word in the job is job-derived
       const derived = own || words(nm).some((w) => jobWords.has(w));
-      const { kind: fkind, bounds } = signsOnInput(f.kind, buildBounds({ kind: f.kind, bounds: f.bounds, required, ruleText, refuse: (what, why) => refuse(`${nm}.${what}`, why) }), texts, ruleText);
+      // a bound is grounded in the pointed rule first, else in another candidate rule of this line that no field carries yet; the field carries every rule that grounded a bound (the pointed one only if it did)
+      const others = own ? rules.map((text, i) => ({ n: i + 1, text })).filter((o) => o.n !== rule && !relationOnly.has(o.n) && (candidates === null || candidates.has(o.n)) && !fields.some((x) => x.rules.includes(o.n))) : [];
+      const groundedIn = new Set();
+      const { kind: fkind, bounds } = signsOnInput(f.kind, buildBounds({ kind: f.kind, bounds: f.bounds, required, ruleText, refuse: (what, why) => refuse(`${nm}.${what}`, why), others, groundedIn }), texts, ruleText);
+      const carried = [...groundedIn].map((n) => (n === 0 ? rule : n)).filter((n) => n !== null);
+      if (rule !== null && !carried.includes(rule) && isRec(bounds.quantity) && asList(bounds.quantity.unit).some((u) => isWritten(/** @type {string} */ (ruleText), String(u)))) carried.push(rule);
       // a field picked for the person's own rule must carry a real bound from that rule, else it checks nothing and the rule stays Not checked
-      if (own && !hasRealBound(bounds, ruleText)) { refused.push({ helper: 'bound', why: refusalWords('shape-build', 'no-limit', { name: nm }) }); refusedFor.set(/** @type {number} */ (rule), NO_BOUND_WHY); continue; }
+      if (own && (!hasRealBound(bounds, ruleText) || carried.length === 0)) { refused.push({ helper: 'bound', why: refusalWords('shape-build', 'no-limit', { name: nm }) }); refusedFor.set(/** @type {number} */ (rule), NO_BOUND_WHY); continue; }
       // bareguard is the judge of the field: a combination it refuses (a currency word it has no sign for) is this field's refusal, told in plain words, and never the whole shape's
       try { createRubric({ schema: 1, goal: 'field', inputs: [], checkpoints: { field: { gating: false, checks: [{ id: 'f', rule: 'itemShape', field: 'results', fields: { [nm]: { kind: fkind, ...(required ? { required: true } : {}), ...bounds } } }] } } }); } catch (e) { refuse('bareguard', plainRefusal(nm, /** @type {any} */ (e)?.message ?? e)); continue; }
       seen.add(nm);
-      fields.push({ name: nm, kind: fkind, required, bounds, rule, by: own ? 'you' : 'agent', held: !derived, ...(own ? {} : { why: derived ? 'job-derived' : 'suggested' }) });
+      fields.push({ name: nm, kind: fkind, required, bounds, rules: [...new Set(/** @type {number[]} */ (carried))].sort((a, b) => a - b), by: own ? 'you' : 'agent', held: !derived, ...(own ? {} : { why: derived ? 'job-derived' : 'suggested' }) });
     }
   }
   // relations between the fields of one item (compare / requiredWhen / uniqueBy). A field a relation names that the field law refused is admitted FOR that relation (not required, the AI's kind, no bound the person's words do not give,
@@ -338,7 +351,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
       const signs = () => createRubric({ schema: 1, goal: 'field', inputs: [], checkpoints: { field: { gating: false, checks: [{ id: 'f', rule: 'itemShape', field: 'results', fields: { [key]: { kind, ...bounds } } }] } } });
       try {
         signs();
-        out = { f: { name: key, kind, required: false, bounds, rule: null, by: 'agent', held: false, why: 'job-derived', rel: true }, why: '' };
+        out = { f: { name: key, kind, required: false, bounds, rules: [], by: 'agent', held: false, why: 'job-derived', rel: true }, why: '' };
       } catch (e) { out = { f: null, why: plainRefusal(key, /** @type {any} */ (e)?.message ?? e) }; }
     }
     prospects.set(cacheKey, out);
@@ -352,7 +365,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
   const sentAt = (/** @type {string} */ n) => { const i = sent.indexOf(n); return i < 0 ? Infinity : i; };
   const relations = buildRelations({ list: s.relations, rules, resolve, commit, refuse: (rule, why) => { refused.push({ helper: 'relation', why }); if (rule !== null && !relationRefusedFor.has(rule)) relationRefusedFor.set(rule, refusalWords('shape-build', 'relation-refused', { why })); } });
   // the rule fields in rule order first, then the agent's, in the order sent
-  const ordered = [...fields.filter((x) => x.by === 'default'), ...fields.filter((x) => x.by === 'you').sort((a, b) => /** @type {number} */ (a.rule) - /** @type {number} */ (b.rule)), ...fields.filter((x) => x.by === 'agent' && !x.rel), ...fields.filter((x) => x.rel).sort((a, b) => sentAt(a.name) - sentAt(b.name))];
+  const ordered = [...fields.filter((x) => x.by === 'default'), ...fields.filter((x) => x.by === 'you').sort((a, b) => (a.rules[0] ?? 0) - (b.rules[0] ?? 0)), ...fields.filter((x) => x.by === 'agent' && !x.rel), ...fields.filter((x) => x.rel).sort((a, b) => sentAt(a.name) - sentAt(b.name))];
   // R4: the item count
   /** @type {{labels: string[], n: number, atLeast?: boolean, rule?: number}|null} */
   let itemCount = null;
@@ -368,7 +381,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
   }
   // "at least N": the AI POINTS at the rule that sets the list's floor (`countFromRule`); code only checks that the rule is the line's own, that no field holds it, and that its own words give the number as digits after "at least"
   // (no unit word list). No pointing = no count from code. The result is `minItems N` alone (the person gave no ceiling).
-  if (itemCount === null && Number.isInteger(s.countFromRule) && s.countFromRule >= 1 && s.countFromRule <= rules.length && !relationOnly.has(s.countFromRule) && !ordered.some((x) => x.rule === s.countFromRule)) {
+  if (itemCount === null && Number.isInteger(s.countFromRule) && s.countFromRule >= 1 && s.countFromRule <= rules.length && !relationOnly.has(s.countFromRule) && !ordered.some((x) => x.rules.includes(s.countFromRule))) {
     const m = AT_LEAST_RE.exec(rules[s.countFromRule - 1]);
     if (m && Number(m[1]) >= 1) itemCount = { labels: [], n: Number(m[1]), atLeast: true, rule: s.countFromRule };
     else refused.push({ helper: 'itemCount', why: refusalWords('shape-build', 'no-at-least', { rule: s.countFromRule }) });
@@ -376,7 +389,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
   /** @type {ShapeRule[]} */
   const rows = rules.map((text, i) => {
     const n = i + 1;
-    const f = ordered.find((x) => x.rule === n);
+    const f = ordered.find((x) => x.rules.includes(n));
     // a rule a relation carries has no field of its own: its row is built, the rule's own row says the relation
     if (!f && relations.some((x) => x.rule === n)) return { rule: n, text, state: /** @type {const} */ ('built'), reason: null, name: null };
     // a rule the item count's floor carries has no field: its row is built, and the line's `[default]` count row says it
@@ -391,11 +404,11 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
 /**
  * Build the shape of every candidate line from the reply's suggestions, each routed to its job line by its own `line`. A suggestion naming no candidate line, or not an object, is refused and listed.
  * `defaultFields` (the source's row): given, EVERY line is built, even one the shape look suggested nothing for (its `[default]` fields stand alone).
- * @param {{lines: {n: number, text?: string, rules?: string[], rule?: string}[], labels: string[], suggestions: unknown[], nameRules?: ReturnType<typeof shapeNameRules>, defaultFields?: readonly {name: string, kind: string, required: boolean, bounds: Record<string, any>}[], relationOnly?: readonly {line: number, rule: number}[], texts?: Record<string, string>|null}} o
+ * @param {{lines: {n: number, text?: string, rules?: string[], rule?: string}[], labels: string[], suggestions: unknown[], nameRules?: ReturnType<typeof shapeNameRules>, defaultFields?: readonly {name: string, kind: string, required: boolean, bounds: Record<string, any>}[], relationOnly?: readonly {line: number, rule: number}[], candidates?: readonly {line: number, rule: number}[]|null, texts?: Record<string, string>|null}} o `candidates`: every `~` rule still Not checked by truth (CheckBlock.shapeCandidates); null = every rule
  * @returns {{built: Record<number, LineShape>, notChecked: Record<string, string>, refused: {line: number|null, helper: string, why: string}[]}}
  * `built` holds only the lines whose shape stands (at least one field from a `~` rule); `notChecked`: `line N: "rule"` -> why, for each rule of a built line no field holds
  */
-export function buildShapes({ lines, labels, suggestions, nameRules = shapeNameRules(), defaultFields = [], relationOnly = [], texts = null }) {
+export function buildShapes({ lines, labels, suggestions, nameRules = shapeNameRules(), defaultFields = [], relationOnly = [], candidates = null, texts = null }) {
   /** @type {Record<number, LineShape>} */
   const built = {};
   /** @type {Record<string, string>} */
@@ -416,7 +429,7 @@ export function buildShapes({ lines, labels, suggestions, nameRules = shapeNameR
     if (mine.length === 0) continue;
     // one shape per line: the first suggestion stands, a second is refused
     if (mine.length > 1) refused.push({ line: line.n, helper: 'line', why: refusalWords('shape-build', 'more-than-one', {}) });
-    const r = buildShapeLine({ line, labels, suggestion: mine[0], nameRules, defaultFields, relationOnly: new Set(relationOnly.filter((x) => x.line === line.n).map((x) => x.rule)), texts });
+    const r = buildShapeLine({ line, labels, suggestion: mine[0], nameRules, defaultFields, relationOnly: new Set(relationOnly.filter((x) => x.line === line.n).map((x) => x.rule)), candidates: candidates === null ? null : new Set(candidates.filter((x) => x.line === line.n).map((x) => x.rule)), texts });
     for (const x of r.refused) refused.push({ line: line.n, ...x });
     if (!r.ok) continue;
     built[line.n] = r;

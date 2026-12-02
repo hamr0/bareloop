@@ -812,7 +812,7 @@ export async function authorCloseForJob({
     if ((suggested !== null && suggested.length > 0) || defaultFields.length > 0) {
       const blk = /** @type {import("./checkblock.js").CheckBlock} */ (block);
       const shapes = buildShapes({
-        lines: jobLines.filter((l) => (defaultFields.length > 0 || lineRules(l).length > 0) && !blk.isSheetLine(l.n)), labels: (Array.isArray(inputs) ? inputs : []).map((i) => i.label), suggestions: suggested ?? [], defaultFields, relationOnly: left.filter((x) => x.relationOnly === true), texts: ledgerTexts,
+        lines: jobLines.filter((l) => (defaultFields.length > 0 || lineRules(l).length > 0) && !blk.isSheetLine(l.n)), labels: (Array.isArray(inputs) ? inputs : []).map((i) => i.label), suggestions: suggested ?? [], defaultFields, relationOnly: left.filter((x) => x.relationOnly === true), candidates: left, texts: ledgerTexts,
       });
       block.setShape(shapes);
       if (Array.isArray(carriedShapeDropped)) block.carryShapeDropped(carriedShapeDropped);

@@ -11,7 +11,7 @@
 import { plainFactItem } from './facts.js';
 import { plainStepGap } from './rubricstep.js';
 import { plainShapeItem, itemFieldOf, parseShapeItem } from './shapewords.js';
-import { shapePartOf, shapeRowKey, shapeDefaultKey, relationFieldNames } from './shaperows.js';
+import { fieldRulesOf, shapePartOf, shapeRowKey, shapeDefaultKey, relationFieldNames } from './shaperows.js';
 
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -76,7 +76,7 @@ export function rowResultsOf(list, params, graded) {
       // names (`limit`) picks the one whose own bound it is (`graded.ruleCounts`, rule number -> {min?, max?}); a gap no rule owns is never put on a guessed row.
       if (raw === null && (g.kind === 'count-under' || g.kind === 'count-over')) {
         const si = Array.isArray(params.parts) ? params.parts.indexOf(shape) : -1;
-        const fieldRules = new Set((shape?.fields ?? []).map((/** @type {any} */ f) => f.rule));
+        const fieldRules = new Set((shape?.fields ?? []).flatMap((/** @type {any} */ f) => fieldRulesOf(f)));
         const own = rows.filter((r) => r.kind === 'rule' && isRec(r.part) && r.part.part === si && !fieldRules.has(r.rule));
         const bound = g.kind === 'count-under' ? 'min' : 'max';
         const owners = own.length === 1 ? own : own.filter((r) => graded.ruleCounts?.[r.rule]?.[bound] === g.limit);
@@ -88,7 +88,7 @@ export function rowResultsOf(list, params, graded) {
         const name = itemFieldOf(it);
         const field = name === null ? null : (shape?.fields ?? []).find((/** @type {any} */ f) => isRec(f) && f.name === name);
         const viaRelation = relationRulesOf(shape, it, field);
-        const owners = viaRelation !== null ? rows.filter((r) => r.kind === 'rule' && viaRelation.includes(Number(r.rule))) : field ? rows.filter((r) => (r.kind === 'shape' && r.key === shapeRowKey(n, name ?? '')) || (r.kind === 'rule' && field.row !== 'agent' && r.rule === field.rule)) : defaults;
+        const owners = viaRelation !== null ? rows.filter((r) => r.kind === 'rule' && viaRelation.includes(Number(r.rule))) : field ? rows.filter((r) => (r.kind === 'shape' && r.key === shapeRowKey(n, name ?? '')) || (r.kind === 'rule' && field.row !== 'agent' && fieldRulesOf(field).includes(r.rule))) : defaults;
         if (owners.length === 0) unclaimed.push(plainShapeItem(it, shape)); else for (const r of owners) hit(r, plainShapeItem(it, shape));
       }
       continue;

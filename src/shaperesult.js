@@ -2,7 +2,7 @@
 // .md report (src/resultmd.js), so the grid and the report say the same thing. Items are rows, the signed fields are columns; a cell is a mark and a short value; the errors are the plain item reds. Pure.
 //   cell value: the item's own value (clipped, yes/no for a boolean, a list's entries joined), then the bound's words in brackets when the person bounded the field (`Ada (2 words)`, `a, b (2 entries)`). A red `#<i>:<path>:<reason>` (bareguard's, names and counts only) marks the cell of its field; a red with no field (`item-not-object`) marks the whole row.
 //   The words of a red here name the worker's own value where the reason is a wrong value (`status is "done", not one of: ...`): the value comes from the delivered file, never from bareguard's gap.
-import { upper, SHAPE_HEAD_PARTS, SHAPE_TRUTH_PARTS } from './shaperows.js';
+import { fieldRulesOf, upper, SHAPE_HEAD_PARTS, SHAPE_TRUTH_PARTS } from './shaperows.js';
 import { parseShapeItem, itemFieldOf, plainShapeItem } from './shapewords.js';
 import { refusalWords } from './refusalwords.js';
 
@@ -58,7 +58,7 @@ export function shapeViewRed(red, field, value, said, part = null) {
 export function shapeResultModel({ part, results, reds = [], rules = [] }) {
   const fields = (Array.isArray(part?.fields) ? part.fields : []).filter(isRec);
   const items = Array.isArray(results) ? results : [];
-  const said = (/** @type {any} */ f) => (Number.isInteger(f.rule) ? rules[f.rule - 1] ?? '' : '');
+  const said = (/** @type {any} */ f) => fieldRulesOf(f).map((n) => rules[n - 1] ?? '').join('; ');
   const first = fields.find((f) => f.spec?.kind === 'text');
   const redsBy = (/** @type {number} */ i) => reds.filter((x) => parseShapeItem(x)?.i === i);
   /** @type {string[]} */

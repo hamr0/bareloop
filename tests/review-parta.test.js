@@ -29,7 +29,7 @@ test('the table: files adds no item fields and no cite; repo adds file, quote, w
 
 test('shapebuild: with the repo row every line carries file, quote, why as `[default]` fields, with or without a suggestion; with no row nothing is built from no suggestion', () => {
   const b = buildShapes({ lines: [PLAIN], labels: ['repo'], suggestions: [], defaultFields: REPO }).built[1];
-  assert.deepEqual(b.fields.map((x) => [x.name, x.by, x.required, x.bounds, x.rule]), REPO.map((x) => [x.name, 'default', true, { minChars: 1 }, null]));
+  assert.deepEqual(b.fields.map((x) => [x.name, x.by, x.required, x.bounds, x.rules]), REPO.map((x) => [x.name, 'default', true, { minChars: 1 }, []]));
   assert.deepEqual(fieldSpec(b.fields[0]), { kind: 'text', required: true, minChars: 1 });
   assert.deepEqual(buildShapes({ lines: [PLAIN], labels: [], suggestions: [] }).built, {}, 'a job with no default fields builds nothing from no suggestion');
   assert.deepEqual(buildShapes({ lines: [PLAIN], labels: [], suggestions: [], defaultFields: defaultsOf('files').fields }).built, {});
@@ -37,11 +37,11 @@ test('shapebuild: with the repo row every line carries file, quote, why as `[def
 
 test('shapebuild: a rule mapped onto a default field is carried by that field (bounds from the rule\'s own words only); an ungrounded bound or a non-text kind leaves the rule Not checked; with no default fields the same suggestion builds as before', () => {
   const r = buildShapeLine({ line: LINE, labels: ['repo'], suggestion: SUGG, nameRules: NR, defaultFields: REPO });
-  assert.deepEqual(r.fields.map((x) => [x.name, x.by, x.rule]), [['file', 'default', null], ['quote', 'default', 1], ['why', 'default', 2]]);
+  assert.deepEqual(r.fields.map((x) => [x.name, x.by, x.rules]), [['file', 'default', []], ['quote', 'default', [1]], ['why', 'default', [2]]]);
   assert.deepEqual(r.fields.find((x) => x.name === 'why')?.bounds, { maxChars: 99, minChars: 1 }, '"under 100" signs 99 (code\'s law), on top of not-empty');
   assert.deepEqual(r.rows.map((x) => [x.rule, x.state, x.name]), [[1, 'built', 'quote'], [2, 'built', 'why']]);
   const bad = buildShapeLine({ line: LINE, labels: [], suggestion: { fields: [f({ name: 'why', kind: 'text', bounds: { maxChars: 40 }, fromRule: 2 })], extraFields: [] }, nameRules: NR, defaultFields: REPO });
-  assert.equal(bad.fields.find((x) => x.name === 'why')?.rule, null);
+  assert.deepEqual(bad.fields.find((x) => x.name === 'why')?.rules, []);
   assert.equal(bad.rows[1].state, 'not-checked');
   assert.match(String(bad.rows[1].reason), /field refused: .*maxChars 40/);
   const num = buildShapeLine({ line: LINE, labels: [], suggestion: { fields: [f({ name: 'why', kind: 'number', bounds: {}, fromRule: 2 })], extraFields: [] }, nameRules: NR, defaultFields: REPO });
