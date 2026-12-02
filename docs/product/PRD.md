@@ -2564,3 +2564,16 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 - [ ] New job card Schedule row: see "NEXT BRANCH, FIRST: one schedule list" in the Next-release list above (hamr 2026-11-30).
 - [ ] Schedule "When a new email / chat message arrives" (hamr idea 2026-12-01): needs a watcher per source (likely MCP, like tickets), its own spec and POC; not on the menu until built.
 - [ ] Schedule "When a new PR arrives" (hamr 2026-12-01): today the new-ticket watcher reads issue lists only (src/ticketshape.js ticketListsOf); a pulls list runs by hand or on a clock. Needs its own spec; not on the menu until built.
+
+### Shape fields and ~ rules link both ways (2026-12-02)
+
+- [x] A shape field carries every `~` rule that grounds one of its limits, and a rule may feed several fields (one row per rule). Spec: ITEM33-BUILD.md "Addendum 2026-12-02". F416.
+  - state 2026-12-02: built, 8838fa8c and 7212e3c0; test-proven and walked (newh-shape4: both rules CHECKED).
+- [x] A rule row on a shared field shows the rule's own words, an arrow, then the field text (`shapeRuleRowText`, src/shaperows.js). F417.
+  - state 2026-12-02: built, dfa769ea and c102f2a4; test-proven only, not seen live.
+- [x] A Not-checked row says ONE reason (`lookWhyOf`, src/refusalwords.js). F420.
+  - state 2026-12-02: built, 26010bf2; test-proven only, not seen live.
+- [x] Result tab: shape fields share one name column; Not-checked text wraps inside its box. F420.
+  - state 2026-12-02: built, edd27932; screenshot by the orchestrator; phone width unchecked.
+- [ ] OPEN: ask the shape look PER RULE instead of per field (F419). POC running, results pending; nothing is built from it before the result. Spec: ITEM33-BUILD.md "Addendum 2026-12-02b".
+- [ ] OPEN: hamr's phone-width check of the Result tab name column.
