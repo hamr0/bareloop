@@ -149,7 +149,7 @@ export function lookPrompt({ jobLines, labels, lists }) {
 }
 
 /** @typedef {{line: number, name: string, shape: string, source: string, label?: string, labelId?: string, value?: string, phrase?: string, example: string, rule?: any, aiProposal?: boolean, forRule?: number, reading?: import('./pagerules.js').Reading,
- *   words?: string[], labels?: string[], unit?: string[], currency?: string[], lang?: string, decimal?: string}} LookFact  `words` / `labels` / `unit` / `currency`: what the page-word map kept (idea A core) */
+ *   words?: string[], labels?: string[], itemLabels?: string[], unit?: string[], currency?: string[], lang?: string, decimal?: string}} LookFact  `words` / `labels` / `unit` / `currency`: what the page-word map kept (idea A core) */
 /** @typedef {{line: number, rule?: number, words?: string, why: string}} LookNotFound */
 /** @typedef {{facts: LookFact[], prose: {line: number, text?: string}[], notFound: LookNotFound[], dropped?: import('./refusalwords.js').Dropped[]}} LookReport */
 
@@ -178,6 +178,7 @@ export function lookFactOf(k, source) {
   if (k.lang !== undefined) out.lang = k.lang;
   if (k.decimal !== undefined) out.decimal = k.decimal;
   if (k.forRule !== undefined) out.forRule = k.forRule;
+  if (k.itemLabels) out.itemLabels = [...k.itemLabels]; // per-item money (src/pagerules.js): the labels of the item lines
   if (k.reading) out.reading = { ...k.reading };
   return out;
 }

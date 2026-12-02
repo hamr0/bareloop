@@ -12,7 +12,7 @@ import { normLabel } from './labelscan.js';
  * @typedef {{op: string, value?: string|number, lo?: string|number, hi?: string|number}} Reading what a `~` rule means as a limit (PRD v1.107 Part 5b): the same shape as a signed fact rule
  * @typedef {{name: string, from?: string, shape: string, words?: string[], currency?: string[], unit?: string[], reading?: Reading, lang?: string, decimal?: string}} MapFact the AI's map, one fact
  * @typedef {{facts: MapFact[], cannot?: {from?: string, why?: string}[]}} PageMap
- * @typedef {{line: number, name: string, shape: string, from: string, words: string[], unit?: string[], currency?: string[], forRule?: number, reading?: Reading, lang?: string, decimal?: string}} KeptFact
+ * @typedef {{line: number, name: string, shape: string, from: string, words: string[], unit?: string[], currency?: string[], forRule?: number, reading?: Reading, lang?: string, decimal?: string, itemLabels?: string[]}} KeptFact
  *   `words` = what the page proves: the labels of a money/number/time fact, or the alternative phrases of a phrase fact (a place is a phrase)
  * @typedef {import('./refusalwords.js').Dropped} Dropped
  */
@@ -369,7 +369,7 @@ export function applyPageRules(text, mapping, jobLines) {
 
   // ---- found-on-page, then U1 and R1L for the facts that read an amount ----
   const lines = linesOf(text);
-  /** @type {{f: MapFact, kept: string[], cur: string[], uni: string[], first?: string|null, anchorless?: boolean}[]} */
+  /** @type {{f: MapFact, kept: string[], cur: string[], uni: string[], first?: string|null, anchorless?: boolean, items?: string[]}[]} */
   const pending = [];
   for (const f of list) {
     const words = (Array.isArray(f.words) ? f.words : []).map((w) => String(w)).filter((w) => w.trim() !== '');
@@ -496,7 +496,11 @@ export function applyPageRules(text, mapping, jobLines) {
     if (p.f.shape !== 'money' || p.kept.length < 2 || new Set(p.kept.map((w) => squash(w).trim().toLowerCase())).size < p.kept.length) continue; // two spellings of one label ("From" / "from") are one label: R1 below judges them
     const at = p.kept.map((w) => lines.flatMap((l, i) => (l.includes(squash(w).trim()) ? [i] : [])));
     const own = at.every((a, i) => a.length > 0 && at.every((b, j) => i === j || !a.some((x) => b.includes(x))));
-    if (own && p.kept.some((w) => !sameSet(valueSet(lines, w, 'money'), valueSet(lines, p.kept[0], 'money')))) { p.kept = []; p.anchorless = true; }
+    if (!own || p.kept.every((w) => sameSet(valueSet(lines, w, 'money'), valueSet(lines, p.kept[0], 'money')))) continue;
+    // the labels stay as the item lines (`items`): every amount the page writes must sit on one of them, else the label-less read would take any price on the page and this reading does not fire
+    const loose = lines.filter((l) => !p.kept.some((w) => l.includes(squash(w).trim())));
+    if (p.cur.some((c) => curSet(loose, c).size > 0) || p.uni.some((u) => unitSet(loose, u).size > 0)) continue;
+    p.items = [...p.kept]; p.kept = []; p.anchorless = true;
   }
 
   // ---- R1, same-value: the labels after the AI's FIRST listed one are kept only if they read the same set of values as it does ----
@@ -527,7 +531,7 @@ export function applyPageRules(text, mapping, jobLines) {
   const signed = [];
   /** @type {Map<KeptFact, MapFact>} the map fact each kept fact was made from */
   const madeFrom = new Map();
-  const make = (/** @type {{f: MapFact, kept: string[], cur: string[], uni: string[]}} */ p) => {
+  const make = (/** @type {{f: MapFact, kept: string[], cur: string[], uni: string[], items?: string[]}} */ p) => {
     const t = /** @type {{line: number, rule?: number}} */ (ties.get(p.f));
     /** @type {KeptFact} */
     const out = { line: t.line, name: String(p.f.name), shape: p.f.shape === 'place' ? 'phrase' : String(p.f.shape), from: String(p.f.from ?? ''), words: [...p.kept] };
@@ -535,6 +539,7 @@ export function applyPageRules(text, mapping, jobLines) {
       if (p.uni.length) out.unit = [...p.uni];
       if (p.cur.length) out.currency = [...p.cur];
     }
+    if (p.items) out.itemLabels = [...p.items];
     if (p.f.shape === 'date' && p.f.lang !== undefined) out.lang = String(p.f.lang);
     if (isAmountShape(p.f.shape) && p.f.decimal !== undefined) out.decimal = String(p.f.decimal);
     // CODE picks the decimal mark of a money fact from how the page writes the amounts its signs touch, over the AI's word when the page is clear
