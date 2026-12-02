@@ -7,6 +7,10 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Result tab, shape runs: field names no longer wrap and Not checked text no longer runs off the box (hamr 2026-12-02, screenshot of new-shape4 run-1).** The field-name column was a fixed 84px, so `monthly_price` broke into "monthly_pri" / "ce"; it is now as wide as the longest field name of the result (one width for every item, a very long name wraps inside 45% of the row). The Not-checked bullets (and every read-only box) wrap inside their box. Look only; seen on the desktop panel, phone width not checked.
+
 ### Added
 
 - **Shape fields and `~` rules link both ways (hamr 2026-12-02, "go", a try-it in one revertable commit; live session smx66u9tuq0mt, run mx66wori, job new-shape4).** The shape look pointed `monthly_price` at "each price is under 100 US dollars" only, so "each price is in US dollars", whose words write the same unit the field checks, stayed Not checked. Now a field carries EVERY rule of its line (still Not checked by truth) whose words ground at least one of its bounds, and one rule may feed several fields ("12 MP and 33 mm" can give a megapixels field and a lens field; the old refusal "rule N already has a field" is gone). A rule keeps ONE row; its words name every field it feeds with each field's limits, so a part that got no field is visible. Dropping a rule takes it out of every field it fed. A bound no rule says is still refused, a name used twice is still refused, a rule with a truth check never joins a field. Test-proven on the real replies; not yet seen live.
