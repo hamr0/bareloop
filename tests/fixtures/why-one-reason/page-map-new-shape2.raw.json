@@ -1,0 +1,5 @@
+{
+ "session": "smx61j1dtirut",
+ "label": "page-map",
+ "raw": "{\"facts\":[{\"name\":\"monthly price label\",\"from\":\"line 1\",\"shape\":\"money\",\"words\":[\"Basic plan:\",\"Pro plan:\",\"Team plan:\"],\"why\":\"Each plan line's label sits right before its monthly price amount.\",\"currency\":[\"US dollars\"],\"unit\":[\"US dollars a month\"],\"lang\":\"en\"},{\"name\":\"dollar currency words\",\"from\":\"line 1 rule 1\",\"shape\":\"money\",\"words\":[\"Basic plan:\",\"Pro plan:\",\"Team plan:\"],\"why\":\"Each price carries 'US dollars', so the amount is stated in US dollars.\",\"currency\":[\"US dollars\"],\"unit\":[\"US dollars a month\"],\"lang\":\"en\"}],\"cannot\":[{\"from\":\"line 1 rule 2\",\"why\":\"The page states the prices but has no wording that marks a price as under 100 US dollars.\"}]}"
+}
