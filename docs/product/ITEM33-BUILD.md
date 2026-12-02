@@ -6748,3 +6748,101 @@ Ruling added the same day (hamr, 2026-12-01): no splitting between the cards. Th
 - A file trigger armed at the first green records what is already there first (`armFor` in src/panel/schedules.js). That path must work for a schedule signed with the job, and it gets a test.
 
 How the New card knows the filter (hamr, 2026-12-01, go): no new route and no repo check in the page. `scheduleChoicesOf` takes {newCard, flowType, verdictType} for the New card, and the choices are baked per Flow and Check type when the page is served. The page picks the set by its two selects. The two file choices show only when Check type = Rubric and Flow = Plain. Tickets jobs get "a new ticket arrives" and no file choices. A Deterministic job gets By hand, Every minutes and Every days only. The repo check (the repo-file-trigger refusal) stays as the sign-time backstop, in plain words, before any spend. The folder/file sign checks become ONE function that both the existing card's sign and the sign-with-the-job path call. The page sends the ticked days as a page-input-only form {kind:'ticks', days, hour, minute}; the server maps it with `clockTriggerOfTicks` (src/triggerclock.js) at its three doors, and `ticks` is never stored.
+
+#### Addendum 2026-12-02 — shape fields and ~ rules link both ways (hamr: option 1, "try")
+
+
+Status: hamr chose option 1 "try" 2026-12-02. TRY-IT: the fix lands as ONE revertable commit
+(tests in their own commit before it); if the walk fails, revert byte-identically.
+Builds after the why-text builder (one builder at a time).
+
+##### Live
+new-shape4 (job prices.txt; ~1 "each price is in US dollars", ~2 "each price is under 100 US dollars"):
+field monthly_price CHECKED "a number followed by US dollars, under 100" with rules [2] only;
+~1 NOT CHECKED although the field's unit bound checks exactly ~1's words.
+
+##### Causes (orchestrator read of src/shapebuild.js at c28536f4)
+1. `buildBounds.ground` (shapebuild ~152): a bound is grounded in the pointed rule FIRST and
+   stops; another rule whose words ALSO ground the bound gets no credit.
+2. `others` (~225) excludes rules some field already carries, and `rule-has-field` (~306) refuses
+   a second field pointed at a rule that already has one: one rule can feed only ONE field
+   (a rule "12 MP and 33 mm" can give a megapixels field OR a lens field, never both).
+   The truth road already allows one rule -> several facts; the shape road does not.
+
+##### Design (one owner: buildShapeLine decides every field's `rules`)
+1. A field carries EVERY candidate rule of its line whose words ground at least one of the
+   field's kept bounds (pointed rule, plus any other candidate rule, carried by a field or not).
+   Grounding order only decides refusal (a bound no rule grounds is refused, as today).
+2. A rule may feed several fields: `rule-has-field` is removed; `others` no longer excludes
+   rules other fields carry. Same field name twice stays refused (`name-twice`).
+3. Rows stay ONE per rule (key `L<n>.~<r>`, unchanged): the row's text names every field that
+   rule feeds, each with its bounds (one owner in src/shaperows.js; no duplicate keys).
+   Its `can` (checkblock.js ~511) names every field, not one.
+4. Drop of a rule (shapeDrops.rules, unchanged) takes that rule out of EVERY field it feeds; a
+   [you] field left with no rule is dropped; a field still carried by another rule stays.
+5. A rule is CHECKED when at least one kept field carries it. The row text shows exactly which
+   fields and limits, so a missing part is visible to the person.
+6. Signed form unchanged: `rule` for one, `rules` for two or more (validator unchanged).
+   Old signed specs read the same (fieldRulesOf).
+
+##### Builder must trace first (stop and report if the premise does not fit)
+- Every reader of a shape row's single `name` / `can.name` (checkblock ~511, rowresults,
+  shaperesult, Result/Audit) and of `x.rules.includes(rule)` lookups that assume one field.
+- Truth > shape order is untouched: only rules left Not checked by truth are candidates.
+
+##### Tests (fail-first on c28536f4-era code, real data)
+- new-shape4 session's real shape-map + page-map (find via the panel draft log; commit fixture
+  under tests/fixtures): ~1 AND ~2 CHECKED, both on monthly_price; field rules [1,2].
+- A rule "12 MP and 33 mm" with two AI fields both pointing at it: two fields, one row ~1
+  naming both; dropping ~1 removes both fields.
+- A rule sharing no bound words with a field is NOT carried by it.
+- smx61zusocao9 and smx61j1dtirut fixtures unchanged in outcome (or the change explained).
+- tests/*guard*, *owner*, tsc, build:types; full suite run by the orchestrator.
+
+##### Walk after
+New job (not Reuse) new-shape5, same prices job: both ~ rules CHECKED on monthly_price.
+
+##### Out of scope
+- A rule CHECKED while one of its parts got no field (e.g. 33 mm refused): shown by the row
+  text, not marked partial. Parked unless a live run shows it.
+
+Outcome (2026-12-02): built, tests 807a3b9f then build 7212e3c0 as one revertable commit; walked in newh-shape4 (both rules CHECKED). See FINDINGS F416, F417.
+
+#### Addendum 2026-12-02b — POC pre-registration: shape look PER RULE (hamr "2 go") — running, results pending
+
+
+Throwaway worktree, never merged, never pushed. Provider: DeepSeek direct, model deepseek-flash,
+key `$(pass show amr/deepseek_api | head -1)` as DEEPSEEK_API_KEY env prefix only. Money cap $1.00 total.
+
+##### Arms (one variable each, same model, same jobs, thinking as the product sets it)
+- A  today: truth look as today, shape look by FIELD (src/shapelook.js shapeLookPrompt).
+- B  shape look asked PER RULE: one entry per Not-checked rule `{rule, fields:[{name, kind, required, bounds}]}`;
+     code merges entries with the same field name into one field, each bound remembers the rule(s) that gave it;
+     each bound still must be grounded in ITS rule's own words (no searching other rules). Truth look as today.
+- C  B + a JSON menu in each turn: the truth look gets a JSON of the truth checks code can build (the fact kinds /
+     forms the code really reads, from the code's own tables, e.g. MAP_SHAPES); the shape look gets a JSON of
+     bareguard's shape kinds + bounds (from src/shapemenu.js). Each JSON only in its own turn. Built from code tables,
+     never hand-typed.
+
+##### Jobs (real flow: truth look first over all rules, then shape look only for rules left Not checked)
+1. prices: /home/hamr/bareloop-walks/walk-money-rule/prices.txt, line "List each plan with its monthly price."
+   ~ each price is in US dollars / ~ each price is under 100 US dollars
+2. camera (made up, committed as a fixture): input lists 3 cameras with "12 MP" sensors and "33 mm" lenses written
+   as on a shop page; line "List each camera with its sensor and lens."; ~ each camera has a 12 MP sensor and a 33 mm lens
+3-4. two REAL saved jobs that already pass today (shape jobs from tests/fixtures or ~/.config/bareloop panel
+   sessions, READ ONLY); their expected end state = today's signed outcome.
+
+##### Scored per try, by code from the built result (never by eye)
+- end state of every ~ rule: truth / shape / not checked, and for shape: which bounds that rule carries.
+- prices PASS = rule 1 carries "US dollars" unit only (no `lt 100`), rule 2 carries unit + lt 100, no invented sign.
+- camera PASS = two shape checks (12 MP and 33 mm), both carried by the one rule.
+- real jobs PASS = same end state per rule as today's signed outcome.
+- a malformed/failed call is counted separately and excluded from the denominator (reported).
+
+##### Frozen bars (committed with sha256 BEFORE any paid call)
+- B beats A: prices >= 8/10 AND camera >= 8/10 AND real jobs B >= A - 1 each.
+- C helps: C beats B by >= 2/10 on at least one job AND C >= B - 1 on every job. Else the JSON adds nothing.
+- n = 10 per arm per job; a difference under 2/10 is noise, reported as such.
+- Fail is reported as FAIL; no re-tune, a second round only with a new frozen prereg.
+
+Status (2026-12-02): running, results pending. The "committed with sha256" step is not yet in the repo. See FINDINGS F419.
