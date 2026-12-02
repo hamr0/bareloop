@@ -68,3 +68,15 @@ test('a rule sharing no bound words with a field is NOT carried by it', () => {
   const f = shapes.built[1].fields.find((/** @type {any} */ x) => x.name === 'monthly_price');
   assert.equal(f.rules.includes(2), false);
 });
+
+test('REAL new-shape4: a field two rules carry shows each rule row with its own words in quotes, an arrow, then the field text; a one-rule field is unchanged', () => {
+  const { b } = draft(SHAPE_RAW.shapes[0]);
+  const rows = shapeRowsOf(b.closeView(), LINES).filter((r) => r.name === 'monthly_price');
+  const field = 'monthly_price · a number followed by US dollars, under 100';
+  assert.deepEqual(rows.map((r) => r.text), [`"each price is in US dollars" → ${field}`, `"each price is under 100 US dollars" → ${field}`]);
+  assert.notEqual(rows[0].text, rows[1].text);
+  const one = draft(MPSUG, MPLENS, MPTEXT, MPPAGE);
+  const r1 = shapeRowsOf(one.b.closeView(), MPLENS);
+  assert.equal(r1[0].text.includes('→'), false, r1[0].text);
+  assert.ok(r1[0].text.startsWith('megapixels · '), r1[0].text);
+});
