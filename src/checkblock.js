@@ -792,7 +792,11 @@ export class CheckBlock {
   buildShapePartOf(l, shapeRows, lineParts, lineRows) {
     const b = this.shapeBuilt?.built[l.n];
     // the source's `[default]` fields are always on the line; one a rule was mapped onto is carried by that rule's own row, unless the person dropped the rule (then it stands as the plain `[default]` field)
-    const fields = (b?.fields ?? []).filter((f) => !f.rel && (f.by === 'default' || shapeRows.some((r) => (f.by === 'you' && r.kind === 'rule' && f.rules.includes(r.rule)) || (f.by === 'agent' && r.key === shapeRowKey(l.n, f.name))))).map((f) => (f.by === 'default' && f.rules.length > 0 && !shapeRows.some((r) => r.kind === 'rule' && f.rules.includes(r.rule)) ? { ...f, rules: [] } : f));
+    const fields = (b?.fields ?? []).filter((f) => !f.rel && (f.by === 'default' || shapeRows.some((r) => (f.by === 'you' && r.kind === 'rule' && f.rules.includes(r.rule)) || (f.by === 'agent' && r.key === shapeRowKey(l.n, f.name))))).map((f) => {
+      // a rule the person dropped is out of EVERY field it fed: a field keeps only the rules that still have a row
+      const live = f.rules.filter((n) => shapeRows.some((r) => r.kind === 'rule' && r.rule === n));
+      return f.by === 'default' && f.rules.length > 0 && live.length === 0 ? { ...f, rules: [] } : f.by === 'you' && live.length !== f.rules.length ? { ...f, rules: live } : f;
+    });
     // the relations between fields (compare / requiredWhen / uniqueBy) of the rules that took them; a relation stands only with every field it names (a field the person dropped takes the rule back to Not checked)
     const carried = (b?.relations ?? []).filter((x) => shapeRows.some((r) => r.kind === 'rule' && r.rule === x.rule));
     const standing = new Set([...fields.map((f) => f.name), ...(b?.fields ?? []).filter((f) => f.rel).map((f) => f.name)]);

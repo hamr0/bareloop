@@ -2032,7 +2032,6 @@ export const REFUSAL_WORDS = {
   'shape-build/name-twice': (f) => `the name "${f.name}" is used twice`,
   'shape-build/nested-object': () => 'a nested object field is not offered yet',
   'shape-build/kind-not-on-menu': (f) => `${f.kind} is not a field kind on the menu`,
-  'shape-build/rule-has-field': (f) => `rule ${f.rule} already has a field`,
   // a relation between fields (compare / requiredWhen / uniqueBy) that code refused: the plain reason, and the sentence the rule's own row says
   'shape-build/relation-refused': (f) => `The check it asks for could not be built (${f.why}), so you judge it at Accept.`,
   'shape-build/relation-only-rule': () => 'this rule says what is not wanted, so it can be checked only as a relation between fields, not as a field of its own',

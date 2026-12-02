@@ -159,6 +159,11 @@ export function shapeFieldText(f, rules) {
   return `${f.name} \u00B7 ${shapeFieldSentence(f.spec, said)}`;
 }
 
+/** the words of the ONE row of a `~` rule: every field the rule feeds (each with all its bounds), then the rule's relations @param {any[]} fs the fields that carry the rule @param {string[]} rules the line's `~` rules @param {string} rel the rule's relation words ('' = none) @returns {string} */
+export function shapeRuleRowText(fs, rules, rel) {
+  return [...fs.map((f) => shapeFieldText(f, rules)), rel].filter(Boolean).join('; ');
+}
+
 /**
  * The shape rows of a signed close, read from its shape parts: one per field (a `[you]` rule row's, an `[agent]` row's), then the line's `[default]` row. A close with no shape part has none.
  * `rule` is the rule a `[you]` row is. Text is code's (never a model's).
@@ -178,11 +183,17 @@ export function shapeRowsOf(closeDecl, jobLines = null) {
     const rels = (Array.isArray(part.relations) ? part.relations : []).filter(isRec);
     // a rule a relation carries says the relation in its own row (beside its field, when it has one)
     const relText = (/** @type {number} */ rule) => rels.filter((x) => x.rule === rule).map((x) => shapeRelationText(x, part.fields)).join('; ');
-    for (const f of part.fields.filter((/** @type {any} */ x) => isRec(x) && x.rel !== true)) {
-      const fr = fieldRulesOf(f);
-      // a field several rules ground has one row per rule (each shows the field with ALL its bounds)
-      if (fr.length > 0 && f.row !== 'agent' && f.row !== 'default') for (const r of fr) out.push({ line: n, key: `L${n}.~${r}`, by: 'you', text: [shapeFieldText(f, rules), relText(r)].filter(Boolean).join('; '), name: String(f.name), rule: r, shape: true });
-      else out.push({ line: n, key: shapeRowKey(n, String(f.name)), by: f.row === 'default' ? 'default' : 'agent', text: shapeFieldText(f, rules), name: String(f.name), shape: true });
+    const shown = part.fields.filter((/** @type {any} */ x) => isRec(x) && x.rel !== true);
+    // a field no rule carries (an `[agent]` or `[default]` field) has its own row; a `~` rule has ONE row (in field order, at its first field) naming every field it feeds
+    const byRule = (/** @type {any} */ f) => f.row !== 'agent' && f.row !== 'default' && fieldRulesOf(f).length > 0;
+    const doneRules = new Set();
+    for (const f of shown) {
+      if (!byRule(f)) { out.push({ line: n, key: shapeRowKey(n, String(f.name)), by: f.row === 'default' ? 'default' : 'agent', text: shapeFieldText(f, rules), name: String(f.name), shape: true }); continue; }
+      for (const r of fieldRulesOf(f)) {
+        if (doneRules.has(r)) continue;
+        doneRules.add(r);
+        out.push({ line: n, key: `L${n}.~${r}`, by: 'you', text: shapeRuleRowText(shown.filter((/** @type {any} */ x) => byRule(x) && fieldRulesOf(x).includes(r)), rules, relText(r)), name: String(f.name), rule: r, shape: true });
+      }
     }
     // M19 am11 item 1: a `~` rule whose words are the part's item count is its own [you] row on the shape part (no field is its rule); code's `[default]` count row is not drawn beside it
     const fieldRules = new Set(part.fields.filter(isRec).flatMap((/** @type {any} */ f) => fieldRulesOf(f)));

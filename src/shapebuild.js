@@ -184,12 +184,12 @@ function buildBounds({ kind, bounds, required, ruleText, refuse, top = true, oth
     // R1: only the field's own rule grounds a bound
     if (ruleText === null && !(k === 'minChars' && v === 1 && required)) { refuse(k, refusalWords('shape-build', 'bound-not-in-rule', { key: k, value: JSON.stringify(v) })); continue; }
     const text = ruleText ?? '';
-    /** the rule whose words ground this bound: the field's own first, then another candidate rule (0 = the own one); null = none */
+    /** EVERY rule whose words ground this bound is told to `groundedIn` (0 = the own one, else the candidate rule's number); false = no rule grounds it. The "required text" exemption never credits another rule */
     const ground = (/** @type {string} */ key, /** @type {unknown} */ val) => {
-      if (boundGrounded(key, val, text, required)) { groundedIn.add(0); return true; }
-      const o = others.find((x) => boundGrounded(key, val, x.text, required));
-      if (o) { groundedIn.add(o.n); return true; }
-      return false;
+      let hit = false;
+      if (boundGrounded(key, val, text, required)) { groundedIn.add(0); hit = true; }
+      for (const o of others) if (boundGrounded(key, val, o.text)) { groundedIn.add(o.n); hit = true; }
+      return hit;
     };
     if (k === 'values') { // R3: each value on its own
       const good = /** @type {string[]} */ (v).filter((x) => ground(k, x));
@@ -303,18 +303,18 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
       if (seen.has(nm)) { refuse('name', refusalWords('shape-build', 'name-twice', { name: nm })); continue; }
       if (f.kind === 'object') { refuse('menu', refusalWords('shape-build', 'nested-object', {})); continue; }
       if (typeof f.kind !== 'string' || !Object.hasOwn(SHAPE_KINDS, f.kind)) { refuse('menu', refusalWords('shape-build', 'kind-not-on-menu', { kind: String(f.kind) })); continue; }
-      if (rule !== null && fields.some((x) => x.rules.includes(rule))) { refuse('rule', refusalWords('shape-build', 'rule-has-field', { rule })); continue; }
       const required = f.required === true;
       const ruleText = rule === null ? null : rules[rule - 1];
       const own = rule !== null;
       // R2: an AI-added field with none of its words in the job is Suggested (held out, off until Add); one with a word in the job is job-derived
       const derived = own || words(nm).some((w) => jobWords.has(w));
-      // a bound is grounded in the pointed rule first, else in another candidate rule of this line that no field carries yet; the field carries every rule that grounded a bound (the pointed one only if it did)
-      const others = own ? rules.map((text, i) => ({ n: i + 1, text })).filter((o) => o.n !== rule && !relationOnly.has(o.n) && (candidates === null || candidates.has(o.n)) && !fields.some((x) => x.rules.includes(o.n))) : [];
+      // a bound is grounded by the pointed rule or by any other candidate rule of this line (one a field already carries too: a rule may feed several fields); the field carries EVERY rule whose words ground at least one of its bounds
+      const others = own ? rules.map((text, i) => ({ n: i + 1, text })).filter((o) => o.n !== rule && !relationOnly.has(o.n) && (candidates === null || candidates.has(o.n))) : [];
       const groundedIn = new Set();
       const { kind: fkind, bounds } = signsOnInput(f.kind, buildBounds({ kind: f.kind, bounds: f.bounds, required, ruleText, refuse: (what, why) => refuse(`${nm}.${what}`, why), others, groundedIn }), texts, ruleText);
       const carried = [...groundedIn].map((n) => (n === 0 ? rule : n)).filter((n) => n !== null);
-      if (rule !== null && !carried.includes(rule) && isRec(bounds.quantity) && asList(bounds.quantity.unit).some((u) => isWritten(/** @type {string} */ (ruleText), String(u)))) carried.push(rule);
+      // a quantity's unit is a bound too: every candidate rule that writes it carries the field (the pointed one and the others)
+      if (rule !== null && isRec(bounds.quantity)) for (const o of [{ n: rule, text: /** @type {string} */ (ruleText) }, ...others]) if (!carried.includes(o.n) && asList(bounds.quantity.unit).some((u) => isWritten(o.text, String(u)))) carried.push(o.n);
       // a field picked for the person's own rule must carry a real bound from that rule, else it checks nothing and the rule stays Not checked
       if (own && (!hasRealBound(bounds, ruleText) || carried.length === 0)) { refused.push({ helper: 'bound', why: refusalWords('shape-build', 'no-limit', { name: nm }) }); refusedFor.set(/** @type {number} */ (rule), NO_BOUND_WHY); continue; }
       // bareguard is the judge of the field: a combination it refuses (a currency word it has no sign for) is this field's refusal, told in plain words, and never the whole shape's

@@ -156,9 +156,9 @@ test('the name rules are bareguard\'s own and the reserved-word refusal is ON (w
   assert.equal(r.reservedChecked, true);
 });
 
-test('a rule no field holds is Not checked with the no-pick sentence; two fields for one rule keep the first', () => {
+test('a rule no field holds is Not checked with the no-pick sentence; two fields for one rule both stand (spec shape-rules-both-ways)', () => {
   const r = buildShapeLine({ line: TRACKER, labels: [], nameRules: NR, suggestion: { fields: [f({ name: 'title', kind: 'text', bounds: { minChars: 1 }, fromRule: 1 }), f({ name: 'heading', kind: 'text', bounds: { minChars: 1 }, fromRule: 1 })] } });
-  assert.deepEqual(r.fields.map((x) => x.name), ['title']);
+  assert.deepEqual(r.fields.map((x) => x.name), ['title', 'heading']);
   assert.equal(r.rows[1].reason, NO_FIELD_WHY);
 });
 

@@ -60,8 +60,8 @@ test('a bound grounded in no candidate rule is still refused (lt 50: no rule say
   const { shapes } = draft(sug);
   const f = shapes.built[1].fields.find((/** @type {any} */ x) => x.name === 'monthly_price');
   assert.deepEqual(f.bounds, { quantity: { unit: 'US dollars' } });
-  assert.deepEqual(f.rules, [1]);
-  assert.equal(shapes.built[1].rows.find((/** @type {any} */ x) => x.rule === 2).state, 'not-checked');
+  assert.deepEqual(f.rules, [1, 2], 'rule 2 writes the field\'s unit, so the field carries it too (spec shape-rules-both-ways); its row says what the field checks');
+  assert.equal(shapes.built[1].rows.find((/** @type {any} */ x) => x.rule === 2).state, 'built');
 });
 
 test('a rule that is no candidate (a built truth check took it) is never added to a field\'s set', () => {
@@ -72,25 +72,14 @@ test('a rule that is no candidate (a built truth check took it) is never added t
   assert.equal(shapes.built[1].rows.find((/** @type {any} */ x) => x.rule === 2).state, 'not-checked');
 });
 
-test('rule-has-field stays: two fields both grounding rule 2, only the first carries it', () => {
+test('two fields grounding rule 2: BOTH carry it (a rule may feed several fields, spec shape-rules-both-ways)', () => {
   const sug = { line: 1, fields: [
     { name: 'price_a', kind: 'number', required: true, bounds: { quantity: { unit: 'US dollars' }, lt: 100 }, fromRule: 1 },
-    { name: 'price_b', kind: 'number', required: true, bounds: { quantity: { unit: 'US dollars' }, lt: 100 }, fromRule: null },
+    { name: 'price_b', kind: 'number', required: true, bounds: { quantity: { unit: 'US dollars' }, lt: 100 }, fromRule: 2 },
   ], extraFields: [], relations: [], itemCountFrom: [], countFromRule: null };
   const { shapes } = draft(sug);
-  const a = shapes.built[1].fields.find((/** @type {any} */ x) => x.name === 'price_a');
-  assert.deepEqual(a.rules, [1, 2]);
-  assert.equal(shapes.built[1].fields.filter((/** @type {any} */ x) => x.rules.includes(2)).length, 1, 'rule 2 is carried by exactly one field');
-});
-
-test('a second field pointing at a rule the first already carries is refused (rule-has-field)', () => {
-  const sug = { line: 1, fields: [
-    { name: 'price_a', kind: 'number', required: true, bounds: { quantity: { unit: 'US dollars' }, lt: 100 }, fromRule: 1 },
-    { name: 'price_b', kind: 'number', required: true, bounds: { lt: 100 }, fromRule: 2 },
-  ], extraFields: [], relations: [], itemCountFrom: [], countFromRule: null };
-  const { shapes } = draft(sug);
-  assert.equal(shapes.built[1].fields.some((/** @type {any} */ x) => x.name === 'price_b'), false);
-  assert.ok(shapes.refused.some((x) => x.helper === 'rule'), JSON.stringify(shapes.refused));
+  assert.deepEqual(['price_a', 'price_b'].map((n) => shapes.built[1].fields.find((/** @type {any} */ x) => x.name === n).rules), [[1, 2], [1, 2]]);
+  assert.equal(shapes.refused.some((x) => x.helper === 'rule'), false);
 });
 
 test('guard: no reader of a shape field\'s single `rule` is left (every reader goes through fieldRulesOf, src/shaperows.js)', () => {

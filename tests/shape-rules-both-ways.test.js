@@ -54,10 +54,10 @@ test('one rule ("12 MP and 33 mm") with two AI fields pointing at it: BOTH field
   const rows = shapeRowsOf(b.closeView(), MPLENS);
   assert.deepEqual(rows.map((r) => r.key), ['L1.~1'], 'one row per rule, no duplicate key');
   assert.ok(rows[0].text.includes('megapixels') && rows[0].text.includes('lens_mm'), rows[0].text);
-  const row = rule(b, 1);
   b.shapeDrops.rules.add('1:1'); b.reconcile();
   assert.equal(rule(b, 1)?.state === 'built', false, 'a dropped rule is not checked');
-  assert.equal(row?.rule, 1);
+  const left = b.closeView().stages.flatMap((/** @type {any} */ st) => st.params?.parts ?? []).filter((/** @type {any} */ p) => p.class === 'shape').flatMap((/** @type {any} */ p) => p.fields.map((/** @type {any} */ f) => f.name));
+  assert.deepEqual(left.filter((n) => n === 'megapixels' || n === 'lens_mm'), [], 'dropping the rule takes it out of BOTH fields');
 });
 
 test('a rule sharing no bound words with a field is NOT carried by it', () => {
