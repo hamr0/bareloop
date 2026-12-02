@@ -4501,8 +4501,8 @@
     }
     return h + resultNotChecked("Not checked", line.notChecked, "result-line-notchecked", line.notCheckedBy) + '</div>';
   }
-  function resultLineCard(line, own, note){
-    if(line.kind === "shape") return shapeResultCard(line, resultDetail || {}, !!(resultData && (resultData.lines || []).length > 1));
+  function resultLineCard(line, own, note, detail, data){
+    if(line.kind === "shape") return shapeResultCard(line, detail || {}, !!(data && (data.lines || []).length > 1));
     return '<div class="job-card" data-testid="result-line"><h4>Line ' + escapeXml(String(line.n)) + '</h4>' + resultLineBox(line) +
       (own ? resultPageLink(line.page, note, "result-page-line") : "") +
       (line.kind === "facts" ? resultFactsLine(line) : resultTextLine(line)) + resultCheckRowsHtml(line) +
@@ -4683,7 +4683,7 @@
     return "checks: " + k.passed + " of " + k.total + " " + (k.allPassed ? gridGlyph("✓") : "") + (bits.length ? " &middot; " : "") + bits.join(" &middot; ");
   }
   // what an opened row says, top to bottom: the ticket, why it ended, what changed (+ the last diff), the checks, the work, the door (only for the run the person opened), the run id
-  function tgOpenHtml(r, rd, canAct){
+  function tgOpenHtml(r, rd, canAct, detail){
     var label = r.title ? r.name + " " + r.title : (r.ref || r.name);
     var link = typeof r.url === "string" && /^https?:\/\//i.test(r.url) ? ' &middot; <a data-testid="grid-ticket-link" class="link" href="' + escapeXml(r.url) + '" target="_blank" rel="noopener noreferrer">' + escapeXml(r.url) + '</a>' : "";
     var h = '<div class="tg-line" data-testid="grid-ticket"><b>' + escapeXml(label) + '</b>' + link + '</div>';
@@ -4692,7 +4692,7 @@
     if(r.unsure) h += '<div class="tg-line hint" data-testid="grid-unsure-line">' + escapeXml(r.unsureSay || "") + '</div>';
     if(!rd) h += '<div class="tg-line hint" data-testid="grid-loading">loading this run…</div>';
     else if(rd.none) h += "";
-    else if(rd.kind !== "generic") h += '<div class="tg-line hint" data-testid="grid-own-result">this run’s own result is on its page: open it with the run id below.</div>';
+    else if(rd.kind !== "generic") h += rubricResultHtml(rd, detail || { parts: [] }, canAct ? resultDoorHtml(rd.door) : "");
     else {
       var c = rd.changed;
       if(c){
@@ -4726,7 +4726,7 @@
       }
       h += '</td></tr>';
     } else if(open){
-      h += '<tr class="step-sub"><td colspan="5">' + tgOpenHtml(r, tgRowData(r.runId), !!(cur && cur.runid === r.runId && cur.accept === true && !cur.live)) + '</td></tr>';
+      h += '<tr class="step-sub"><td colspan="5">' + tgOpenHtml(r, tgRowData(r.runId), !!(cur && cur.runid === r.runId && cur.accept === true && !cur.live), cur && cur.runid === r.runId ? cur : null) + '</td></tr>';
     }
     return h;
   }
@@ -4821,6 +4821,43 @@
     body.addEventListener("focusin", function(ev){ if(ev.target.getAttribute && ev.target.getAttribute("data-testid") === "ticket-anyway-text") gridUi.focusAnyway = true; });
     body.addEventListener("focusout", function(ev){ if(ev.target.getAttribute && ev.target.getAttribute("data-testid") === "ticket-anyway-text") gridUi.focusAnyway = false; });
   }
+  // ONE owner of a rubric run's result body (the line cards or the findings layout, the gap, Not checked, How the page was read, the door, Saved): the Result tab and an opened ticket-grid row both draw it.
+  // `doorHtml` is whatever door the caller draws at the door's place ("" = none), so the door is never drawn twice; `h` starts empty.
+  function rubricResultHtml(data, detail, doorHtml){
+    var h = "";
+    var ownPages = (data.pages || []).length >= 2;
+    if(data.findings){
+      // layout A for a review that passed: its findings come from the run's own record, so there is no saved result to find
+      h += resultJobCard(data, (data.lines || []).map(function(l){ return { n: l.n, text: l.text, rules: l.rules }; }),
+        data.covers ? '<div class="hint" data-testid="result-covers">' + escapeXml(data.covers) + '</div>' : "") + resultRanCard(data, detail, "") + resultFindingsCard(data.findings);
+      (data.lines || []).forEach(function(line){
+        var rows = resultCheckRowsHtml(line);
+        if(rows) h += '<div class="job-card" data-testid="result-line-checks"><h4>Checks</h4>' + rows + '</div>';
+        var nc = resultNotChecked("Not checked", line.notChecked, "result-line-notchecked", line.notCheckedBy);
+        if(nc) h += '<div class="job-card"><h4>Not checked</h4>' + nc + '</div>';
+      });
+    } else {
+      (data.lines || []).forEach(function(line){ h += resultLineCard(line, ownPages, data.pageNote, detail, data); });
+    }
+    if(data.gap){
+      h += '<div class="rs-warn" data-testid="result-gap">The check said: ' + escapeXml(data.gap.line) + (data.gap.moreText ? ' ' + escapeXml(data.gap.moreText) : "") + '</div>';
+    }
+    if((data.notChecked || []).length){
+      h += '<div class="job-card"><h4>Not checked</h4>' + resultNotChecked("Not checked", data.notChecked, "result-notchecked", data.notCheckedBy) + '</div>';
+    }
+    if((data.readNotes || []).length){
+      h += '<div class="job-card"><h4>How the page was read</h4>' + resultNotChecked("How the page was read \u00b7 " + data.readNotes.length, data.readNotes, "result-readnotes") + '</div>';
+    }
+    h += doorHtml;
+    if((data.delivered || []).length){
+      h += '<div class="job-card" data-testid="result-saved"><h4>Saved</h4>' + data.delivered.map(function(d){
+        return resultField(d.name, '<div class="ro-value" data-testid="result-path" style="overflow-wrap:anywhere">' + escapeXml(d.path) + '</div>' +
+          (d.words ? '<div class="rs-warn" data-testid="result-file-gone">' + escapeXml(d.words) + '</div>'
+            : '<div class="run-actions" style="margin:6px 0 0;"><a class="btn" style="text-decoration:none;" data-testid="result-download" download href="/api/runs/' + encodeURIComponent(data.runid) + '/download?i=' + d.i + '">Download ' + escapeXml(d.name) + '</a></div>'));
+      }).join("") + '</div>';
+    }
+    return h;
+  }
   function renderResult(){
     var detail = resultDetail, data = resultData;
     var body = document.getElementById("result-body");
@@ -4842,37 +4879,7 @@
       }).join("");
     var h = resultHeadHtml(detail, resultField("Money", '<div class="ro-value" data-testid="result-counters">' + escapeXml(counters[0] || "") + '</div>'),
       resultField("Time", '<div class="ro-value">' + escapeXml((counters[1] || "").replace(/^took /, "")) + '</div>'), tail);
-    var ownPages = (data.pages || []).length >= 2;
-    if(data.findings){
-      // layout A for a review that passed: its findings come from the run's own record, so there is no saved result to find
-      h += resultJobCard(data, (data.lines || []).map(function(l){ return { n: l.n, text: l.text, rules: l.rules }; }),
-        data.covers ? '<div class="hint" data-testid="result-covers">' + escapeXml(data.covers) + '</div>' : "") + resultRanCard(data, detail, "") + resultFindingsCard(data.findings);
-      (data.lines || []).forEach(function(line){
-        var rows = resultCheckRowsHtml(line);
-        if(rows) h += '<div class="job-card" data-testid="result-line-checks"><h4>Checks</h4>' + rows + '</div>';
-        var nc = resultNotChecked("Not checked", line.notChecked, "result-line-notchecked", line.notCheckedBy);
-        if(nc) h += '<div class="job-card"><h4>Not checked</h4>' + nc + '</div>';
-      });
-    } else {
-      (data.lines || []).forEach(function(line){ h += resultLineCard(line, ownPages, data.pageNote); });
-    }
-    if(data.gap){
-      h += '<div class="rs-warn" data-testid="result-gap">The check said: ' + escapeXml(data.gap.line) + (data.gap.moreText ? ' ' + escapeXml(data.gap.moreText) : "") + '</div>';
-    }
-    if((data.notChecked || []).length){
-      h += '<div class="job-card"><h4>Not checked</h4>' + resultNotChecked("Not checked", data.notChecked, "result-notchecked", data.notCheckedBy) + '</div>';
-    }
-    if((data.readNotes || []).length){
-      h += '<div class="job-card"><h4>How the page was read</h4>' + resultNotChecked("How the page was read \u00b7 " + data.readNotes.length, data.readNotes, "result-readnotes") + '</div>';
-    }
-    if(detail.accept === true && !detail.live) h += resultDoorHtml(data.door);
-    if((data.delivered || []).length){
-      h += '<div class="job-card" data-testid="result-saved"><h4>Saved</h4>' + data.delivered.map(function(d){
-        return resultField(d.name, '<div class="ro-value" data-testid="result-path" style="overflow-wrap:anywhere">' + escapeXml(d.path) + '</div>' +
-          (d.words ? '<div class="rs-warn" data-testid="result-file-gone">' + escapeXml(d.words) + '</div>'
-            : '<div class="run-actions" style="margin:6px 0 0;"><a class="btn" style="text-decoration:none;" data-testid="result-download" download href="/api/runs/' + encodeURIComponent(data.runid) + '/download?i=' + d.i + '">Download ' + escapeXml(d.name) + '</a></div>'));
-      }).join("") + '</div>';
-    }
+    h += rubricResultHtml(data, detail, detail.accept === true && !detail.live ? resultDoorHtml(data.door) : "");
     paintResultBody(body, h, detail, typed, rerunOpen);
   }
   // the one tail of both Result tabs: draw, then put back what the person was typing and wire the door

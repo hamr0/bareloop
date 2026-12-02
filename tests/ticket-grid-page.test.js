@@ -172,7 +172,7 @@ test('renderResult: the grid takes the tab only for a ticket job (`resultGrid` f
   assert.ok(g > 0 && gen > g, 'the grid branch comes first');
   assert.match(f, /gridCardHTML\(resultGrid, gridUi, detail\)/);
   assert.match(f, /if\(data\.kind === "generic"\)\{ paintResultBody\(body, resultGenericHtml\(data, detail\), detail, typed, rerunOpen\); return; \}/);
-  assert.match(f, /resultLineCard\(line, ownPages, data\.pageNote\)/);
+  assert.match(src('rubricResultHtml'), /resultLineCard\(line, ownPages, data\.pageNote, detail, data\)/);
   assert.match(src('syncResultTab'), /var show = detail\.hasResult === true;/);
   assert.match(src('loadResult'), /\/grid"\)\.catch\(function\(\)\{ return null; \}\)/, 'a plain job\'s 404 is just no grid');
   assert.match(src('clearResult'), /resultGrid = null/);

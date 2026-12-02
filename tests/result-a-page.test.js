@@ -67,9 +67,10 @@ test('WHAT CHANGED: one fold row per file with its +a −r (the rows add up to t
 });
 
 test('renderResult: a review with findings draws A in order (RESULT, THE JOB with covers, HOW IT RAN, FINDINGS); a payload without them keeps today\'s line cards', () => {
-  const f = src('renderResult');
-  const order = ['resultHeadHtml(', 'resultJobCard(', 'resultRanCard(', 'resultFindingsCard('].map((x) => f.indexOf(x));
+  const f = src('rubricResultHtml');
+  assert.ok(src('renderResult').indexOf('resultHeadHtml(') > 0 && src('renderResult').indexOf('rubricResultHtml(') > src('renderResult').indexOf('resultHeadHtml('), 'the head, then the one rubric body');
+  const order = ['resultJobCard(', 'resultRanCard(', 'resultFindingsCard('].map((x) => f.indexOf(x));
   assert.ok(order.every((i) => i > 0) && order.every((x, k) => k === 0 || x > order[k - 1]), order.join(','));
   assert.match(f, /data\.covers \? '<div class="hint" data-testid="result-covers">'/);
-  assert.match(f, /\} else \{\s*\(data\.lines \|\| \[\]\)\.forEach\(function\(line\)\{ h \+= resultLineCard\(line, ownPages, data\.pageNote\); \}\);/);
+  assert.match(f, /\} else \{\s*\(data\.lines \|\| \[\]\)\.forEach\(function\(line\)\{ h \+= resultLineCard\(line, ownPages, data\.pageNote, detail, data\); \}\);/);
 });

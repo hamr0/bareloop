@@ -18,7 +18,7 @@ const src = (name) => {
 const ESC = 'function escapeXml(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}';
 const NONE = /var RESULT_NONE = "([^"]+)";/.exec(PAGE)[1];
 const STUBS = 'function glyphClass(g){ return String(g); } function buildOrderedBoxes(){ return []; } function buildStepMapHTML(){ return ""; } function gridGlyph(g){ return g; }';
-const names = ['resultFileWords', 'resultField', 'resultLineBox', 'resultProofHtml', 'resultFactsLine', 'resultTextLine', 'resultNotChecked', 'resultPageLink', 'resultCheckRowsHtml', 'resultLineCard',
+const names = ['tagWordOf', 'byTagOf', 'resultFileWords', 'resultField', 'resultLineBox', 'resultProofHtml', 'resultFactsLine', 'resultTextLine', 'resultNotChecked', 'resultPageLink', 'resultCheckRowsHtml', 'resultLineCard',
   'resultDoorHtml', 'tgChecksLine', 'stageQuestionText', 'stageNumberText', 'stageTriedText', 'resultDiffHtml', 'resultJobCard', 'resultRanCard', 'resultFindingsCard', 'shapeResultCard', 'tgOpenHtml', 'rubricResultHtml'].filter((n) => PAGE.includes(`function ${n}(`));
 const fns = new Function(`${ESC}\n${STUBS}\nvar RESULT_NONE = ${JSON.stringify(NONE)};\n${names.map(src).join('\n')}\nreturn {${names.join(', ')}};`)();
 const payload = JSON.parse(readFileSync(join(HERE, 'fixtures', 'ticket-grid-rubric', 'mx5thfz9.result.json'), 'utf8'));
@@ -43,7 +43,7 @@ test('the door is drawn once, where the grid puts it: only for the run in hand',
   const mine = fns.tgOpenHtml(row, payload, true);
   assert.equal((none.match(/result-door/g) || []).length, 0);
   assert.ok((mine.match(/data-testid="result-door/g) || []).length >= 1);
-  assert.equal(mine.split('id="result-rerun-box"').length - 1, 1, 'the door once, not twice');
+  assert.equal(mine.split(' id="result-rerun-box"').length - 1, 1, 'the door once, not twice');
 });
 
 test('a generic (repo) row is unchanged: it still draws its own changed/checks lines', () => {

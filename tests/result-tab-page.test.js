@@ -159,7 +159,7 @@ test('no recorded edit or close: each box says so in plain words, never an inven
 test('renderResult: the generic branch is by the payload\'s `kind`, through the one tail the rubric tab also uses; syncResultTab and its gate are untouched', () => {
   const f = src('renderResult');
   assert.match(f, /if\(data\.kind === "generic"\)\{ paintResultBody\(body, resultGenericHtml\(data, detail\), detail, typed, rerunOpen\); return; \}/);
-  assert.match(f, /resultLineCard\(line, ownPages, data\.pageNote\)/, 'the rubric loop is still there');
+  assert.match(src('rubricResultHtml'), /resultLineCard\(line, ownPages, data\.pageNote, detail, data\)/, 'the rubric loop is still there, in the one body owner');
   assert.match(f, /paintResultBody\(body, h, detail, typed, rerunOpen\);\s*\}$/);
   assert.match(src('syncResultTab'), /var show = detail\.hasResult === true;/);
 });
