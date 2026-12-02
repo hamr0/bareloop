@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runPageMap } from '../src/pagemap.js';
 import { applyPageRules } from '../src/pagerules.js';
-import { dropRows, dropLine, dropSentence } from '../src/refusalwords.js';
+import { dropRows, dropLine, dropSentence, isReadNote } from '../src/refusalwords.js';
 import { ruleNotChecked, checkRubricRules, checkRubricParts, readFrozenInputs } from '../src/rubricstep.js';
 import { lineRules } from '../src/jobline.js';
 import { CheckBlock } from '../src/checkblock.js';
@@ -77,7 +77,7 @@ test('block rows: the dropped rule becomes a Not checked ROW with the plain sent
   block.reconcile();
   const nonstop = block.rows.find((r) => r.kind === 'rule' && r.rule === 3);
   assert.equal(nonstop?.state, 'not-checked');
-  assert.match(String(nonstop?.reason), /^The page never shows a number right after or right before "StaticText"\. No word on this page reads "Stops" safely\.$/);
+  assert.equal(nonstop?.reason, 'No word on this page reads "Stops" safely.', 'the row says the fact\'s ONE reason; the "StaticText" note is a reading note');
   // the signed rows and the declaration's refusal carry it (a rule, not a line)
   assert.equal(block.signedRows().find((r) => r.key === nonstop?.key)?.reason, nonstop?.reason);
 });
@@ -122,7 +122,8 @@ test('the kept label passes the real proof; a kept label that is a marker after 
 test('the drafter reads the drops: renderLookReport prints NOT CHECKED (rule n) for a dropped fact and LEFT OUT for a narrowing, so neither is written back as a check', async () => {
   const look = await lookOf(FIVE);
   const out = renderLookReport(look);
-  assert.match(out, /NOT CHECKED \(rule 3\): "Stops" - The page never shows a number right after or right before "StaticText"\. No word on this page reads "Stops" safely\./);
+  assert.match(out, /NOT CHECKED \(rule 3\): "Stops" - No word on this page reads "Stops" safely\.$/m);
+  assert.match(out, /LEFT OUT of "Stops" \(the rest is still checked\): The page never shows a number right after or right before "StaticText"\./);
   assert.match(out, /CAN CHECK: MaxPrice - money, from "flights", label "From", unit "US dollars"/);
   assert.match(out, /CAN CHECK: LeaveAirport - phrase, from "flights", the quote must say this page word: "Leaves"/);
   const narrow = renderLookReport(await lookOf({ facts: [{ name: 'price', from: 'line 1 rule 1', shape: 'money', words: ['From', 'from '], unit: ['US dollars'] }] }));
@@ -138,7 +139,7 @@ test('plan card words: planFromSpec shows the refused rule and the notes; planFr
   const closeDecl = { genre: 'text', lang: 'text', stages: built.stages, refused: block.rows.filter((r) => r.kind === 'rule' && r.state !== 'built').map((r) => ({ line: r.line, rule: r.rule, reason: String(r.reason) })), list: block.signedRows() };
   const signedPlan = planFromSpec({ ...spec, closeDecl });
   const refused = signedPlan.lines[0].refused.join('\n');
-  assert.match(refused, /"nonstop" — The page never shows a number right after or right before "StaticText"\./);
+  assert.match(refused, /"nonstop" — No word on this page reads "Stops" safely\./);
   // the confirm card: the drop lines are appended to plan.notChecked by code before drafting is paid for (the REAL runConfirmTurn)
   const plan = { checks: [{ text: 'price under 450', fromLine: [1] }], goal: 'List 3 flights.', questions: [], notChecked: ['my own gap'] };
   const generate = async (/** @type {any[]} */ _m, /** @type {any[]} */ tools) => { await tools.find((/** @type {any} */ t) => t.name === CONFIRM_TOOL_NAME).execute(plan); return { text: '', error: null, msgs: [], metrics: { costUsd: 0.01, unpricedRounds: 0 } }; };
@@ -151,9 +152,12 @@ test('plan card words: planFromSpec shows the refused rule and the notes; planFr
   assert.equal(r.ok, true);
   assert.ok(r.accepted.notChecked.includes('my own gap'));
   const dropLines = r.accepted.notChecked.filter((/** @type {string} */ n) => n.startsWith('line 1: "nonstop" — '));
-  assert.equal(dropLines.length, 1, JSON.stringify(r.accepted.notChecked));
+  assert.equal(dropLines.length, 2, JSON.stringify(r.accepted.notChecked));
+  const whole = dropLines.filter((/** @type {string} */ n) => !isReadNote(n, []));
+  assert.equal(whole.length, 1, 'the fact\'s ONE reason is the Not-checked line; the "StaticText" note is a reading note');
+  assert.match(whole[0], /No word on this page reads "Stops" safely\.$/);
   const shown = planFromConfirm(JOB, card).notChecked;
-  assert.ok(shown.includes(dropLines[0]), 'the confirm card shows exactly the same words');
+  assert.ok(shown.includes(whole[0]), 'the confirm card shows exactly the same words');
 });
 
 test('ONE table: no source file but src/refusalwords.js writes a drop sentence', () => {
@@ -175,17 +179,19 @@ test('ONE table: no source file but src/refusalwords.js writes a drop sentence',
   }
 });
 
-test('dropSentence / dropRows / dropLine: a fact\'s own sentence reads last; one row per fact; the rule words are the person\'s own', () => {
+test('dropSentence / dropRows / dropLine: a whole-fact drop is one row with its one reason, the lost words a row of notes; the rule words are the person\'s own', () => {
   const d = [
     { line: 1, rule: 1, fact: 'price', reason: 'no-label' },
     { line: 1, rule: 1, fact: 'price', word: 'Total', reason: 'not-on-page' },
     { line: 1, rule: 1, fact: 'price', word: 'x', reason: 'r1', other: 'From' },
   ];
   const rows = dropRows(d);
-  assert.equal(rows.length, 1);
+  assert.equal(rows.length, 2, 'the whole-fact drop is one row, the lost words are a row of notes');
   assert.equal(rows[0].full, true);
-  assert.deepEqual(rows[0].sentences, ['"Total" is not written on the page.', '"x" does not show the same values as "From", so it was not used as a second way to read it.', 'No word on this page reads "price" safely.']);
-  assert.equal(dropLine(rows[0], JOB, lineRules), 'line 1: "under $450" — "Total" is not written on the page. "x" does not show the same values as "From", so it was not used as a second way to read it. No word on this page reads "price" safely.');
+  assert.deepEqual(rows[0].sentences, ['No word on this page reads "price" safely.']);
+  assert.deepEqual(rows[1].sentences, ['"Total" is not written on the page.', '"x" does not show the same values as "From", so it was not used as a second way to read it.']);
+  assert.equal(dropLine(rows[0], JOB, lineRules), 'line 1: "under $450" — No word on this page reads "price" safely.');
+  assert.equal(dropLine(rows[1], JOB, lineRules), 'line 1: "under $450" — "Total" is not written on the page. "x" does not show the same values as "From", so it was not used as a second way to read it.');
   assert.equal(dropSentence({ line: 1, fact: 'f', reason: 'zzz-unknown', word: 'w' }), '"w" was left out.', 'an unknown code still says something plain');
 });
 
@@ -234,7 +240,7 @@ test('authorClose (the real drafting loop): the junk "Stops" fact is NOT built a
   assert.equal(r.ok, true, JSON.stringify(r.reds));
   assert.equal(r.iterations[0].validation.ok, true, JSON.stringify(r.iterations[0].validation));
   assert.deepEqual(r.declaration.refused.map((/** @type {any} */ x) => [x.line, x.rule]), [[1, 3]]);
-  assert.match(ruleNotChecked(r.declaration, JOB)[0], /^line 1: "nonstop" — The page never shows a number right after or right before "StaticText"/);
+  assert.match(ruleNotChecked(r.declaration, JOB)[0], /^line 1: "nonstop" — No word on this page reads "Stops" safely\./);
   assert.match(seen[0], /NOT CHECKED \(rule 3\): "Stops"/, 'the drafter was told in the look block it reads');
   assert.ok(!r.declaration.stages[1].params.parts[0].facts.some((/** @type {any} */ f) => f.name === 'Stops'));
 });

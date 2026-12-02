@@ -2639,6 +2639,7 @@ const DROP_WORDS = /** @type {Record<string, (d: Dropped) => string>} */ ({
     ? `"${d.word}" was listed twice, as a unit and as a currency; it is used once, as the first way to write the price.`
     : `"${d.word}" does not show the same amounts as "${d.other}", so it was not used as a second way to write the price.`,
   's1-name': () => 'One result is one record; ask for N results instead.',
+  's1-twice': (d) => `"${d.fact}" was listed twice; it is checked once.`,
   's1': (d) => `"${d.fact}" would read the same value as "${d.other}". The page gives no second label for it.`,
   'no-label': (d) => `No word on this page reads "${d.fact}" safely.`,
   'limit-currency': (d) => `Only the first 3 currencies are used; "${d.word}" was left out.`,
@@ -2666,7 +2667,8 @@ export function dropSentence(d) {
 }
 
 /**
- * One row per fact that lost something: the sentences (one per dropped word, then the fact's own), and whether the whole fact went.
+ * The rows of a fact that lost something. A fact's WHOLE-fact drop is one row with its ONE reason (`full`); the words it lost are the notes of a row of their own (`full: false`),
+ * never part of that reason (spec why-one-reason, hamr 2026-12-02: a reason glued from every note ended '"X" would read the same value as "X"').
  * @param {Dropped[]|undefined|null} dropped
  * @returns {{line: number, rule?: number, fact: string, full: boolean, sentences: string[]}[]}
  */
@@ -2674,26 +2676,34 @@ export function dropRows(dropped) {
   /** @type {Map<string, {line: number, rule?: number, fact: string, full: boolean, sentences: string[]}>} */
   const rows = new Map();
   for (const d of Array.isArray(dropped) ? dropped : []) {
-    const key = `${d.line}\u0000${d.rule ?? ''}\u0000${d.fact}`;
+    const full = d.word === undefined;
+    const key = `${d.line}\u0000${d.rule ?? ''}\u0000${d.fact}\u0000${full}`;
     let row = rows.get(key);
-    if (!row) { row = { line: d.line, ...(d.rule === undefined ? {} : { rule: d.rule }), fact: d.fact, full: false, sentences: [] }; rows.set(key, row); }
-    if (d.word === undefined) row.full = true;
+    if (!row) { row = { line: d.line, ...(d.rule === undefined ? {} : { rule: d.rule }), fact: d.fact, full, sentences: [] }; rows.set(key, row); }
     const sentence = dropSentence(d);
     if (!row.sentences.includes(sentence)) row.sentences.push(sentence);
   }
-  // a fact's own sentence ("No word ... reads it safely") reads last, after the words that were lost
-  return [...rows.values()].map((r) => ({ ...r, sentences: [...r.sentences.filter((s) => !/^No word on this page reads /.test(s)), ...r.sentences.filter((s) => /^No word on this page reads /.test(s))] }));
+  return [...rows.values()];
+}
+
+/**
+ * THE one owner of a row's reason (a Not-checked row's "why", the drafter's NOT CHECKED line, the card's line): a whole-fact row says ONE sentence, its first (the fact's own reason).
+ * A row of word notes says them as they are. Nothing else joins drop sentences.
+ * @param {{full: boolean, sentences: string[]}} row @returns {string}
+ */
+export function lookWhyOf(row) {
+  return row.full ? String(row.sentences[0] ?? '') : row.sentences.join(' ');
 }
 
 /**
  * A row as one Not-checked line, in the person's own words: `line N: "<the ~ rule as written, or the fact's name>" — <sentences>`.
- * @param {{line: number, rule?: number, fact: string, sentences: string[]}} row @param {any[]|null|undefined} jobLines @param {(l: any) => string[]} rulesOf
+ * @param {{line: number, rule?: number, fact: string, full: boolean, sentences: string[]}} row @param {any[]|null|undefined} jobLines @param {(l: any) => string[]} rulesOf
  * @returns {string}
  */
 export function dropLine(row, jobLines, rulesOf) {
   const jl = (jobLines ?? []).find((/** @type {any} */ l) => l && l.n === row.line);
   const rule = row.rule === undefined || !jl ? undefined : rulesOf(jl)[row.rule - 1];
-  return `line ${row.line}: "${rule ?? row.fact}" — ${row.sentences.join(' ')}`;
+  return `line ${row.line}: "${rule ?? row.fact}" — ${lookWhyOf(row)}`;
 }
 
 // HOW THE PAGE WAS READ (run mvij7kuk, flight-c1): a drop of ONE WORD whose fact is still checked is a NOTE about the form code did not use, not
@@ -2713,10 +2723,12 @@ const SENTENCE_RE = (() => {
   return new RegExp(`^(?:(?:${alts.join('|')})(?: |$))+$`);
 })();
 
-/** the s1 sentence as a pattern whose one capture is the OTHER fact's name (the sentence is built from the one DROP_WORDS table) */
+/** the s1 and s1-twice sentences as patterns whose one capture is the name of the fact that still carries the guardrail (built from the one DROP_WORDS table) */
 const S1_RE = (() => {
   const [F, O] = ['\u0001f\u0001', '\u0001o\u0001'];
-  return new RegExp(escapeRe(DROP_WORDS['s1'](/** @type {any} */ ({ fact: F, other: O, reason: 's1', line: 0 }))).split(escapeRe(F)).join('[^"]+').split(escapeRe(O)).join('([^"]+)'), 'g');
+  const pat = (/** @type {string} */ reason) => escapeRe(DROP_WORDS[reason](/** @type {any} */ ({ fact: F, other: O, reason, line: 0 }))).split(escapeRe(F)).join('[^"]+').split(escapeRe(O)).join('([^"]+)');
+  const twice = escapeRe(DROP_WORDS['s1-twice'](/** @type {any} */ ({ fact: F, reason: 's1-twice', line: 0 }))).split(escapeRe(F)).join('([^"]+)');
+  return new RegExp(`${pat('s1')}|${twice}`, 'g');
 })();
 
 /**
@@ -2730,7 +2742,7 @@ export function isReadNote(text, signed) {
   if (m === null) return false;
   const names = new Set(Array.isArray(signed) ? signed : []);
   let found = 0;
-  const rest = m[1].replace(S1_RE, (all, other) => { if (!names.has(other)) return all; found += 1; return ''; }).replace(/\s+/g, ' ').trim();
+  const rest = m[1].replace(S1_RE, (all, a, b) => { if (!names.has(a ?? b)) return all; found += 1; return ''; }).replace(/\s+/g, ' ').trim();
   return rest === '' ? found > 0 : SENTENCE_RE.test(rest);
 }
 

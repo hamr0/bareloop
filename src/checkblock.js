@@ -7,7 +7,7 @@
 // counts built into rubric-step parts; a repo job (`repo` option) holds `~` rule rows the write fence keeps (or that the person answers about), `!` rows for the drafter's catalogue work stages, and the same `$` rows.
 // The same rows store, the same asks, the same Drop/carry, the same signedRows and closeView serve both.
 import { globToPrefix } from './validate.js';
-import { refusalWords, withoutBuildPrefix, withoutNothingSigned, dropRows, dropSentence, escapeRe } from './refusalwords.js';
+import { refusalWords, withoutBuildPrefix, withoutNothingSigned, dropRows, dropSentence, lookWhyOf, escapeRe } from './refusalwords.js';
 import { countExact, countPhrase, checkFactWords, keptSetOf } from './factwords.js';
 import { isCountable, keepOrDrop, countCheck, obviousCheck, partOfPick, plainWords, sameRuleWords } from './checkpick.js';
 import { phraseInNoResult, asSeenOf } from './pagedry.js';
@@ -383,7 +383,7 @@ export class CheckBlock {
     if (Array.isArray(dropped)) this.look = { facts: this.lookFacts, dropped };
     dropped ??= [];
     for (const d of dropRows(dropped.filter((/** @type {any} */ x) => x && x.reason !== 'person-left')).filter((x) => x.full)) {
-      const why = d.sentences.join(' ');
+      const why = lookWhyOf(d);
       const rr = d.rule === undefined ? undefined : this.ruleRows(d.line).find((r) => r.rule === d.rule);
       if (rr) rr.lookWhy = why;
       else this.addRow({ key: `L${d.line}.fact.${norm(d.fact)}`, line: d.line, kind: 'fact', by: 'agent', from: 'look', name: d.fact, shape: 'phrase', words: [], lookWhy: why });

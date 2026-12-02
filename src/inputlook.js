@@ -10,7 +10,7 @@
 
 import { scanLabels, labelOnList, renderLabelList, normLabel, LABEL_SHAPES, TAG } from './labelscan.js';
 import { FACT_SHAPES, FACT_OPS } from './facts.js';
-import { dropRows, dropLine } from './refusalwords.js';
+import { dropRows, dropLine, lookWhyOf } from './refusalwords.js';
 
 /** the name of the answer tool - the one place the AI's report enters */
 export const LOOK_REPORT_TOOL = 'report_look';
@@ -276,8 +276,8 @@ export function renderLookReport(report) {
   // NO SILENT DROP: a word, fact or rule the page rules removed is said to the drafter too, so it is never written back as a check
   for (const row of dropRows(report.dropped)) {
     add(row.line, row.full
-      ? `NOT CHECKED${row.rule !== undefined ? ` (rule ${row.rule})` : ''}: "${row.fact}" - ${row.sentences.join(' ')}`
-      : `LEFT OUT of "${row.fact}" (the rest is still checked): ${row.sentences.join(' ')}`);
+      ? `NOT CHECKED${row.rule !== undefined ? ` (rule ${row.rule})` : ''}: "${row.fact}" - ${lookWhyOf(row)}`
+      : `LEFT OUT of "${row.fact}" (the rest is still checked): ${lookWhyOf(row)}`);
   }
   for (const p of report.prose) add(p.line, 'WRITTEN TEXT (not looked up; keep its word/section counts)');
   for (const n of report.notFound) add(n.line, `NOT FOUND${n.rule ? ` (rule ${n.rule})` : ''}: ${n.words ? `${JSON.stringify(n.words)} - ` : ''}${n.why}`);
