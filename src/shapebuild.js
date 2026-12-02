@@ -19,7 +19,7 @@ import { underNumbers, atMostNumbers } from './checkpick.js';
 import { SHAPE_KINDS, ENTRY_KINDS, GROUNDED_BOUNDS, UPPER_BOUNDS, COUNT_BOUNDS, RELATION_KINDS, COMPARE_OPS, COMPARE_KINDS, UNIQUE_MAX_FIELDS, WHEN_TRIGGER_KINDS, nameWhy, shapeNameRules } from './shapemenu.js';
 import { shapeItemCheck } from './shaperows.js';
 import { asList } from './facts.js';
-import { isWritten } from './pagerules.js';
+import { isWritten, pageDecimal, linesOf, CURRENCY_SYMBOLS } from './pagerules.js';
 import { refusalWords, escapeRe } from './refusalwords.js';
 
 /** @param {unknown} v @returns {v is Record<string, any>} */
@@ -36,12 +36,13 @@ export const NO_BOUND_WHY = refusalWords('shape-build', 'no-bound', {});
 
 /**
  * Does a field carry at least ONE real bound the person's rule grounds (a number, a count of characters, words or entries, the one-of values, a yes/no value; `required` + `minChars: 1` is "each item has a title")?
- * A modifier alone (a currency, a unit, how a number is read) is no bound. A list counts when its entries do.
- * @param {Record<string, any>} bounds @returns {boolean}
+ * A modifier alone (a currency, a unit, how a number is read) is no bound. A list counts when its entries do. A `quantity` unit counts when the field's own rule writes that unit ("each price is in US dollars": every item must carry it).
+ * @param {Record<string, any>} bounds @param {string|null} [ruleText] the field's own rule @returns {boolean}
  */
-export function hasRealBound(bounds) {
+export function hasRealBound(bounds, ruleText = null) {
   if (!isRec(bounds)) return false;
   if (Object.keys(bounds).some((k) => GROUNDED_BOUNDS.includes(k) || k === 'equals')) return true;
+  if (ruleText !== null && isRec(bounds.quantity) && asList(bounds.quantity.unit).some((u) => isWritten(ruleText, String(u)))) return true;
   return isRec(bounds.of) && hasRealBound(bounds.of);
 }
 
@@ -119,22 +120,37 @@ function lawOfWords(kind, out, text) {
 }
 
 /**
- * hamr 2026-12-01 (nothing is added): a money field keeps a currency or unit only when the input writes it (the page money facts' own test, `isWritten`); with none left it is a NUMBER read from text. No `texts` = not known, left as it is.
+ * hamr 2026-12-01 (nothing is added): a money or number field keeps a currency or unit only when the input (or the person's own rule) writes it (the page money facts' own test, `isWritten`).
+ * A currency SIGN written stays a money field. A unit or currency written in WORDS ("US dollars", "kWh/100 km") is a number with bareguard's `quantity: {unit}` (0.41, ruling #87): bareguard reads the number standing right before those exact words.
+ * The decimal mark is CODE's pick (`pageDecimal`, the one reader the page money facts use), never the AI's. Nothing written: a number read from text. No `texts` = not known, left as it is.
  * @param {string} kind @param {Record<string, any>} bounds @param {Record<string, string>|null} texts @param {string|null} ruleText the person's own rule text: a sign or unit it writes is kept even when the input has none @returns {{kind: string, bounds: Record<string, any>}}
  */
 function signsOnInput(kind, bounds, texts, ruleText) {
-  if (kind !== 'money' || texts === null) return { kind, bounds };
+  if ((kind !== 'money' && kind !== 'number') || texts === null) return { kind, bounds };
   const all = Object.values(texts).join('\n');
-  const { currency, unit, decimal, ...rest } = bounds;
+  const written = (/** @type {unknown} */ x) => isWritten(all, String(x)) || (ruleText !== null && isWritten(ruleText, String(x)));
+  const { currency, unit, decimal, quantity, ...rest } = bounds;
+  if (kind === 'number' && !isRec(quantity)) return { kind, bounds };
+  /** the words that stand as the quantity's unit @param {string[]} words @returns {{kind: string, bounds: Record<string, any>}} */
+  const asQuantity = (words) => {
+    if (words.length === 0) return { kind: 'number', bounds: { ...rest, fromText: true } };
+    const mark = pageDecimal(linesOf(all), words);
+    return { kind: 'number', bounds: { ...rest, quantity: { unit: words.length === 1 ? words[0] : words, ...(mark === ',' ? { decimal: ',' } : {}) } } };
+  };
+  if (kind === 'number') return asQuantity(asList(quantity.unit).map(String).filter(written));
   const out = { ...rest };
   const keep = (/** @type {'currency'|'unit'} */ k, /** @type {unknown} */ v) => {
-    const kept = asList(v).filter((x) => isWritten(all, String(x)) || (ruleText !== null && isWritten(ruleText, String(x))));
+    const kept = asList(v).filter(written);
     if (kept.length) out[k] = Array.isArray(v) ? kept : kept[0];
-    return kept.length;
+    return kept;
   };
-  if (keep('currency', currency) + keep('unit', unit) === 0) return { kind: 'number', bounds: { ...rest, fromText: true } };
-  if (decimal !== undefined) out.decimal = decimal;
-  return { kind, bounds: out };
+  const cur = keep('currency', currency);
+  const uni = keep('unit', unit);
+  if ([...cur, ...uni].some((x) => CURRENCY_SYMBOLS.includes(String(x)))) { // a sign the input writes: money, as before
+    if (decimal !== undefined) out.decimal = decimal;
+    return { kind, bounds: out };
+  }
+  return asQuantity([...cur, ...uni].slice(0, 1).map(String)); // words only: the first form the input writes
 }
 
 /**
@@ -287,7 +303,7 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
       const derived = own || words(nm).some((w) => jobWords.has(w));
       const { kind: fkind, bounds } = signsOnInput(f.kind, buildBounds({ kind: f.kind, bounds: f.bounds, required, ruleText, refuse: (what, why) => refuse(`${nm}.${what}`, why) }), texts, ruleText);
       // a field picked for the person's own rule must carry a real bound from that rule, else it checks nothing and the rule stays Not checked
-      if (own && !hasRealBound(bounds)) { refused.push({ helper: 'bound', why: refusalWords('shape-build', 'no-limit', { name: nm }) }); refusedFor.set(/** @type {number} */ (rule), NO_BOUND_WHY); continue; }
+      if (own && !hasRealBound(bounds, ruleText)) { refused.push({ helper: 'bound', why: refusalWords('shape-build', 'no-limit', { name: nm }) }); refusedFor.set(/** @type {number} */ (rule), NO_BOUND_WHY); continue; }
       // bareguard is the judge of the field: a combination it refuses (a currency word it has no sign for) is this field's refusal, told in plain words, and never the whole shape's
       try { createRubric({ schema: 1, goal: 'field', inputs: [], checkpoints: { field: { gating: false, checks: [{ id: 'f', rule: 'itemShape', field: 'results', fields: { [nm]: { kind: fkind, ...(required ? { required: true } : {}), ...bounds } } }] } } }); } catch (e) { refuse('bareguard', plainRefusal(nm, /** @type {any} */ (e)?.message ?? e)); continue; }
       seen.add(nm);

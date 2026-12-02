@@ -84,7 +84,7 @@ export function shapeFieldSentence(spec, said = '') {
       out = c.length ? c.join(', ') : 'text';
       break;
     }
-    case 'number': out = ['a number', ...range(s, said)].join(', '); break;
+    case 'number': out = [isRec(s.quantity) && s.quantity.unit !== undefined ? refusalWords('shape-field-words', 'quantity', { unit: s.quantity.unit }) : 'a number', ...range(s, said)].join(', '); break;
     case 'money': out = ['an amount of money', ...range(s, said)].join(', '); break;
     case 'date': out = ['a date', ...range(s, said)].join(', '); break;
     case 'time': out = ['a time', ...range(s, said)].join(', '); break;
@@ -311,7 +311,11 @@ export function shapeExampleItem(fields, relations = []) {
         const len = Math.min(Math.max(12, lo), Number.isInteger(s.maxChars) ? s.maxChars : Infinity);
         return 'Example text'.padEnd(len, '.').slice(0, len);
       }
-      case 'number': return (s.min ?? (s.gt !== undefined ? s.gt + 1 : s.max ?? (s.lt !== undefined ? s.lt - 1 : 1))) + by;
+      case 'number': {
+        const n = (s.min ?? (s.gt !== undefined ? s.gt + 1 : s.max ?? (s.lt !== undefined ? s.lt - 1 : 1))) + by;
+        const u = isRec(s.quantity) ? (Array.isArray(s.quantity.unit) ? s.quantity.unit[0] : s.quantity.unit) : undefined; // a quantity field reads the number before its unit: the example writes it
+        return typeof u === 'string' ? `${n} ${u}` : n;
+      }
       case 'oneOf': return Array.isArray(s.values) ? s.values[0] : 'value';
       case 'money': { const c = Array.isArray(s.currency) ? s.currency[0] : s.currency; const u = Array.isArray(s.unit) ? s.unit[0] : s.unit; const a = (s.min ?? (s.gt !== undefined ? s.gt + 1 : s.max ?? (s.lt !== undefined ? s.lt - 1 : 10))) + by; return typeof c === 'string' && c.length === 1 ? `${c}${a}` : `${a} ${u ?? c ?? ''}`.trim(); }
       case 'date': return addDays(s.min ?? '2026-01-15', by);

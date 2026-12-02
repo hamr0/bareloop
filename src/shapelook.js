@@ -11,7 +11,7 @@ import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
 import { AUTHOR_CALL_TIMEOUT_MS, AUTHOR_SCOUT_MAX_TOKENS, SURVEY_CAUSES } from './authorscout.js';
 import { defaultLoop } from './pagemap.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, escapeRe } from './refusalwords.js';
 import { lineRules } from './jobline.js';
 import { SHAPE_KINDS, SHAPE_OPTION_VALUES, NAME_MAX_CHARS, COMPARE_OPS, COMPARE_KINDS, WHEN_TRIGGER_KINDS, UNIQUE_MAX_FIELDS } from './shapemenu.js';
 
@@ -53,6 +53,25 @@ export const RELATIONS_TEXT = 'A ~ rule may be about how the fields of ONE item 
   + 'A rule that is not one of these three forms gets no relation.\n';
 
 /**
+ * A number with a unit in WORDS (bareguard 0.41 `quantity`), ONE example on names unrelated to any job (F415: an example is copied word for word). Said only when a rule left for shape writes a unit the inputs also write right after a number
+ * (or the rule writes it after a number itself): code compares words with the inputs, it keeps no list of units.
+ */
+export const QUANTITY_TEXT = 'A number with a unit written in words ("12 furlongs"): kind number, bounds quantity {"unit": the unit exactly as the input writes it, spaces and all}. For a currency SIGN ($, €, £) use kind money. '
+  + 'Example: the rule "each course is in furlongs" is {"name":"course_length","kind":"number","required":true,"bounds":{"quantity":{"unit":"furlongs"}},"fromRule":1}.\n';
+
+/** does a rule left for shape name a unit the inputs write right after a number? (a word of the rule that follows a digit in an input, or in the rule itself) @param {{n: number, text: string, rule?: string, rules?: string[]}[]} jobLines @param {{line: number, rules: number[]}[]} left @param {Record<string, string>} texts @returns {boolean} */
+function namesUnit(jobLines, left, texts) {
+  const inputs = Object.values(texts).join('\n');
+  return left.some((x) => {
+    const l = jobLines.find((j) => j.n === x.line);
+    return l !== undefined && x.rules.some((n) => {
+      const rule = lineRules(l)[n - 1] ?? '';
+      return (rule.match(/\p{L}+/gu) ?? []).some((w) => new RegExp(`\\d\\s*${escapeRe(w)}(?![\\p{L}\\d])`, 'iu').test(inputs) || new RegExp(`\\d\\s*${escapeRe(w)}(?![\\p{L}\\d])`, 'iu').test(rule));
+    });
+  });
+}
+
+/**
  * What the AI is told: the job (its `~` rules numbered per line), the inputs (bounded), the kind menu and the answer form.
  * @param {{jobLines: {n: number, text: string, rule?: string, rules?: string[]}[], lineNums: number[], texts: Record<string, string>, left?: {line: number, rules: number[]}[], have?: readonly string[]}} o `lineNums` the lines a shape can be offered for, `left` the rules still without a check, `have` the item fields the source already adds
  * @returns {string}
@@ -66,6 +85,7 @@ export function shapeLookPrompt({ jobLines, lineNums, texts, left = [], have = [
     + `A job line whose answer is a LIST OF ITEMS with named fields (for example one item per flight, per resume or per research topic) gets a shape. The lines a shape can be offered for: ${lineNums.join(', ')}. A line whose answer is not such a list gets none.\n`
     + needs
     + (left.length ? RELATIONS_TEXT : '')
+    + (namesUnit(jobLines, left, texts) ? QUANTITY_TEXT : '')
     + haveWords(have)
     + '- "extraFields": any other field you think would help (none is fine); its "fromRule" is null and code shows it to the person as a suggestion.\n'
     + '- "kind" is one of the kinds below; "bounds" holds only the bounds that kind accepts, taken from that field\'s own rule. A yes/no rule ("the flight is nonstop") is kind boolean with "equals": true.\n'

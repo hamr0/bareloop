@@ -1494,6 +1494,8 @@ export const REFUSAL_WORDS = {
   'shape-relation/compare': (f) => `${fieldWords(f.field)} ${compareWords(f.op, f.kind, false)} ${fieldWords(f.to)}`,
   'shape-relation/required-when': (f) => `if ${fieldWords(f.trigger)} is ${listWords(f.values, 'or')}, ${fieldWords(f.target)} is given`,
   'shape-relation/unique': (f) => `no two items share ${listWords(f.fields, 'and', fieldWords)}`,
+  // a number field that reads the number standing right before its unit words (bareguard 0.41 `quantity`): the check row's words
+  'shape-field-words/quantity': (f) => `a number followed by ${listWords(f.unit, 'or')}`,
   'shape-item/compare-failed': (f) => `${f.at}: ${fieldWords(f.field)} ${compareWords(f.op, f.kind, true)} ${fieldWords(f.to)}`,
   'shape-item/compare-unlike': (f) => (f.to === undefined ? `${f.at}: ${fieldWords(f.field)} is read in a different currency than the field it is compared with` : `${f.at}: ${fieldWords(f.field)} and ${fieldWords(f.to)} use different currencies`),
   'shape-item/missing-when': (f) => `${f.at}: ${fieldWords(f.field)} is missing (${f.values === undefined ? `${fieldWords(f.trigger)} says it is needed` : `${fieldWords(f.trigger)} is ${listWords(f.values, 'or')}`})`,

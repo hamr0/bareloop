@@ -178,7 +178,7 @@ const curSet = (lines, c) => new Set(occs(lines, c).map(([l, i]) => AFTER_CUR.ex
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'latest', 'earliest', 'newest', 'oldest', 'last', 'next', 'previous', 'final', 'nth'];
 
 /** the symbols a currency may be (src/facts.js); a code like "EUR" is a word read after the number, so it is a unit */
-const CURRENCY_SYMBOLS = ['$', '€', '£'];
+export const CURRENCY_SYMBOLS = ['$', '€', '£'];
 /** is this currency sign (as written) or unit (as whole words) written in `text`? The ONE test of "the input wrote it" (page money facts and shape money fields) @param {string} text @param {string} form @returns {boolean} */
 export const isWritten = (text, form) => (CURRENCY_SYMBOLS.includes(form) ? countExact(text, form) : countPhrase(text, form)) >= 1;
 /** a label's number is written PLAIN when it has a number after it and every such number has no currency sign right before it and no sign or word (a unit, "US dollars") right after it. @param {string[]} lines @param {string} w @returns {boolean} */
@@ -235,7 +235,7 @@ function trimMarks(n) {
  * dot and exactly three digits ("1,299", "1.299") is ambiguous and counts as neither. Only one kind seen = that mark; both or neither = undefined.
  * @param {string[]} lines @param {string[]} signs @returns {',' | '.' | undefined}
  */
-function pageDecimal(lines, signs) {
+export function pageDecimal(lines, signs) {
   let comma = false; let dot = false;
   for (const sgn of signs) {
     for (const [l, i] of occs(lines, sgn)) {

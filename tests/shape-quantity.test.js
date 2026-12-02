@@ -93,9 +93,9 @@ test('the card words and the example item say the unit (one table: refusalwords)
 test('the shape look is told about quantity only when a rule left for shape names a unit the inputs write after a number', () => {
   const o = { jobLines: [{ n: 1, text: fx.jobLines[0].text, rules: ['each price is in US dollars'] }], lineNums: [1], texts: { prices: fx.prices }, left: [{ line: 1, rules: [1] }] };
   assert.match(shapeLookPrompt(o), /quantity \{"unit"/);
-  assert.equal(shapeLookPrompt({ ...o, left: [] }).includes('quantity'), false, 'no rule left: no sentence');
+  assert.equal(shapeLookPrompt({ ...o, left: [] }).includes('unit written in words'), false, 'no rule left: no sentence');
   const none = { ...o, jobLines: [{ n: 1, text: 'List the notes', rules: ['each note has a title'] }], texts: { prices: fx.prices } };
-  assert.equal(shapeLookPrompt({ ...none, left: [{ line: 1, rules: [1] }] }).includes('quantity {'), false, 'a rule naming no unit: no sentence');
+  assert.equal(shapeLookPrompt({ ...none, left: [{ line: 1, rules: [1] }] }).includes('unit written in words'), false, 'a rule naming no unit: no sentence');
 });
 
 test('guard: one decimal-mark reader (pageDecimal) and one "is it written" test (isWritten); no second detector in the shape builder', () => {
@@ -106,4 +106,21 @@ test('guard: one decimal-mark reader (pageDecimal) and one "is it written" test 
   for (const f of readdirSync(new URL('../src/', import.meta.url))) if (/\.js$/.test(f) && /function pageDecimal|const pageDecimal/.test(src(f))) defs.push(f);
   assert.deepEqual(defs, ['pagerules.js']);
   assert.equal(/,\\d\{2\}\$|\\\.\\d\{2\}\$/.test(src('shapebuild.js')), false, 'no comma-or-dot two-digit decimal test in shapebuild.js');
+});
+
+test('road order: a rule that has a built truth (page fact) check gets no quantity field (a rule is never checked by both)', async () => {
+  const { CheckBlock } = await import('../src/checkblock.js');
+  const page = 'Basic plan: $12 a month\nPro plan: $29 a month\nTeam plan: $79 a month\n';
+  const lines = [{ n: 1, text: 'List each plan with its monthly price.', rules: ['each price is under $100'] }];
+  const facts = [{ line: 1, name: 'plan price', shape: 'money', source: 'prices', words: ['Basic plan:', 'Pro plan:', 'Team plan:'], currency: ['$'] }];
+  const b = new CheckBlock({ texts: { prices: page }, labels: ['prices'], asks: false, split: true });
+  b.fromJob(lines);
+  b.setGuards(['changed-from-seed'], ['output/']);
+  b.addLook(facts, []);
+  b.applyDelta({ label: 'author', edits: [{ op: 'reading', line: 1, rules: [1], fact: 'plan price', reading: { op: 'lt', value: 100 } }] });
+  b.reconcile();
+  const row = b.rows.find((r) => r.key === 'L1.~1');
+  assert.equal(row?.can?.how, 'fact', 'the truth check took the rule');
+  const stages = b.closeView().stages.flatMap((/** @type {any} */ s) => s.params.parts ?? []);
+  assert.equal(stages.some((/** @type {any} */ p) => p.class === 'shape' && p.fields.some((/** @type {any} */ f) => f.spec.quantity)), false);
 });
