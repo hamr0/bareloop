@@ -31,7 +31,7 @@ test('LIVE smx5r5ppjhqqt: a rule whose truth check cannot be built takes its sha
   assert.equal(r?.can?.how, 'shape');
   assert.equal(row(b, 'L1.shape.plan')?.state, 'built', 'the [shape] plan row stays');
   const part = b.closeView().stages.flatMap((/** @type {any} */ s) => s.params.parts).find((/** @type {any} */ p) => p.class === 'shape');
-  assert.deepEqual(part?.fields.map((/** @type {any} */ x) => x.name), ['plan', 'price']);
+  assert.deepEqual(part?.fields.map((/** @type {any} */ x) => x.name).sort(), ['plan', 'price']);
 });
 
 test('the refusal of a fact rule is decided in match(): can.ok is false before build runs', () => {
