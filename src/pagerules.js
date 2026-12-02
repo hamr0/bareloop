@@ -490,6 +490,15 @@ export function applyPageRules(text, mapping, jobLines) {
     } else drop(f, undefined, 'bad-shape');
   }
 
+  // ---- per-item labels: a money fact whose listed labels each sit on their OWN result lines ("Basic plan:", "Pro plan:", "Team plan:": two or more, no line holds two, they read different values) names no one label,
+  // it reads the money form on every item's quote. One shared label ("From") or a lone labelled line is not this case and stays as R1 treats it. ----
+  for (const p of pending) {
+    if (p.f.shape !== 'money' || p.kept.length < 2 || new Set(p.kept.map((w) => squash(w).trim().toLowerCase())).size < p.kept.length) continue; // two spellings of one label ("From" / "from") are one label: R1 below judges them
+    const at = p.kept.map((w) => lines.flatMap((l, i) => (l.includes(squash(w).trim()) ? [i] : [])));
+    const own = at.every((a, i) => a.length > 0 && at.every((b, j) => i === j || !a.some((x) => b.includes(x))));
+    if (own && p.kept.some((w) => !sameSet(valueSet(lines, w, 'money'), valueSet(lines, p.kept[0], 'money')))) { p.kept = []; p.anchorless = true; }
+  }
+
   // ---- R1, same-value: the labels after the AI's FIRST listed one are kept only if they read the same set of values as it does ----
   for (const p of pending) {
     if (!VALUE_SHAPES.includes(String(p.f.shape))) continue;

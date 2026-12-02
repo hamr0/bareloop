@@ -40,7 +40,8 @@ test('REAL smx61zusocao9: the word notes are NOT the reason; they stay as readin
   const whole = rows.filter((r) => r.full);
   assert.ok(whole.every((r) => r.sentences.length === 1), 'a whole-fact row carries its ONE reason');
   const notes = rows.filter((r) => !r.full).flatMap((r) => r.sentences);
-  assert.ok(notes.some((s) => s.includes('"a month"')) && notes.some((s) => s.includes('"Pro plan:"')), 'the word notes are still said, as notes');
+  assert.ok(notes.some((s) => s.includes('"a month"')), 'the word notes are still said, as notes');
+  assert.equal(notes.some((s) => s.includes('"Pro plan:"')), false, 'per-item labels (Basic/Pro/Team plan) are no longer dropped as "does not show the same values": the fact is signed with no label (tests/per-item-labels.test.js)');
   for (const r of rows.filter((x) => !x.full)) assert.equal(isReadNote(dropLine(r, LINES, rulesOf), []), true, 'a note line is a read note');
   for (const r of whole) assert.equal(/does not show the same|never shows an amount/.test(dropLine(r, LINES, rulesOf)), false, 'a Not-checked line carries no word note');
 });

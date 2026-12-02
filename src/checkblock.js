@@ -534,7 +534,7 @@ export class CheckBlock {
     const negated = NEGATING_RE.test(r.text);
     const isPhrase = (/** @type {any} */ l) => isPhraseShape(l.shape);
     if (negated && (r.links ?? []).length && (r.links ?? []).every(isPhrase)) { r.can = { ok: false, why: REASON.negated }; return; }
-    const links = (r.links ?? []).filter((/** @type {any} */ l) => !(negated && isPhrase(l)) && l.words.some((/** @type {string} */ w) => proved(this.textOf(l.source), w)));
+    const links = (r.links ?? []).filter((/** @type {any} */ l) => !(negated && isPhrase(l)) && (l.words.some((/** @type {string} */ w) => proved(this.textOf(l.source), w)) || (l.shape === 'money' && l.words.length === 0))); // a money link with no label (per-item labels, src/pagerules.js) reads the form on each quote
     const said = this.said(r.line);
     let ownWhy = null;
     let otherCurrency = false;
@@ -834,7 +834,7 @@ export class CheckBlock {
     const src = base.source ?? this.labels[0] ?? '';
     const mk = (/** @type {string} */ name, /** @type {any} */ extra) => ({ name: cleanName(name), ...extra });
     const kindFields = (/** @type {any} */ f, /** @type {string} */ anchor, /** @type {any} */ extra) => mk(f.name, {
-      shape: f.shape, anchor, ...(f.unit ? { unit: f.unit } : {}), ...(f.currency ? { currency: f.currency } : {}),
+      shape: f.shape, ...(anchor !== undefined ? { anchor } : {}), ...(f.unit ? { unit: f.unit } : {}), ...(f.currency ? { currency: f.currency } : {}),
       ...(f.decimal && isAmountShape(f.shape) ? { decimal: f.decimal } : {}), ...(f.lang && f.shape === 'date' ? { lang: f.lang } : {}), ...extra,
     });
     /** @type {any[]} */ let fs;
