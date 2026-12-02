@@ -49,7 +49,7 @@ test('REAL smx61zusocao9: rule 1 (the unit) and rule 2 (under 100) are BOTH CHEC
   assert.deepEqual(part.fields.find((/** @type {any} */ x) => x.name === 'monthly_price').rules, [1, 2]);
   const rows = shapeRowsOf(b.closeView(), LINES).filter((r) => r.name === 'monthly_price');
   assert.deepEqual(rows.map((r) => [r.key, r.rule]), [['L1.~1', 1], ['L1.~2', 2]], 'each carried rule has its own CHECKED row');
-  for (const r of rows) assert.equal(r.text, 'monthly_price · a number followed by US dollars, under 100', 'each row shows the field with ALL its bounds');
+  for (const r of rows) assert.ok(r.text.endsWith(' \u2192 monthly_price · a number followed by US dollars, under 100'), `each row shows the field with ALL its bounds, after its own rule's words: ${r.text}`);
   assert.equal(await verdict(part, items(['12 US dollars a month', '29 US dollars a month', '79 US dollars a month'])), 'green');
   assert.notEqual(await verdict(part, items(['12 US dollars a month', '120 US dollars a month'])), 'green', 'over the bound');
 });

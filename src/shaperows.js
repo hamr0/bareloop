@@ -159,9 +159,11 @@ export function shapeFieldText(f, rules) {
   return `${f.name} \u00B7 ${shapeFieldSentence(f.spec, said)}`;
 }
 
-/** the words of the ONE row of a `~` rule: every field the rule feeds (each with all its bounds), then the rule's relations @param {any[]} fs the fields that carry the rule @param {string[]} rules the line's `~` rules @param {string} rel the rule's relation words ('' = none) @returns {string} */
-export function shapeRuleRowText(fs, rules, rel) {
-  return [...fs.map((f) => shapeFieldText(f, rules)), rel].filter(Boolean).join('; ');
+/** the words of the ONE row of a `~` rule: every field the rule feeds (each with all its bounds), then the rule's relations; when a field it feeds is carried by two or more rules, the rule's own words in quotes and an arrow come first, so the rows read apart @param {any[]} fs the fields that carry the rule @param {string[]} rules the line's `~` rules @param {string} rel the rule's relation words ('' = none) @param {number} [rule] the rule this row is @returns {string} */
+export function shapeRuleRowText(fs, rules, rel, rule) {
+  const text = [...fs.map((f) => shapeFieldText(f, rules)), rel].filter(Boolean).join('; ');
+  const said = rule === undefined ? undefined : rules[rule - 1];
+  return typeof said === 'string' && fs.some((f) => fieldRulesOf(f).length > 1) ? refusalWords('shape-rule-row', 'quoted', { said, text }) : text;
 }
 
 /**
@@ -192,7 +194,7 @@ export function shapeRowsOf(closeDecl, jobLines = null) {
       for (const r of fieldRulesOf(f)) {
         if (doneRules.has(r)) continue;
         doneRules.add(r);
-        out.push({ line: n, key: `L${n}.~${r}`, by: 'you', text: shapeRuleRowText(shown.filter((/** @type {any} */ x) => byRule(x) && fieldRulesOf(x).includes(r)), rules, relText(r)), name: String(f.name), rule: r, shape: true });
+        out.push({ line: n, key: `L${n}.~${r}`, by: 'you', text: shapeRuleRowText(shown.filter((/** @type {any} */ x) => byRule(x) && fieldRulesOf(x).includes(r)), rules, relText(r), r), name: String(f.name), rule: r, shape: true });
       }
     }
     // M19 am11 item 1: a `~` rule whose words are the part's item count is its own [you] row on the shape part (no field is its rule); code's `[default]` count row is not drawn beside it
