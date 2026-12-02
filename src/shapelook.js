@@ -56,7 +56,7 @@ export const RELATIONS_TEXT = 'A ~ rule may be about how the fields of ONE item 
  * A number with a unit in WORDS (bareguard 0.41 `quantity`), ONE example on names unrelated to any job (F415: an example is copied word for word). Said only when a rule left for shape writes a unit the inputs also write right after a number
  * (or the rule writes it after a number itself): code compares words with the inputs, it keeps no list of units.
  */
-export const QUANTITY_TEXT = 'A number with a unit written in words ("12 furlongs"): kind number, bounds quantity {"unit": the unit exactly as the input writes it, spaces and all}. For a currency SIGN ($, €, £) use kind money. '
+export const QUANTITY_TEXT = 'A number the input writes with a unit or currency in words or letters (kg, cm, US dollars, kWh/100 km): kind number, bounds quantity {"unit": the unit copied exactly as the input writes it, spaces and all}. Never change a written unit into a sign or another spelling: code checks that the unit is written on the input and reads the number right before those exact words, so a unit not copied as written is dropped and not checked. Use kind money only when the input itself writes a sign ($, €, £) next to the number. '
   + 'Example: the rule "each course is in furlongs" is {"name":"course_length","kind":"number","required":true,"bounds":{"quantity":{"unit":"furlongs"}},"fromRule":1}.\n';
 
 /** does a rule left for shape name a unit the inputs write right after a number? (a word of the rule that follows a digit in an input, or in the rule itself) @param {{n: number, text: string, rule?: string, rules?: string[]}[]} jobLines @param {{line: number, rules: number[]}[]} left @param {Record<string, string>} texts @returns {boolean} */

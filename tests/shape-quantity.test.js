@@ -93,9 +93,9 @@ test('the card words and the example item say the unit (one table: refusalwords)
 test('the shape look is told about quantity only when a rule left for shape names a unit the inputs write after a number', () => {
   const o = { jobLines: [{ n: 1, text: fx.jobLines[0].text, rules: ['each price is in US dollars'] }], lineNums: [1], texts: { prices: fx.prices }, left: [{ line: 1, rules: [1] }] };
   assert.match(shapeLookPrompt(o), /quantity \{"unit"/);
-  assert.equal(shapeLookPrompt({ ...o, left: [] }).includes('unit written in words'), false, 'no rule left: no sentence');
+  assert.equal(shapeLookPrompt({ ...o, left: [] }).includes('copied exactly as the input writes it'), false, 'no rule left: no sentence');
   const none = { ...o, jobLines: [{ n: 1, text: 'List the notes', rules: ['each note has a title'] }], texts: { prices: fx.prices } };
-  assert.equal(shapeLookPrompt({ ...none, left: [{ line: 1, rules: [1] }] }).includes('unit written in words'), false, 'a rule naming no unit: no sentence');
+  assert.equal(shapeLookPrompt({ ...none, left: [{ line: 1, rules: [1] }] }).includes('copied exactly as the input writes it'), false, 'a rule naming no unit: no sentence');
 });
 
 test('guard: one decimal-mark reader (pageDecimal) and one "is it written" test (isWritten); no second detector in the shape builder', () => {
