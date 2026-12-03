@@ -58,6 +58,24 @@ const FEWER_THAN = /(?<!\b(?:no|not)\s)\b(?:(?:fewer|less)\s+than|under|below)\s
 export function underNumbers(text) {
   return [...String(text).matchAll(new RegExp(FEWER_THAN.source, 'gi'))].map((m) => Number(m[1]));
 }
+/** "over N" reads like "more than N" for a WORDS rule only (a list's "over" stays unread here) */
+const OVER = /(?<!\b(?:no|not)\s)\bover\s+(\d+)\b/i;
+const MORE_THAN_ALL = /(?<!\b(?:no|not)\s)\b(?:more\s+than|over)\s+(\d+)\b/gi;
+/** does `text` say "more than / over N" (not "no more than", not "not over")? @param {string} text @param {number} n */
+const saysMoreThan = (text, n) => [...String(text).matchAll(MORE_THAN_ALL)].some((m) => Number(m[1]) === n);
+/** the whole-output word bound a rule's own words stand for: "under / fewer than / below / less than N words" is at most N-1, "more than / over N words" is at least N+1; "at most / no more than / up to / at least / no fewer than N" stay N @param {string} text @param {number} n @returns {{rule: 'maxWords'|'minWords', value: number}} */
+function wordsCheck(text, n) {
+  if (/\b(at least|min(?:imum)?|no fewer than)\b/i.test(text) || MORE_THAN.test(text) || OVER.test(text)) return { rule: 'minWords', value: saysMoreThan(text, n) ? n + 1 : n };
+  return { rule: 'maxWords', value: underNumbers(text).includes(n) ? n - 1 : n };
+}
+/** the numbers a words rule may carry: a number said with a strict word is its bound ("under N words" carries N-1, not N: N is the rule's own edge, which fails it; "more than / over N words" carries N+1) @param {string} rule @param {string} g @returns {number[]} */
+function wordBoundNumbers(rule, g) {
+  return guardrailWordNumbers(g).map((n) => {
+    if (rule === 'maxWords' && underNumbers(g).includes(n)) return n - 1;
+    if (rule === 'minWords' && saysMoreThan(g, n)) return n + 1;
+    return n;
+  });
+}
 /** the numbers a text says as "at most / up to / no more than / not more than N" @param {string} text @returns {number[]} */
 export function atMostNumbers(text) {
   return [...String(text).matchAll(/\b(?:at\s+most|up\s+to|no\s+more\s+than|not\s+more\s+than)\s+(\d+)\b/gi)].map((m) => Number(m[1]));
@@ -150,7 +168,7 @@ export function keepOrDrop(guardrail, sug) {
     if (NUM_FIELDS.includes(k)) {
       const floor = rule === 'maxListItems' ? 0 : 1; // maxListItems 0 = no bullets (bareguard 0.35); every other count starts at 1
       if (!Number.isInteger(v) || v < floor) return { kept: false, why: refusalWords('check-drop', 'not-whole', { field: k, value: JSON.stringify(v), floor }) };
-      const named = rule === 'maxWords' || rule === 'minWords' ? guardrailWordNumbers(guardrail)
+      const named = rule === 'maxWords' || rule === 'minWords' ? wordBoundNumbers(rule, guardrail)
         : k === 'wordsPerSection' ? [guardrailWordsPerSection(guardrail)].filter((x) => x !== null)
           : listBoundNumbers(rule, guardrail);
       if (!named.includes(v)) return { kept: false, why: refusalWords('check-drop', 'number-not-named', { field: k, value: v, named: named.join(', ') || 'it names none' }) };
@@ -184,7 +202,7 @@ Rules:
 - Use only a rule from the list below, with only the fields that rule takes. Do not set id, field, strict or text: code sets them.
 - Use only numbers the guardrail itself states, and only words the guardrail itself contains. Never add a section name, phrase or number the guardrail does not state.
 - Suggest \`sections\` or \`sectionWords\` only when the guardrail itself names the sections.
-- A guardrail like 'all under N words' or 'under N words' is about the whole answer: use maxWords N.
+- A guardrail like 'all under N words' is about the whole answer. 'under / fewer than / below / less than N words': use maxWords N-1 (a rule that says under N fails at N). 'more than / over N words': use minWords N+1. 'at most / no more than / up to N words': maxWords N. 'at least / no fewer than N words': minWords N.
 - If no check on the list checks exactly what the guardrail says (it is about content, sources, prices, columns, or a count the list cannot check exactly), answer "none". A check that is weaker than, or different from, the guardrail is worse than "none".
 - Answer for every guardrail once, using the line number and the guardrail number shown.
 
@@ -247,7 +265,7 @@ export const suggestChannel = () => ({
 
 /**
  * The check CODE proposes for a count rule when the call yields none (R10, ours; fwd has no such fallback): a bullets / list-items / points count -> listItems N (exact; "at most / up to / no more than / fewer than / under / below" -> maxListItems, "at least / minimum / no fewer than / more than" -> minListItems, F315), a lines count ->
- * maxLines N, ONE word number -> minWords N when the rule says "at least / minimum / more than", else maxWords N. A section count names no sections, so none is built; a rule naming two different counts ("3 bullets under 80 words") is not built either; a rule with
+ * maxLines N, ONE word number -> wordsCheck (under N = maxWords N-1, more than / over N = minWords N+1, else N). A section count names no sections, so none is built; a rule naming two different counts ("3 bullets under 80 words") is not built either; a rule with
  * several word numbers or a range ("between 100 and 200 words") is not guessed. The result passes `keepOrDrop`, so every number is one the rule names.
  * @param {string} text @returns {Record<string, any>|null}
  */
@@ -264,7 +282,7 @@ export function countCheck(text) {
     else if (dir === 'max') built = { rule: 'maxListItems', value: FEWER_THAN.test(text) ? items - 1 : items };
     else built = { rule: 'listItems', value: items };
   }
-  else if (words.length === 1 && !/\bbetween\b|\d\s*(?:-|–|to)\s*\d/i.test(text)) built = { rule: /\b(at least|min(?:imum)?|more than|over|no fewer than)\b/i.test(text) ? 'minWords' : 'maxWords', value: words[0] };
+  else if (words.length === 1 && !/\bbetween\b|\d\s*(?:-|–|to)\s*\d/i.test(text)) built = wordsCheck(text, words[0]);
   if (built === null) return null;
   const res = keepOrDrop(text, built);
   return res.kept ? res.check : null;

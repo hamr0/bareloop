@@ -28,12 +28,12 @@ const changelogCopy = () => { const f = join(tmp(), 'CHANGELOG.md'); copyFileSyn
 
 // ---- keep-or-drop: each drop is a test that fails first (the module is new) ----------------------------------------------------------------
 test('keepOrDrop keeps a check whose rule, fields, number and words are the guardrail\'s own', () => {
-  assert.deepEqual(keepOrDrop('under 80 words', { rule: 'maxWords', value: 80 }), { kept: true, check: { rule: 'maxWords', value: 80 } });
+  assert.deepEqual(keepOrDrop('under 80 words', { rule: 'maxWords', value: 79 }), { kept: true, check: { rule: 'maxWords', value: 79 } });
   assert.deepEqual(keepOrDrop('exactly 3 bullets', { rule: 'listItems', value: 3 }), { kept: true, check: { rule: 'listItems', value: 3 } });
   assert.deepEqual(keepOrDrop('must say nonstop', { rule: 'mustCarry', phrases: ['nonstop'] }), { kept: true, check: { rule: 'mustCarry', phrases: ['nonstop'] } });
 });
-test('keepOrDrop drops: a number the guardrail never named (79 for "under 80"), a rule off bareguard\'s list, a field the rule does not take, a made-up word, none', () => {
-  assert.equal(keepOrDrop('under 80 words', { rule: 'maxWords', value: 79 }).kept, false);
+test('keepOrDrop drops: a number the guardrail never named (80 for "under 80", its own edge), a rule off bareguard\'s list, a field the rule does not take, a made-up word, none', () => {
+  assert.equal(keepOrDrop('under 80 words', { rule: 'maxWords', value: 80 }).kept, false);
   assert.equal(keepOrDrop('under 80 words', { rule: 'maxWords', value: 90 }).kept, false);
   assert.match(/** @type {any} */ (keepOrDrop('under 80 words', { rule: 'regexMatch', value: 80 })).why, /not on bareguard's list/);
   assert.match(/** @type {any} */ (keepOrDrop('under 80 words', { rule: 'maxWords', value: 80, names: ['x'] })).why, /does not take names/);
@@ -69,12 +69,12 @@ test('the asks (questionsOfBlock): fwd\'s words for a proposal, not counted; a r
   const b = new CheckBlock({ texts: { Changelog: 'x' }, labels: ['Changelog'] });
   b.fromJob([{ n: 1, text: 'Summarise', rules: ['under 80 words', 'be nice'] }]);
   b.addLook([]);
-  b.applyDelta({ label: 'pre', pre: true, edits: [{ op: 'pick', line: 1, rules: [1], check: { rule: 'maxWords', value: 80 } }] });
+  b.applyDelta({ label: 'pre', pre: true, edits: [{ op: 'pick', line: 1, rules: [1], check: { rule: 'maxWords', value: 79 } }] });
   b.reconcile();
   const asks = questionsOfBlock(b);
   assert.equal(asks.length, 1);
   const [a] = asks;
-  assert.equal(a.question, 'Line 1, guardrail "under 80 words": I propose at most 80 words.');
+  assert.equal(a.question, 'Line 1, guardrail "under 80 words": I propose at most 79 words.');
   assert.deepEqual([a.counted, a.ask, a.source], [false, 'check', 'look']);
   assert.equal(b.rows.find((r) => r.kind === 'rule' && r.rule === 2)?.reason, REASON.noRule);
   assert.equal(rowsFromAnswer([{ line: 1, rule: 1, text: 'x' }], { checks: [] })[0].why, 'no entry');
@@ -116,15 +116,15 @@ const scripted = (args, calls = []) => async (_m, tools) => {
 };
 test('runCheckSuggest: one forced typed tool call, its cost booked and reported through onCall; an unusable answer (twice) reads "I can\'t check this" for every non-count rule, never a guess', async () => {
   const seen = []; const booked = [];
-  const ok = await runCheckSuggest({ jobLines: [{ n: 1, text: 'Summarise' }], scoped: RULES.slice(0, 1), generate: scripted({ checks: [{ line: 1, guardrail: 1, rule: 'maxWords', value: 80 }] }, seen), onCall: (c) => booked.push(c) });
+  const ok = await runCheckSuggest({ jobLines: [{ n: 1, text: 'Summarise' }], scoped: RULES.slice(0, 1), generate: scripted({ checks: [{ line: 1, guardrail: 1, rule: 'maxWords', value: 79 }] }, seen), onCall: (c) => booked.push(c) });
   assert.equal(ok.state, 'ok');
   assert.deepEqual(seen, [[SUGGEST_TOOL]]);
-  assert.deepEqual(ok.rows[0].check, { rule: 'maxWords', value: 80 });
+  assert.deepEqual(ok.rows[0].check, { rule: 'maxWords', value: 79 });
   assert.deepEqual(booked.map((c) => [c.label, c.costUsd]), [['check-suggest', 0.0007]]);
   const bad = await runCheckSuggest({ jobLines: [{ n: 1, text: 'Summarise' }], scoped: RULES.slice(0, 2), generate: scripted(null) });
   assert.equal(bad.state, 'absent');
   assert.equal(bad.calls.length, 2, 'one retry, both booked');
-  assert.deepEqual(bad.rows.map((r) => r.check), [{ rule: 'maxWords', value: 80 }, null], 'a count rule gets code\'s own proposal (R10 D3); "be nice" reads "I can\'t check this"');
+  assert.deepEqual(bad.rows.map((r) => r.check), [{ rule: 'maxWords', value: 79 }, null], 'a count rule gets code\'s own proposal (R10 D3); "be nice" reads "I can\'t check this"');
 });
 
 // ---- the whole drafting loop: the plan carries only what was picked ----------------------------------------------------------------------------
@@ -197,13 +197,13 @@ async function doorWorld(lines, { answer, suggest, look = { facts: [], prose: []
 }
 const L2 = [{ n: 1, text: 'Summarise', rule: 'under 80 words; be nice', rules: ['under 80 words', 'be nice'] }];
 test('the door: a proposal is asked before any draft and a rule with no check is not (option A); agree becomes the ~ rule; the drafter gets the picks; the suggestion call\'s cost joins the survey\'s', async () => {
-  const w = await doorWorld(L2, { suggest: { checks: [{ line: 1, guardrail: 1, rule: 'maxWords', value: 80 }, { line: 1, guardrail: 2, rule: 'none' }] }, answer: () => 'agree' });
+  const w = await doorWorld(L2, { suggest: { checks: [{ line: 1, guardrail: 1, rule: 'maxWords', value: 79 }, { line: 1, guardrail: 2, rule: 'none' }] }, answer: () => 'agree' });
   assert.deepEqual(w.order.filter((x) => ['check-suggest', 'check-ask', 'authorFn'].includes(x)), ['check-suggest', 'check-ask', 'authorFn']);
   assert.deepEqual(w.asked[0].map((q) => [q.ask, q.line, q.rule]), [['check', 1, 1]]);
   const ruleRows = w.seen.block.rows.filter((r) => r.kind === 'rule');
-  assert.deepEqual(ruleRows.map((r) => [r.rule, r.pick?.rule ?? null, r.text]), [[1, 'maxWords', 'at most 80 words'], [2, null, 'be nice']]);
+  assert.deepEqual(ruleRows.map((r) => [r.rule, r.pick?.rule ?? null, r.text]), [[1, 'maxWords', 'at most 79 words'], [2, null, 'be nice']]);
   assert.equal(ruleRows[1].reason, 'No rule can check this, so you judge it at Accept.');
-  assert.deepEqual(w.seen.jobLines[0].rules, ['at most 80 words', 'be nice']);
+  assert.deepEqual(w.seen.jobLines[0].rules, ['at most 79 words', 'be nice']);
   assert.deepEqual(w.survey.calls.map((c) => c.label), ['check-suggest'], 'the call\'s spend joins the survey\'s, so the one ceiling holds it');
 });
 /** a kept look fact with a time reading the rule's words do not hold: a real ask, counted (the look's asks are the only counted ones since option A, 2026-11-15) */
@@ -221,7 +221,7 @@ test('the cap: proposals never count and a rule with no check is not asked at al
   const three = [{ n: 1, text: 'Do', rule: 'a; b; c', rules: ['a', 'b', 'c'] }];
   const exactly = await doorWorld(three, { suggest: { checks: [] }, answer: () => 'agree', look: { facts: [1, 2, 3].map(readingOf), prose: [], notFound: [] } });
   assert.equal(exactly.asked[0].length, 3, 'exactly MAX_QUESTIONS counted asks are asked, not refused');
-  const proposals = [{ n: 1, text: 'Do', rule: 'under 1 words; under 2 words; under 3 words; under 4 words', rules: ['under 1 words', 'under 2 words', 'under 3 words', 'under 4 words'] }];
+  const proposals = [{ n: 1, text: 'Do', rule: 'under 2 words; under 3 words; under 4 words; under 5 words', rules: ['under 2 words', 'under 3 words', 'under 4 words', 'under 5 words'] }];
   const ok = await doorWorld(proposals, { suggest: { checks: [1, 2, 3, 4].map((n) => ({ line: 1, guardrail: n, rule: 'maxWords', value: n })) }, answer: () => 'agree' });
   assert.equal(ok.asked[0].length, 4, 'four proposals are asked, none counts');
   assert.ok(ok.asked[0].length > MAX_QUESTIONS);

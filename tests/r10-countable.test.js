@@ -85,7 +85,7 @@ async function door(look) {
   /** @type {any[]} */ const asked = [];
   /** @type {any} */ let seen = null;
   const survey = { state: 'PRESENT', reason: null, cause: null, budgetStop: null, calls: [], raws: [], facts: { rubricFiles: true, inputs: [{ n: 1, label: 'Changelog' }], look } };
-  const suggest = { checks: [{ line: 1, guardrail: 1, rule: 'listItems', value: 3 }, { line: 1, guardrail: 2, rule: 'maxWords', value: 80 }] };
+  const suggest = { checks: [{ line: 1, guardrail: 1, rule: 'listItems', value: 3 }, { line: 1, guardrail: 2, rule: 'maxWords', value: 79 }] };
   await forJob({
     answers: { 1: '1. x' }, verdictType: 'soft-green', repoPath: proved.prep.tree, lang: RUBRIC_LANG, jobLines: JSON.parse(JSON.stringify(jobLines)), inputs: [{ n: 1, label: 'Changelog', value: copy }], writeScope: ['output/'],
     provider: { fake: true }, ceilingUsd: 1, onPhase: () => {},
@@ -123,6 +123,6 @@ for (const k of ['d4', 'd5']) {
     // N-1 (hamr 2026-11-13): the look's fact is not in the job line, so it is only Suggested (code proved it builds); the close holds the two picks [you] and the default quote row
     assert.ok(block.suggestedView().length >= 1, 'the look\'s fact waits under Suggested');
     assert.deepEqual(rows.map((r) => r.by).sort(), ['default', 'you', 'you']);
-    assert.deepEqual(rows.filter((r) => r.by === 'you').map((r) => r.text), ['the text has exactly 3 list items', 'the text is at most 80 words']);
+    assert.deepEqual(rows.filter((r) => r.by === 'you').map((r) => r.text), ['the text has exactly 3 list items', 'the text is at most 79 words']);
   });
 }
