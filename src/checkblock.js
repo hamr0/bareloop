@@ -267,7 +267,7 @@ export class CheckBlock {
    */
   shapeCandidates() {
     if (this.repo !== null) return [];
-    return this.rows.filter((r) => r.kind === 'rule' && !r.left && !r.can?.ok && !r.can?.ask && !this.isSheetLine(r.line)).map((r) => ({ line: r.line, rule: Number(r.rule), ...(NEGATING_RE.test(String(r.text)) ? { relationOnly: /** @type {const} */ (true) } : {}) }));
+    return this.rows.filter((r) => r.kind === 'rule' && !r.left && !r.can?.ok && !r.can?.ask && !r.can?.final && !this.isSheetLine(r.line)).map((r) => ({ line: r.line, rule: Number(r.rule), ...(NEGATING_RE.test(String(r.text)) ? { relationOnly: /** @type {const} */ (true) } : {}) }));
   }
 
   /**
@@ -505,7 +505,8 @@ export class CheckBlock {
   matchRule(r) {
     this.matchTruthRule(r);
     // matchTruthRule already refused a check code cannot legally build (live mwnbs3np: 4 results, a title said once), so can.ok means a legal check exists; a rule with none may take its shape field (hamr: shape for what code could not check)
-    if (r.can?.ask || r.can?.ok) return;
+    // `final`: the page itself says this rule cannot be checked (an amount in another currency than the page's prices): the AI's own shape answer is no way round it, the person reads the reason
+    if (r.can?.ask || r.can?.final || r.can?.ok) return;
     const sh = this.takesShape(r);
     if (sh === null) return;
     r.can = this.shapeDrops.rules.has(`${r.line}:${r.rule}`) ? { ok: false, why: REASON.dropped } : { ok: true, how: 'shape', name: sh.name };
@@ -575,7 +576,7 @@ export class CheckBlock {
       this.takeFact(r, { ok: true, how: 'fact', link: l, reading: undefined });
       return;
     }
-    if (otherCurrency) { r.can = { ok: false, why: refusalWords('block-reason', 'other-currency', {}) }; return; }
+    if (otherCurrency) { r.can = { ok: false, final: true, why: refusalWords('block-reason', 'other-currency', {}) }; return; }
     if (r.links?.length && !links.length) { r.can = { ok: false, why: REASON.lookNoWords }; return; }
     // a READING the person corrected in words (applyAnswer `rule`): code tried the new words above; what it cannot prove is Not checked with REASON.noRule, never a second question
     if (r.corrected) { r.can = { ok: false, why: REASON.noRule }; return; }
