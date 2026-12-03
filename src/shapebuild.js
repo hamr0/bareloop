@@ -129,7 +129,12 @@ function signsOnInput(kind, bounds, texts, ruleText) {
   if ((kind !== 'money' && kind !== 'number') || texts === null) return { kind, bounds };
   const all = Object.values(texts).join('\n');
   const written = (/** @type {unknown} */ x) => isWritten(all, String(x)) || (ruleText !== null && isWritten(ruleText, String(x)));
-  const { currency, unit, decimal, quantity, ...rest } = bounds;
+  const { currency: curRaw, unit: uniRaw, decimal, quantity: quantityRaw, ...rest } = bounds;
+  // a unit or currency form is trimmed (outer white space off, inner runs made one space) before it is checked: bareguard refuses " US dollars" (money-shape B1)
+  const tidy = (/** @type {unknown} */ v) => (Array.isArray(v) ? v.map(tidy) : typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : v);
+  const currency = tidy(curRaw);
+  const unit = tidy(uniRaw);
+  const quantity = isRec(quantityRaw) ? { ...quantityRaw, unit: tidy(quantityRaw.unit) } : quantityRaw;
   if (kind === 'number' && !isRec(quantity)) return { kind, bounds };
   /** the words that stand as the quantity's unit @param {string[]} words @returns {{kind: string, bounds: Record<string, any>}} */
   const asQuantity = (words) => {
