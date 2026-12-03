@@ -17143,3 +17143,33 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Known open hole (recorded, not a bar): a required text field plus a rule that writes no number ("each price is in US dollars") still carries that rule (H5).
 - Unit probe (RESULTS-MONEY-3c-units.md, deepseek-flash, $0.0167, 15 drafts, n=3 per page, UNDERPOWERED, descriptive only): the look listed a period unit ("a month", "per year") 14 of 15; the period stayed in the signed check 2 of 15; U5 (yearly price on a page asking monthly) went green 3 of 3 as monthly. So a lost period unit can pass a wrong-period answer; the cause and a fix need a POC first.
 - Not done: gap A retry (PREREG-MONEY-3 M3b), the lost-period gap above.
+
+## F426 (2026-12-03) — the worker passed by leaving out the item that broke the rule
+
+- Walk: run mx7ya82x (session smx7y5ndo97z0, job new-shape9-2), input /home/hamr/bareloop-walks/walk-money-rule/prices.txt (Basic 12, Pro 29, Team 79 US dollars a month). Job: "List each plan with its monthly price. ~ each price is in US dollars ~ each price is under 50 US dollars".
+- It went GREEN. output/steps/1.json listed only Basic and Pro; Team (79) was left out. The shape check (monthly_price number, lt 50, unit "US dollars") passed for each listed item.
+- The count check was dropped at drafting ("a result count needs a fact to count; this line has none"). The card's NOT CHECKED box says only "whether each one is true", so nothing tells the person that "every plan is listed" is not checked.
+- It should have been red, or at least visible. The same job with "under 100" (run mx7y0yos, new-shape9) listed all three and went green.
+- Not fixed; fix order is in the PRD (hamr 2026-12-03).
+
+## F427 (2026-12-03) — three odd words in the panel's Audit and drafting part
+
+- Seen live in run mx7ym8na (job shape-money1, session smx7yky9gvfi0).
+- (a) `line 1 · A suggested check was not built (count ""): ...` shows an empty name in quotes.
+- (b) A drafting row reads `looking at your input (ledger-suggest)`: a code word shown to the person.
+- (c) The scout and plan parts end with `check: unknown`, which says nothing to the person.
+- Not fixed; fix order is in the PRD.
+
+## F428 (2026-12-03) — keys and providers load slowly (hamr's report, not reproduced)
+
+- hamr saw: loading the LLM keys/providers takes a while, sometimes shows red with a message that it won't affect things, and sometimes the Draft button takes a while to become usable. No exact text captured.
+- Possible link: the page asks each provider for its model list on page open (src/panel/index.html `loadProviders(true)`).
+- Needs a reproduction and the exact red words before any fix.
+
+## F429 (2026-12-03) — walk passes, branch fix/money-shape (DeepSeek flash, branch panel)
+
+- Money B1/B2 seen live: run mx7y0yos kept the price field with unit "US dollars", lt 100, both rules on it; the plan text field carries no rule.
+- am9d seen live: words-shape run mx7yh1u6, "under 20 words" -> at most 19, "more than 5 words" -> at least 6; an answer of exactly 19 words went green.
+- am9g seen live: shape-money1 run mx7ym8na, "under $50" on a euro page stayed Not checked with the other-currency reason; no shape field took it.
+- Audit action words and the "File" header seen live; phone width not yet checked.
+- Runs-list speed (hamr): "looks fine".
