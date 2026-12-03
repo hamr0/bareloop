@@ -19,7 +19,7 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Changed
 
-- **Audit Rounds table: each action reads in plain words and the column of paths is headed "File" (copied from fwdloop v0.42.0, am13c; hamr 2026-12-03, "2").** "read" is "read a file", a grep is "searched files", "write" is "wrote a file", and so on from one table in `src/refusalwords.js`; the server sends the words, an MCP tool keeps its own name. Test-proven (tests/audit-action-words.test.js), not seen live; phone width not checked.
+- **Audit Rounds table: each action reads in plain words and the column of paths is headed "File" (copied from fwdloop v0.42.0, am13c; hamr 2026-12-03, "2").** "read" (also for a folder listing) stays "read", a grep is "searched files", "write" is "wrote a file", and so on from one table in `src/refusalwords.js`; the server sends the words, an MCP tool keeps its own name. Test-proven (tests/audit-action-words.test.js), not seen live; phone width not checked.
 
 - **Runs list: an unchanged ended run is answered from the last call (copied from fwdloop v0.42.0, am9f; hamr 2026-12-03, "2").** The runs list replayed and parsed every spine on every 10-second poll. A spine whose size and mtime did not change now keeps its replay and records; the clock, liveness, Needs-you, the resume plan and the ended line are still worked out on every call. Measured on a copy of the real list (128 rows): median of 5 calls 569-768 ms before, 65-193 ms after, payload byte-identical. Test-proven (tests/runs-list-cache.test.js), not seen live.
 

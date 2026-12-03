@@ -26,8 +26,8 @@ test('the Rounds rows carry the plain words from the server; a model call has no
   const { rows } = getRunAudit(RUNID, { home: world.home });
   const tools = rows.filter((/** @type {any} */ r) => r.kind === 'tool-call');
   assert.ok(tools.length > 0);
-  assert.ok(tools.every((/** @type {any} */ r) => typeof r.actionText === 'string' && r.actionText !== r.action), 'plain words, never the bare type');
-  assert.ok(tools.some((/** @type {any} */ r) => r.action === 'read' && r.actionText === 'read a file'));
+  assert.ok(tools.every((/** @type {any} */ r) => typeof r.actionText === 'string' && (r.actionText !== r.action || r.action === 'read')), 'plain words, never the bare type');
+  assert.ok(tools.some((/** @type {any} */ r) => r.action === 'read' && r.actionText === 'read'));
   assert.ok(tools.some((/** @type {any} */ r) => r.action === 'read' && r.actionText === 'searched files'), 'a grep is told apart from a read by args.tool');
   assert.ok(rows.filter((/** @type {any} */ r) => r.kind === 'model-call').every((/** @type {any} */ r) => r.actionText === null));
 });
