@@ -37,22 +37,21 @@ test('D1 on the block: a count rule is asked as a CHECK proposal (never "can\'t 
 });
 
 // ---- D2: code strips what the drafter wrote on a picked line: inexpressible now (the AI writes no parts), and the page-word red a restated count caused is the block's per-fact check ------------------
-test('D2 on the block: a count that restates the number a ~ rule names is refused as "already says it" (no count on the fact); the real round-4 draft 3 shape (count 3 on a "### Fixed" fact the page holds fewer times) leaves the FACT Not checked in the gate\'s words, never a plan-red', () => {
+test('D2 on the block: the AI count is refused (the job line sets the count); the real round-4 draft 3 shape (count 3 on a "### Fixed" fact the page holds fewer times) leaves the FACT Not checked in the gate\'s words, never a plan-red', () => {
   const b = new CheckBlock({ texts: { Changelog: TEXT }, labels: ['Changelog'], asks: false });
   b.fromJob([{ n: 1, text: 'Summarise the latest release in the changelog', rules: ['exactly 3 bullets', 'under 80 words'] }]);
   b.addLook([{ line: 1, name: 'section word', shape: 'phrase', source: 'Changelog', words: ['### Fixed'] }]);
-  b.applyDelta({ edits: [{ op: 'add', kind: 'count', line: 1, min: 3, max: 3 }] });
+  const rec = b.applyDelta({ edits: [{ op: 'add', kind: 'count', line: 1, min: 3, max: 3 }] });
   b.reconcile();
-  const count = b.rows.find((r) => r.kind === 'count');
-  assert.equal(count?.state, 'not-checked');
-  assert.match(String(count?.reason), /a ~ rule already says it: line 1 rule 1 names the number/);
+  // the AI's count is never used: the line says no number, the `~` rule counts bullets on its own
+  assert.equal(rec.edits[0].accepted, false);
+  assert.equal(b.rows.some((r) => r.kind === 'count'), false);
   // the saved draft's own fact part (count 3/3 on "### Fixed"): the gate's word red it caused is the one the block now meets per fact
   const texts = { Changelog: TEXT };
   assert.deepEqual(checkDeclarationWords(F.D3.declaration, texts, null).map((r) => r.code), ['rubric-fact-phrase-rare']);
   const c = new CheckBlock({ texts, labels: ['Changelog'], asks: false });
-  c.fromJob([{ n: 1, text: 'List the sections', rules: [] }]);
+  c.fromJob([{ n: 1, text: 'List exactly 3 sections', rules: [] }]);
   c.addLook([{ line: 1, name: 'section word', shape: 'phrase', source: 'Changelog', words: ['### Fixed'] }]);
-  c.applyDelta({ edits: [{ op: 'add', kind: 'count', line: 1, min: 3, max: 3 }] });
   c.reconcile();
   assert.match(String(c.rows.find((r) => r.name === 'section word')?.reason), /only \d+ times?, but this line asks for 3 results/);
 });

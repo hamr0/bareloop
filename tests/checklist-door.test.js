@@ -77,7 +77,7 @@ test('panel door: the list is built once with its call, every row is in the draf
   assert.ok(built.length > 0 && built.length === final.length, 'each row at build and at the end');
   assert.ok(built.every((e) => e.key && e.rowKind && e.from && e.by && e.state));
   assert.equal(final.find((e) => e.key === 'L1.fact.release heading').state, 'suggested'); // pick A: not job-derived, so it is offered under Suggested
-  assert.equal(final.find((e) => e.rowKind === 'count').state, 'not-checked'); // pick A: with no job-derived fact on the line the results count is no longer built (a direct result of the ruling)
+  assert.equal(final.some((e) => e.rowKind === 'count'), false); // the job line says no number, so there is no count row (the AI's own count is refused)
   const tries = log.filter((e) => e.kind === 'ledger-try');
   assert.equal(tries.length, 2);
   assert.deepEqual(tries[0].refused.map((x) => x.op), ['add']);
@@ -86,7 +86,7 @@ test('panel door: the list is built once with its call, every row is in the draf
   assert.ok(log.some((e) => e.label === 'ledger-suggest'), 'the list call is a booked call in the draft log');
 });
 
-test('panel door Add/Drop: a Suggested phrase brings the line back to a facts line and the count back (offered, then built); Drop puts it back (hamr 2026-11-15, live run mwi76vh8)', async () => {
+test('panel door Add/Drop: a Suggested phrase brings the line back to a facts line; Drop puts it back (hamr 2026-11-15, live run mwi76vh8)', async () => {
   const file = join(tmp(), 'CHANGELOG.md');
   copyFileSync(join(HERE, '..', 'CHANGELOG.md'), file);
   const sessionsRoot = tmp('checklist-door-sess-');
@@ -119,19 +119,12 @@ test('panel door Add/Drop: a Suggested phrase brings the line back to a facts li
   // before Add: the phrase is Suggested, the line is a text line (cited default shown), the count is Not checked with the true reason (a fact exists, only Suggested)
   assert.deepEqual(sugg(), ['L1.fact.release heading']);
   assert.ok(keys().includes('L1.$cited'));
-  const countBefore = log0.filter((e) => e.kind === 'ledger' && e.phase === 'built' && e.rowKind === 'count').at(-1);
-  assert.equal(countBefore.state, 'not-checked');
-  assert.match(countBefore.reason, /add the suggested fact on this line/);
-  assert.doesNotMatch(countBefore.reason, /has none/);
-  // Add on the phrase: built by agent, the line is a facts line again (no cited default), the count is offered under Suggested
+  assert.equal(log0.some((e) => e.kind === 'ledger' && e.phase === 'built' && e.rowKind === 'count'), false, 'the job line says no number: no count row');
+  // Add on the phrase: built by agent, the line is a facts line again (no cited default)
   assert.deepEqual(session.rowEdit('add', 'L1.fact.release heading'), { ok: true });
   assert.equal(plan().checkItems.find((/** @type {any} */ c) => c.key === 'L1.fact.release heading')?.by, 'agent');
   assert.ok(!keys().includes('L1.$cited'));
   assert.match(plan().checkItems.find((/** @type {any} */ c) => c.key === 'L1.$floor').text, /finds facts/);
-  assert.deepEqual(sugg(), ['L1.count.1-1']);
-  // Add on the count: built, nothing left under Suggested
-  assert.deepEqual(session.rowEdit('add', 'L1.count.1-1'), { ok: true });
-  assert.ok(keys().includes('L1.count.1-1'));
   assert.deepEqual(sugg(), []);
   // Drop on the phrase: back to the first state, and the phrase can be added again
   assert.deepEqual(session.rowEdit('drop', 'L1.fact.release heading'), { ok: true });

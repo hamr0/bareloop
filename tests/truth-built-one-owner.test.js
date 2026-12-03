@@ -11,14 +11,16 @@ const NR = { max: 128, forbidden: ['.', ':', '[', ']'], reserved: null };
 const row = (/** @type {CheckBlock} */ b, /** @type {string} */ key) => b.rows.find((r) => r.key === key);
 
 /** the live order: look facts (no rule link), the count row, the shape look, then ONE reconcile after the drafter's edit */
+// the job line now says the count ("exactly 3"): the AI's own count (fx.countEdit) is refused, so the count that wants 3 results comes from the line's words
+const jobLines = fx.jobLines.map((/** @type {any} */ l) => ({ ...l, text: l.text.replace('List each plan', 'List exactly 3 of each plan') }));
 function liveBlock(/** @type {boolean} */ countFirst = true) {
   const facts = JSON.parse(fx.pageMapRaw).facts.map((/** @type {any} */ x) => ({ line: 1, name: x.name, shape: x.shape, source: 'prices', words: x.words, unit: x.unit, lang: x.lang }));
   const b = new CheckBlock({ texts: { prices: fx.prices }, labels: ['prices'], asks: false, split: true });
-  b.fromJob(fx.jobLines);
+  b.fromJob(jobLines);
   b.setGuards(['changed-from-seed'], ['output/']);
   b.addLook(facts, []);
   if (countFirst) b.applyDelta({ label: 'pre:ledger-suggest', pre: true, edits: [fx.countEdit] });
-  b.setShape(buildShapes({ lines: fx.jobLines, labels: ['prices'], suggestions: JSON.parse(fx.shapeMapRaw).shapes, nameRules: NR }));
+  b.setShape(buildShapes({ lines: jobLines, labels: ['prices'], suggestions: JSON.parse(fx.shapeMapRaw).shapes, nameRules: NR }));
   b.applyDelta({ label: 'author', edits: [fx.authorEdit] });
   return b;
 }

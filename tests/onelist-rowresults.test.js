@@ -30,7 +30,7 @@ const TIE = { factQuotes: { 1: ['From $389 US dollars'] } };
 test('a good file: every row of the line passed, nothing unclaimed (the rows are the line\'s built rows)', async () => {
   const r = await rows(1, GOOD1);
   assert.equal(r.graded.verdict, 'green');
-  assert.deepEqual(r.by, { 'L1.~1': 'passed', 'L1.$floor': 'passed', 'L1.fact.airport': 'passed' });
+  assert.deepEqual(r.by, { 'L1.~1': 'passed', 'L1.$floor': 'passed', 'L1.$count': 'passed', 'L1.fact.airport': 'passed' });
   assert.deepEqual(r.unclaimed, []);
   const t = await rows(2, GOOD2, TIE);
   assert.deepEqual(t.by, { 'L2.~1': 'passed', 'L2.$floor': 'passed', 'L2.$cited': 'passed', 'L2.$numbers': 'passed' });
@@ -39,27 +39,27 @@ test('a good file: every row of the line passed, nothing unclaimed (the rows are
 test('a changed value fails ONLY the row that built that fact, with the plain reason; the other fact and the floor pass', async () => {
   const r = await rows(1, { ...GOOD1, results: [{ quote: QUOTE, values: { price: '999' } }] });
   assert.equal(r.graded.verdict, 'red');
-  assert.deepEqual(r.by, { 'L1.~1': 'failed', 'L1.$floor': 'passed', 'L1.fact.airport': 'passed' });
+  assert.deepEqual(r.by, { 'L1.~1': 'failed', 'L1.$floor': 'passed', 'L1.$count': 'passed', 'L1.fact.airport': 'passed' });
   assert.match(String(r.rows.find((x) => x.key === 'L1.~1')?.why), /result 1, fact "price": the value is not what the quote holds/);
   assert.deepEqual(r.unclaimed, []);
 });
 
 test('a quote that does not say the other fact fails that fact\'s row alone', async () => {
   const r = await rows(1, { ...GOOD1, results: [{ quote: 'From $389 US dollars', values: { price: '389' } }] });
-  assert.deepEqual(r.by, { 'L1.~1': 'passed', 'L1.$floor': 'passed', 'L1.fact.airport': 'failed' });
+  assert.deepEqual(r.by, { 'L1.~1': 'passed', 'L1.$floor': 'passed', 'L1.$count': 'passed', 'L1.fact.airport': 'failed' });
 });
 
 test('a fabricated quote is a quote-level gap with no fact index: it is NOT spread over the fact rows, it is returned unclaimed in plain words (line red, no row red)', async () => {
   const r = await rows(1, { ...GOOD1, results: [{ quote: 'invented words', values: { price: '389' } }] });
   assert.equal(r.graded.verdict, 'red');
-  assert.deepEqual(r.by, { 'L1.~1': 'passed', 'L1.$floor': 'passed', 'L1.fact.airport': 'passed' });
+  assert.deepEqual(r.by, { 'L1.~1': 'passed', 'L1.$floor': 'passed', 'L1.$count': 'passed', 'L1.fact.airport': 'passed' });
   assert.equal(r.unclaimed.length, 1);
   assert.match(r.unclaimed[0], /result 1: the quote is not found word for word in "flights"/);
 });
 
 test('a cut-off file fails the floor row; the line\'s other rows were not looked at and read unread, never passed', async () => {
   const r = await rows(1, '{"results": [');
-  assert.deepEqual(r.by, { 'L1.~1': 'unread', 'L1.$floor': 'failed', 'L1.fact.airport': 'unread' });
+  assert.deepEqual(r.by, { 'L1.~1': 'unread', 'L1.$floor': 'failed', 'L1.$count': 'unread', 'L1.fact.airport': 'unread' });
   assert.match(String(r.rows.find((x) => x.key === 'L1.$floor')?.why), /output\/steps\/1\.json/);
 });
 

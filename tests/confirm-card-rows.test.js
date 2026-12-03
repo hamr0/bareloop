@@ -53,7 +53,7 @@ test('the confirm card draws every row the block built under its line, and every
   const plan = await confirmCard();
   const built = fx.ledgerRows.filter((/** @type {any} */ r) => r.state === 'built' && r.rowKind !== 'floor');
   const notChecked = fx.ledgerRows.filter((/** @type {any} */ r) => r.state === 'not-checked');
-  assert.equal(built.length, 5, 'the session built two ~ rules, two look facts and a count');
+  assert.equal(built.length, 5, 'the session built two ~ rules, two look facts and a count (the saved count row is the AI\'s; the card now draws the job line\'s own)');
   assert.equal(notChecked.length, 1);
   assert.equal(plan.notChecked.some((/** @type {string} */ n) => /no text to quote/.test(n)), false);
   const names = plan.lines[0].checks.map((/** @type {any} */ c) => c.name);
@@ -61,9 +61,9 @@ test('the confirm card draws every row the block built under its line, and every
   const shows = {
     'L1.~1': /^fact · price .*under 450 US dollars/, 'L1.~2': /^fact · departure time .*between 05:00 and 21:59/,
     'L1.fact.origin airport': /^fact · origin airport .*Boston Logan International Airport/, 'L1.fact.destination airport': /^fact · destination airport .*Chicago O'Hare International Airport/,
-    'L1.count.3-3': /^fact · results — exactly 3 results/,
   };
-  for (const r of built) assert.ok(names.some((/** @type {string} */ n) => /** @type {RegExp} */ (/** @type {any} */ (shows)[r.key]).test(n)), `${r.key} is not on the card: ${JSON.stringify(names)}`);
+  for (const r of built.filter((/** @type {any} */ x) => x.rowKind !== 'count')) assert.ok(names.some((/** @type {string} */ n) => /** @type {RegExp} */ (/** @type {any} */ (shows)[r.key]).test(n)), `${r.key} is not on the card: ${JSON.stringify(names)}`);
+  assert.equal(names.filter((/** @type {string} */ n) => /^fact · results — at least 1 result/.test(n)).length, 1, 'the line\'s own count: "List 3" is at least 1');
   // plus the line's `$` floor row (one list, Addendum 2026-11-14 (c) piece 1), nothing else
   assert.equal(names.filter((/** @type {string} */ n) => /^its file output\/steps\/1\.json must exist/.test(n)).length, 1, 'the floor row is drawn once');
   assert.equal(names.length, built.length + 1, 'one card row per built row and the floor, no more');

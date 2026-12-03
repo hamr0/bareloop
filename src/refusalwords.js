@@ -540,6 +540,12 @@ export const REFUSAL_WORDS = {
   'ticket-freeze/dir-taken': (f) => `${f.dir} is already in this repository, and bareloop keeps the ticket there - rename it, then start the run again`,
   'ticket-freeze/write-failed': (f) => `the ticket could not be written (${f.why})`,
   // the Schedule row of the New job card, checked at $0 before any session (src/cardschedule.js): every one ends "Nothing spent."
+  'card-count': (f) => {
+    const [lo, hi] = [f.min, f.max].map((v) => (v === undefined ? undefined : Number(v)));
+    const items = (/** @type {number} */ n) => `${n} item${n === 1 ? '' : 's'}`;
+    if (lo !== undefined && hi !== undefined) return lo === hi ? `exactly ${items(lo)}` : `between ${lo} and ${items(hi)}`;
+    return lo !== undefined ? `at least ${items(lo)}` : `at most ${items(Number(hi))}`;
+  },
   'card-schedule/not-signable': () => `The Schedule is not something this card can sign. ${NOTHING_SPENT}`,
   'card-schedule/has-schedule': (f) => `${hasScheduleWords(f.job)} ${NOTHING_SPENT}`,
   'card-schedule/cannot-start-on-ticket': () => 'This job cannot start on a new ticket.',
@@ -1018,6 +1024,7 @@ export const REFUSAL_WORDS = {
   'block-reason/after-last': () => 'no more tries: Start over (rows are never changed by the AI after the last try)',
   'block-reason/no-pick': () => 'No check was picked for it, so you judge it at Accept.',
   'block-reason/item-count-by-rule': () => 'your rule on this line sets the item count',
+  'block-reason/item-count-by-input': () => 'the inputs on this line set the item count',
   'block-reason/negated': () => 'it says what is not needed, so there is nothing to check',
   'block-reason/dropped': () => 'You dropped it.',
   'block-reason/suggested': () => 'Suggested: not in your job, so it is not checked unless you add it.',
@@ -1027,7 +1034,6 @@ export const REFUSAL_WORDS = {
   'block-reason/week-only': () => 'It names a version or a date from the input, true only for the input as it is today, so you judge it at Accept.',
   'block-reason/not-yet-matched': () => 'not yet matched',
   'block-reason/not-checked': () => 'not checked',
-  'block-reason/rule-says-it': (f) => `a ~ rule already says it: line ${f.line} rule ${f.rule} names the number`,
   'block-reason/bound-not-own-words': () => 'a bound in the rule is not written in your own words',
   'block-reason/other-currency': () => "the amount in your rule is in another currency than the page's prices, so it is not checked.",
   'block-reason/look-gave-no-limit': (f) => `the look tied a fact to this rule but gave no limit, and ${f.ownWhy ? `in your words ${f.ownWhy}` : 'your own words give none code can read'}, so you judge it at Accept.`,
@@ -1055,7 +1061,7 @@ export const REFUSAL_WORDS = {
   'check-edit/names-no-input': (f) => `names no input; the job has ${f.count}: ${f.list}`,
   'check-edit/no-words': () => 'no words given',
   'check-edit/no-name': () => 'no usable name',
-  'check-edit/no-legal-number': () => 'no legal number given',
+  'check-edit/count-not-said': () => 'the job line says no number of results, so there is no count to add',
   'check-edit/on-list-look-fact': (f) => `already on the list: the look's fact "${f.fact}" is tied to your rule ${f.rule} on line ${f.line}`,
   'check-edit/on-list-rule-says': (f) => `already on the list: a ~ rule says it (line ${f.line} rule ${f.rule})`,
   'check-edit/on-list': () => 'already on the list',
