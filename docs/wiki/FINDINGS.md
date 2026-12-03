@@ -17102,3 +17102,36 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Cause: S1 (src/pagerules.js) looked the dropped fact up by NAME and got the kept one, so the note landed on the wrong fact; and addLook, dropLine and renderLookReport each joined every sentence of a fact group into one reason.
 - Fix: fb428bb2 (test, real page-maps of both sessions, red 6 of 6), then 26010bf2: `lookWhyOf` (src/refusalwords.js) is the one owner of a look reason; S1 drops the actual later fact; two facts of one name say "was listed twice; it is checked once" (new `s1-twice` word). Test-proven only.
 - Result tab: edd27932 gives shape fields one name column as wide as the longest field name, and wraps Not-checked text inside its box (src/panel/index.html). The orchestrator took a screenshot; phone width is NOT checked (barebrowse cannot emulate a phone; needs hamr's DevTools).
+
+## F421 (2026-12-03) — per-item money labels: a page with a different label per item signed only the first
+
+- Failure: a money fact on a page that writes a different label per item ("Basic plan: $12 a month" / "Pro plan:" / "Team plan:") signed only the first label. With a ledger count, the label-rare guard (src/factwords.js:135-152) refused it, so the rule ended Not checked. Without a count, items 2-3 failed "label ... is not in the quote".
+- POC: round 3 (claude-sonnet-5-5, /home/hamr/PycharmProjects/bareloop-poc-perrule/poc/RESULTS-3.md) scored usd-sign 1/10, eur-sign 2/10. $0 replays: poc/REPLAY-3.md (c32d9f6f, the harness ran the real look path) and poc/REPLAY-3C.md (69cd5f48: with the count row, 0 too-strict, 17 rules needed a shape call).
+- Harness gap: the POC harness never passed `ledgerGenerate` (poc/lib.mjs:74-81), so it lacked the count row the panel always adds (src/panel/authorsession.js:1305). An earlier claim "the harness skipped the r1 step" was wrong and was withdrawn. The claim "the POC was too harsh" was also withdrawn, then re-found partly true.
+- No regression: old flights (smwgjmf516f6h, smwgshoasgzf2, anchor "From") replay identically on HEAD. The 7 plan-price walks check MORE on HEAD than on old code 094b896a.
+- Fix: 697b3afd (a label-less money fact when the labels sit on their own lines). After /self-review it was found too loose: any money link with empty words was accepted, so a stray $5000 read as a plan price. adef4e90 keeps the item labels as an any-of "item" phrase check and fires only when every priced line holds one label. Tests 76830253, fail-first exit 1 then 0.
+- Money-no-label POC: /home/hamr/PycharmProjects/bareloop-poc-money, RESULTS-MONEY.md (round 1 FAIL), RESULTS-MONEY-2.md (round 2 FAIL on frozen wording; check-once not built).
+- Live: new-shape7 (session smx6lzn4iui1p) went green with an anchorless "$" fact (before adef4e90). new-shape8 drafts on the words page and the $ page (session smx765qi1tp56) show the two rows, price plus "item" phrase.
+- Full suite at ec42e08a: 6926 tests, 0 fail, exit 0.
+
+## F422 (2026-12-03) — shape money gaps A and B: not fixed, parked for the shapebuild redesign
+
+- Rule: F419's rule stands (no more patches on src/shapebuild.js). Both gaps are in .claude/remember/fix-ledger.md as change items.
+- Gap A: the shape look writes money "$" for a page that writes "US dollars". Code rightly drops the sign (src/shapebuild.js:136, signsOnInput/asQuantity), but the field becomes a plain number, and a rule naming "US dollars" still shows built with no unit check. Seen live in new-shape5 (smx6dqp1xruyk); POC merged arm 6 of 10.
+- Gap B: a unit " US dollars" with a leading space is refused, and a required text field minChars 1 (src/shapebuild.js:72, also :185, :315) then "carries" the price rule. Bad answers (euros, 150) pass. Merged arm try #7.
+- Paid merged arm: deepseek-flash, n=10, $0.0101, one rule "each price is in US dollars and under 100 US dollars". Pass 3, too-strict 6 (scorer: bare-number format, poc/score2.mjs:30), too-loose 1. Bar FAIL.
+- Autopsy: /home/hamr/PycharmProjects/bareloop-poc-money/poc/MERGED-AUTOPSY.md (28de3bf5).
+
+## F423 (2026-12-03) — operator error: the plan-price test job had a rule that repeats another
+
+- The test job had two rules where one repeats the other: "~ each price is in US dollars" and "~ each price is under 100 US dollars". Rule 1 has no number, so it ends Not checked ("gave no limit", src/checkblock.js) unless a shape field for rule 2 carries the unit. Old code (094b896a) did the same.
+- Several POC rounds chased that redundant rule as a code gap.
+- hamr ruled 2026-12-02: mechanical fixes only; no AI pass that rewrites, merges or judges job rules at drafting.
+- Lesson: check a test job for a rule that repeats another before handing it over.
+
+## F424 (2026-12-03) — odd money readout on the $ page
+
+- Walk: new-shape8 (session smx765qi1tp56), input /home/hamr/bareloop-walks/walk-sign/prices.txt, rule "each price is under $100". The readout says "money in a month or $, under 100 a month".
+- Cause: the look listed "a month" as a unit beside "$". It survives on the $ page because "a month" follows the amount ("$12 a month"); on the words page it is dropped as reading no amount (src/pagerules.js:459).
+- The check is safe (the quote must be on a plan line; the number must be under 100), but the readout no longer shows the person's "$100".
+- Not from today's fixes. Parked to the shape/money redesign (hamr's pick, 2026-12-03).
