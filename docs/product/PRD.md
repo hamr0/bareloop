@@ -2576,6 +2576,7 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 - [x] New job card Schedule row: built with the one schedule list (see "One schedule list" in the Next-release list above).
 - [ ] Schedule "When a new email / chat message arrives" (hamr idea 2026-12-01): needs a watcher per source (likely MCP, like tickets), its own spec and POC; not on the menu until built.
 - [ ] Schedule "When a new PR arrives" (hamr 2026-12-01): today the new-ticket watcher reads issue lists only (src/ticketshape.js ticketListsOf); a pulls list runs by hand or on a clock. Needs its own spec; not on the menu until built.
+- [ ] fwd test teardown deadlock (hamr 2026-12-03, "1"): a test's after() closes the panel with `server.close()`, which waits for a headless browser's keep-alive poll connection that only a later after() kills, so a suite can hang at random. bareloop has the same `server.close()` (src/panel/server.js:4726, no closeAllConnections); not seen here. fwd's fix is test-side only (its test handle calls `server.closeAllConnections()` before close, plus an 8-round keep-alive regression test). Copy from fwd's next release tag only.
 
 ### Shape fields and ~ rules link both ways (2026-12-02)
 
