@@ -3143,3 +3143,13 @@ export function triesTailWords(n) {
 
 /** the card line of a run that can be resumed says so: the line, then ' — resume' @param {string} line @param {boolean} resumeOk @returns {string} */
 export const withResume = (line, resumeOk) => (resumeOk ? `${line} — resume` : line);
+
+// borrowed-from: fwdloop src/refusalwords.js@v0.42.0 (`ACTION_WORDS`, `actionWords`; M21 am13c item 3), keyed here by bareloop's own tool names (src/tools.js `toolAction`, TOOL_BY_VERB)
+/** the plain phrase for each action a step can take, shown in the Rounds table's Action column: a gate-audit row's tool (`args.tool`, else its action type); a tool not on this table (an MCP tool) keeps its own name. The one table; the page holds none. */
+const ACTION_WORDS = Object.freeze({
+  read: 'read a file', shell_read: 'read a file', shell_grep: 'searched files', write: 'wrote a file', shell_write: 'wrote a file', edit: 'changed a file', shell_edit: 'changed a file',
+  ctx_recall: 'looked up code', ctx_get: 'read part of a file', ctx_impact: 'found what uses it', ctx_related: 'found linked files', ctx_recent: 'listed recent changes',
+  ctx_compress: 'read a function\'s outline', ctx_peek: 'glanced at set-aside text', ctx_stash: 'set text aside', ctx_remember: 'saved a note', ctx_forget: 'dropped a note',
+});
+/** @param {string} tool the action's tool name or type @returns {string} */
+export const actionWords = (tool) => (Object.hasOwn(ACTION_WORDS, tool) ? /** @type {Record<string, string>} */ (ACTION_WORDS)[tool] : tool);

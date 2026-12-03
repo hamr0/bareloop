@@ -802,7 +802,7 @@ function auditCellBuilderSource(html) {
 
 test('item 2: audit table header carries a Round column, and the shared cell builders render a model-call row distinctly from a tool-call row', () => {
   const html = readFileSync(PAGE_PATH, 'utf8');
-  assert.match(html, /<thead><tr><th>Round<\/th><th>Step<\/th><th>Action<\/th><th>Path<\/th><th>Decision<\/th><th>Time<\/th><\/tr><\/thead>/);
+  assert.match(html, /<thead><tr><th>Round<\/th><th>Step<\/th><th>Action<\/th><th>File<\/th><th>Decision<\/th><th>Time<\/th><\/tr><\/thead>/);
   const body = auditCellBuilderSource(html);
   assert.match(body, /r\.kind === "model-call"/);
   assert.match(body, /"model call"/);
@@ -822,7 +822,7 @@ test('item: Decision cell for a model-call row shows only cost/tokens/duration, 
   assert.doesNotMatch(decisionAssign.slice(0, decisionAssign.indexOf('return "<span')), /model call/);
   assert.match(decisionAssign, /return escapeXml\(bits\.join\(" · "\)\)/);
   // Action cell keeps identifying a model-call row as such.
-  assert.match(body, /auditIsModelCall\(r\) \? "model call" : escapeXml\(r\.action \|\| "unknown"\)/);
+  assert.match(body, /auditIsModelCall\(r\) \? "model call" : escapeXml\(r\.actionText \|\| r\.action \|\| "unknown"\)/);
 });
 
 test('item: Audit table cells are built in Round, Step, Action, Path, Decision, Time order, matching the header', () => {
@@ -908,7 +908,7 @@ test('item 1: renderRoundsPage builds a real table (thead + rounds-table), the r
   assert.match(html, /function renderRoundToolRow\(tc\)\{/);
   assert.match(html, /auditRowClassName\(tc\)/, 'a denied tool-call row must reuse the same row-blocked class Flat uses');
   assert.match(html, /<table class="rounds-table" data-testid="rounds-table">/);
-  assert.match(html, /<thead><tr><th>Round<\/th><th>Action<\/th><th>Path<\/th><th>Decision<\/th><th>Time<\/th><\/tr><\/thead>/);
+  assert.match(html, /<thead><tr><th>Round<\/th><th>Action<\/th><th>File<\/th><th>Decision<\/th><th>Time<\/th><\/tr><\/thead>/);
   // wrapped in the same scroll/sticky-header wrapper Flat uses
   assert.match(html, /<div class="audit-table-scroll"><table class="rounds-table"/);
   // still keeps pagination working across the load-more append path (item 5)

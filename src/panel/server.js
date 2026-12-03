@@ -46,7 +46,7 @@ import { jobTypeLine, sourceOf } from '../sourcedefaults.js';
 import { rangeTokens } from '../rangereview.js';
 import { draftingPartFor, sessionDirForRow, readDraftSteps, readDraftLedger, mmss, stepped } from '../draftspend.js';
 import { isAgree } from '../pagemap.js';
-import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduledWords, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS, withResume, panelMoney2 } from '../refusalwords.js';
+import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduledWords, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS, withResume, panelMoney2, actionWords } from '../refusalwords.js';
 import { newCardChoices } from '../schedulechoices.js';
 import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
@@ -2836,6 +2836,7 @@ export function getRunAudit(runid, opts = {}) {
     return {
       time: typeof r.ts === 'string' ? r.ts : null,
       action: r.action && typeof r.action.type === 'string' ? r.action.type : null,
+      actionText: !isModelCall && r.action && typeof r.action.type === 'string' ? actionWords(typeof r.action.args?.tool === 'string' ? r.action.args.tool : r.action.type) : null,
       path,
       pathShort: shortenPath(path, treeRoot),
       decision: typeof r.decision === 'string' ? r.decision : null,
