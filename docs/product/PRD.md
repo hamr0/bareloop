@@ -2512,7 +2512,11 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   - state 2026-11-26: built, e0374749 and 884b6dfc.
 - [x] B1 trim a unit/currency form in `signsOnInput` (F425; ITEM33-BUILD Addendum 2026-12-03).
 - [x] B2 a required text field's minChars 1 carries a rule only when the rule writes no number (F425; same addendum).
-- [ ] Round 2: gap A retry (PREREG-MONEY-3 M3b) and the lost period unit (F425, unit probe) — POC first.
+- Known limits, look into later (hamr 2026-12-03; not scheduled, POC first if picked up):
+  - [ ] Gap A: a "US dollars" rule on a page the shape look reads as "$" builds a plain number; the unit half is not checked while the row reads built (F422; retry-note design in PREREG-MONEY-3 M3b, not run).
+  - [ ] Lost period: the look lists "a month" / "per year" / "/hr" as a unit (14/15) but a shape field keeps it only 2/15; a yearly price passed as monthly 3/3 on a mixed page (F425 unit probe, n=3 per page).
+  - [ ] H5: a required text field still carries a `~` rule that writes no number (e.g. "each price is in US dollars"); not seen live (F425).
+  - Left as is: the "money in a month or $" readback (F424) is odd wording only; the check is correct.
 
 Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" is correct for an old job. 9 = 6 job checks + 2 guards + the write fence (held counts as passed); the 8 Not checked rows are the drafter's own notes (closeDecl.notes) from a 2026-10-29 spec made before check lists (src/panel/jobplan.js:134). Old runs are not repaired for new rules.
 
