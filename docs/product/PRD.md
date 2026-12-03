@@ -2512,6 +2512,11 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   - state 2026-11-26: built, e0374749 and 884b6dfc.
 - [x] B1 trim a unit/currency form in `signsOnInput` (F425; ITEM33-BUILD Addendum 2026-12-03).
 - [x] B2 a required text field's minChars 1 carries a rule only when the rule writes no number (F425; same addendum).
+- [x] fwd v0.42.0 copies (hamr 2026-12-03, "2"; ITEM33-BUILD Addendum 2026-12-03b), test-proven, not seen live:
+  - [x] am9d word-count edges (under N words = N-1, more than/over N = N+1; src/checkpick.js).
+  - [x] am9g an other-currency rule stays Not checked, no shape field takes it (src/checkblock.js).
+  - [x] Audit Rounds: plain action words from one table, header "File" (src/refusalwords.js, src/panel/server.js; phone width unchecked).
+  - [x] Runs list: an unchanged ended spine answered from the last call (src/panel/server.js `readSpineOnce`; byte-identical on a copy of the real list).
 - Known limits, look into later (hamr 2026-12-03; not scheduled, POC first if picked up):
   - [ ] Gap A: a "US dollars" rule on a page the shape look reads as "$" builds a plain number; the unit half is not checked while the row reads built (F422; retry-note design in PREREG-MONEY-3 M3b, not run).
   - [ ] Lost period: the look lists "a month" / "per year" / "/hr" as a unit (14/15) but a shape field keeps it only 2/15; a yearly price passed as monthly 3/3 on a mixed page (F425 unit probe, n=3 per page).

@@ -9,9 +9,19 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Fixed
 
+- **Word counts: "under / fewer than / below / less than N words" is at most N-1, "more than / over N words" is at least N+1, "no more than N words" is at most N (copied from fwdloop v0.42.0, am9d, F282; hamr 2026-12-03, "2").** An 80-word answer passed "under 80 words" (read as at most 80), and "no more than 80 words" read as a minimum. One reader now serves code's own proposal and the AI suggestion's keep-or-drop, and the suggestion prompt says the same reading. Test-proven (tests/m20-am9d-word-edges.test.js), not seen live.
+
+- **An amount in another currency than the page's prices stays Not checked and no shape field takes it (copied from fwdloop v0.42.0, am9g, F283; hamr 2026-12-03, "2").** "under $150" on a euro page was Not checked by the truth check, then built as a shape money field with max 150. The other-currency reason is now final: neither the rule match nor the shape candidates take it. Test-proven (tests/checkblock-currency-fallback.test.js), not seen live.
+
 - **Shape fields: a unit or currency form is trimmed before it is checked (hamr 2026-12-03, "go"; new-shape5 walk, run mx6dy9jw, session smx6dqp1xruyk; F422 gap B, F425).** The shape look wrote the unit " US dollars" with a leading space and bareguard refused it, so the price field was lost. `signsOnInput` (src/shapebuild.js) now takes outer white space off and makes inner runs one space for any unit or currency form, before `isWritten` and bareguard see it. POC: poc/money-3 rounds M3a (bars met), 1b (FAIL, a5) and 1c (PASS), $0. Test- and replay-proven, not seen live (tests/money-shape.test.js).
 
 - **Shape fields: a required text field's "has some text" carries a rule only when the rule writes no number (hamr 2026-12-03, "go"; same walk; F422 gap B, F425).** The `plan` text field (minChars 1) carried "each price is in US dollars and under 100 US dollars", so euros and 150 passed. The minChars 1 exemption now stands as a bound but carries no rule, and is not a real bound, when the rule writes a number (`writesNoNumber`); "each item has a title" is still carried by `title` or `heading`. No match on the field's name (a name-word version was tried in round 1b and dropped). POC rounds M3a, 1b, 1c. Test- and replay-proven, not seen live (tests/money-shape.test.js).
+
+### Changed
+
+- **Audit Rounds table: each action reads in plain words and the column of paths is headed "File" (copied from fwdloop v0.42.0, am13c; hamr 2026-12-03, "2").** "read" is "read a file", a grep is "searched files", "write" is "wrote a file", and so on from one table in `src/refusalwords.js`; the server sends the words, an MCP tool keeps its own name. Test-proven (tests/audit-action-words.test.js), not seen live; phone width not checked.
+
+- **Runs list: an unchanged ended run is answered from the last call (copied from fwdloop v0.42.0, am9f; hamr 2026-12-03, "2").** The runs list replayed and parsed every spine on every 10-second poll. A spine whose size and mtime did not change now keeps its replay and records; the clock, liveness, Needs-you, the resume plan and the ended line are still worked out on every call. Measured on a copy of the real list (128 rows): median of 5 calls 569-768 ms before, 65-193 ms after, payload byte-identical. Test-proven (tests/runs-list-cache.test.js), not seen live.
 
 ## [0.66.0] - 2026-12-03
 
