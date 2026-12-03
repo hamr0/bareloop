@@ -2398,7 +2398,7 @@ Ruled by hamr 2026-11-18.
 Ruled by hamr 2026-11-19. Detail in `docs/product/ITEM33-BUILD.md` (addendum "shape jobs (itemShape)", through "Scope round 2 PASS and the gains rulings"); evidence F357-F365 in `docs/wiki/FINDINGS.md`.
 
 - [ ] Shape jobs (itemShape): `~` rules get today's truth check first; only a rule that would end Not checked takes a shape field. Strongest wins, no ask (the "rules or shape could both fit" ask is removed). F359, F360.
-- [ ] Every shape row carries a `[shape]` tag (form only, not truth) and a Drop, the person's own `~` rows included; a dropped rule goes Not checked, and the card's "Add back" button undoes it (Revise keeps a Drop) (2ff04218, live walk research-5).
+- [x] Every shape row carries a `[shape]` tag (form only, not truth) and a Drop, the person's own `~` rows included; a dropped rule goes Not checked, and the card's "Add back" button undoes it (Revise keeps a Drop) (2ff04218, live walk research-5). (shipped v0.61.0, 2ff04218)
 - [ ] Boolean kind for yes/no fields (bareguard 0.37.0, `equals` true/false). F358.
 - [ ] The cite default always stays on a shape line; facts and shape ride one `results` answer (cited + closed itemShape). F361.
 - [ ] The shape look runs only when a rule is left Not checked, so page jobs stay byte-identical to today.
@@ -2406,12 +2406,12 @@ Ruled by hamr 2026-11-19. Detail in `docs/product/ITEM33-BUILD.md` (addendum "sh
 - [ ] Negating rules ("no nonstop") never take a shape; negations stay with the human. F360.
 - [ ] Scope rounds 3-5: the shape look prompt names the limit a field needs; round 5 PASS, UNDERPOWERED. Detail in `docs/product/ITEM33-BUILD.md` ("Scope rounds 3-5"). F366-F368.
 - [ ] Shape on D (repo) report jobs: same flow, lift the repo block, D-shaped look text; POC first; next after feat/shape-jobs. Pointer: ITEM33-BUILD Addendum 2026-11-19 (shape on D).
-- [ ] Review the code (D repo jobs) + review by git range/branch: SIGNED 2026-11-20, being built on chore/barebrowse-031. POC round 3 PASS (n=5, underpowered). Pointer: ITEM33-BUILD "Addendum 2026-11-20: Review the code"; F376-F378.
-- [ ] Review by git range or branch (hamr 2026-11-20, "important"): now Part 2 of the signed addendum above, same branch, POC first.
+- [x] Review the code (D repo jobs) + review by git range/branch: SIGNED 2026-11-20, being built on chore/barebrowse-031. POC round 3 PASS (n=5, underpowered). Pointer: ITEM33-BUILD "Addendum 2026-11-20: Review the code"; F376-F378. (shipped v0.62.0, 75847f0e; range/branch part of the same addendum)
+- [x] Review by git range or branch (hamr 2026-11-20, "important"): now Part 2 of the signed addendum above, same branch, POC first. (shipped v0.62.0, 75847f0e)
 - [x] Number-then-marker prices ("€216 total", "1.299,00 €") are already read (F251); POC 1 ran, premise stale, nothing to build. Why block A of the scope harness left those rules Not checked is unexplained, under investigation. F365.
 - [ ] Next on this branch: fwd v0.36.0's report-heading rule (`### The answer` only when code checked the line's own text), copied from fwd's released tag.
 - Status: rulings given, being built.
-- [ ] Bold item rows on the Result fold are normal weight (a9b62515, live walk).
+- [x] Bold item rows on the Result fold are normal weight (a9b62515, live walk). (shipped v0.61.0, a9b62515)
 
 ### Next after feat/shape-jobs ships: barebrowse bump (2026-11-19)
 
@@ -2455,7 +2455,7 @@ Hamr's rule: anything not confirmed, walked, or still open goes first into the n
   - Later, from fwd's NEXT tag only (unreleased now): am12 (count-row words), am14 (draft refusal in red under the Draft button, shorter job-box hint). am13 we already have.
 - [x] Drafting timer and Run tab NOW row — signed by hamr 2026-11-24 (shapes agreed in chat). Spec: ITEM33-BUILD.md "Addendum 2026-11-24" Part B. Built (b3b6ca3b..d526e755), walked live 2026-11-24.
 - [x] A check timeout (esp. a resumed leg's start check) ends close-red and removes Resume; make it resumable like provider-red, and check why the start check limit is 15 min vs the 30 min check limit (F393). RULED by hamr 2026-11-23: fix next branch. Built 2026-11-24: aae86b26 (check-timeout is resumable), 88f60280 (one 30-minute limit, drafter writes no timeoutMs); spec ITEM33-BUILD.md "Addendum 2026-11-24b". Both closed: one owner for all five check sites (7e864a6d), resume reads the plan from the last leg that had one (37d56ff3).
-- [ ] One run state file (F395, F396; folds F394) — signed by hamr 2026-11-24, POC first. Spec: ITEM33-BUILD.md "Addendum 2026-11-24" Part A. — moved to Next release (2026-11-25).
+- [ ] One run state file (F395, F396; folds F394) — signed by hamr 2026-11-24, POC first. Spec: ITEM33-BUILD.md "Addendum 2026-11-24" Part A. — moved to Next release (2026-11-25). (Part A pieces 2, 3, 4, 7, 12 shipped v0.63.0, 2bc4f5bf; left open: whether every Part A piece landed is unchecked, see the "pieces still open" line)
 
 ### Next release (hamr 2026-11-25): start clean, then copy to and from fwd after both release
 
@@ -2463,9 +2463,9 @@ Hamr: "all next come next release ... we need to start clean; also a lot of borr
 
 hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here rides this branch; next: H2, then the zero-cycle test, then housekeeping, then the open items above in order.
 
-- [ ] FIRST: one place per run for its readings and one for its output, for all D and R jobs (F399, F396, F395). POC first; the design extends the signed one run state file (ITEM33-BUILD.md "Addendum 2026-11-24" Part A). Covers check results of every kind (rules/truth, shape items incl. red runs, file checks, $ defaults), findings, and delivered output; every view reads it.
+- [ ] FIRST: one place per run for its readings and one for its output, for all D and R jobs (F399, F396, F395). POC first; the design extends the signed one run state file (ITEM33-BUILD.md "Addendum 2026-11-24" Part A). Covers check results of every kind (rules/truth, shape items incl. red runs, file checks, $ defaults), findings, and delivered output; every view reads it. (shipped v0.64.0, 477fca54; left open: 1 checklist box, hamr's walk)
   - state 2026-11-26: build done. 79 of 80 checklist boxes ticked; the 1 left is hamr's walk (whether a Result tab shows at all). The sheet arm is UNDERPOWERED. The shape grid look and the Audit head wording need hamr's walk. Parity PASS on 97 runs.
-- [ ] Reuse reader (src/reuse.js readTry) reads the wrong leg on already-green resumes (mwvwcxvy, mwue75ih, mvtatlxw). Left out of 6e9678b3 (hamr B: near reuse grading). F399.
+- [x] Reuse reader (src/reuse.js readTry) reads the wrong leg on already-green resumes (mwvwcxvy, mwue75ih, mvtatlxw). Left out of 6e9678b3 (hamr B: near reuse grading). F399. (fixed v0.64.0, f880a35c; test-proven, not seen live)
   - state 2026-11-26: fixed by F399 (bugs 4, 5), test-proven, not seen live.
 - [ ] Already-green delivery on a resumed leg is test-proven only, not seen live. F398.
   - state 2026-11-26: still test-proven only, not seen live.
@@ -2557,8 +2557,8 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 - [x] Scratch cleanup 2026-11-27 (hamr "stage 3", "A"): walk patients deleted; .claude/scratch slimmed to POC results/prereg/plan notes and doc-cited files (3.6G to 5.4M).
 - [x] Pre-beta safety: `npm rebuild` rebuilds only native packages (c55e794f); the symlinked-output check (f8479077) was reverted: the source front door already refuses a link leaving the repo (walked by hamr 2026-11-27). Spec: ITEM33-BUILD.md "Addendum 2026-11-27d". The rebuild part is test-proven, not seen live; a native package's own install script still runs.
 
-- [ ] Refusal words, one owner (hamr 2026-11-29, F410): every sentence a person reads for a refusal or stop comes from one table, `src/refusalwords.js`, which writes and reads them back; built on branch fix/plain-source-refusals, awaiting self-review, branch-review and release. Spec: ITEM33-BUILD.md "Addendum 2026-11-29".
-- [ ] One owner per job, cleanup (hamr 2026-11-30, F411): copies of one helper, hand-spelled round-type lists and import loops each get one owner with a guard test; sections D, A and C built on branch fix/plain-source-refusals, section B in progress. Spec: ITEM33-BUILD.md "Addendum 2026-11-30" and "2026-11-30b".
+- [x] Refusal words, one owner (hamr 2026-11-29, F410): every sentence a person reads for a refusal or stop comes from one table, `src/refusalwords.js`, which writes and reads them back; built on branch fix/plain-source-refusals, awaiting self-review, branch-review and release. Spec: ITEM33-BUILD.md "Addendum 2026-11-29". (shipped v0.65.0, baf859d6)
+- [x] One owner per job, cleanup (hamr 2026-11-30, F411): copies of one helper, hand-spelled round-type lists and import loops each get one owner with a guard test; sections D, A and C built on branch fix/plain-source-refusals, section B in progress. Spec: ITEM33-BUILD.md "Addendum 2026-11-30" and "2026-11-30b". (shipped v0.65.0, 59f6c8db; section B landed in part 4, see the next tick)
 - [x] One owner per job, part 4 built on branch (hamr 2026-11-30, F412): B1-B9 and L0-L3 landed one owner each; full suite green on the branch head; not yet reviewed or released. Spec and outcomes: ITEM33-BUILD "Addendum 2026-11-30c".
 - [ ] Sync `git` calls with no timeout can hang a run or a panel call: the sites are listed in the B3 commit and left (hamr ruling Q2, own ruling needed to add one). F412.
 - [ ] `monthly.js` spine reads stay a pure move to the view reader; whether an unreadable leg should count as spend, or refuse, is parked (arbiter territory). F412.
