@@ -16,3 +16,29 @@ test('B1: a unit written with a leading space is trimmed, so the price field is 
   assert.equal(r.rows[0].state, 'built');
   assert.equal(r.fields[0].bounds.quantity.unit, 'US dollars');
 });
+
+test('B2 H1: a required text field named price does not carry "each price is under 100 US dollars": the rule stays Not checked', () => {
+  const r = build('List the items', ['each price is under 100 US dollars'], [textField('price')]);
+  assert.deepEqual(carriers(r), []);
+  assert.equal(r.rows[0].state, 'not-checked');
+});
+
+test('B2 H2: a required text field minChars 1 still carries "each item has a title"', () => {
+  const r = build('List the issues', ['each item has a title'], [textField('title')]);
+  assert.deepEqual(carriers(r), ['title']);
+  assert.equal(r.rows[0].state, 'built');
+});
+
+test('B2 H2b: the field name does not matter: heading carries "each item has a title" too', () => {
+  const r = build('List the issues', ['each item has a title'], [textField('heading')]);
+  assert.deepEqual(carriers(r), ['heading']);
+  assert.equal(r.rows[0].state, 'built');
+});
+
+test('try 7: the price field carries "in US dollars and under 100 US dollars", the plan text field does not', () => {
+  const plan = { name: 'plan', kind: 'text', required: true, bounds: { minChars: 1 }, fromRule: 1 };
+  const price = { name: 'price', kind: 'number', required: true, bounds: { lt: 100, quantity: { unit: ' US dollars' } }, fromRule: 1 };
+  const r = build('List the plans', ['each price is in US dollars and under 100 US dollars'], [plan, price], { prices: 'Basic: 12 US dollars\nPro: 20 US dollars' });
+  assert.deepEqual(carriers(r), ['price']);
+  assert.equal(r.rows[0].state, 'built');
+});

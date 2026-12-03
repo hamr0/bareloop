@@ -37,11 +37,11 @@ export const NO_BOUND_WHY = refusalWords('shape-build', 'no-bound', {});
 /**
  * Does a field carry at least ONE real bound the person's rule grounds (a number, a count of characters, words or entries, the one-of values, a yes/no value; `required` + `minChars: 1` is "each item has a title")?
  * A modifier alone (a currency, a unit, how a number is read) is no bound. A list counts when its entries do. A `quantity` unit counts when the field's own rule writes that unit ("each price is in US dollars": every item must carry it).
- * @param {Record<string, any>} bounds @param {string|null} [ruleText] the field's own rule @returns {boolean}
+ * @param {Record<string, any>} bounds @param {string|null} [ruleText] the field's own rule @param {boolean} [hollow] the field's `minChars: 1` is "has some text" whose rule writes a number (money-shape B2): it is no bound @returns {boolean}
  */
-export function hasRealBound(bounds, ruleText = null) {
+export function hasRealBound(bounds, ruleText = null, hollow = false) {
   if (!isRec(bounds)) return false;
-  if (Object.keys(bounds).some((k) => GROUNDED_BOUNDS.includes(k) || k === 'equals')) return true;
+  if (Object.entries(bounds).some(([k, v]) => (GROUNDED_BOUNDS.includes(k) && !(hollow && k === 'minChars' && v === 1)) || k === 'equals')) return true;
   if (ruleText !== null && isRec(bounds.quantity) && asList(bounds.quantity.unit).some((u) => isWritten(ruleText, String(u)))) return true;
   return isRec(bounds.of) && hasRealBound(bounds.of);
 }
@@ -60,6 +60,9 @@ const words = (/** @type {unknown} */ s) => String(s).replace(/([a-z0-9])([A-Z])
  * @typedef {{rule: number, text: string, state: 'built'|'not-checked', reason: string|null, name: string|null}} ShapeRule
  * @typedef {{line: number, ok: boolean, fields: ShapeField[], relations: Record<string, any>[], itemCount: {labels: string[], n: number, atLeast?: boolean, rule?: number}|null, rows: ShapeRule[], refused: {helper: string, why: string}[], reservedChecked: boolean}} LineShape
  */
+
+/** the rule writes no number: "each item has a title" can be carried by a required text field; "each price is under 100 US dollars" cannot (money-shape B2) @param {string|null} text */
+const writesNoNumber = (text) => text !== null && !/\d/.test(text);
 
 /**
  * Is ONE bound value in the person's words? A number counts when it is written as a number there (an upper bound also when it is the written number minus one: "under 60" signs 59); a string value when it is
@@ -192,7 +195,8 @@ function buildBounds({ kind, bounds, required, ruleText, refuse, top = true, oth
     /** EVERY rule whose words ground this bound is told to `groundedIn` (0 = the own one, else the candidate rule's number); false = no rule grounds it. The "required text" exemption never credits another rule */
     const ground = (/** @type {string} */ key, /** @type {unknown} */ val) => {
       let hit = false;
-      if (boundGrounded(key, val, text, required)) { groundedIn.add(0); hit = true; }
+      if (boundGrounded(key, val, text, required && writesNoNumber(text))) { groundedIn.add(0); hit = true; }
+      else if (key === 'minChars' && val === 1 && required) hit = true; // "has some text" stands as a bound but its rule writes a number: it carries no rule (money-shape B2)
       for (const o of others) if (boundGrounded(key, val, o.text)) { groundedIn.add(o.n); hit = true; }
       return hit;
     };
@@ -321,7 +325,8 @@ export function buildShapeLine({ line, labels, suggestion, nameRules = shapeName
       // a quantity's unit is a bound too: every candidate rule that writes it carries the field (the pointed one and the others)
       if (rule !== null && isRec(bounds.quantity)) for (const o of [{ n: rule, text: /** @type {string} */ (ruleText) }, ...others]) if (!carried.includes(o.n) && asList(bounds.quantity.unit).some((u) => isWritten(o.text, String(u)))) carried.push(o.n);
       // a field picked for the person's own rule must carry a real bound from that rule, else it checks nothing and the rule stays Not checked
-      if (own && (!hasRealBound(bounds, ruleText) || carried.length === 0)) { refused.push({ helper: 'bound', why: refusalWords('shape-build', 'no-limit', { name: nm }) }); refusedFor.set(/** @type {number} */ (rule), NO_BOUND_WHY); continue; }
+      const hollow = required && !writesNoNumber(ruleText) && !boundGrounded('minChars', 1, ruleText ?? '');
+      if (own && (!hasRealBound(bounds, ruleText, hollow) || carried.length === 0)) { refused.push({ helper: 'bound', why: refusalWords('shape-build', 'no-limit', { name: nm }) }); refusedFor.set(/** @type {number} */ (rule), NO_BOUND_WHY); continue; }
       // bareguard is the judge of the field: a combination it refuses (a currency word it has no sign for) is this field's refusal, told in plain words, and never the whole shape's
       try { createRubric({ schema: 1, goal: 'field', inputs: [], checkpoints: { field: { gating: false, checks: [{ id: 'f', rule: 'itemShape', field: 'results', fields: { [nm]: { kind: fkind, ...(required ? { required: true } : {}), ...bounds } } }] } } }); } catch (e) { refuse('bareguard', plainRefusal(nm, /** @type {any} */ (e)?.message ?? e)); continue; }
       seen.add(nm);
