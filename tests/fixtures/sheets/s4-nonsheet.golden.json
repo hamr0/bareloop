@@ -1884,7 +1884,7 @@
     "by": "you",
     "from": "pick",
     "origin": "job",
-    "text": "at most 80 words",
+    "text": "at most 79 words",
     "rule": 2,
     "part": {
      "line": 1,
@@ -1892,11 +1892,7 @@
     },
     "pick": {
      "rule": "maxWords",
-     "value": 80
-    },
-    "pickProposal": {
-     "rule": "maxWords",
-     "value": 80
+     "value": 79
     }
    },
    {
@@ -1978,7 +1974,7 @@
     "by": "you",
     "state": "built",
     "reason": null,
-    "text": "~ \"at most 80 words\""
+    "text": "~ \"at most 79 words\""
    },
    {
     "key": "L1.$floor",
@@ -2073,10 +2069,10 @@
         ]
        },
        {
-        "text": "at most 80 words",
+        "text": "at most 79 words",
         "class": "countable",
         "check": "maxWords",
-        "value": 80,
+        "value": 79,
         "rules": [
          2
         ]
@@ -2101,10 +2097,10 @@
     {
      "line": 1,
      "part": {
-      "text": "at most 80 words",
+      "text": "at most 79 words",
       "class": "countable",
       "check": "maxWords",
-      "value": 80,
+      "value": 79,
       "rules": [
        2
       ]
@@ -2240,7 +2236,7 @@
      "pick": true
     },
     {
-     "text": "the text is at most 80 words",
+     "text": "the text is at most 79 words",
      "fromLine": [
       1
      ],
@@ -2307,7 +2303,7 @@
     "by": "you",
     "from": "pick",
     "origin": "job",
-    "text": "at most 80 words",
+    "text": "at most 79 words",
     "rule": 2,
     "part": {
      "line": 1,
@@ -2315,11 +2311,7 @@
     },
     "pick": {
      "rule": "maxWords",
-     "value": 80
-    },
-    "pickProposal": {
-     "rule": "maxWords",
-     "value": 80
+     "value": 79
     }
    },
    {
@@ -2407,7 +2399,7 @@
     "by": "you",
     "state": "built",
     "reason": null,
-    "text": "~ \"at most 80 words\""
+    "text": "~ \"at most 79 words\""
    },
    {
     "key": "L1.$floor",
@@ -2503,10 +2495,10 @@
         ]
        },
        {
-        "text": "at most 80 words",
+        "text": "at most 79 words",
         "class": "countable",
         "check": "maxWords",
-        "value": 80,
+        "value": 79,
         "rules": [
          2
         ]
@@ -2531,10 +2523,10 @@
     {
      "line": 1,
      "part": {
-      "text": "at most 80 words",
+      "text": "at most 79 words",
       "class": "countable",
       "check": "maxWords",
-      "value": 80,
+      "value": 79,
       "rules": [
        2
       ]
@@ -2673,7 +2665,7 @@
      "pick": true
     },
     {
-     "text": "the text is at most 80 words",
+     "text": "the text is at most 79 words",
      "fromLine": [
       1
      ],
@@ -2740,7 +2732,7 @@
     "by": "you",
     "from": "pick",
     "origin": "job",
-    "text": "at most 80 words",
+    "text": "at most 79 words",
     "rule": 2,
     "part": {
      "line": 1,
@@ -2748,11 +2740,7 @@
     },
     "pick": {
      "rule": "maxWords",
-     "value": 80
-    },
-    "pickProposal": {
-     "rule": "maxWords",
-     "value": 80
+     "value": 79
     }
    },
    {
@@ -2839,7 +2827,7 @@
     "by": "you",
     "state": "built",
     "reason": null,
-    "text": "~ \"at most 80 words\""
+    "text": "~ \"at most 79 words\""
    },
    {
     "key": "L1.$floor",
@@ -2914,10 +2902,10 @@
         ]
        },
        {
-        "text": "at most 80 words",
+        "text": "at most 79 words",
         "class": "countable",
         "check": "maxWords",
-        "value": 80,
+        "value": 79,
         "rules": [
          2
         ]
@@ -2942,10 +2930,10 @@
     {
      "line": 1,
      "part": {
-      "text": "at most 80 words",
+      "text": "at most 79 words",
       "class": "countable",
       "check": "maxWords",
-      "value": 80,
+      "value": 79,
       "rules": [
        2
       ]
@@ -3072,7 +3060,7 @@
      "pick": true
     },
     {
-     "text": "the text is at most 80 words",
+     "text": "the text is at most 79 words",
      "fromLine": [
       1
      ],
@@ -3750,7 +3738,7 @@
     "by": "you",
     "from": "pick",
     "origin": "job",
-    "text": "at most 80 words",
+    "text": "at most 79 words",
     "rule": 2,
     "part": {
      "line": 1,
@@ -3758,11 +3746,7 @@
     },
     "pick": {
      "rule": "maxWords",
-     "value": 80
-    },
-    "pickProposal": {
-     "rule": "maxWords",
-     "value": 80
+     "value": 79
     }
    },
    {
@@ -3835,7 +3819,7 @@
     "by": "you",
     "state": "built",
     "reason": null,
-    "text": "~ \"at most 80 words\""
+    "text": "~ \"at most 79 words\""
    },
    {
     "key": "L1.$floor",
@@ -3891,10 +3875,10 @@
         ]
        },
        {
-        "text": "at most 80 words",
+        "text": "at most 79 words",
         "class": "countable",
         "check": "maxWords",
-        "value": 80,
+        "value": 79,
         "rules": [
          2
         ]
@@ -3925,10 +3909,10 @@
     {
      "line": 1,
      "part": {
-      "text": "at most 80 words",
+      "text": "at most 79 words",
       "class": "countable",
       "check": "maxWords",
-      "value": 80,
+      "value": 79,
       "rules": [
        2
       ]
@@ -4033,7 +4017,7 @@
      "pick": true
     },
     {
-     "text": "the text is at most 80 words",
+     "text": "the text is at most 79 words",
      "fromLine": [
       1
      ],
