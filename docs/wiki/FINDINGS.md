@@ -17135,3 +17135,11 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Cause: the look listed "a month" as a unit beside "$". It survives on the $ page because "a month" follows the amount ("$12 a month"); on the words page it is dropped as reading no amount (src/pagerules.js:459).
 - The check is safe (the quote must be on a plan line; the number must be under 100), but the readout no longer shows the person's "$100".
 - Not from today's fixes. Parked to the shape/money redesign (hamr's pick, 2026-12-03).
+
+## F425 (2026-12-03) — money-shape B1/B2 proven at $0; the lost period unit is open
+
+- POC: /home/hamr/PycharmProjects/bareloop-poc-money, branch poc/money-3 (cut from main 57c735ad). Round M3a: its bars were met, but the broad B2 and the broad F424 change broke 12 existing tests and turned two working flights checks into Not checked, so the round FAILed by breadth (RESULTS-MONEY-3a.md). Round 1b: narrowed (B2 by field name, F424 by scope) FAIL on a5 (RESULTS-MONEY-3b.md). Round 1c: B2 without any name match PASS a1-a6 (RESULTS-MONEY-3c.md). F424 form change and the F424 readback words were dropped by hamr.
+- Built: B1 (trim a unit or currency form, `signsOnInput`) and B2 (`writesNoNumber`) on fix/money-shape; tests/money-shape.test.js red on 57c735ad, green after. Test- and replay-proven, not seen live.
+- Known open hole (recorded, not a bar): a required text field plus a rule that writes no number ("each price is in US dollars") still carries that rule (H5).
+- Unit probe (RESULTS-MONEY-3c-units.md, deepseek-flash, $0.0167, 15 drafts, n=3 per page, UNDERPOWERED, descriptive only): the look listed a period unit ("a month", "per year") 14 of 15; the period stayed in the signed check 2 of 15; U5 (yearly price on a page asking monthly) went green 3 of 3 as monthly. So a lost period unit can pass a wrong-period answer; the cause and a fix need a POC first.
+- Not done: gap A retry (PREREG-MONEY-3 M3b), the lost-period gap above.

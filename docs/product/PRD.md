@@ -2510,6 +2510,9 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   - state 2026-11-26: built (scan deleted, the part list is the one owner; Addendum 2026-11-26k, 0 diffs over 97 runs).
 - [x] F404 Destination glob.
   - state 2026-11-26: built, e0374749 and 884b6dfc.
+- [x] B1 trim a unit/currency form in `signsOnInput` (F425; ITEM33-BUILD Addendum 2026-12-03).
+- [x] B2 a required text field's minChars 1 carries a rule only when the rule writes no number (F425; same addendum).
+- [ ] Round 2: gap A retry (PREREG-MONEY-3 M3b) and the lost period unit (F425, unit probe) — POC first.
 
 Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" is correct for an old job. 9 = 6 job checks + 2 guards + the write fence (held counts as passed); the 8 Not checked rows are the drafter's own notes (closeDecl.notes) from a 2026-10-29 spec made before check lists (src/panel/jobplan.js:134). Old runs are not repaired for new rules.
 

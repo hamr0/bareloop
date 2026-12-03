@@ -6846,3 +6846,11 @@ key `$(pass show amr/deepseek_api | head -1)` as DEEPSEEK_API_KEY env prefix onl
 - Fail is reported as FAIL; no re-tune, a second round only with a new frozen prereg.
 
 Status (2026-12-02): running, results pending. The "committed with sha256" step is not yet in the repo. See FINDINGS F419.
+
+## Addendum 2026-12-03: money-shape B1/B2
+
+Rulings (hamr 2026-12-03): money fix first. B2 without a field-name match (round 1c). The F424 readback words are dropped (not ported). Keep "a month" as a unit. Gap A retry and the lost period unit (F425) are a later round, POC first.
+
+- B1: `signsOnInput` trims a unit or currency form before it is checked (src/shapebuild.js).
+- B2: a required text field's minChars 1 carries a rule only when the rule writes no number (`writesNoNumber`); otherwise it stands as a bound, carries no rule and is not a real bound.
+- Proof: tests/money-shape.test.js (red on 57c735ad, green after); POC rounds M3a, 1b, 1c; FINDINGS F425. Test- and replay-proven, not seen live.

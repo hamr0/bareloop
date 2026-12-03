@@ -5,6 +5,14 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
+## [Unreleased]
+
+### Fixed
+
+- **Shape fields: a unit or currency form is trimmed before it is checked (hamr 2026-12-03, "go"; new-shape5 walk, run mx6dy9jw, session smx6dqp1xruyk; F422 gap B, F425).** The shape look wrote the unit " US dollars" with a leading space and bareguard refused it, so the price field was lost. `signsOnInput` (src/shapebuild.js) now takes outer white space off and makes inner runs one space for any unit or currency form, before `isWritten` and bareguard see it. POC: poc/money-3 rounds M3a (bars met), 1b (FAIL, a5) and 1c (PASS), $0. Test- and replay-proven, not seen live (tests/money-shape.test.js).
+
+- **Shape fields: a required text field's "has some text" carries a rule only when the rule writes no number (hamr 2026-12-03, "go"; same walk; F422 gap B, F425).** The `plan` text field (minChars 1) carried "each price is in US dollars and under 100 US dollars", so euros and 150 passed. The minChars 1 exemption now stands as a bound but carries no rule, and is not a real bound, when the rule writes a number (`writesNoNumber`); "each item has a title" is still carried by `title` or `heading`. No match on the field's name (a name-word version was tried in round 1b and dropped). POC rounds M3a, 1b, 1c. Test- and replay-proven, not seen live (tests/money-shape.test.js).
+
 ## [0.66.0] - 2026-12-03
 
 ### Fixed
