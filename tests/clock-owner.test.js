@@ -72,7 +72,7 @@ test('guard: no src file asks whether `now` is a number or defaults it to a Date
   const hits = files.flatMap((f) => readFileSync(f, 'utf8').split('\n').map((l, i) => ({ f: relative(root, f), l, n: i + 1 }))
     .filter(({ l }) => /typeof [\w.]*now\w* === 'number'|\bnow = new Date\(\)/.test(l) && !l.trim().startsWith('//') && !l.trim().startsWith('*')).map(({ f: ff, n }) => `${ff}:${n}`));
   // left on purpose: `pickDelivery` is a published export whose `now` is a Date (bareloop.context.md); changing it is a breaking change for hamr to rule
-  assert.deepEqual(hits, ['src/source.js:1031']);
+  assert.deepEqual(hits, ['src/source.js:1032']);
   const bare = files.filter((f) => f.includes('/panel/')).flatMap((f) => readFileSync(f, 'utf8').split('\n').map((l, i) => ({ f: relative(root, f), l, n: i + 1 }))
     .filter(({ l }) => /checkMonthlyRoom\(\{/.test(l) && !/\bnow\b/.test(l)).map(({ f: ff, n }) => `${ff}:${n}`));
   assert.deepEqual(bare, []);

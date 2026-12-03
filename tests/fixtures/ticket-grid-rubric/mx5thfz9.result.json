@@ -1,0 +1,172 @@
+{
+ "runid": "mx5thfz9",
+ "lines": [
+  {
+   "checkRows": [
+    {
+     "key": "L1.$cited",
+     "text": "every claim is backed by a quote copied from \"issues\"",
+     "by": "default",
+     "result": "passed"
+    },
+    {
+     "key": "L1.$floor",
+     "text": "its file output/steps/1.json must exist, be complete JSON, and carry text",
+     "by": "default",
+     "result": "passed"
+    }
+   ],
+   "unclaimed": [],
+   "notChecked": [
+    "\"the note must quote the ticket title exactly\" — No rule can check this, so you judge it at Accept.",
+    "what the text says — you judge it at Accept"
+   ],
+   "notCheckedBy": {
+    "\"the note must quote the ticket title exactly\" — No rule can check this, so you judge it at Accept.": "you",
+    "what the text says — you judge it at Accept": "default",
+    "line 1: \"the note must quote the ticket title exactly\" — No rule can check this, so you judge it at Accept.": "you",
+    "line 1: what the text says — you judge it at Accept": "default"
+   },
+   "n": 1,
+   "text": "Write a one-sentence triage note saying what the ticket asks, quoting its title word for word",
+   "rules": [
+    "the note must quote the ticket title exactly"
+   ],
+   "kind": "text",
+   "passed": true,
+   "file": {
+    "i": 0,
+    "state": "ok",
+    "words": null
+   },
+   "answer": "The ticket, titled r7 live test: fix sum, asks to fix the sum in the r7 live test.",
+   "cites": [
+    {
+     "label": "issues",
+     "items": [
+      {
+       "claim": "The ticket is titled r7 live test: fix sum",
+       "quote": "{\"number\":19,\"title\":\"r7 live test: fix sum\""
+      },
+      {
+       "claim": "The issue is number 19",
+       "quote": "{\"number\":19,\"title\":\"r7 live test: fix sum\""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "checkRows": [
+    {
+     "key": "L2.fact.state open",
+     "text": "fact · state open — phrase, must say \"open\", quoted from \"issues\"",
+     "by": "agent",
+     "result": "passed"
+    },
+    {
+     "key": "L2.$floor",
+     "text": "its file output/steps/2.json must exist, be complete JSON; this line finds facts, so it has no text check",
+     "by": "default",
+     "result": "passed"
+    }
+   ],
+   "unclaimed": [],
+   "notChecked": [],
+   "notCheckedBy": {
+    "\"the note must quote the ticket title exactly\" — No rule can check this, so you judge it at Accept.": "you",
+    "what the text says — you judge it at Accept": "default",
+    "line 1: \"the note must quote the ticket title exactly\" — No rule can check this, so you judge it at Accept.": "you",
+    "line 1: what the text says — you judge it at Accept": "default"
+   },
+   "n": 2,
+   "text": "State whether the ticket is open or closed, as written",
+   "rules": [],
+   "kind": "facts",
+   "passed": true,
+   "file": {
+    "i": 1,
+    "state": "ok",
+    "words": null
+   },
+   "source": "issues",
+   "page": "https://github.com/hamr0/hol-guard/issues",
+   "facts": [
+    {
+     "name": "state open",
+     "kind": "phrase",
+     "sentence": "fact · state open — phrase, must say \"open\", quoted from \"issues\""
+    }
+   ],
+   "rows": [
+    {
+     "n": 1,
+     "quote": "{\"number\":19,\"title\":\"r7 live test: fix sum\",\"body\":\"r7 live test: fix sumr7 live test: fix sum\",\"state\":\"open\",\"html_url\":\"https://github.com/hamr0/hol-guard/issues/19\",\"user\":{\"login\":\"hamr0\",\"id\":194412865,\"profile_url\":\"https://github.com/hamr0\",\"avatar_url\":\"https://avatars.githubusercontent.com/u/194412865?v=4\"},\"author_association\":\"OWNER\",\"assignees\":[],\"reactions\":{\"total_count\":0,\"+1\":0,\"-1\":0,\"laugh\":0,\"confused\":0,\"heart\":0,\"hooray\":0,\"rocket\":0,\"eyes\":0},\"created_at\":\"2026-11-07T21:45:30Z\",\"updated_at\":\"2026-11-07T21:45:30Z\",\"has_parent\":false,\"has_children\":false,\"closed_by_pull_requests\":{\"total_count\":0,\"references\":[]}}",
+     "proof": {
+      "text": "{\"number\":19,\"title\":\"r7 live test: fix sum\",\"body\":\"r7 live test: fix sumr7 live test: fix sum\",\"state\":\"open\",\"html_url\":\"https://github.com/hamr0/hol-guard/issues/19\",\"user\":{\"login\":\"hamr0\",\"id\":194412865,\"profile_url\":\"https://github.com/hamr0\",\"avatar_url\":\"https://avatars.githubusercontent.com/u/194412865?v=4\"},\"author_association\":\"OWNER\",\"assignees\":[],\"reactions\":{\"total_count\":0,\"+1\":0,\"-1\":0,\"laugh\":0,\"confused\":0,\"heart\":0,\"hooray\":0,\"rocket\":0,\"eyes\":0},\"created_at\":\"2026-11-07T21:45:30Z\",\"updated_at\":\"2026-11-07T21:45:30Z\",\"has_parent\":false,\"has_children\":false,\"closed_by_pull_requests\":{\"total_count\":0,\"references\":[]}}",
+      "marks": [
+       [
+        106,
+        110
+       ]
+      ]
+     },
+     "cells": [
+      "open"
+     ]
+    }
+   ]
+  }
+ ],
+ "pages": [
+  "https://github.com/hamr0/hol-guard/issues"
+ ],
+ "pageNote": "The page may have changed since this run.",
+ "notChecked": [],
+ "notCheckedBy": {
+  "\"the note must quote the ticket title exactly\" — No rule can check this, so you judge it at Accept.": "you",
+  "what the text says — you judge it at Accept": "default",
+  "line 1: \"the note must quote the ticket title exactly\" — No rule can check this, so you judge it at Accept.": "you",
+  "line 1: what the text says — you judge it at Accept": "default"
+ },
+ "readNotes": [],
+ "door": {
+  "head": "waiting for you",
+  "ask": "the checks passed; is this what you wanted?"
+ },
+ "delivered": [
+  {
+   "i": 0,
+   "path": "/home/hamr/bareloop-out/steps/1-2026-12-02.json",
+   "name": "1-2026-12-02.json",
+   "bytes": 327,
+   "state": "ok",
+   "words": null
+  },
+  {
+   "i": 1,
+   "path": "/home/hamr/bareloop-out/steps/2-2026-12-02.json",
+   "name": "2-2026-12-02.json",
+   "bytes": 780,
+   "state": "ok",
+   "words": null
+  },
+  {
+   "i": 2,
+   "path": "/home/hamr/bareloop-out/tickets-walk-2026-12-02.md",
+   "name": "tickets-walk-2026-12-02.md",
+   "bytes": 1122,
+   "state": "ok",
+   "words": null
+  }
+ ],
+ "md": [
+  {
+   "i": 2,
+   "name": "tickets-walk-2026-12-02.md",
+   "state": "ok",
+   "words": null
+  }
+ ],
+ "gap": null
+}

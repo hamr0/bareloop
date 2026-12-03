@@ -193,7 +193,7 @@ test('with the allowlist on, the step\'s own fs verbs and the MCP call all pass 
   assert.equal(r.outcome, 'green');
 });
 
-test('a step with NO mcpTools builds no allowlist (the gate is exactly as before)', async (t) => {
+test('a step with NO mcpTools gets the verbs-only allowlist (bareguard #86 closed defaults), no bridge name and no net opener', async (t) => {
   const r = await runMcp(t, {
     steps: STEP({ mcpTools: undefined }), jobOver: { mcp: undefined, flowType: undefined },
     script: (wd) => [{ text: 'scout' }, { text: PLAN(wd, STEP({ mcpTools: undefined })) },
@@ -201,8 +201,29 @@ test('a step with NO mcpTools builds no allowlist (the gate is exactly as before
   });
   const rows = auditRows(r.wd).filter((x) => x.action.type !== 'llm');
   assert.ok(rows.length > 0);
-  assert.ok(rows.every((x) => x.rule === 'default'), `no allowlist rule: ${[...new Set(rows.map((x) => x.rule))]}`);
+  assert.ok(rows.every((x) => x.rule === 'tools.allowlist' && x.decision === 'allow'), `every action allowed by the verbs-only allowlist: ${[...new Set(rows.map((x) => `${x.rule}/${x.decision}`))]}`);
   assert.equal(r.provider.toolsOffered.flat().some((n) => n.startsWith('github_')), false);
+});
+
+test('a step with MCP tools: the real Gate lets a bridge call with a public url through, and still denies a private host (bareguard #86 denyPrivateIps covers localhost); a stdio server is never a Gate action', async () => {
+  const wd = mkdtempSync(join(tmpdir(), 'mcp-net-'));
+  try {
+    // the exact config planrun builds for an MCP step: allowlist with the signed bridge name + net opened to any PUBLIC host
+    const g = new Gate({ fs: { writeScope: [wd], readScope: [wd] }, tools: { allowlist: mcpAllowlist(['read'], 'github', ['issue_read'], wd) }, net: { allowDomains: ['*'] }, audit: { path: join(wd, 'a.jsonl') }, humanChannel: async () => ({ decision: 'terminate' }) });
+    await g.init();
+    const call = (args) => g.check(toolAction('github_issue_read', args, wd));
+    assert.equal((await call({ owner: 'o' })).outcome, 'allow', 'a bridge call with no url');
+    assert.equal((await call({ url: 'https://github.com/o/r/issues/1' })).outcome, 'allow', 'a public url');
+    for (const u of ['http://127.0.0.1:8080/x', 'http://localhost/x', 'http://localhost./x', 'http://a.localhost/x']) {
+      const d = await call({ url: u });
+      assert.equal(d.outcome, 'deny', u);
+      assert.equal(d.rule, 'net.denyPrivateIps', u);
+    }
+    // a non-MCP step carries no net opener and no url-bearing action: a plain read is still allowed
+    const plain = new Gate({ fs: { writeScope: [], readScope: [wd] }, tools: { allowlist: mcpAllowlist(['read'], undefined, undefined, wd) }, audit: { path: null }, humanChannel: async () => ({ decision: 'terminate' }) });
+    await plain.init();
+    assert.equal((await plain.check(toolAction('shell_read', { path: join(wd, 'a.txt') }, wd))).outcome, 'allow');
+  } finally { rmSync(wd, { recursive: true, force: true }); }
 });
 
 test('the gate\'s allowlist is exclusive: an unsigned tool name is DENIED by the real gate; the list is action TYPES, so a list of tool NAMES denies the fs verbs (fwd F116)', async () => {

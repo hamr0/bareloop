@@ -126,7 +126,7 @@ test('the door: Accept, then Rerun with my words, then Pause; Rerun is off until
   assert.match(h, /<h4>Your call<\/h4>/);
   assert.match(h, /waiting for you<\/b> — the checks passed; is this what you wanted\?/);
   assert.match(h, /data-testid="result-rerun" disabled>Rerun</);
-  assert.match(src('renderResult'), /detail\.accept === true && !detail\.live\) h \+= resultDoorHtml\(data\.door\)/);
+  assert.match(src('renderResult'), /detail\.accept === true && !detail\.live \? resultDoorHtml\(data\.door\) : ""/);
 });
 
 test('page behaviour: Rerun posts trimmed non-empty words to the rerun route only; Pause to pause; Accept is the Run bar\'s one handler; downloads are the server\'s own links', () => {
@@ -139,11 +139,11 @@ test('page behaviour: Rerun posts trimmed non-empty words to the rerun route onl
   assert.match(w, /acceptDoor\(detail, accept, msg\)/);
   assert.match(src('renderRunActions'), /acceptDoor\(detail, accBtn, bar\)/);
   assert.match(PAGE, /"\/api\/runs\/" \+ encodeURIComponent\(detail\.runid\) \+ "\/accept"/);
-  assert.match(src('renderResult'), /\/download\?i=' \+ d\.i/);
+  assert.match(src('rubricResultHtml'), /\/download\?i=' \+ d\.i/);
 });
 
 test('the Result functions never search a quote or draw a highlight', () => {
-  const all = ['resultFactsLine', 'resultTextLine', 'resultLineCard', 'resultLineBox', 'resultNotChecked', 'renderResult', 'resultDoorHtml', 'wireResultDoor', 'syncResultTab'].map(src).join('\n');
+  const all = ['resultFactsLine', 'resultTextLine', 'resultLineCard', 'resultLineBox', 'resultNotChecked', 'renderResult', 'rubricResultHtml', 'resultDoorHtml', 'wireResultDoor', 'syncResultTab'].map(src).join('\n');
   assert.equal(/\.indexOf\(|\.includes\(|\.search\(|\.match\(|new RegExp|<mark|highlight/.test(all), false);
 });
 
@@ -153,7 +153,7 @@ test('red rows (fix 1): a judged file shows its note above bare rows (no ✓) an
   assert.match(h, /data-testid="result-judged-note">a red run delivers nothing/);
   assert.equal(h.includes('✓'), false);
   assert.match(h, /result-row/);
-  const f = src('renderResult');
+  const f = src('rubricResultHtml');
   assert.ok(f.indexOf('result-gap') > f.indexOf('resultLineCard(line,'), 'the gap words sit under the line cards');
 });
 
@@ -169,19 +169,19 @@ test('Not checked per line (fix 5): each line card lists its own items (server l
   const card = src('resultLineCard');
   assert.ok(card.indexOf('result-line-notchecked') > card.indexOf('resultFactsLine(line)'));
   assert.match(card, /line\.notChecked/);
-  const f = src('renderResult');
+  const f = src('rubricResultHtml');
   assert.ok(f.indexOf('result-notchecked') > f.indexOf('resultLineCard(line,'), 'the unlinked items come after the line cards');
   assert.match(f, /resultNotChecked\("Not checked", data\.notChecked/);
 });
 
 test('cards (signed look, variation B): Result, Line N, Your call, Saved — in the panel\'s own .job-card boxes; the "gone" words render once per file, in Saved only; no table', () => {
-  const f = src('renderResult');
+  const f = src('renderResult') + src('rubricResultHtml');
   assert.match(src('resultHeadHtml'), /<h4>Result<\/h4>/, 'RESULT is one function (Result tab A), drawn first by both tabs');
-  const at = ['resultHeadHtml(', 'resultLineCard(line,', 'resultDoorHtml(data.door)', '<h4>Saved</h4>'].map((k) => f.indexOf(k));
+  const at = ['resultHeadHtml(', 'resultLineCard(line,', 'h += doorHtml', '<h4>Saved</h4>'].map((k) => f.indexOf(k));
   assert.ok(at.every((n) => n >= 0) && at.every((n, i) => i === 0 || n > at[i - 1]), `order ${at}`);
   assert.match(f, /d\.words \? '<div class="rs-warn" data-testid="result-file-gone">'/);
   assert.equal([...PAGE.matchAll(/result-file-gone/g)].length, 1);
   assert.match(src('resultDoorHtml'), /id="result-door-card"/);
   assert.match(PAGE, /#result-door-card\{border-color:var\(--amber\);\}/);
-  assert.equal(/<table|audit-table-scroll/.test(['resultFactsLine', 'resultLineCard', 'renderResult'].map(src).join('')), false);
+  assert.equal(/<table|audit-table-scroll/.test(['resultFactsLine', 'resultLineCard', 'renderResult', 'rubricResultHtml'].map(src).join('')), false);
 });

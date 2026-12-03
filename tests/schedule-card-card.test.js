@@ -3,7 +3,8 @@
 // ignores it. Ported in spirit from fwd test/m13-p5-card.test.js (the real card routes and the real door, not stubs).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cardScheduleOf } from '../src/cardschedule.js';
@@ -35,7 +36,8 @@ test('an existing job with no schedule hashes as before: the REAL archived spec 
 
 test('the card fields carry `schedule`; a card that picked nothing (absent, null, by hand) asks for no schedule', () => {
   assert.ok(CARD_FIELDS.includes('schedule'));
-  assert.deepEqual(cardFields({ jobName: 'j', schedule: { kind: 'daily', hour: 9, minute: 0 }, stray: 1 }), { jobName: 'j', schedule: { kind: 'daily', hour: 9, minute: 0 } });
+  assert.deepEqual(cardFields({ jobName: 'j', schedule: { kind: 'daily', hour: 9, minute: 0 }, stray: 1 }), { jobName: 'j', schedule: { kind: 'daily', hour: 9, minute: 0, days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] } }, 'an old kind carries the days it ticks, so a re-attached card shows them');
+  assert.deepEqual(cardFields({ jobName: 'j', schedule: { kind: 'every-minutes', minutes: 15 } }), { jobName: 'j', schedule: { kind: 'every-minutes', minutes: 15 } });
   for (const none of [undefined, null, { kind: 'hand' }]) assert.deepEqual(cardScheduleOf({ jobName: 'j', schedule: none }, ctx()), { ok: true, trigger: null });
   assert.deepEqual(cardScheduleOf({ jobName: 'j' }, ctx()), { ok: true, trigger: null });
 });
@@ -51,10 +53,48 @@ test('cardScheduleOf: Every day at HH:MM is the card\'s own data; a bad time is 
   assert.equal(cardScheduleOf({ schedule: 'daily' }, ctx()).ok, false);
 });
 
-test('cardScheduleOf: a file trigger is not a card choice (it is set after the first good run)', () => {
-  const r = cardScheduleOf({ schedule: { kind: 'new-file', folder: '/x' } }, ctx({ flowType: 'plain', pick: null }));
-  assert.equal(r.ok, false);
-  assert.match(r.error, /file trigger is set after the first good run\. Nothing spent\.$/);
+test('cardScheduleOf: every 15 / 30 / 60 minutes are the card\'s own data; hourly and other cadences are refused', () => {
+  const plain = ctx({ flowType: 'plain', pick: null });
+  for (const minutes of [15, 30, 60]) assert.deepEqual(cardScheduleOf({ schedule: { kind: 'every-minutes', minutes } }, plain), { ok: true, trigger: { kind: 'every-minutes', minutes } });
+  for (const bad of [{ kind: 'every-minutes', minutes: 20 }, { kind: 'hourly', minute: 45 }, { kind: 'hourly' }]) assert.equal(cardScheduleOf({ schedule: bad }, plain).ok, false, JSON.stringify(bad));
+});
+
+test('cardScheduleOf: the ticked days go through the ONE mapping owner (all 7 daily, Mon-Fri weekdays, one weekly, else days); none ticked is refused in words', () => {
+  const plain = ctx({ flowType: 'plain', pick: null });
+  const tick = (days, hour = 9, minute = 0) => cardScheduleOf({ schedule: { kind: 'ticks', days, hour, minute } }, plain);
+  assert.deepEqual(tick(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], 6, 30), { ok: true, trigger: { kind: 'daily', hour: 6, minute: 30 } });
+  assert.deepEqual(tick(['mon', 'tue', 'wed', 'thu', 'fri']), { ok: true, trigger: { kind: 'weekdays', hour: 9, minute: 0 } });
+  assert.deepEqual(tick(['fri']), { ok: true, trigger: { kind: 'weekly', day: 'fri', hour: 9, minute: 0 } });
+  assert.deepEqual(tick(['mon', 'wed', 'fri']), { ok: true, trigger: { kind: 'days', days: ['mon', 'wed', 'fri'], hour: 9, minute: 0 } });
+  const none = tick([]);
+  assert.equal(none.ok, false);
+  assert.equal(none.error, 'Tick at least one day. Nothing spent.');
+  assert.equal(tick(['mon'], Number.NaN, Number.NaN).ok, false, 'an empty time goes to the server, which says so');
+  assert.equal(cardScheduleOf({ schedule: { kind: 'days', days: ['mon', 'fri'], hour: 9, minute: 0 } }, plain).ok, true, 'a valid stored days is still a stored kind');
+  assert.equal(cardScheduleOf({ schedule: { kind: 'days', days: ['mon', 'tue', 'wed', 'thu', 'fri'], hour: 9, minute: 0 } }, plain).ok, false, 'a hand-made days equal to weekdays is refused');
+});
+
+test('cardScheduleOf: the two file choices on the New card (ITEM33-BUILD 2026-12-01): a Rubric job on Plain files only; a repo first input, a missing folder and a Deterministic card are refused in plain words before any spend', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cs-file-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const notes = path.join(dir, 'notes.txt');
+  writeFileSync(notes, 'hello\n');
+  const rubric = ctx({ flowType: 'plain', pick: null, rubric: true, inputs: [{ n: 1, label: 'notes', value: notes }] });
+  assert.deepEqual(cardScheduleOf({ schedule: { kind: 'new-file', folder: dir } }, rubric), { ok: true, trigger: { kind: 'new-file', folder: dir } });
+  assert.deepEqual(cardScheduleOf({ schedule: { kind: 'file-updated', path: notes } }, rubric), { ok: true, trigger: { kind: 'file-updated', path: notes } });
+  assert.deepEqual(cardScheduleOf({ schedule: { kind: 'file-updated', path: path.join(dir, 'later.csv') } }, rubric).ok, true, 'a file that does not exist yet may arrive');
+  const det = cardScheduleOf({ schedule: { kind: 'new-file', folder: dir } }, { ...rubric, rubric: false });
+  assert.equal(det.ok, false);
+  assert.match(det.error, /needs Check type Rubric and Flow Plain.* Nothing spent\.$/);
+  const mcp = cardScheduleOf({ schedule: { kind: 'new-file', folder: dir } }, { ...rubric, flowType: 'mcp' });
+  assert.equal(mcp.ok, false);
+  assert.match(mcp.error, /needs Check type Rubric and Flow Plain/);
+  const repo = cardScheduleOf({ schedule: { kind: 'new-file', folder: dir } }, { ...rubric, inputs: [{ n: 1, label: 'repo', value: fileURLToPath(new URL('..', import.meta.url)) }] });
+  assert.equal(repo.error, 'A job that works on a repo cannot start when a file arrives. Only a job on your own files can. Nothing spent.');
+  const gone = cardScheduleOf({ schedule: { kind: 'new-file', folder: path.join(dir, 'nope') } }, rubric);
+  assert.equal(gone.ok, false);
+  assert.match(gone.error, / Nothing spent\.$/);
+  assert.equal(cardScheduleOf({ schedule: { kind: 'new-file', folder: 'relative/dir' } }, rubric).ok, false, 'a relative path is not a trigger');
 });
 
 test('cardScheduleOf: When a new ticket arrives is filled from the card - one issues list, the pick\'s list_issues - and refused in words otherwise', () => {

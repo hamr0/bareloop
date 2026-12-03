@@ -87,7 +87,7 @@ test('page: TWO pages -> each line box carries the link of its own page, with th
   assert.ok(a.includes('href="https://a.example/x"') && !a.includes('b.example'));
   assert.ok(b.includes('href="https://b.example/y"') && !b.includes('a.example'));
   for (const h of [a, b]) { assert.ok(h.includes('data-testid="result-page-line"')); assert.ok(h.includes('The page may have changed since this run.')); assert.ok(h.includes('rel="noopener noreferrer"')); }
-  assert.match(src('renderResult'), /var ownPages = \(data\.pages \|\| \[\]\)\.length >= 2;/);
+  assert.match(src('rubricResultHtml'), /var ownPages = \(data\.pages \|\| \[\]\)\.length >= 2;/);
 });
 
 test('page: a non-http address or no address draws no link at all, even if the server sent one', () => {

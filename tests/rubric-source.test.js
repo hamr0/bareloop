@@ -67,12 +67,11 @@ test('a search line, or an address that is not http(s), is refused in the exact 
   }
 });
 
-test('refusals: relative path, missing, folder, symlink, env file, oversize, non-UTF-8, NUL, repeated label', async () => {
+test('refusals: relative path, missing, folder, symlink, env file, oversize, NUL, repeated label', async () => {
   const { dir, file } = changelogCopy();
   const link = join(dir, 'link.md'); symlinkSync(file, link);
   const env = join(dir, '.env'); writeFileSync(env, 'X=1\n');
   const big = join(dir, 'big.txt'); writeFileSync(big, Buffer.alloc(RUBRIC_INPUT_MAX_BYTES + 1, 0x61));
-  const latin = join(dir, 'latin.txt'); writeFileSync(latin, Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a])); // "caf\xe9" — not UTF-8
   const nul = join(dir, 'nul.txt'); writeFileSync(nul, Buffer.from([0x61, 0x00, 0x62]));
   const cases = [
     [{ label: 'X', value: 'notes.md' }, /must be the full path of a file/],
@@ -81,7 +80,6 @@ test('refusals: relative path, missing, folder, symlink, env file, oversize, non
     [{ label: 'X', value: link }, /is a link to another file or folder/],
     [{ label: 'X', value: env }, /environment file/],
     [{ label: 'X', value: big }, /MB a run can read in full/],
-    [{ label: 'X', value: latin }, /not a plain text file/],
     [{ label: 'X', value: nul }, /not a plain text file/],
     [{ label: 'changelog', value: file, dup: true }, /already used by an earlier line/],
   ];

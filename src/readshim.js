@@ -41,6 +41,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
+import { decodeInputBytes } from './text.js';
 import { isInside } from './movefile.js';
 
 /** The delivery cap, in bytes. Equal to `NATIVE_READ_CAP` by construction — the
@@ -480,7 +481,7 @@ export function createReadShim({ cap = READ_SHIM_CAP, arm = ARM_ALL, onCount = n
     const b = Math.max(a, Math.floor(Number(endLine) || a));
     let content;
     try {
-      content = readFileSync(file, 'utf8');
+      content = decodeInputBytes(readFileSync(file));
     } catch {
       return { text: staleAbsentNotice(path, a, b, detail), outcome: 'stale-absent' };
     }
@@ -523,7 +524,7 @@ export function createReadShim({ cap = READ_SHIM_CAP, arm = ARM_ALL, onCount = n
     if (!isInside(resolve(o.root), abs, { allowRoot: false }) || isTestPath(rel)) return null;
     let lines;
     try {
-      const text = readFileSync(abs, 'utf8');
+      const text = decodeInputBytes(readFileSync(abs));
       lines = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
     } catch { return null; }
     if (lines < READ_MAP_MIN_LINES) return null;

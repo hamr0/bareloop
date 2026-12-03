@@ -513,7 +513,7 @@
   .sf-item.bad>summary{background:var(--red-bg);}
   .sf-fl{padding:4px 8px 8px 22px;font-size:12px;}
   .sf-fl>div{display:flex;gap:8px;padding:2px 0;border-bottom:1px dotted var(--border);}
-  .sf-fl .k{flex:0 0 84px;color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;}
+  .sf-fl .k{flex:0 0 min(var(--sf-k,12ch),45%);color:var(--text-dim);overflow-wrap:anywhere;}
   .sf-fl .g{flex:0 0 14px;}
   .sf-fl .v{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;}
   .sf-fl .why{color:var(--red);}
@@ -598,13 +598,17 @@
   /* T Part 7: the When field (sub-boxes show and hide; 44px controls) */
   .when-sub{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;}
   .when-sub[hidden]{display:none;}
+  .day-ticks{display:flex;flex-wrap:wrap;gap:6px 12px;flex:1 1 100%;}
+  .day-ticks[hidden]{display:none;}
+  .day-tick{display:inline-flex;align-items:center;gap:4px;min-height:44px;}
+  .when-sub .day-tick input{flex:0 0 auto;width:auto;min-height:0;}
   .when-sub select,.when-sub input{flex:1 1 120px;min-width:0;width:auto;min-height:44px;}
   #jf-when{min-height:44px;}
   .jf-err{color:var(--red);font-size:12px;overflow-wrap:anywhere;}
   .jf-err:empty{display:none;}
   .field input,.field select{width:100%;}
   label{display:block;font-size:12px;font-weight:700;color:var(--accent);margin-bottom:2px;text-transform:uppercase;letter-spacing:0.04em;}
-  .ro-value{padding:6px 8px;min-height:32px;box-sizing:border-box;border:1px solid var(--border);background:var(--bg);color:var(--text-dim);}
+  .ro-value{padding:6px 8px;min-height:32px;box-sizing:border-box;min-width:0;overflow-wrap:anywhere;border:1px solid var(--border);background:var(--bg);color:var(--text-dim);}
   .ro-value.scroll{max-height:160px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;}
   .field-row{display:flex;flex-wrap:wrap;gap:10px;}
   .field-row .field{flex:1 1 140px;margin-bottom:10px;}
@@ -1011,16 +1015,20 @@
               <select id="jf-mcp" data-testid="jf-mcp" aria-label="MCP"></select>
               <div class="hint"><a class="link" id="jf-mcp-manage" data-testid="jf-mcp-manage" href="#">manage in Settings &gt; MCP</a></div>
             </div>
-            <!-- ITEM33-BUILD piece 9 (R7, fwd M13 p5): the Schedule is signed WITH the job; it is OFF until the job's first green run. The words are src/refusalwords.js SCHEDULE_WORDS.card, filled in by the server like the port. -->
+            <!-- ITEM33-BUILD piece 9 (R7, fwd M13 p5): the Schedule is signed WITH the job; it is OFF until the job's first green run. The words are src/refusalwords.js SCHEDULE_WORDS.card, filled in by the server like the port. The options are painted from SCHED_CHOICES (src/schedulechoices.js, the ONE list). -->
             <div class="field" id="jf-sched-field" data-testid="jf-sched-field">
               <label for="jf-sched">__BARELOOP_SCHED_LABEL__</label>
               <select id="jf-sched" data-testid="jf-sched" aria-label="Schedule">
-                <option value="hand">__BARELOOP_SCHED_OPT_HAND__</option>
-                <option value="new-ticket">__BARELOOP_SCHED_OPT_TICKET__</option>
-                <option value="daily">__BARELOOP_SCHED_OPT_DAILY__</option>
               </select>
               <div class="when-sub" id="jf-sched-clock" hidden>
-                <input id="jf-sched-time" type="time" value="09:00" data-testid="jf-sched-time" aria-label="Time, HH:MM">
+                <div class="day-ticks" id="jf-sched-days" data-testid="jf-sched-days" hidden></div>
+                <input id="jf-sched-time" type="time" value="09:00" data-testid="jf-sched-time" aria-label="__BARELOOP_SCHED_TIME__">
+              </div>
+              <div class="when-sub" id="jf-sched-minbox" hidden>
+                <div class="day-ticks" id="jf-sched-mins" data-testid="jf-sched-mins"></div>
+              </div>
+              <div class="when-sub" id="jf-sched-filebox" hidden>
+                <input id="jf-sched-path" type="text" autocomplete="off" spellcheck="false" data-testid="jf-sched-path" aria-label="File or folder">
               </div>
               <div class="hint" id="jf-sched-hint" data-testid="jf-sched-hint" hidden>__BARELOOP_SCHED_HINT__</div>
               <div class="hint" id="jf-sched-hint-rubric" data-testid="jf-sched-hint-rubric" hidden>__BARELOOP_SCHED_HINT_RUBRIC__</div>
@@ -1037,11 +1045,11 @@
               <label for="jf-when" id="jf-when-label">When</label>
               <select id="jf-when" data-testid="jf-when" aria-label="When this job runs"></select>
               <div class="when-sub" id="jf-when-clock" hidden>
-                <select id="jf-when-day" data-testid="jf-when-day" aria-label="Day of the week">
-                  <option value="mon">Monday</option><option value="tue">Tuesday</option><option value="wed">Wednesday</option><option value="thu">Thursday</option>
-                  <option value="fri">Friday</option><option value="sat">Saturday</option><option value="sun">Sunday</option>
-                </select>
-                <input id="jf-when-time" type="time" value="09:00" data-testid="jf-when-time" aria-label="Time, HH:MM">
+                <div class="day-ticks" id="jf-when-days" data-testid="jf-when-days" hidden></div>
+                <input id="jf-when-time" type="time" value="09:00" data-testid="jf-when-time" aria-label="__BARELOOP_SCHED_TIME__">
+              </div>
+              <div class="when-sub" id="jf-when-minbox" hidden>
+                <div class="day-ticks" id="jf-when-mins" data-testid="jf-when-mins"></div>
               </div>
               <div class="when-sub" id="jf-when-ticketbox" hidden>
                 <select id="jf-when-input" data-testid="jf-when-input" aria-label="The ticket list to watch"></select>
@@ -4475,7 +4483,8 @@
   // one row per item `N \u00B7 name  \u2713 k of n  \u25B8`, a native <details> opening to one line per field; a failed item starts open (signed mock A2)
   function shapeFoldHtml(m){
     var n = m.columns.length;
-    return '<div class="sf-list" data-testid="shape-fold">' + m.rows.map(function(r){
+    var kw = m.columns.reduce(function(w, c){ return Math.max(w, String(c.name).length); }, 0) + 1; // one name column for every item: as wide as the longest field name
+    return '<div class="sf-list" data-testid="shape-fold" style="--sf-k:' + kw + 'ch">' + m.rows.map(function(r){
       var bad = r.cells.filter(function(c){ return c.mark === "r"; }).length;
       return '<details class="sf-item' + (bad ? ' bad' : '') + '" data-testid="shape-item"' + (bad ? ' open' : '') + '><summary><span class="sf-nm" data-testid="shape-name" title="' + escapeXml(r.name) + '">' + escapeXml(r.name) + '</span><span class="sf-ct" data-testid="shape-count">' + tgMark(bad ? "r" : "g") + ' ' + (n - bad) + ' of ' + n + '</span><span class="sf-ar"></span></summary><div class="sf-fl">' +
         r.cells.map(function(c, j){ return '<div data-testid="shape-field" data-result="' + (c.mark === "r" ? "failed" : "passed") + '"><span class="k">' + escapeXml(m.columns[j].name) + '</span><span class="g">' + tgMark(c.mark) + '</span><span class="v">' + escapeXml(c.text || "") + (c.why ? ' <span class="why">\u00B7 ' + escapeXml(c.why) + '</span>' : '') + '</span></div>'; }).join("") + '</div></details>';
@@ -4493,8 +4502,8 @@
     }
     return h + resultNotChecked("Not checked", line.notChecked, "result-line-notchecked", line.notCheckedBy) + '</div>';
   }
-  function resultLineCard(line, own, note){
-    if(line.kind === "shape") return shapeResultCard(line, resultDetail || {}, !!(resultData && (resultData.lines || []).length > 1));
+  function resultLineCard(line, own, note, detail, data){
+    if(line.kind === "shape") return shapeResultCard(line, detail || {}, !!(data && (data.lines || []).length > 1));
     return '<div class="job-card" data-testid="result-line"><h4>Line ' + escapeXml(String(line.n)) + '</h4>' + resultLineBox(line) +
       (own ? resultPageLink(line.page, note, "result-page-line") : "") +
       (line.kind === "facts" ? resultFactsLine(line) : resultTextLine(line)) + resultCheckRowsHtml(line) +
@@ -4675,7 +4684,7 @@
     return "checks: " + k.passed + " of " + k.total + " " + (k.allPassed ? gridGlyph("✓") : "") + (bits.length ? " &middot; " : "") + bits.join(" &middot; ");
   }
   // what an opened row says, top to bottom: the ticket, why it ended, what changed (+ the last diff), the checks, the work, the door (only for the run the person opened), the run id
-  function tgOpenHtml(r, rd, canAct){
+  function tgOpenHtml(r, rd, canAct, detail){
     var label = r.title ? r.name + " " + r.title : (r.ref || r.name);
     var link = typeof r.url === "string" && /^https?:\/\//i.test(r.url) ? ' &middot; <a data-testid="grid-ticket-link" class="link" href="' + escapeXml(r.url) + '" target="_blank" rel="noopener noreferrer">' + escapeXml(r.url) + '</a>' : "";
     var h = '<div class="tg-line" data-testid="grid-ticket"><b>' + escapeXml(label) + '</b>' + link + '</div>';
@@ -4684,7 +4693,7 @@
     if(r.unsure) h += '<div class="tg-line hint" data-testid="grid-unsure-line">' + escapeXml(r.unsureSay || "") + '</div>';
     if(!rd) h += '<div class="tg-line hint" data-testid="grid-loading">loading this run…</div>';
     else if(rd.none) h += "";
-    else if(rd.kind !== "generic") h += '<div class="tg-line hint" data-testid="grid-own-result">this run’s own result is on its page: open it with the run id below.</div>';
+    else if(rd.kind !== "generic") h += rubricResultHtml(rd, detail || { parts: [] }, canAct ? resultDoorHtml(rd.door) : "");
     else {
       var c = rd.changed;
       if(c){
@@ -4718,7 +4727,7 @@
       }
       h += '</td></tr>';
     } else if(open){
-      h += '<tr class="step-sub"><td colspan="5">' + tgOpenHtml(r, tgRowData(r.runId), !!(cur && cur.runid === r.runId && cur.accept === true && !cur.live)) + '</td></tr>';
+      h += '<tr class="step-sub"><td colspan="5">' + tgOpenHtml(r, tgRowData(r.runId), !!(cur && cur.runid === r.runId && cur.accept === true && !cur.live), cur && cur.runid === r.runId ? cur : null) + '</td></tr>';
     }
     return h;
   }
@@ -4813,6 +4822,43 @@
     body.addEventListener("focusin", function(ev){ if(ev.target.getAttribute && ev.target.getAttribute("data-testid") === "ticket-anyway-text") gridUi.focusAnyway = true; });
     body.addEventListener("focusout", function(ev){ if(ev.target.getAttribute && ev.target.getAttribute("data-testid") === "ticket-anyway-text") gridUi.focusAnyway = false; });
   }
+  // ONE owner of a rubric run's result body (the line cards or the findings layout, the gap, Not checked, How the page was read, the door, Saved): the Result tab and an opened ticket-grid row both draw it.
+  // `doorHtml` is whatever door the caller draws at the door's place ("" = none), so the door is never drawn twice; `h` starts empty.
+  function rubricResultHtml(data, detail, doorHtml){
+    var h = "";
+    var ownPages = (data.pages || []).length >= 2;
+    if(data.findings){
+      // layout A for a review that passed: its findings come from the run's own record, so there is no saved result to find
+      h += resultJobCard(data, (data.lines || []).map(function(l){ return { n: l.n, text: l.text, rules: l.rules }; }),
+        data.covers ? '<div class="hint" data-testid="result-covers">' + escapeXml(data.covers) + '</div>' : "") + resultRanCard(data, detail, "") + resultFindingsCard(data.findings);
+      (data.lines || []).forEach(function(line){
+        var rows = resultCheckRowsHtml(line);
+        if(rows) h += '<div class="job-card" data-testid="result-line-checks"><h4>Checks</h4>' + rows + '</div>';
+        var nc = resultNotChecked("Not checked", line.notChecked, "result-line-notchecked", line.notCheckedBy);
+        if(nc) h += '<div class="job-card"><h4>Not checked</h4>' + nc + '</div>';
+      });
+    } else {
+      (data.lines || []).forEach(function(line){ h += resultLineCard(line, ownPages, data.pageNote, detail, data); });
+    }
+    if(data.gap){
+      h += '<div class="rs-warn" data-testid="result-gap">The check said: ' + escapeXml(data.gap.line) + (data.gap.moreText ? ' ' + escapeXml(data.gap.moreText) : "") + '</div>';
+    }
+    if((data.notChecked || []).length){
+      h += '<div class="job-card"><h4>Not checked</h4>' + resultNotChecked("Not checked", data.notChecked, "result-notchecked", data.notCheckedBy) + '</div>';
+    }
+    if((data.readNotes || []).length){
+      h += '<div class="job-card"><h4>How the page was read</h4>' + resultNotChecked("How the page was read \u00b7 " + data.readNotes.length, data.readNotes, "result-readnotes") + '</div>';
+    }
+    h += doorHtml;
+    if((data.delivered || []).length){
+      h += '<div class="job-card" data-testid="result-saved"><h4>Saved</h4>' + data.delivered.map(function(d){
+        return resultField(d.name, '<div class="ro-value" data-testid="result-path" style="overflow-wrap:anywhere">' + escapeXml(d.path) + '</div>' +
+          (d.words ? '<div class="rs-warn" data-testid="result-file-gone">' + escapeXml(d.words) + '</div>'
+            : '<div class="run-actions" style="margin:6px 0 0;"><a class="btn" style="text-decoration:none;" data-testid="result-download" download href="/api/runs/' + encodeURIComponent(data.runid) + '/download?i=' + d.i + '">Download ' + escapeXml(d.name) + '</a></div>'));
+      }).join("") + '</div>';
+    }
+    return h;
+  }
   function renderResult(){
     var detail = resultDetail, data = resultData;
     var body = document.getElementById("result-body");
@@ -4834,37 +4880,7 @@
       }).join("");
     var h = resultHeadHtml(detail, resultField("Money", '<div class="ro-value" data-testid="result-counters">' + escapeXml(counters[0] || "") + '</div>'),
       resultField("Time", '<div class="ro-value">' + escapeXml((counters[1] || "").replace(/^took /, "")) + '</div>'), tail);
-    var ownPages = (data.pages || []).length >= 2;
-    if(data.findings){
-      // layout A for a review that passed: its findings come from the run's own record, so there is no saved result to find
-      h += resultJobCard(data, (data.lines || []).map(function(l){ return { n: l.n, text: l.text, rules: l.rules }; }),
-        data.covers ? '<div class="hint" data-testid="result-covers">' + escapeXml(data.covers) + '</div>' : "") + resultRanCard(data, detail, "") + resultFindingsCard(data.findings);
-      (data.lines || []).forEach(function(line){
-        var rows = resultCheckRowsHtml(line);
-        if(rows) h += '<div class="job-card" data-testid="result-line-checks"><h4>Checks</h4>' + rows + '</div>';
-        var nc = resultNotChecked("Not checked", line.notChecked, "result-line-notchecked", line.notCheckedBy);
-        if(nc) h += '<div class="job-card"><h4>Not checked</h4>' + nc + '</div>';
-      });
-    } else {
-      (data.lines || []).forEach(function(line){ h += resultLineCard(line, ownPages, data.pageNote); });
-    }
-    if(data.gap){
-      h += '<div class="rs-warn" data-testid="result-gap">The check said: ' + escapeXml(data.gap.line) + (data.gap.moreText ? ' ' + escapeXml(data.gap.moreText) : "") + '</div>';
-    }
-    if((data.notChecked || []).length){
-      h += '<div class="job-card"><h4>Not checked</h4>' + resultNotChecked("Not checked", data.notChecked, "result-notchecked", data.notCheckedBy) + '</div>';
-    }
-    if((data.readNotes || []).length){
-      h += '<div class="job-card"><h4>How the page was read</h4>' + resultNotChecked("How the page was read \u00b7 " + data.readNotes.length, data.readNotes, "result-readnotes") + '</div>';
-    }
-    if(detail.accept === true && !detail.live) h += resultDoorHtml(data.door);
-    if((data.delivered || []).length){
-      h += '<div class="job-card" data-testid="result-saved"><h4>Saved</h4>' + data.delivered.map(function(d){
-        return resultField(d.name, '<div class="ro-value" data-testid="result-path" style="overflow-wrap:anywhere">' + escapeXml(d.path) + '</div>' +
-          (d.words ? '<div class="rs-warn" data-testid="result-file-gone">' + escapeXml(d.words) + '</div>'
-            : '<div class="run-actions" style="margin:6px 0 0;"><a class="btn" style="text-decoration:none;" data-testid="result-download" download href="/api/runs/' + encodeURIComponent(data.runid) + '/download?i=' + d.i + '">Download ' + escapeXml(d.name) + '</a></div>'));
-      }).join("") + '</div>';
-    }
+    h += rubricResultHtml(data, detail, detail.accept === true && !detail.live ? resultDoorHtml(data.door) : "");
     paintResultBody(body, h, detail, typed, rerunOpen);
   }
   // the one tail of both Result tabs: draw, then put back what the person was typing and wire the door
@@ -5714,6 +5730,48 @@
     // piece 9 (R7): the Schedule row, signed with the job; off until the first green run (a rubric job: until that run is accepted)
     var cardSchedEl = document.getElementById("jf-sched");
     var cardSchedTimeEl = document.getElementById("jf-sched-time");
+    var cardSchedPathEl = document.getElementById("jf-sched-path");
+    // the New job card's schedule choices per Flow, written by the server from src/schedulechoices.js (the ONE list); the page lists no kind
+    var SCHED_CHOICES = __BARELOOP_SCHED_CHOICES__;
+    // the day ticks, in the table's own order and words ([["mon","Mon"],...]); both cards paint theirs from it, so the page lists no day
+    var SCHED_DAYS = __BARELOOP_SCHED_DAYS__;
+    var SCHED_MINUTES = __BARELOOP_SCHED_MINUTES__;
+    function paintDayTicks(boxId, prefix, onChange){
+      var box = document.getElementById(boxId);
+      box.innerHTML = "";
+      SCHED_DAYS.forEach(function(d){
+        var lab = document.createElement("label"); lab.className = "day-tick";
+        var cb = document.createElement("input"); cb.type = "checkbox"; cb.id = prefix + d[0]; cb.checked = true; cb.setAttribute("data-testid", prefix + d[0]);
+        if(onChange) cb.addEventListener("change", onChange);
+        lab.appendChild(cb); lab.appendChild(document.createTextNode(" " + d[1]));
+        box.appendChild(lab);
+      });
+    }
+    // the ticked days, in week order (what the page sends; the server maps them to the stored kind)
+    function ticksRead(prefix){ return SCHED_DAYS.map(function(d){ return d[0]; }).filter(function(d){ return document.getElementById(prefix + d).checked === true; }); }
+    function ticksWrite(prefix, days){ SCHED_DAYS.forEach(function(d){ document.getElementById(prefix + d[0]).checked = !!days && days.indexOf(d[0]) !== -1; }); }
+    // the 15 / 30 / 60 radios under "Every … minutes" (the table's list, 60 the default)
+    function paintMinuteRadios(boxId, prefix, onChange){
+      var box = document.getElementById(boxId);
+      box.innerHTML = "";
+      SCHED_MINUTES.forEach(function(m){
+        var lab = document.createElement("label"); lab.className = "day-tick";
+        var rb = document.createElement("input"); rb.type = "radio"; rb.name = prefix + "radio"; rb.id = prefix + m; rb.value = String(m); rb.checked = m === SCHED_MINUTES[SCHED_MINUTES.length - 1];
+        rb.setAttribute("data-testid", prefix + m);
+        if(onChange) rb.addEventListener("change", onChange);
+        lab.appendChild(rb); lab.appendChild(document.createTextNode(" " + m));
+        box.appendChild(lab);
+      });
+    }
+    function minutesRead(prefix){ var got = SCHED_MINUTES.filter(function(m){ return document.getElementById(prefix + m).checked === true; })[0]; return got === undefined ? NaN : got; }
+    function minutesWrite(prefix, minutes){ var want = SCHED_MINUTES.indexOf(minutes) === -1 ? SCHED_MINUTES[SCHED_MINUTES.length - 1] : minutes; SCHED_MINUTES.forEach(function(m){ document.getElementById(prefix + m).checked = m === want; }); }
+    function minutesDisable(prefix, on){ SCHED_MINUTES.forEach(function(m){ document.getElementById(prefix + m).disabled = on; }); }
+    function ticksDisable(prefix, on){ SCHED_DAYS.forEach(function(d){ var el = document.getElementById(prefix + d[0]); el.disabled = on; }); }
+    paintDayTicks("jf-sched-days", "jf-sched-day-", function(){ renderMain(); });
+    paintMinuteRadios("jf-sched-mins", "jf-sched-min-", function(){ renderMain(); });
+    paintMinuteRadios("jf-when-mins", "jf-when-min-", function(){ whenEdited(); });
+    paintDayTicks("jf-when-days", "jf-when-day-", function(){ whenEdited(); });
+    var schedPainted = null;   // the list the Schedule select currently shows: repainted only when the Flow gives another one, so an open menu is never rebuilt under the person
     var cardSchedFieldEl = document.getElementById("jf-sched-field");
     var mcpServers = [];   // the MCPs Settings > MCP lists as usable (not remote, not shadowed); the page only READS the list
     var thinkingNote = document.getElementById("jf-thinking-note");
@@ -5788,8 +5846,8 @@
       flowTypeEl.disabled = flowLocked; mcpEl.disabled = flowLocked;
       [flowTypeEl, mcpEl].forEach(function(el){ el.classList.toggle("locked", flowLocked); });
       // the Schedule is chosen before the start and signed with the job: frozen while a session is live
-      cardSchedEl.disabled = live; cardSchedTimeEl.disabled = live;
-      cardSchedEl.classList.toggle("locked", live); cardSchedTimeEl.classList.toggle("locked", live);
+      cardSchedEl.disabled = live; cardSchedTimeEl.disabled = live; cardSchedPathEl.disabled = live; ticksDisable("jf-sched-day-", live); minutesDisable("jf-sched-min-", live);
+      cardSchedEl.classList.toggle("locked", live); cardSchedTimeEl.classList.toggle("locked", live); cardSchedPathEl.classList.toggle("locked", live);
       paintFlowType();
       syncThinking();
     }
@@ -5808,29 +5866,65 @@
       mcpFieldEl.hidden = f === "plain";
       paintCardSchedule();
     }
-    // The Schedule row (fwd's three words and two hints): "When a new ticket arrives" only for a Tickets job; the time box and the hints follow the pick. A rubric job's hint says Accepted.
-    // Hidden on a resume (no run starts there) and on the two-click schedule card (its own When field).
+    // The Schedule row: the options are the server's list for this Flow (SCHED_CHOICES, from scheduleChoicesOf: "When a new ticket arrives" only on a Tickets flow); the boxes and the hints follow the pick.
+    // A rubric job's hint says Accepted. Hidden on a resume (no run starts there) and on the two-click schedule card (its own When field).
+    function cardChoices(){
+      var byCheck = SCHED_CHOICES[flowTypeEl.value] || SCHED_CHOICES.plain;
+      return byCheck[(verdictValue() === "reuse" ? reuseCheckType : verdictValue()) === "rubric" ? "rubric" : "deterministic"];
+    }
+    function choiceOf(list, id){ return list.filter(function(c){ return c.id === id; })[0] || null; }
     function paintCardSchedule(){
-      var tk = cardSchedEl.querySelector('option[value="new-ticket"]');
-      tk.hidden = tk.disabled = flowTypeEl.value !== "tickets";
-      if(cardSchedEl.value === "new-ticket" && tk.disabled) cardSchedEl.value = "hand";
+      var list = cardChoices();
+      if(schedPainted !== list){
+        var keep = cardSchedEl.value;
+        cardSchedEl.innerHTML = "";
+        list.forEach(function(c){ var o = document.createElement("option"); o.value = c.id; o.textContent = c.words; cardSchedEl.appendChild(o); });
+        cardSchedEl.value = choiceOf(list, keep) ? keep : "hand";
+        schedPainted = list;
+      }
+      var pick = choiceOf(list, cardSchedEl.value);
       cardSchedFieldEl.hidden = resumeRun !== null || sched !== null;
       var rubric = (verdictValue() === "reuse" ? reuseCheckType : verdictValue()) === "rubric";
-      document.getElementById("jf-sched-clock").hidden = cardSchedEl.value !== "daily";
+      var needs = pick ? pick.needs : null;
+      document.getElementById("jf-sched-clock").hidden = needs !== "days";
+      document.getElementById("jf-sched-days").hidden = needs !== "days";
+      document.getElementById("jf-sched-minbox").hidden = needs !== "minutes";
+      document.getElementById("jf-sched-filebox").hidden = needs !== "path";
+      cardSchedPathEl.placeholder = pick && pick.field === "folder" ? "/full/path/to/folder" : "/full/path/to/file";
       document.getElementById("jf-sched-hint").hidden = cardSchedEl.value === "hand" || rubric;
       document.getElementById("jf-sched-hint-rubric").hidden = cardSchedEl.value === "hand" || !rubric;
       document.getElementById("jf-sched-ticket-hint").hidden = cardSchedEl.value !== "new-ticket";
     }
-    // the typed Schedule the card sends: null (by hand) sends nothing, so the signed job carries no trigger and hashes as before
+    // the typed Schedule the card sends: null (by hand) sends nothing, so the signed job carries no trigger and hashes as before. The choice's template plus the box it needs.
     function scheduleOfCard(){
-      if(cardSchedEl.value === "new-ticket") return {kind: "new-ticket"};
-      if(cardSchedEl.value !== "daily") return null;
-      var t = /^(\d{2}):(\d{2})$/.exec(cardSchedTimeEl.value || "");
-      return {kind: "daily", hour: t ? Number(t[1]) : NaN, minute: t ? Number(t[2]) : NaN};
+      var pick = choiceOf(cardChoices(), cardSchedEl.value);
+      if(!pick || !pick.trigger) return null;
+      var o = Object.assign({}, pick.trigger);
+      if(pick.needs === "days"){
+        var t = /^(\d{2}):(\d{2})$/.exec(cardSchedTimeEl.value || "");
+        o.days = ticksRead("jf-sched-day-");
+        o.hour = t ? Number(t[1]) : NaN; o.minute = t ? Number(t[2]) : NaN;
+      } else if(pick.needs === "minutes"){
+        o.minutes = minutesRead("jf-sched-min-");
+      } else if(pick.needs === "path"){
+        o[pick.field] = (cardSchedPathEl.value || "").trim();
+      }
+      return o;
+    }
+    // which choice of the list is this typed schedule? the one whose template fields it carries (the page knows no kind)
+    function choiceOfTrigger(list, sc){
+      if(!sc) return list[0];
+      return list.filter(function(c){ return c.kinds ? c.kinds.indexOf(sc.kind) !== -1 || sc.kind === "ticks" : c.trigger && Object.keys(c.trigger).every(function(k){ return sc[k] === c.trigger[k]; }); })[0] || list[0];
     }
     function setCardSchedule(sc){
-      cardSchedEl.value = sc && sc.kind === "daily" ? "daily" : (sc && sc.kind === "new-ticket" ? "new-ticket" : "hand");
-      if(sc && sc.kind === "daily" && Number.isInteger(sc.hour) && Number.isInteger(sc.minute)) cardSchedTimeEl.value = ("0" + sc.hour).slice(-2) + ":" + ("0" + sc.minute).slice(-2);
+      var pick = choiceOfTrigger(cardChoices(), sc);
+      cardSchedEl.value = pick.id;
+      if(sc && pick.needs === "days"){
+        ticksWrite("jf-sched-day-", sc.days);   // the server sends the days an old kind ticks (daily = all seven, weekdays = Mon-Fri, weekly = its one day)
+        if(Number.isInteger(sc.hour) && Number.isInteger(sc.minute)) cardSchedTimeEl.value = ("0" + sc.hour).slice(-2) + ":" + ("0" + sc.minute).slice(-2);
+      }
+      if(sc && pick.needs === "minutes") minutesWrite("jf-sched-min-", sc.minutes);
+      if(sc && pick.needs === "path") cardSchedPathEl.value = sc[pick.field] || "";
       paintCardSchedule();
     }
     function setFlow(type, server){
@@ -5883,6 +5977,7 @@
     function setVerdict(v){
       document.querySelectorAll('input[name="jf-verdict"]').forEach(function(r){ r.checked = (r.value === v); });
       setJobPlaceholders(v);
+      paintCardSchedule();   // the Schedule choices follow the Check type
     }
     function clearCardBoxes(){
       CARD_BOX_IDS.forEach(function(id){ document.getElementById(id).value = ""; });
@@ -6094,6 +6189,7 @@
     // Check type: Deterministic / Rubric / Reuse workflow. Reuse opens the picker on an empty card; Deterministic or
     // Rubric while the picker is showing (picked or not) LEAVES reuse — boxes untouched (clearStartFrom(true)).
     function onVerdictChange(v){
+      paintCardSchedule();   // the Schedule choices follow the Check type (the file choices are for a Rubric job)
       if(v === "reuse"){
         if(startFrom !== null){ clearStartFrom(true); setVerdict("reuse"); openPicker(); return; }
         if(rwBox.hidden) openPicker();
@@ -7007,25 +7103,31 @@
     // The Reuse card plus the When field, copied from fwdloop's Run card (index.html:998-1019, 4690-4772). The page works out nothing: the
     // server's words, refusals and hashes. Click 1 (schedule-prepare) is $0 and signs nothing; click 2 (schedule) signs; NOTHING runs.
     function byId(id){ return document.getElementById(id); }
-    var WHEN_KINDS = ["hand", "daily", "weekdays", "weekly", "file-updated", "new-file", "new-ticket"];
+    // the options are `sched.choices`: the server's ONE list for this job (scheduleChoicesOf); the page lists no kind, it adds the box a choice `needs` to the choice's template
+    function whenChoice(){ return ((sched && sched.choices) || []).filter(function(c){ return c.id === byId("jf-when").value; })[0] || null; }
     function whenTriggerFromBoxes(){
-      var kind = byId("jf-when").value;
-      if(kind === "hand") return null;
-      if(kind === "daily" || kind === "weekdays" || kind === "weekly"){
+      var pick = whenChoice();
+      if(!pick || !pick.trigger) return null;
+      var o = Object.assign({}, pick.trigger);
+      if(pick.needs === "days"){
         var m = /^(\d{2}):(\d{2})$/.exec(byId("jf-when-time").value);
-        var o = m ? {kind: kind, hour: Number(m[1]), minute: Number(m[2])} : {kind: kind};   // an empty time goes to the server, which says so
-        if(kind === "weekly") o.day = byId("jf-when-day").value;
-        return o;
+        o.days = ticksRead("jf-when-day-");
+        if(m){ o.hour = Number(m[1]); o.minute = Number(m[2]); }   // an empty time goes to the server, which says so
+      } else if(pick.needs === "minutes"){
+        o.minutes = minutesRead("jf-when-min-");
+      } else if(pick.needs === "path"){
+        o[pick.field] = byId("jf-when-path").value.trim();
+      } else if(pick.needs === "input"){
+        o.input = byId("jf-when-input").value;   // MCP + tickets piece 3: the person picks the input; the server fills the rest from the signed job
       }
-      if(kind === "new-ticket") return {kind: kind, input: byId("jf-when-input").value};   // MCP + tickets piece 3: the person picks the input; the server fills the rest from the signed job
-      var q = {kind: kind};
-      q[kind === "new-file" ? "folder" : "path"] = byId("jf-when-path").value.trim();
-      return q;
+      return o;
     }
     // one comparable spelling of a trigger (or By hand), so "changed" is a plain string compare
     function whenCanon(t){
       if(!t) return "hand";
-      return [t.kind, t.hour === undefined ? "" : t.hour, t.minute === undefined ? "" : t.minute, t.day || "", t.path || t.folder || t.input || ""].join("|");
+      // the day kinds (daily, weekdays, weekly, days) and the ticked days are ONE spelling: the ticks, so a signed daily re-opened with all seven ticked reads as unchanged
+      var days = t.days ? t.days.join(",") : "";
+      return [t.days ? "days" : t.kind, t.hour === undefined ? "" : t.hour, t.minute === undefined ? "" : t.minute, days, t.minutes === undefined ? "" : t.minutes, t.path || t.folder || t.input || ""].join("|");
     }
     // Is the card changed from what was signed? The ONE reader. A schedule card (Schedule run, Cancel / modify schedule) never starts a run: the main
     // button is Sign schedule while this is true and disabled while it is not. On a scheduled job any When, Inputs, Destination or cap edit counts
@@ -7039,45 +7141,49 @@
         byId("jf-cap-money").value.trim() !== b.capUsd || byId("jf-cap-time").value.trim() !== b.capTime;
     }
     function whenShowSubs(){
-      var kind = byId("jf-when").value;
-      byId("jf-when-clock").hidden = !(kind === "daily" || kind === "weekdays" || kind === "weekly");
-      byId("jf-when-day").hidden = kind !== "weekly";
-      byId("jf-when-filebox").hidden = !(kind === "file-updated" || kind === "new-file");
-      byId("jf-when-ticketbox").hidden = kind !== "new-ticket";
-      byId("jf-when-path").placeholder = kind === "new-file" ? "/full/path/to/folder" : "/full/path/to/file";
+      var pick = whenChoice();
+      var needs = pick ? pick.needs : null;
+      byId("jf-when-clock").hidden = needs !== "days";
+      byId("jf-when-days").hidden = needs !== "days";
+      byId("jf-when-minbox").hidden = needs !== "minutes";
+      byId("jf-when-filebox").hidden = needs !== "path";
+      byId("jf-when-ticketbox").hidden = needs !== "input";
+      byId("jf-when-path").placeholder = pick && pick.field === "folder" ? "/full/path/to/folder" : "/full/path/to/file";
     }
     function paintWhen(){
       var field = byId("jf-when-field");
       field.hidden = !sched;
       if(!sched) return;
       var w = sched.words || {};
-      var opts = w.options || {};
       byId("jf-when-label").textContent = w.whenLabel || "";
       var sel = byId("jf-when");
       sel.innerHTML = "";
-      var ticketInputs = sched.ticketInputs || [];
-      WHEN_KINDS.forEach(function(k){
-        if(k === "new-ticket" && ticketInputs.length === 0 && !(sched.cur && sched.cur.kind === "new-ticket")) return;   // only a Tickets MCP job with list_issues signed offers it
+      var choices = sched.choices || [];
+      choices.forEach(function(c){
         var op = document.createElement("option");
-        op.value = k;
+        op.value = c.id;
         // on a scheduled job the first option reads Cancel schedule instead of By hand
-        op.textContent = k === "hand" ? (sched.scheduled ? w.cancelSchedule : w.byHand) : (opts[k] || k);
+        op.textContent = c.id === "hand" ? (sched.scheduled ? w.cancelSchedule : w.byHand) : c.words;
         sel.appendChild(op);
       });
       var t = sched.cur;
-      sel.value = t ? t.kind : "hand";
+      var curPick = choiceOfTrigger(choices, t);
+      sel.value = curPick ? curPick.id : "hand";
       if(t && t.hour !== undefined){ byId("jf-when-time").value = ("0" + t.hour).slice(-2) + ":" + ("0" + t.minute).slice(-2); }
-      if(t && t.day) byId("jf-when-day").value = t.day;
+      minutesWrite("jf-when-min-", t && t.minutes);
+      ticksWrite("jf-when-day-", t && t.days ? t.days : SCHED_DAYS.map(function(d){ return d[0]; }));
       byId("jf-when-path").value = t ? (t.path || t.folder || "") : "";
       var inSel = byId("jf-when-input");
       inSel.innerHTML = "";
-      (ticketInputs.length ? ticketInputs : (t && t.input ? [t.input] : [])).forEach(function(label){
+      var tc = choices.filter(function(c){ return c.id === "new-ticket"; })[0];
+      ((tc && tc.inputs) || (t && t.input ? [t.input] : [])).forEach(function(label){
         var o = document.createElement("option"); o.value = label; o.textContent = label; inSel.appendChild(o);
       });
       if(t && t.input) inSel.value = t.input;
       // refused = the select and every sub-box are DISABLED and the reason stands where "Now:" would be
       var refused = !!sched.refusal;
-      sel.disabled = byId("jf-when-day").disabled = byId("jf-when-time").disabled = byId("jf-when-path").disabled = byId("jf-when-input").disabled = refused;
+      ticksDisable("jf-when-day-", refused); minutesDisable("jf-when-min-", refused);
+      sel.disabled = byId("jf-when-time").disabled = byId("jf-when-path").disabled = byId("jf-when-input").disabled = refused;
       byId("jf-when-now").textContent = refused ? sched.refusal : (sched.now ? (w.nowPrefix || "") + sched.now : "");
       byId("jf-err-when").textContent = "";
       whenShowSubs();
@@ -7093,7 +7199,7 @@
       whenShowSubs();
       renderMain();
     }
-    ["jf-when", "jf-when-day", "jf-when-time", "jf-when-input"].forEach(function(id){ byId(id).addEventListener("change", whenEdited); });
+    ["jf-when", "jf-when-time", "jf-when-input"].forEach(function(id){ byId(id).addEventListener("change", whenEdited); });
     byId("jf-when-path").addEventListener("input", whenEdited);
     // the hash binds the WHOLE card (inputs, destination, caps), so a change to any of them drops it too (and repaints the button: on a scheduled job a box edit is Sign schedule)
     ["jf-inputs", "jf-dest", "jf-cap-money", "jf-cap-time"].forEach(function(id){ byId(id).addEventListener("input", function(){ if(!sched) return; if(whenHash !== null) whenEdited(); else renderMain(); }); });
@@ -7142,7 +7248,7 @@
       if(sessionLive || resumeRun !== null){ errEl.textContent = PW.clearCardFirst; return; }
       applyReuse({runid: d.runid, prefill: d.prefill, lock: true});
       var sc = (d.prefill || {}).scheduleCard || {};
-      sched = {job: d.job, runid: d.runid, words: sc.words || {}, ticketInputs: sc.ticketInputs || [], cur: sc.trigger || null, scheduled: sc.scheduled === true, refusal: sc.refusal || null, now: sc.now || null,
+      sched = {job: d.job, runid: d.runid, words: sc.words || {}, choices: sc.choices || [], cur: sc.trigger || null, scheduled: sc.scheduled === true, refusal: sc.refusal || null, now: sc.now || null,
         base: {inputs: byId("jf-inputs").value.trim(), dest: byId("jf-dest").value.trim(), capUsd: byId("jf-cap-money").value.trim(), capTime: byId("jf-cap-time").value.trim()}};
       whenHash = null; whenConfirm = null; whenBusy = false;
       paintWhen();

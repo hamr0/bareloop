@@ -8,7 +8,7 @@
 //   schedule.json   the CURRENT signed schedule (atomic write; absent = by hand)
 //   ledger.jsonl    ONE append-only ledger, every row carrying `sig` (the spec hash it was written under)
 // Rewritten from fwdloop src/panel/authortrigger.js (prepare/set/read/armFor/shapeOf); bareloop's gate is `greenFor`.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { writeFileAtomic } from '../movefile.js';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -21,13 +21,14 @@ import { ConfigError } from '../config.js';
 import { doorAccepted } from '../reviewdoor.js';
 import { findRow } from '../providerrows.js';
 import { validateTrigger, isClockTrigger, isFileTrigger, isTicketTrigger } from '../trigger.js';
-import { armTrigger, nextSlot, recordFire } from '../triggerclock.js';
+import { scheduleChoicesOf, triggerSignProblem } from '../schedulechoices.js';
+import { armTrigger, nextSlot, recordFire, clockTriggerOfTicks, withTicks } from '../triggerclock.js';
 import { appendRow, readLedger, withoutReleased } from '../triggerledger.js';
-import { checkTarget, createFileTrigger, queueOf, readSeen, recordDropped, recordRan } from '../triggerfiles.js';
+import { createFileTrigger, queueOf, readSeen, recordDropped, recordRan } from '../triggerfiles.js';
 import { lookProblemOf, recordAnyway, recordTicketRan } from '../triggertickets.js';
-import { ticketInputLabels, ticketLookOf } from '../ticketschedule.js';
+import { ticketLookOf } from '../ticketschedule.js';
 import { buildReuseSpec, startDestinationProblem, validateReuseCard } from './authorsession.js';
-import { refusalWords, SCHEDULE_WORDS, dateTimeWords, gaveUpDateWords, lateRefusalWords, nextInWords, nextSlotShort, nextTimeWords, retryNextWords, sameMonthAs, scheduledNextFor, scheduledWords, lookProblemWords, skippedWords } from '../refusalwords.js';
+import { refusalWords, SCHEDULE_DAYS_SAY, endNothingChanged, endNothingSigned, SCHEDULE_WORDS, dateTimeWords, gaveUpDateWords, lateRefusalWords, nextInWords, nextSlotShort, nextTimeWords, retryNextWords, sameMonthAs, scheduledNextFor, scheduledWords, lookProblemWords, skippedWords } from '../refusalwords.js';
 
 /** a spawn error after the consuming row releases it at most this many times; then it stays consumed (bounded rows) */
 export const MAX_RELEASES = 3;
@@ -261,7 +262,10 @@ export function createScheduleDoor(deps) {
     }
     const green = greenFor(job);
     if (!green.ok) return reply(409, { refused: 'no-green-run', say: green.say });
-    const tv = validateTrigger(body?.when);
+    // the page sends the ticked days as {kind:'ticks', days, hour, minute}: the ONE owner maps them to the stored kind (a signed daily/weekdays/weekly keeps its hash)
+    const when = body?.when?.kind === 'ticks' ? clockTriggerOfTicks(body.when.days, body.when.hour, body.when.minute) : null;
+    if (when && !when.ok) return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'bad-trigger', { say: SCHEDULE_DAYS_SAY[when.why] }) });
+    const tv = validateTrigger(when ? when.trigger : body?.when);
     if (!tv.ok) return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'bad-trigger', { say: tv.say }) });
     const { trigger } = tv;
     const pre = deps.startFrom(green.run.runid);
@@ -280,21 +284,10 @@ export function createScheduleDoor(deps) {
     const destProblem = startDestinationProblem({ ...card, checkType: pre.spec.verdictType === 'soft-green' ? 'rubric' : 'deterministic' });
     if (destProblem !== null) return reply(400, { refused: 'bad-card', say: refusalWords('schedule-set', 'bad-destination', { problem: destProblem }) });
     const ip = parseInputs(card.inputs);
-    if (isFileTrigger(trigger)) {
-      // a repo job's later inputs must be tracked files inside the repo, so an outside file cannot be one (I.3)
-      const first = ip.ok ? ip.inputs[0]?.value : '';
-      if (pre.spec.verdictType !== 'soft-green' || (first && looksLikeRepoSource(first))) {
-        return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'repo-file-trigger', {}) });
-      }
-      try {
-        checkTarget(trigger.kind === 'new-file' ? 'new' : 'updated', trigger.kind === 'new-file' ? trigger.folder : trigger.path);
-        if (trigger.kind === 'file-updated') {
-          if (!existsSync(dirname(trigger.path))) throw new Error(refusalWords('schedule-set', 'folder-missing', { path: trigger.path }));
-        }
-      } catch (e) {
-        return reply(400, { refused: 'bad-trigger', say: refusalWords('schedule-set', 'trigger-unusable', { message: /** @type {Error} */ (e).message }) });
-      }
-    }
+    // the ONE sign check (`triggerSignProblem`, shared with the New job card): a trigger this job is not offered (a file trigger on a repo or code job, I.3) is never signed, and a folder or file that cannot be watched is refused
+    const first = ip.ok ? ip.inputs[0]?.value : '';
+    const problem = triggerSignProblem(trigger, { existingCard: true, end: endNothingChanged, choices: scheduleChoicesOf({ spec: pre.spec, verdictType: pre.spec.verdictType, firstInput: first ?? '' }), firstInput: first ?? '' });
+    if (problem !== null) return reply(400, { refused: 'bad-trigger', say: problem });
     const spec = buildReuseSpec(pre.spec, card, rows);
     spec.trigger = trigger;
     if (isTicketTrigger(trigger)) {
@@ -666,7 +659,11 @@ export function createScheduleDoor(deps) {
       if (typeof job !== 'string' || !SLUG_RE.test(job)) return { ok: false, say: refusalWords('schedule-sign', 'no-name', {}) };
       const tv = validateTrigger(o.trigger);
       if (!tv.ok) return { ok: false, say: refusalWords('schedule-sign', 'bad-trigger', { say: tv.say }) };
-      if (!isClockTrigger(tv.trigger) && !isTicketTrigger(tv.trigger)) return { ok: false, say: refusalWords('schedule-sign', 'file-trigger', {}) };
+      // the ONE sign check, as the existing card's clicks run it: offered for this Flow and Check type, not a repo, a folder or file that can be watched
+      const problem = triggerSignProblem(tv.trigger, {
+        end: endNothingSigned, choices: scheduleChoicesOf({ newCard: true, flowType: o.spec?.flowType, verdictType: o.spec?.verdictType }), firstInput: o.spec?.inputs?.[0]?.value ?? '',
+      });
+      if (problem !== null) return { ok: false, say: problem };
       if (readSchedule(job)) return { ok: false, say: refusalWords('schedule-sign', 'already-has-schedule', { job }) };
       if (isTicketTrigger(tv.trigger)) {
         const look = ticketLookOf(o.spec, tv.trigger);
@@ -777,12 +774,12 @@ export function createScheduleDoor(deps) {
       const st = stateOf(job);
       const green = st.schedule ? null : cachedGreen(job);
       const t = st.schedule ? st.schedule.trigger : null;
-      // the Inputs lines a new-ticket schedule could watch (a Tickets MCP job with list_issues signed); [] = the card does not offer the choice
+      // the ONE list of choices this job gets (`scheduleChoicesOf`); the page shows exactly it
       const specNow = st.schedule ? st.schedule.spec : (green && green.ok ? green.run.spec : null);
       return {
-        scheduled: st.schedule !== null, trigger: t, now: t ? [scheduledWords(t, userHome), st.waiting ? SCHEDULE_WORDS.waiting : null].filter(Boolean).join(' · ') : null,
+        scheduled: st.schedule !== null, trigger: withTicks(t), now: t ? [scheduledWords(t, userHome), st.waiting ? SCHEDULE_WORDS.waiting : null].filter(Boolean).join(' · ') : null,
         refusal: green && !green.ok ? green.say : null,
-        ticketInputs: ticketInputLabels(specNow),
+        choices: scheduleChoicesOf({ spec: specNow, verdictType: specNow?.verdictType, firstInput: specNow?.inputs?.[0]?.value ?? '', current: t }),
         words: SCHEDULE_WORDS,
       };
     },

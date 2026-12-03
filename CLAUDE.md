@@ -49,13 +49,13 @@ bareloop is a published JS library and follows `~/PycharmProjects/hamr0/LIBRARY_
   - `bare-agent` (`^0.59.0`) — provides the `Loop`/`Retry`/`wireGate`/`HaltError` primitives
     that drive every worker turn against a real provider (`src/planrun.js:66`); nothing in
     bareloop talks to a model API directly.
-  - `bareguard` (`^0.37.0`) — provides `Gate`, the budget/wall-clock enforcement primitive
+  - `bareguard` (`^0.39.0`) — provides `Gate`, the budget/wall-clock enforcement primitive
     the outer shell wraps every run in (`src/planrun.js:27`); this is the cap-not-estimate
     mechanism, not something bareloop reimplements.
   - `litectx` (`^0.41.0`) — provides `LiteCtx`, the per-job retrieval/recall store behind
     the read shim and the authoring scout (`src/planrun.js:28`); bareloop has no stdlib
     substitute for indexed code/fact recall at this scope.
-  - `barebrowse` (`^0.25.0`) — provides `connect`, the headless incognito browser session that
+  - `barebrowse` (`^0.31.0`) — provides `connect`, the headless incognito browser session that
     fetches a pasted URL input as page text at drafting and run start (`src/pagefetch.js`);
     the worker never browses.
 - **`bareloop.context.md` is the adopter contract and ships** (README is the pitch only).

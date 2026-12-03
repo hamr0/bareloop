@@ -62,6 +62,7 @@
 import { refusalWords } from './refusalwords.js';
 import { REPO_LABEL } from './sourcedefaults.js';
 import { CHECK_LIMIT_MS, DEFAULT_TIMEOUT_MS, MAX_BUFFER, STOP_FAULTS, boxMembers, git, sh, stageEnv } from './shell.js';
+import { decodeInputBytes } from './text.js';
 import { namedFilesText } from './repocite.js';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -1469,8 +1470,9 @@ async function runRubricStep(stage, ctx) {
     let buf;
     try { buf = await readFile(join(ctx.workdir, row.rel)); } catch (e) { return stop(refusalWords('input', 'unreadable-in-run', { role: label, rel: row.rel, message: /** @type {Error} */ (e).message })); }
     if (sha256Of(buf) !== row.sha256) return stop(refusalWords('input-changed', '', { label, rel: row.rel }));
-    inputShas[label] = row.sha256;
-    inputs[label] = buf.toString('utf8');
+    inputs[label] = decodeInputBytes(buf);
+    // bareguard's `cited` holds the TEXT it is given to the signed sha256, so it gets the text's own hash (byte-identical to the file's for valid UTF-8; the bytes were held to the door's sha256 above)
+    inputShas[label] = sha256Of(Buffer.from(inputs[label], 'utf8'));
   }
   // S3: each sheet the stage reads, as bareguard's table of the run's FROZEN copy, held to the `tableSha` the run recorded at its start (an unrecorded or changed sheet is a stop naming the input)
   const sheets = await readStageSheets({ workdir: ctx.workdir, recorded, params: p });

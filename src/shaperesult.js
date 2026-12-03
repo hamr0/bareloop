@@ -2,7 +2,7 @@
 // .md report (src/resultmd.js), so the grid and the report say the same thing. Items are rows, the signed fields are columns; a cell is a mark and a short value; the errors are the plain item reds. Pure.
 //   cell value: the item's own value (clipped, yes/no for a boolean, a list's entries joined), then the bound's words in brackets when the person bounded the field (`Ada (2 words)`, `a, b (2 entries)`). A red `#<i>:<path>:<reason>` (bareguard's, names and counts only) marks the cell of its field; a red with no field (`item-not-object`) marks the whole row.
 //   The words of a red here name the worker's own value where the reason is a wrong value (`status is "done", not one of: ...`): the value comes from the delivered file, never from bareguard's gap.
-import { upper, SHAPE_HEAD_PARTS, SHAPE_TRUTH_PARTS } from './shaperows.js';
+import { fieldRulesOf, upper, SHAPE_HEAD_PARTS, SHAPE_TRUTH_PARTS } from './shaperows.js';
 import { parseShapeItem, itemFieldOf, plainShapeItem } from './shapewords.js';
 import { refusalWords } from './refusalwords.js';
 
@@ -30,12 +30,12 @@ function cellText(spec, v) {
 
 /**
  * One item red in the Result tab's words: `item 3: status is "done", not one of: in progress, closed, finished`.
- * @param {string} red `#<i>:<path>:<reason>` @param {Record<string, any>|null} field the signed field `{name, spec, rule?}` or null @param {unknown} value the worker's value @param {string} said the person's rule for the field
+ * @param {string} red `#<i>:<path>:<reason>` @param {Record<string, any>|null} field the signed field `{name, spec, rule?}` or null @param {unknown} value the worker's value @param {string} said the person's rule for the field @param {any} [part] the signed shape part (the words of a relation's red)
  * @returns {string}
  */
-export function shapeViewRed(red, field, value, said) {
+export function shapeViewRed(red, field, value, said, part = null) {
   const p = parseShapeItem(red);
-  if (p === null || p.path === null || field === null) return plainShapeItem(red);
+  if (p === null || p.path === null || field === null) return plainShapeItem(red, part);
   const at = `item ${p.i + 1}: ${field.name}`;
   const r = p.reason;
   const w = /^(too-short|too-long):(chars|words):(\d+)([<>])(\d+)$/.exec(r);
@@ -47,7 +47,7 @@ export function shapeViewRed(red, field, value, said) {
   if (r === 'not-one-of') return refusalWords('shape-result', 'not-one-of', { at, shown: typeof value === 'string' ? `"${clip(value)}"` : refusalWords('shape-result', 'not-a-word', {}), values: (Array.isArray(field.spec.values) ? field.spec.values : []).join(', ') });
   if (r === 'missing') return refusalWords('shape-result', 'missing', { at });
   if (r === 'wrong-value') return refusalWords('shape-result', 'wrong-value', { at, shown: typeof value === 'boolean' ? (value ? 'yes' : 'no') : refusalWords('shape-result', 'not-what-asked', {}), wanted: field.spec.equals === true ? 'yes' : 'no' });
-  return plainShapeItem(red).replace(/^item (\d+): "([^"]*)"/, (_m, n, f) => `item ${n}: ${f}`);
+  return plainShapeItem(red, part).replace(/^item (\d+): "([^"]*)"/, (_m, n, f) => `item ${n}: ${f}`);
 }
 
 /**
@@ -58,7 +58,7 @@ export function shapeViewRed(red, field, value, said) {
 export function shapeResultModel({ part, results, reds = [], rules = [] }) {
   const fields = (Array.isArray(part?.fields) ? part.fields : []).filter(isRec);
   const items = Array.isArray(results) ? results : [];
-  const said = (/** @type {any} */ f) => (Number.isInteger(f.rule) ? rules[f.rule - 1] ?? '' : '');
+  const said = (/** @type {any} */ f) => fieldRulesOf(f).map((n) => rules[n - 1] ?? '').join('; ');
   const first = fields.find((f) => f.spec?.kind === 'text');
   const redsBy = (/** @type {number} */ i) => reds.filter((x) => parseShapeItem(x)?.i === i);
   /** @type {string[]} */
@@ -70,7 +70,7 @@ export function shapeResultModel({ part, results, reds = [], rules = [] }) {
     const title = first !== undefined && typeof val(first.name) === 'string' && String(val(first.name)).trim() !== '' ? ` · ${clip(String(val(first.name)).trim())}` : '';
     /** @type {Record<string, string>} */
     const why = {};
-    for (const x of mine) { const nm = itemFieldOf(x); const f = fields.find((y) => y.name === nm) ?? null; const e = shapeViewRed(x, f, f ? val(f.name) : undefined, f ? said(f) : ''); errors.push(e); if (f) why[f.name] = e.replace(`item ${i + 1}: ${f.name} `, ''); }
+    for (const x of mine) { const nm = itemFieldOf(x); const f = fields.find((y) => y.name === nm) ?? null; const e = shapeViewRed(x, f, f ? val(f.name) : undefined, f ? said(f) : '', part); errors.push(e); if (f) why[f.name] = e.replace(`item ${i + 1}: ${f.name} `, ''); }
     const cells = fields.map((f) => {
       const bad = whole || mine.some((x) => itemFieldOf(x) === f.name);
       return { mark: /** @type {'g'|'r'} */ (bad ? 'r' : 'g'), text: cellText(f.spec, val(f.name)), ...(why[f.name] !== undefined ? { why: why[f.name] } : {}) };

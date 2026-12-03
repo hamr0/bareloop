@@ -691,6 +691,8 @@ export const toolAction = (name, args, workdir) => {
  */
 export const gatedShellOptions = (gate, workdir, guardPath) => ({
   noFollowSymlinks: true,
+  // bare-agent 0.62: the AI's read/grep/edit decode a file as valid UTF-8, else Windows-1252 (an edit of a 1252 file is written back in 1252; a write stays UTF-8), the same rule as `decodeInputBytes` (src/text.js)
+  decode: /** @type {const} */ ('utf8-else-1252'),
   canRead: (/** @type {string} */ p, /** @type {{tool: string}} */ { tool }) => gate.allows(toolAction(tool, { path: p }, workdir)),
   // BA-30 (F272): a whole-file write that would gut a file tracked at the seed is refused,
   // file unchanged. Opt-in per worker; the scout has no write tool and passes no guardPath.

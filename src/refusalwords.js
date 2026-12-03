@@ -46,8 +46,10 @@ const BROKEN_CONFIG = 'Your settings file (config.json) cannot be read. Fix or r
 const hasScheduleWords = (job) => `The job "${job}" already has a schedule. Change it with Cancel / modify schedule on one of its runs.`;
 /** the saved copy of a signed job no longer hashes to what was signed (said by the sign-time check and by a start) */
 const COPY_CHANGED = 'The saved copy of this job no longer matches what was signed. Sign the schedule again with the Sign schedule button.';
-/** what the New job card's Schedule row can sign (a clock or a ticket; a file trigger is set after the first good run) */
-const CARD_TRIGGERS = 'The New job card can start a job every day or on a new ticket. A file trigger is set after the first good run.';
+/** what a job's Schedule choices do not offer it (ITEM33-BUILD 2026-12-01: a file trigger needs a Rubric job with a Plain Flow; a ticket trigger needs a Tickets flow) */
+const CARD_TRIGGERS = 'This job is not offered that way to start. Starting when a file arrives needs Check type Rubric and Flow Plain; starting on a new ticket needs the Tickets MCP flow.';
+/** the repo backstop: a file trigger on a job whose first Inputs line is a repo (said at the sign-time checks of both cards) */
+const REPO_FILE_TRIGGER = 'A job that works on a repo cannot start when a file arrives. Only a job on your own files can.';
 /** a monthly limit that cannot be read is never guessed @param {unknown} message the config error's own words @returns {string} */
 const monthlyConfigWords = (message) => `${message} \u2014 refusing rather than guess the monthly limit`;
 /** what one field's red says after the field, said for the reasons that name nothing more than the reason (shapewords' `plainShapeItem` writes them; {@link shapeItemOfPlain} reads them back) */
@@ -65,6 +67,26 @@ export function measuredWords(measured) {
 }
 /** the unit a too-long / too-short red names (`chars` or `words`), in a person's words */
 const SHAPE_UNIT_WORDS = Object.freeze({ chars: 'characters', words: 'words' });
+/** how each compare op reads, as [when it holds, when it fails]: numbers and money, and dates and times (`is after`, `is before`). ONE table for the check row, the worker's brief and the red */
+const COMPARE_WORDS = Object.freeze({
+  '=': ['equals', 'does not equal'], '!=': ['differs from', 'is the same as'], '<': ['is less than', 'is not less than'], '<=': ['is at most', 'is not at most'], '>': ['is more than', 'is not more than'], '>=': ['is at least', 'is not at least'],
+});
+const COMPARE_WHEN_WORDS = Object.freeze({
+  ...COMPARE_WORDS, '<': ['is before', 'is not before'], '<=': ['is on or before', 'is not on or before'], '>': ['is after', 'is not after'], '>=': ['is on or after', 'is not on or after'],
+});
+/** @param {unknown} op @param {unknown} kind the kind of the compared fields @param {boolean} failed @returns {string} one compare op as words (an op this table does not know is printed as it came) */
+const compareWords = (op, kind, failed) => {
+  const t = /** @type {Record<string, string[]>} */ (kind === 'date' || kind === 'time' ? COMPARE_WHEN_WORDS : COMPARE_WORDS);
+  return Object.hasOwn(t, String(op)) ? t[String(op)][failed ? 1 : 0] : failed ? `does not satisfy "${op}" with` : String(op);
+};
+/** @param {unknown} name @returns {string} a field's name as a person says it: `end_km` is `end km` */
+const fieldWords = (name) => String(name).replace(/[_-]+/g, ' ');
+/** @param {unknown} list names or values @param {string} last `and` / `or` @param {(x: unknown) => string} [each] @returns {string} `a`, `a and b`, `a, b and c` (a string is kept as it came) */
+const listWords = (list, last, each = String) => {
+  if (!Array.isArray(list)) return each(list);
+  const xs = list.map(each);
+  return xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs[xs.length - 1]}`;
+};
 /** a close script that no longer hashes to what was signed (said by the run's start, and by the shell when it checks before a close runs) */
 const CLOSE_TAMPERED = "A close script's bytes no longer match its signed sha256 — it would run something other than what was approved";
 /** the words every claim-count check names its source with ("at least 2 claim(s) are listed under "in""), said once: the gap line and the card's signed check text read the same words */
@@ -302,7 +324,6 @@ export const REFUSAL_WORDS = {
   'input-not-file': (f) => rubricAt(f, `${f.path} is not a file \u2014 each input line is one file.`),
   'input-env-file': (f) => rubricAt(f, WORDS.envFile(f.path)),
   'input-oversize': (f) => rubricAt(f, WORDS.tooBig(f.path, f.sizeMb, f.maxMb)),
-  'input-not-utf8': (f) => rubricAt(f, WORDS.notText(f.path)),
   'input-not-text': (f) => rubricAt(f, WORDS.notText(f.path)),
   // the run start's fresh copy of the web inputs (src/source.js refreezeUrlInputs) and of the files the run wrote (commitFrozenFiles)
   'run-start-input/no-ticket-list': () => `This job reads a ticket, but none of its Inputs (after the repo) is the issues or pulls page of a GitHub repository (owner/repo/issues or owner/repo/pulls). ${NOT_STARTED}`,
@@ -525,8 +546,6 @@ export const REFUSAL_WORDS = {
   'card-schedule/not-a-ticket-job': (f) => `${f.reason} ${NOTHING_SPENT}`,
   'card-schedule/one-ticket-list': () => `When a new ticket arrives needs exactly one ticket list in Inputs. ${NOTHING_SPENT}`,
   'card-schedule/trigger-red': (f) => `${f.say}. ${NOTHING_SPENT}`,
-  'card-schedule/file-trigger': () => `${CARD_TRIGGERS} ${NOTHING_SPENT}`,
-  'schedule-sign/file-trigger': () => endNothingSigned(CARD_TRIGGERS),
   // the Schedule card's words (SCHEDULE_WORDS below.notGreen / .stale)
   'schedule-card/not-green': () => endNothingChanged('This job has not had a good run yet. Run it by hand and get it right first; then you can set when it runs. A rubric job also needs your Accept once.'),
   'schedule-card/stale': () => `What you were shown is not what is on the card now. ${NOTHING_SIGNED} Look again, then sign.`,
@@ -986,6 +1005,7 @@ export const REFUSAL_WORDS = {
   'signing-stop/head': () => 'The checks before signing did not all pass, so nothing was signed.',
   'signing-stop/cost-note': (f) => ` (about ${f.spent} to reach here)`,
   // why a row of the check list is Not checked (src/checkblock.js REASON and the row builders): what the card, the Job tab and the Audit read from the row
+  'block-reason/relation-field-dropped': () => 'A field this check needs was dropped, so it is Not checked and you judge it at Accept.',
   'block-reason/left': () => 'You chose to leave it Not checked, so you judge it at Accept.',
   'block-reason/nothing-on-page': () => 'Your own words are on the line; the machine has no check for them, so you judge it at Accept.',
   'block-reason/no-rule': () => 'No rule can check this, so you judge it at Accept.',
@@ -1375,8 +1395,9 @@ export const REFUSAL_WORDS = {
   'schedule-set/bad-trigger': (f) => endNothingChanged(`${f.say}.`),
   'schedule-set/bad-card': (f) => endNothingChanged(`${f.error}.`),
   'schedule-set/bad-destination': (f) => endNothingChanged(withoutNotSpent(String(f.problem))),
-  'schedule-set/repo-file-trigger': () => endNothingChanged('A job that works on a repo cannot start when a file arrives. Only a job on your own files can.'),
-  'schedule-set/trigger-unusable': (f) => endNothingChanged(`${f.message}.`),
+  'trigger-sign/file-trigger': () => CARD_TRIGGERS,
+  'trigger-sign/repo-file-trigger': () => REPO_FILE_TRIGGER,
+  'trigger-sign/trigger-unusable': (f) => String(f.message),
   'schedule-set/spec-not-valid': (f) => endNothingChanged(`The job this would sign is not valid (${joined(Array.isArray(f.reds) ? f.reds.map((/** @type {{code: string, path: string}} */ r) => `${r.code} at ${r.path}`) : f.reds, '; ')}).`),
   'schedule-set/spec-not-the-good-run': () => endNothingChanged('The job this would sign is not the one that had the good run.'),
   // the schedule's fire and the ticket "Run it anyway" doors (src/panel/schedules.js): why a start refused, with nothing started
@@ -1469,6 +1490,16 @@ export const REFUSAL_WORDS = {
   'shape-item/entries-under': (f) => `${f.at}: ${f.field} has ${f.n} entries, at least ${f.bound} are required`,
   'shape-item/too-many': (f) => `${f.at}: ${f.field} has too many entries to check (${f.n} against a limit of ${f.limit})`,
   ...Object.fromEntries(Object.entries(SHAPE_REASON_WORDS).map(([reason, words]) => [`shape-item/${reason}`, (/** @type {Facts} */ f) => `${f.at}: ${f.field} ${words}`])),
+  // the three relations between the fields of one item (bareguard 0.39 compare / requiredWhen / uniqueBy): the check row, as the person reads it, and the red as one sentence (src/shapewords.js reads the red, src/shaperows.js writes the row)
+  'shape-relation/compare': (f) => `${fieldWords(f.field)} ${compareWords(f.op, f.kind, false)} ${fieldWords(f.to)}`,
+  'shape-relation/required-when': (f) => `if ${fieldWords(f.trigger)} is ${listWords(f.values, 'or')}, ${fieldWords(f.target)} is given`,
+  'shape-relation/unique': (f) => `no two items share ${listWords(f.fields, 'and', fieldWords)}`,
+  // a number field that reads the number standing right before its unit words (bareguard 0.41 `quantity`): the check row's words
+  'shape-field-words/quantity': (f) => `a number followed by ${listWords(f.unit, 'or')}`,
+  'shape-item/compare-failed': (f) => `${f.at}: ${fieldWords(f.field)} ${compareWords(f.op, f.kind, true)} ${fieldWords(f.to)}`,
+  'shape-item/compare-unlike': (f) => (f.to === undefined ? `${f.at}: ${fieldWords(f.field)} is read in a different currency than the field it is compared with` : `${f.at}: ${fieldWords(f.field)} and ${fieldWords(f.to)} use different currencies`),
+  'shape-item/missing-when': (f) => `${f.at}: ${fieldWords(f.field)} is missing (${f.values === undefined ? `${fieldWords(f.trigger)} says it is needed` : `${fieldWords(f.trigger)} is ${listWords(f.values, 'or')}`})`,
+  'shape-item/duplicate-of': (f) => (f.fields === undefined ? `${f.at} has the same values as item ${f.first} in the fields that must differ` : `${f.at} has the same ${listWords(f.fields, 'and', fieldWords)} as item ${f.first}`),
   // a shape job's answer: a whole-field gap as a sentence (src/shapewords.js plainShapeGap); `field` is the answer field's name in quotes
   'shape-gap/missing': (f) => `${f.at}: ${f.file} has no ${f.field} list — give a list of items, one object per item`,
   'shape-gap/unreadable': (f) => `${f.at}: ${f.field} in ${f.file} could not be read`,
@@ -1753,6 +1784,7 @@ export const REFUSAL_WORDS = {
   'sheet-check/claim-is-box': (f) => `the claim name "${f.claim}" is the name of an answer box or of a step-file key, so the worker would confuse the box with its name; use another name (for example "ageDays", not "days")`,
 
   // the reds of a shape part's fields (src/shaperows.js shapeShapeReds)
+  'shape-field/relation-field-absent': (f) => `a relation names ${f.names}, which the shape does not hold`,
   'shape-field/name-twice': (f) => `the field name "${f.name}" is used twice`,
   'shape-field/fact-key': (f) => `"${f.name}" is a key of the fact results on this line, so it cannot name a shape field`,
   'shape-field/cite-needs': (f) => `items that are cited carry "${f.need}" as required text (the cite reads it)`,
@@ -2000,7 +2032,21 @@ export const REFUSAL_WORDS = {
   'shape-build/name-twice': (f) => `the name "${f.name}" is used twice`,
   'shape-build/nested-object': () => 'a nested object field is not offered yet',
   'shape-build/kind-not-on-menu': (f) => `${f.kind} is not a field kind on the menu`,
-  'shape-build/rule-has-field': (f) => `rule ${f.rule} already has a field`,
+  // a relation between fields (compare / requiredWhen / uniqueBy) that code refused: the plain reason, and the sentence the rule's own row says
+  'shape-build/relation-refused': (f) => `The check it asks for could not be built (${f.why}), so you judge it at Accept.`,
+  'shape-build/relation-only-rule': () => 'this rule says what is not wanted, so it can be checked only as a relation between fields, not as a field of its own',
+  'shape-build/relation-not-object': () => 'a relation is not an object',
+  'shape-build/relation-no-rule': () => 'a relation names no rule of this line',
+  'shape-build/relation-kind': (f) => `${f.kind} is not a relation between fields that can be checked`,
+  'shape-build/relation-field': (f) => `${f.names} cannot be used as a field here`,
+  'shape-build/relation-self': (f) => `${f.field} is compared with itself`,
+  'shape-build/relation-op': (f) => `${f.op} is not a way to compare`,
+  'shape-build/relation-kinds': (f) => `${f.field} and ${f.to} are not both numbers, amounts of money, dates or times of one kind`,
+  'shape-build/relation-same-field': (f) => `${f.field} is both the field to give and the field that decides`,
+  'shape-build/relation-trigger': (f) => `${f.field} is a ${f.kind} field, not text or one of a list`,
+  'shape-build/relation-values': (f) => `a value to wait for is not in your rule or in the values of ${f.field}`,
+  'shape-build/relation-key-count': (f) => `a key needs 1 to ${f.max} different fields (${f.names})`,
+  'shape-build/relation-unsignable': (f) => `it cannot be signed: ${f.message}`,
   'shape-result/empty': (f) => `${f.at} is empty (it has no text)`,
   'shape-result/too-long': (f) => `${f.at} is too long (${f.n} ${f.unit}, ${f.limit})`,
   'shape-result/too-short': (f) => `${f.at} is too short (${f.n} ${f.unit}, at least ${f.min})`,
@@ -2592,6 +2638,7 @@ const DROP_WORDS = /** @type {Record<string, (d: Dropped) => string>} */ ({
     ? `"${d.word}" was listed twice, as a unit and as a currency; it is used once, as the first way to write the price.`
     : `"${d.word}" does not show the same amounts as "${d.other}", so it was not used as a second way to write the price.`,
   's1-name': () => 'One result is one record; ask for N results instead.',
+  's1-twice': (d) => `"${d.fact}" was listed twice; it is checked once.`,
   's1': (d) => `"${d.fact}" would read the same value as "${d.other}". The page gives no second label for it.`,
   'no-label': (d) => `No word on this page reads "${d.fact}" safely.`,
   'limit-currency': (d) => `Only the first 3 currencies are used; "${d.word}" was left out.`,
@@ -2619,7 +2666,8 @@ export function dropSentence(d) {
 }
 
 /**
- * One row per fact that lost something: the sentences (one per dropped word, then the fact's own), and whether the whole fact went.
+ * The rows of a fact that lost something. A fact's WHOLE-fact drop is one row with its ONE reason (`full`); the words it lost are the notes of a row of their own (`full: false`),
+ * never part of that reason (spec why-one-reason, hamr 2026-12-02: a reason glued from every note ended '"X" would read the same value as "X"').
  * @param {Dropped[]|undefined|null} dropped
  * @returns {{line: number, rule?: number, fact: string, full: boolean, sentences: string[]}[]}
  */
@@ -2627,26 +2675,34 @@ export function dropRows(dropped) {
   /** @type {Map<string, {line: number, rule?: number, fact: string, full: boolean, sentences: string[]}>} */
   const rows = new Map();
   for (const d of Array.isArray(dropped) ? dropped : []) {
-    const key = `${d.line}\u0000${d.rule ?? ''}\u0000${d.fact}`;
+    const full = d.word === undefined;
+    const key = `${d.line}\u0000${d.rule ?? ''}\u0000${d.fact}\u0000${full}`;
     let row = rows.get(key);
-    if (!row) { row = { line: d.line, ...(d.rule === undefined ? {} : { rule: d.rule }), fact: d.fact, full: false, sentences: [] }; rows.set(key, row); }
-    if (d.word === undefined) row.full = true;
+    if (!row) { row = { line: d.line, ...(d.rule === undefined ? {} : { rule: d.rule }), fact: d.fact, full, sentences: [] }; rows.set(key, row); }
     const sentence = dropSentence(d);
     if (!row.sentences.includes(sentence)) row.sentences.push(sentence);
   }
-  // a fact's own sentence ("No word ... reads it safely") reads last, after the words that were lost
-  return [...rows.values()].map((r) => ({ ...r, sentences: [...r.sentences.filter((s) => !/^No word on this page reads /.test(s)), ...r.sentences.filter((s) => /^No word on this page reads /.test(s))] }));
+  return [...rows.values()];
+}
+
+/**
+ * THE one owner of a row's reason (a Not-checked row's "why", the drafter's NOT CHECKED line, the card's line): a whole-fact row says ONE sentence, its first (the fact's own reason).
+ * A row of word notes says them as they are. Nothing else joins drop sentences.
+ * @param {{full: boolean, sentences: string[]}} row @returns {string}
+ */
+export function lookWhyOf(row) {
+  return row.full ? String(row.sentences[0] ?? '') : row.sentences.join(' ');
 }
 
 /**
  * A row as one Not-checked line, in the person's own words: `line N: "<the ~ rule as written, or the fact's name>" — <sentences>`.
- * @param {{line: number, rule?: number, fact: string, sentences: string[]}} row @param {any[]|null|undefined} jobLines @param {(l: any) => string[]} rulesOf
+ * @param {{line: number, rule?: number, fact: string, full: boolean, sentences: string[]}} row @param {any[]|null|undefined} jobLines @param {(l: any) => string[]} rulesOf
  * @returns {string}
  */
 export function dropLine(row, jobLines, rulesOf) {
   const jl = (jobLines ?? []).find((/** @type {any} */ l) => l && l.n === row.line);
   const rule = row.rule === undefined || !jl ? undefined : rulesOf(jl)[row.rule - 1];
-  return `line ${row.line}: "${rule ?? row.fact}" — ${row.sentences.join(' ')}`;
+  return `line ${row.line}: "${rule ?? row.fact}" — ${lookWhyOf(row)}`;
 }
 
 // HOW THE PAGE WAS READ (run mvij7kuk, flight-c1): a drop of ONE WORD whose fact is still checked is a NOTE about the form code did not use, not
@@ -2666,10 +2722,12 @@ const SENTENCE_RE = (() => {
   return new RegExp(`^(?:(?:${alts.join('|')})(?: |$))+$`);
 })();
 
-/** the s1 sentence as a pattern whose one capture is the OTHER fact's name (the sentence is built from the one DROP_WORDS table) */
+/** the s1 and s1-twice sentences as patterns whose one capture is the name of the fact that still carries the guardrail (built from the one DROP_WORDS table) */
 const S1_RE = (() => {
   const [F, O] = ['\u0001f\u0001', '\u0001o\u0001'];
-  return new RegExp(escapeRe(DROP_WORDS['s1'](/** @type {any} */ ({ fact: F, other: O, reason: 's1', line: 0 }))).split(escapeRe(F)).join('[^"]+').split(escapeRe(O)).join('([^"]+)'), 'g');
+  const pat = (/** @type {string} */ reason) => escapeRe(DROP_WORDS[reason](/** @type {any} */ ({ fact: F, other: O, reason, line: 0 }))).split(escapeRe(F)).join('[^"]+').split(escapeRe(O)).join('([^"]+)');
+  const twice = escapeRe(DROP_WORDS['s1-twice'](/** @type {any} */ ({ fact: F, reason: 's1-twice', line: 0 }))).split(escapeRe(F)).join('([^"]+)');
+  return new RegExp(`${pat('s1')}|${twice}`, 'g');
 })();
 
 /**
@@ -2683,7 +2741,7 @@ export function isReadNote(text, signed) {
   if (m === null) return false;
   const names = new Set(Array.isArray(signed) ? signed : []);
   let found = 0;
-  const rest = m[1].replace(S1_RE, (all, other) => { if (!names.has(other)) return all; found += 1; return ''; }).replace(/\s+/g, ' ').trim();
+  const rest = m[1].replace(S1_RE, (all, a, b) => { if (!names.has(a ?? b)) return all; found += 1; return ''; }).replace(/\s+/g, ' ').trim();
   return rest === '' ? found > 0 : SENTENCE_RE.test(rest);
 }
 
@@ -2749,6 +2807,7 @@ export function atLeastMoney(n, complete) {
 const fileNameOf = (p) => p.replace(/\/+$/, '').split('/').pop() ?? '';
 const DAY_PLURAL = { mon: 'Mondays', tue: 'Tuesdays', wed: 'Wednesdays', thu: 'Thursdays', fri: 'Fridays', sat: 'Saturdays', sun: 'Sundays' };
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAYS_INDEX = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** @param {number} n */
@@ -2766,6 +2825,13 @@ function tilde(p, home) {
  * Every schedule button/word the page shows lives here, so a reword is ONE edit (hamr will reword on his walk).
  * The server sends this table with the run detail and the schedule card; the page reads every label from it.
  */
+/** why ticked days make no schedule (`clockTriggerOfTicks`, src/triggerclock.js) */
+export const SCHEDULE_DAYS_SAY = Object.freeze({
+  none: 'Tick at least one day',
+  bad: 'The days ticked are not days of the week',
+  time: 'The time must be a whole hour 0-23 and minute 0-59',
+});
+
 export const SCHEDULE_WORDS = Object.freeze({
   byHand: 'By hand',
   cancelSchedule: 'Cancel schedule',
@@ -2782,15 +2848,20 @@ export const SCHEDULE_WORDS = Object.freeze({
   nowPrefix: 'Now: ',
   scheduledLabel: 'SCHEDULE',
   nextLabel: 'NEXT',
-  options: Object.freeze({
+  // ITEM33-BUILD addenda 2026-11-30e and 2026-12-01 (R1, R2): the ONE list of schedule choices, read by both cards. WHICH of these a job gets is `scheduleChoicesOf` (src/schedulechoices.js), never this table.
+  choice: Object.freeze({
     hand: 'By hand',
-    daily: 'Every day at HH:MM',
-    weekdays: 'Weekdays at HH:MM',
-    weekly: 'Every <day> at HH:MM',
-    'file-updated': 'When <file> is updated',
+    'every-minutes': 'Every … minutes',
+    days: 'Every … at',
     'new-file': 'When a new file arrives in <folder>',
+    'file-updated': 'When <file> is updated',
     'new-ticket': 'When a new ticket arrives in <input>',
   }),
+  // the radios under "Every … minutes" (the page paints them from this list; the last, 60, is the default: fewest runs)
+  minuteChoices: Object.freeze([15, 30, 60]),
+  // the day tick boxes of the "Every day ticked" choice, in week order (the page paints them from this list)
+  dayTicks: Object.freeze([['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']]),
+  timeBox: 'Time, HH:MM',
   // RULED 2026-10-15: the Needs-you pill of a schedule that gave up (hamr may reword)
   gaveUpPill: 'Check',
   // RULED 2026-10-15 (aligned with fwdloop M9 am7): the SCHEDULE row's second line when the last fire started nothing
@@ -2804,7 +2875,6 @@ export const SCHEDULE_WORDS = Object.freeze({
   // R7: the New job card's Schedule row (fwd's three words and two hints; the rubric hint is bareloop's own, because a judged green waits for the Accept)
   card: Object.freeze({
     label: 'Schedule',
-    options: Object.freeze({ hand: 'By hand', 'new-ticket': 'When a new ticket arrives', daily: 'Every day at HH:MM' }),
     hint: 'off until the first green run, then turns on',
     rubricHint: 'off until the first green run is accepted, then turns on',
     ticketHint: 'the first run reads the newest ticket at the time it starts; older tickets never run',
@@ -2817,18 +2887,21 @@ const markup = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/
 
 /**
  * R7 (piece 9): the New job card's Schedule row is served with its words from {@link SCHEDULE_WORDS}`.card`, never typed into the page: each token in `index.html` is replaced by
- * the server when the page is sent (the way the port is), so a reword is ONE edit here. @returns {Record<string, string>} token -> escaped words
+ * the server when the page is sent (the way the port is), so a reword is ONE edit here. @param {unknown} choicesByFlow the New job card's choices per Flow, from `newCardChoices` (src/schedulechoices.js: this file imports nothing) @returns {Record<string, string>} token -> escaped words
  */
-export function scheduleCardFill() {
+export function scheduleCardFill(choicesByFlow) {
   const c = SCHEDULE_WORDS.card;
   return {
     __BARELOOP_SCHED_LABEL__: markup(c.label),
-    __BARELOOP_SCHED_OPT_HAND__: markup(c.options.hand),
-    __BARELOOP_SCHED_OPT_TICKET__: markup(c.options['new-ticket']),
-    __BARELOOP_SCHED_OPT_DAILY__: markup(c.options.daily),
+    // the day ticks and the time box label, from the table (`<` escaped so the JSON can never close the page's script)
+    __BARELOOP_SCHED_DAYS__: JSON.stringify(SCHEDULE_WORDS.dayTicks).replace(/</g, '\\u003c'),
+    __BARELOOP_SCHED_MINUTES__: JSON.stringify(SCHEDULE_WORDS.minuteChoices),
+    __BARELOOP_SCHED_TIME__: markup(SCHEDULE_WORDS.timeBox),
     __BARELOOP_SCHED_HINT__: markup(c.hint),
     __BARELOOP_SCHED_HINT_RUBRIC__: markup(c.rubricHint),
     __BARELOOP_SCHED_HINT_TICKET__: markup(c.ticketHint),
+    // the New job card's choices per Flow, from the ONE owner; `<` is escaped so the JSON can never close the page's script
+    __BARELOOP_SCHED_CHOICES__: JSON.stringify(choicesByFlow).replace(/</g, '\\u003c'),
   };
 }
 
@@ -2842,6 +2915,8 @@ export function scheduledWords(t, home) {
   if (t.kind === 'daily') return `Every day at ${hhmm(t)}`;
   if (t.kind === 'weekdays') return `Weekdays at ${hhmm(t)}`;
   if (t.kind === 'weekly') return `${DAY_PLURAL[/** @type {keyof typeof DAY_PLURAL} */ (t.day)] ?? t.day} at ${hhmm(t)}`;
+  if (t.kind === 'every-minutes') return `Every ${t.minutes} minutes`;
+  if (t.kind === 'days') return `Every ${t.days.map((/** @type {string} */ d) => DAY_SHORT[DAYS_INDEX[d]] ?? d).join(', ')} at ${hhmm(t)}`;
   if (t.kind === 'file-updated') return `When ${fileNameOf(t.path)} is updated`;
   if (t.kind === 'new-ticket') return `When a new ticket arrives in ${t.input}`;
   const folder = tilde(/** @type {{folder: string}} */ (t).folder, home);

@@ -12,11 +12,11 @@ import { specOf } from './trigger-world.mjs';
 const reds = (spec) => validateJob(spec, { shellCapUsd: spec.budgetUsd }).reds.map((r) => `${r.code}:${r.path}`);
 const withT = (t) => ({ ...specOf(), trigger: t });
 
-test('every trigger shape validates; kinds are the five and the ticket kind', () => {
-  assert.deepEqual([...TRIGGER_KINDS], ['daily', 'weekdays', 'weekly', 'new-file', 'file-updated', 'new-ticket']);
+test('every trigger shape validates; kinds are the seven and the ticket kind', () => {
+  assert.deepEqual([...TRIGGER_KINDS], ['daily', 'weekdays', 'weekly', 'days', 'every-minutes', 'new-file', 'file-updated', 'new-ticket']);
   for (const t of [
     { kind: 'daily', hour: 9, minute: 5 }, { kind: 'weekdays', hour: 0, minute: 0 },
-    { kind: 'weekly', day: 'mon', hour: 23, minute: 59 }, { kind: 'new-file', folder: '/home/u/inbox' }, { kind: 'file-updated', path: '/home/u/data.csv' },
+    { kind: 'weekly', day: 'mon', hour: 23, minute: 59 }, { kind: 'every-minutes', minutes: 15 }, { kind: 'every-minutes', minutes: 30 }, { kind: 'every-minutes', minutes: 60 }, { kind: 'days', days: ['mon', 'wed', 'fri'], hour: 9, minute: 0 }, { kind: 'new-file', folder: '/home/u/inbox' }, { kind: 'file-updated', path: '/home/u/data.csv' },
   ]) {
     assert.deepEqual(reds(withT(t)), [], JSON.stringify(t));
     assert.deepEqual(validateTrigger(t), { ok: true, trigger: t });
@@ -25,7 +25,7 @@ test('every trigger shape validates; kinds are the five and the ticket kind', ()
 
 test('bad shapes are red by name: cron text, unknown kind, relative path, newline, bad hour, unknown nested key', () => {
   const bad = [
-    ['*/5 * * * *', 'invalid-value:trigger'], [{ kind: 'hourly' }, 'invalid-value:trigger.kind'],
+    ['*/5 * * * *', 'invalid-value:trigger'], [{ kind: 'minutely' }, 'invalid-value:trigger.kind'], [{ kind: 'hourly', minute: 5 }, 'invalid-value:trigger.kind'], [{ kind: 'ticks', days: ['mon', 'fri'], hour: 9, minute: 0 }, 'invalid-value:trigger.kind'], [{ kind: 'days', days: ['mon'], hour: 9, minute: 0 }, 'invalid-value:trigger'], [{ kind: 'days', days: ['mon', 'tue', 'wed', 'thu', 'fri'], hour: 9, minute: 0 }, 'invalid-value:trigger'], [{ kind: 'days', days: ['mon', 'fri'], hour: 9, minute: 0, day: 'mon' }, 'unknown-field:trigger.day'], [{ kind: 'every-minutes', minutes: 45 }, 'invalid-value:trigger'], [{ kind: 'every-minutes', minutes: 20 }, 'invalid-value:trigger'], [{ kind: 'every-minutes', minutes: 15, minute: 0 }, 'unknown-field:trigger.minute'],
     [{ kind: 'daily', hour: 24, minute: 0 }, 'invalid-value:trigger'], [{ kind: 'daily', hour: 9, minute: 0, cron: 'x' }, 'unknown-field:trigger.cron'],
     [{ kind: 'new-file', folder: 'inbox' }, 'invalid-value:trigger.folder'], [{ kind: 'new-file', folder: '/a\n/b' }, 'invalid-value:trigger.folder'],
     [{ kind: 'new-file', folder: '/a', role: 'x' }, 'unknown-field:trigger.role'], [{ kind: 'file-updated', path: '/a', folder: '/b' }, 'unknown-field:trigger.folder'],

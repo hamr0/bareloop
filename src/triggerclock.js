@@ -3,6 +3,8 @@
 //
 // A schedule is a typed object, never cron text:
 //   { kind:'daily'|'weekdays', hour, minute } | { kind:'weekly', day:'mon'|..., hour, minute }
+//   | { kind:'days', days:['mon'..'sun' in week order], hour, minute } (two to six days that are not weekdays; ITEM33-BUILD addendum 2026-12-01)
+//   | { kind:'every-minutes', minutes:15|30|60 } (slots at :00 :15 :30 :45 / :00 :30 / :00)
 // Times are LOCAL. One slot per calendar day at most (built with the local Date constructor), so a DST
 // change day can neither lose nor double a slot: a 02:30 that does not exist shifts to 03:30, one that
 // happens twice is the first. Missed slots (panel off or machine asleep) collapse to ONE catch-up.
@@ -14,7 +16,7 @@
 // monthly and wouldAccept have all said yes, so a refused or busy slot stays due and retries.
 import { appendRow, withoutReleased } from './triggerledger.js';
 
-/** @typedef {{kind:'daily'|'weekdays', hour:number, minute:number} | {kind:'weekly', day:string, hour:number, minute:number}} Schedule */
+/** @typedef {{kind:'daily'|'weekdays', hour:number, minute:number} | {kind:'weekly', day:string, hour:number, minute:number} | {kind:'days', days:string[], hour:number, minute:number} | {kind:'every-minutes', minutes:15|30|60}} Schedule */
 /** @typedef {import('./triggerledger.js').LedgerRow} ClockRow */
 /** @typedef {{fire:boolean, catchUp:boolean, missed:number, slot?:number}} Due */
 
@@ -22,6 +24,46 @@ import { appendRow, withoutReleased } from './triggerledger.js';
 export const GRACE_MS = 120_000;
 
 export const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+/** Monday first, the order the ticks row and a stored `days` list read. */
+export const WEEK = [...DAYS.slice(1), DAYS[0]];
+
+/** R5 (ITEM33-BUILD 2026-12-01, amends 2026-11-30e): a slot that arrives while the job's run is still going is SKIPPED (recorded, not retried) for every-minutes only; every other kind stays due until the run ends. @param {{kind: string}} t */
+export const skipsWhenBusy = (t) => t.kind === 'every-minutes';
+
+/**
+ * The ONE owner of "which stored kind do these ticked days make" (ITEM33-BUILD 2026-12-01). All 7 = daily, Monday to Friday exactly = weekdays, exactly one = weekly, any other set = days
+ * (in week order), so a signed daily/weekdays/weekly schedule hashes as it always did. No day, a repeated or unknown day, or a bad time is refused in plain words. Both cards, the sign checks and
+ * `validateSchedule` (a hand-made `days` that maps to another kind) read this and nothing else.
+ * @param {unknown} days the ticked days, any order @param {unknown} hour @param {unknown} minute
+ * @returns {{ok: true, trigger: Schedule} | {ok: false, why: 'none'|'bad'|'time'}} `why` is a code; its plain words are `SCHEDULE_DAYS_SAY` in src/refusalwords.js (this file imports no words, so the words owner and the trigger types never form a loop)
+ */
+export function clockTriggerOfTicks(days, hour, minute) {
+  /** @param {'none'|'bad'|'time'} why */
+  const no = (why) => ({ ok: /** @type {const} */ (false), why });
+  if (!Array.isArray(days) || days.length === 0) return no('none');
+  if (days.some((d) => typeof d !== 'string' || !DAYS.includes(d)) || new Set(days).size !== days.length) return no('bad');
+  if (!Number.isInteger(hour) || /** @type {number} */ (hour) < 0 || /** @type {number} */ (hour) > 23 || !Number.isInteger(minute) || /** @type {number} */ (minute) < 0 || /** @type {number} */ (minute) > 59) return no('time');
+  const h = /** @type {number} */ (hour); const m = /** @type {number} */ (minute);
+  const set = WEEK.filter((d) => days.includes(d));
+  if (set.length === 7) return { ok: true, trigger: { kind: 'daily', hour: h, minute: m } };
+  if (set.length === 5 && !set.includes('sat') && !set.includes('sun')) return { ok: true, trigger: { kind: 'weekdays', hour: h, minute: m } };
+  if (set.length === 1) return { ok: true, trigger: { kind: 'weekly', day: set[0], hour: h, minute: m } };
+  return { ok: true, trigger: { kind: 'days', days: set, hour: h, minute: m } };
+}
+
+/**
+ * The inverse, for display: the days a stored clock trigger ticks (week order), or null when it is not a day kind. Never stored, never signed.
+ * @param {unknown} t @returns {string[]|null}
+ */
+export function ticksOfTrigger(t) {
+  const o = /** @type {any} */ (t);
+  if (!o || typeof o !== 'object') return null;
+  if (o.kind === 'daily') return [...WEEK];
+  if (o.kind === 'weekdays') return WEEK.slice(0, 5);
+  if (o.kind === 'weekly' && typeof o.day === 'string') return [o.day];
+  if (o.kind === 'days' && Array.isArray(o.days)) return [...o.days];
+  return null;
+}
 
 /**
  * The only way a clock schedule enters the system. Refuses anything else, naming the field.
@@ -31,13 +73,26 @@ export const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 export function validateSchedule(s) {
   if (!s || typeof s !== 'object' || Array.isArray(s)) throw new Error('schedule must be an object like { kind, hour, minute }, not text');
   const o = /** @type {Record<string, unknown>} */ (s);
-  const kinds = ['daily', 'weekdays', 'weekly'];
+  const kinds = ['daily', 'weekdays', 'weekly', 'days', 'every-minutes'];
   if (!kinds.includes(/** @type {string} */ (o.kind))) throw new Error(`schedule kind "${o.kind}" is not one of ${kinds.join(', ')}`);
-  const allowed = o.kind === 'weekly' ? ['kind', 'day', 'hour', 'minute'] : ['kind', 'hour', 'minute'];
+  if (o.kind === 'every-minutes') {
+    for (const k of Object.keys(o)) if (k !== 'kind' && k !== 'minutes') throw new Error(`schedule field "${k}" is not allowed on a ${o.kind} schedule`);
+    if (o.minutes !== 15 && o.minutes !== 30 && o.minutes !== 60) throw new Error('schedule minutes must be 15, 30 or 60');
+    return { kind: 'every-minutes', minutes: o.minutes };
+  }
+  const allowed = o.kind === 'weekly' ? ['kind', 'day', 'hour', 'minute'] : o.kind === 'days' ? ['kind', 'days', 'hour', 'minute'] : ['kind', 'hour', 'minute'];
   for (const k of Object.keys(o)) if (!allowed.includes(k)) throw new Error(`schedule field "${k}" is not allowed on a ${o.kind} schedule`);
   const hour = o.hour; const minute = o.minute;
   if (!Number.isInteger(hour) || /** @type {number} */ (hour) < 0 || /** @type {number} */ (hour) > 23) throw new Error('schedule hour must be a whole number 0-23');
   if (!Number.isInteger(minute) || /** @type {number} */ (minute) < 0 || /** @type {number} */ (minute) > 59) throw new Error('schedule minute must be a whole number 0-59');
+  if (o.kind === 'days') {
+    if (!Array.isArray(o.days)) throw new Error(`schedule days must be a list of days from ${DAYS.join(', ')}`);
+    const made = clockTriggerOfTicks(o.days, hour, minute);
+    if (!made.ok) throw new Error(`schedule days are not valid (${made.why})`);
+    if (made.trigger.kind !== 'days') throw new Error(`schedule days ${o.days.join(', ')} is a ${made.trigger.kind} schedule: store it as ${made.trigger.kind}`);
+    if (made.trigger.days.join() !== o.days.join()) throw new Error('schedule days must be listed in week order, Monday first');
+    return made.trigger;
+  }
   if (o.kind === 'weekly') {
     if (typeof o.day !== 'string' || !DAYS.includes(o.day)) throw new Error(`schedule day must be one of ${DAYS.join(', ')}`);
     return { kind: 'weekly', day: o.day, hour: /** @type {number} */ (hour), minute: /** @type {number} */ (minute) };
@@ -54,6 +109,15 @@ export function validateSchedule(s) {
  */
 function slotsBetween(sc, afterMs, untilMs) {
   const out = [];
+  if (sc.kind === 'every-minutes') {
+    // wall-clock slots: :00 :15 :30 :45 (or :00 :30, or :00), in LOCAL time (whole minutes, so a DST hour shift never moves the minute)
+    const step = sc.minutes * 60_000;
+    const d = new Date(afterMs);
+    d.setSeconds(0, 0);
+    d.setMinutes(Math.floor(d.getMinutes() / sc.minutes) * sc.minutes);
+    for (let t = d.getTime(); t <= untilMs; t += step) if (t > afterMs) out.push(t);
+    return out;
+  }
   const s = new Date(afterMs);
   for (let i = 0; ; i++) {
     const d = new Date(s.getFullYear(), s.getMonth(), s.getDate() + i);
@@ -61,7 +125,8 @@ function slotsBetween(sc, afterMs, untilMs) {
     const dow = d.getDay();
     const ok = sc.kind === 'daily'
       || (sc.kind === 'weekdays' && dow >= 1 && dow <= 5)
-      || (sc.kind === 'weekly' && dow === DAYS.indexOf(/** @type {{day:string}} */ (sc).day));
+      || (sc.kind === 'weekly' && dow === DAYS.indexOf(/** @type {{day:string}} */ (sc).day))
+      || (sc.kind === 'days' && sc.days.includes(DAYS[dow]));
     if (!ok) continue;
     const slot = new Date(d.getFullYear(), d.getMonth(), d.getDate(), sc.hour, sc.minute).getTime();
     if (slot > afterMs && slot <= untilMs) out.push(slot);
@@ -110,6 +175,15 @@ export function nextSlot(schedule, afterMs) {
   // a week plus a day always holds a slot of any kind
   const found = slotsBetween(sc, afterMs, afterMs + 9 * 86_400_000)[0];
   return /** @type {number} */ (found);
+}
+
+/**
+ * A stored trigger as the page reads it: a day kind (daily, weekdays, weekly, days) also carries the `days` it ticks, so a signed old schedule opens on the same ticks. Display only, never stored.
+ * @template T @param {T} t @returns {T}
+ */
+export function withTicks(t) {
+  const d = ticksOfTrigger(t);
+  return d ? { ...t, days: d } : t;
 }
 
 /**

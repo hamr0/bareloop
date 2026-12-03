@@ -11,6 +11,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve, dirname } from 'node:path';
 import { tableSha } from 'bareguard';
+import { decodeInputBytes } from './text.js';
 import { parseCsv, sheetTable } from './csv.js';
 import { readSourceManifest, commitFrozenFiles } from './source.js';
 import { sheetRolesOf, sheetRolesOfParams, sheetChecksOf, sheetViewRel, sheetNumberedView, sheetTotalLines, ROW_MATH_OPS } from './sheetclaims.js';
@@ -78,7 +79,7 @@ async function sheetsOfInputs({ into, roles, atRunStart }) {
     let buf;
     try { buf = await readFile(join(tree, row.rel)); } catch (e) { return refuse(refusalWords('sheet-run', 'unreadable', { role, rel: row.rel, message: /** @type {Error} */ (e).message })); }
     if (sha256Of(buf) !== row.sha256) return refuse(refusalWords('input-changed', '', { label: role, rel: row.rel }));
-    const text = buf.toString('utf8');
+    const text = decodeInputBytes(buf);
     const parsed = parseCsv(text);
     const table = sheetTable(parsed);
     const sha = tableSha(table);
@@ -111,7 +112,7 @@ export async function readStageSheets({ workdir, recorded, params }) {
     let buf;
     try { buf = await readFile(join(workdir, row.rel)); } catch (e) { return { ok: false, why: refusalWords('input', 'unreadable-in-run', { role, rel: row.rel, message: /** @type {Error} */ (e).message }) }; }
     if (sha256Of(buf) !== row.sha256) return { ok: false, why: refusalWords('input-changed', '', { label: role, rel: row.rel }) };
-    tables[role] = sheetTable(parseCsv(buf.toString('utf8')));
+    tables[role] = sheetTable(parseCsv(decodeInputBytes(buf)));
     shas[role] = row.tableSha;
   }
   return { ok: true, roles, tables, shas };

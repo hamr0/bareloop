@@ -12,7 +12,7 @@ import { normLabel } from './labelscan.js';
  * @typedef {{op: string, value?: string|number, lo?: string|number, hi?: string|number}} Reading what a `~` rule means as a limit (PRD v1.107 Part 5b): the same shape as a signed fact rule
  * @typedef {{name: string, from?: string, shape: string, words?: string[], currency?: string[], unit?: string[], reading?: Reading, lang?: string, decimal?: string}} MapFact the AI's map, one fact
  * @typedef {{facts: MapFact[], cannot?: {from?: string, why?: string}[]}} PageMap
- * @typedef {{line: number, name: string, shape: string, from: string, words: string[], unit?: string[], currency?: string[], forRule?: number, reading?: Reading, lang?: string, decimal?: string}} KeptFact
+ * @typedef {{line: number, name: string, shape: string, from: string, words: string[], unit?: string[], currency?: string[], forRule?: number, reading?: Reading, lang?: string, decimal?: string, itemLabels?: string[]}} KeptFact
  *   `words` = what the page proves: the labels of a money/number/time fact, or the alternative phrases of a phrase fact (a place is a phrase)
  * @typedef {import('./refusalwords.js').Dropped} Dropped
  */
@@ -178,7 +178,20 @@ const curSet = (lines, c) => new Set(occs(lines, c).map(([l, i]) => AFTER_CUR.ex
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'latest', 'earliest', 'newest', 'oldest', 'last', 'next', 'previous', 'final', 'nth'];
 
 /** the symbols a currency may be (src/facts.js); a code like "EUR" is a word read after the number, so it is a unit */
-const CURRENCY_SYMBOLS = ['$', '€', '£'];
+export const CURRENCY_SYMBOLS = ['$', '€', '£'];
+/** is this currency sign (as written) or unit (as whole words) written in `text`? The ONE test of "the input wrote it" (page money facts and shape money fields) @param {string} text @param {string} form @returns {boolean} */
+export const isWritten = (text, form) => (CURRENCY_SYMBOLS.includes(form) ? countExact(text, form) : countPhrase(text, form)) >= 1;
+/** a label's number is written PLAIN when it has a number after it and every such number has no currency sign right before it and no sign or word (a unit, "US dollars") right after it. @param {string[]} lines @param {string} w @returns {boolean} */
+const plainNumber = (lines, w) => {
+  let n = 0;
+  for (const [l, i] of occs(lines, w)) {
+    const m = new RegExp(`^\\s*([$€£]\\s*)?${NUM}(.*)$`, 'u').exec(l.slice(i + w.length));
+    if (!m) continue;
+    if (m[1] || /^\s*[\p{L}$€£]/u.test(m[m.length - 1])) return false;
+    n += 1;
+  }
+  return n > 0;
+};
 
 /**
  * The page FORMS of a currency sign in `lines`: `glued` = right after a number ("29,99€"), `spaced` = after a number and one space ("29,99 €"),
@@ -222,7 +235,7 @@ function trimMarks(n) {
  * dot and exactly three digits ("1,299", "1.299") is ambiguous and counts as neither. Only one kind seen = that mark; both or neither = undefined.
  * @param {string[]} lines @param {string[]} signs @returns {',' | '.' | undefined}
  */
-function pageDecimal(lines, signs) {
+export function pageDecimal(lines, signs) {
   let comma = false; let dot = false;
   for (const sgn of signs) {
     for (const [l, i] of occs(lines, sgn)) {
@@ -356,7 +369,7 @@ export function applyPageRules(text, mapping, jobLines) {
 
   // ---- found-on-page, then U1 and R1L for the facts that read an amount ----
   const lines = linesOf(text);
-  /** @type {{f: MapFact, kept: string[], cur: string[], uni: string[], first?: string|null, anchorless?: boolean}[]} */
+  /** @type {{f: MapFact, kept: string[], cur: string[], uni: string[], first?: string|null, anchorless?: boolean, items?: string[]}[]} */
   const pending = [];
   for (const f of list) {
     const words = (Array.isArray(f.words) ? f.words : []).map((w) => String(w)).filter((w) => w.trim() !== '');
@@ -393,6 +406,9 @@ export function applyPageRules(text, mapping, jobLines) {
       /** @type {string[]} */ let uni = [];
       /** @type {string[]} */ let cur = [];
       if (f.shape === 'money') {
+        // hamr 2026-12-01: a currency or unit the person's OWN rule writes is never dropped as not-on-page (the run then goes red on a page without it)
+        const tf = ties.get(f);
+        const ruleText = tf?.rule === undefined ? '' : (lineRules(jobLines.find((l) => l.n === tf.line))[tf.rule - 1] ?? '');
         // the forms: units first (the U1-moved words, then the AI's listed units), then currency signs. SORT, never drop for the box: the box is
         // position only. A WORD is a unit. A currency SIGN is filed by how the PAGE writes it next to the number (bareguard 0.27, ruling #68): glued
         // to the number, after it or before it, is a currency; spaced after it is a unit; both boxes when the page writes both. The box the AI
@@ -418,12 +434,12 @@ export function applyPageRules(text, mapping, jobLines) {
         // a WORD listed in both boxes is one form, said once (a record of the double listing is kept, as R1L always said it)
         for (const w of new Set(plainCurrencies.filter((c) => plainUnits.includes(c)))) drop(f, w, 'r1l', w);
         const units = [...new Set([...moved, ...plainUnits, ...plainCurrencies, ...signUni])].filter((u) => {
-          if (CURRENCY_SYMBOLS.includes(u) ? countExact(text, u) >= 1 : countPhrase(text, u) >= 1) return true;
+          if (isWritten(text, u) || isWritten(ruleText, u)) return true;
           drop(f, u, 'not-on-page');
           return false;
         });
         const curs = [...new Set(signCur)].filter((c) => {
-          if (countExact(text, c) >= 1) return true;
+          if (isWritten(text, c) || isWritten(ruleText, c)) return true;
           drop(f, c, 'not-on-page');
           return false;
         });
@@ -474,6 +490,19 @@ export function applyPageRules(text, mapping, jobLines) {
     } else drop(f, undefined, 'bad-shape');
   }
 
+  // ---- per-item labels: a money fact whose listed labels each sit on their OWN result lines ("Basic plan:", "Pro plan:", "Team plan:": two or more, no line holds two, they read different values) names no one label,
+  // it reads the money form on every item's quote. One shared label ("From") or a lone labelled line is not this case and stays as R1 treats it. ----
+  for (const p of pending) {
+    if (p.f.shape !== 'money' || p.kept.length < 2 || new Set(p.kept.map((w) => squash(w).trim().toLowerCase())).size < p.kept.length) continue; // two spellings of one label ("From" / "from") are one label: R1 below judges them
+    const at = p.kept.map((w) => lines.flatMap((l, i) => (l.includes(squash(w).trim()) ? [i] : [])));
+    const own = at.every((a, i) => a.length > 0 && at.every((b, j) => i === j || !a.some((x) => b.includes(x))));
+    if (!own || p.kept.every((w) => sameSet(valueSet(lines, w, 'money'), valueSet(lines, p.kept[0], 'money')))) continue;
+    // the labels stay as the item lines (`items`): every amount the page writes must sit on one of them, else the label-less read would take any price on the page and this reading does not fire
+    const loose = lines.filter((l) => !p.kept.some((w) => l.includes(squash(w).trim())));
+    if (p.cur.some((c) => curSet(loose, c).size > 0) || p.uni.some((u) => unitSet(loose, u).size > 0)) continue;
+    p.items = [...p.kept]; p.kept = []; p.anchorless = true;
+  }
+
   // ---- R1, same-value: the labels after the AI's FIRST listed one are kept only if they read the same set of values as it does ----
   for (const p of pending) {
     if (!VALUE_SHAPES.includes(String(p.f.shape))) continue;
@@ -500,7 +529,9 @@ export function applyPageRules(text, mapping, jobLines) {
   // ---- the kept facts, in the POC's order: places, phrases, then values ----
   /** @type {KeptFact[]} */
   const signed = [];
-  const make = (/** @type {{f: MapFact, kept: string[], cur: string[], uni: string[]}} */ p) => {
+  /** @type {Map<KeptFact, MapFact>} the map fact each kept fact was made from */
+  const madeFrom = new Map();
+  const make = (/** @type {{f: MapFact, kept: string[], cur: string[], uni: string[], items?: string[]}} */ p) => {
     const t = /** @type {{line: number, rule?: number}} */ (ties.get(p.f));
     /** @type {KeptFact} */
     const out = { line: t.line, name: String(p.f.name), shape: p.f.shape === 'place' ? 'phrase' : String(p.f.shape), from: String(p.f.from ?? ''), words: [...p.kept] };
@@ -508,6 +539,7 @@ export function applyPageRules(text, mapping, jobLines) {
       if (p.uni.length) out.unit = [...p.uni];
       if (p.cur.length) out.currency = [...p.cur];
     }
+    if (p.items) out.itemLabels = [...p.items];
     if (p.f.shape === 'date' && p.f.lang !== undefined) out.lang = String(p.f.lang);
     if (isAmountShape(p.f.shape) && p.f.decimal !== undefined) out.decimal = String(p.f.decimal);
     // CODE picks the decimal mark of a money fact from how the page writes the amounts its signs touch, over the AI's word when the page is clear
@@ -519,6 +551,7 @@ export function applyPageRules(text, mapping, jobLines) {
     }
     if (t.rule !== undefined) out.forRule = t.rule;
     if (validReading(out.shape, p.f.reading)) out.reading = /** @type {Reading} */ ({ ...p.f.reading });
+    madeFrom.set(out, p.f);
     return out;
   };
   for (const kind of ['place', 'phrase', 'value']) {
@@ -528,6 +561,8 @@ export function applyPageRules(text, mapping, jobLines) {
       // a fact left with no label is dropped, unless U1 moved every label to a unit/currency form of a money fact (it then reads that form
       // alone); a money fact also needs a currency or a unit the page holds
       const forms = p.cur.length + p.uni.length;
+      // hamr 2026-12-01 (nothing is added): a money fact the page writes no sign or unit for, with a plain number after its label (no sign or word next to it), is a NUMBER fact on that label
+      if (p.f.shape === 'money' && forms === 0 && p.kept.length > 0 && p.kept.some((w) => plainNumber(lines, w))) { const asNumber = { ...p.f, shape: 'number' }; ties.set(asNumber, /** @type {{line: number, rule?: number}} */ (ties.get(p.f))); signed.push(make({ ...p, f: asNumber })); continue; }
       const ok = p.f.shape === 'money' ? forms > 0 && (p.kept.length > 0 || p.anchorless === true) : p.kept.length > 0;
       if (!ok) { drop(p.f, undefined, 'no-label'); continue; }
       signed.push(make(p));
@@ -541,8 +576,8 @@ export function applyPageRules(text, mapping, jobLines) {
     const key = `${k.shape}\u0000${k.words[0] ?? k.unit?.[0] ?? k.currency?.[0] ?? ''}`;
     const first = seen.get(key);
     if (first === undefined) { seen.set(key, k.name); return true; }
-    const f = /** @type {MapFact} */ (all.find((x) => String(x.name) === k.name));
-    drop(f, undefined, 's1', first);
+    // the fact itself (never one found again by NAME: two facts may share a name, and the kept one would be the one dropped); the same name and reading is "listed twice", never "X reads the same as X"
+    drop(/** @type {MapFact} */ (madeFrom.get(k)), undefined, first === k.name ? 's1-twice' : 's1', first);
     return false;
   });
   const order = list.map((f) => String(f.name));

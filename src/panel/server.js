@@ -47,6 +47,7 @@ import { rangeTokens } from '../rangereview.js';
 import { draftingPartFor, sessionDirForRow, readDraftSteps, readDraftLedger, mmss, stepped } from '../draftspend.js';
 import { isAgree } from '../pagemap.js';
 import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduledWords, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS, withResume, panelMoney2 } from '../refusalwords.js';
+import { newCardChoices } from '../schedulechoices.js';
 import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
 } from '../replayio.js';
@@ -4477,7 +4478,7 @@ export function handleRequest(req, res, opts) {
     // the page's own plain sentences: written by the words table, never by the page
     html = html.split('__BARELOOP_PAGE_WORDS__').join(pageWordsJson());
     // the New job card's Schedule row (R7): its words come from the schedule words table, never from the page
-    for (const [token, words] of Object.entries(scheduleCardFill())) html = html.split(token).join(words);
+    for (const [token, words] of Object.entries(scheduleCardFill(newCardChoices()))) html = html.split(token).join(words);
     if (method === 'HEAD') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': Buffer.byteLength(html) });
       res.end();

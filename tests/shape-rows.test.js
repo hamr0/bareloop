@@ -216,7 +216,7 @@ test('REAL flight-nononstop1 raw shape (scope round 2): a rule code marks negati
   const rule = (/** @type {number} */ n) => b.rows.find((r) => r.kind === 'rule' && r.rule === n);
   assert.equal(b.takesShape(/** @type {any} */ (rule(2))), null, 'not a red-eye stays with the person');
   assert.equal(b.takesShape(/** @type {any} */ (rule(3))), null, 'no nonstop must not become nonstop equals false');
-  assert.deepEqual(b.shapeCandidates().map((x) => x.rule).filter((n) => n > 1), [], 'a negating rule is never asked of the shape look');
+  assert.deepEqual(b.shapeCandidates().filter((x) => x.rule > 1).map((x) => [x.rule, /** @type {any} */ (x).relationOnly]), [[2, true], [3, true]], 'a negating rule is asked of the shape look only as relation-only: no field or bound of its own');
 });
 
 // LIVE run mwnbs3np (research-2, 2026-11-19): the look tied "each item has a title" and "status is one of ..." to phrase facts; the job's 4-result count made code refuse both when it BUILT them. Both rules ended Not checked

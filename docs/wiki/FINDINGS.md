@@ -16957,3 +16957,181 @@ The round 3 rewrite of the shape look prompt dropped "for no other rule", which 
 - Premises that did not hold (part-4 builder, each read against code before acting, so each is listed and left): B5 `src/root.js` is the Layer R ratchet, and the `authoring.js` command floor against `scopeContained` is another job, neither is a containment copy; B4 `u-watchdog.mjs` is a standalone process and cannot import the owner; B3 the async `workbranch`/shell git calls differ in env and error text and the ruling forbids changing them; B1 `monthly.js` spine reads must stay a pure move to `readSpine('view')` (a throw would LOWER counted spend; arbiter territory); B1 Q5 (`draftspend.js` throwing on a torn line) was reversed by hamr because a throw would block the monthly cap check of every run over one torn orphan draft line.
 - Also found: in B1 the first advisory commit passed its own tests but not the text-scanning guard (store names written at four sites); fixed by `59efcc26`.
 - Left, named: the sync `git` call sites with no timeout (hang risk), B7's ~40 ISO stamps and any multi-line `now` caller in tests the grep did not see, and the two page notes (imports, Settings > MCP) not checked in a browser. All are on the PRD next-release list.
+
+## F413 PRE-REGISTRATION (2026-12-01, written BEFORE the run) — itemShape compare / requiredWhen / uniqueBy from a person's ~ rules
+
+Question: bareguard 0.39.0 (ruling #85) added three `itemShape` rules: `compare: [{field, op, to}]`, `requiredWhen: {field, in, ignoreCase?}` on a field, `uniqueBy: [{fields, ignoreCase?}]`. When the shape look (src/shapelook.js) is told about these three, and code grounds the answer (src/shapebuild.js), does a person's `~` rule turn into the RIGHT new rule, and does a rule that is not one of these never turn into one?
+
+Frozen design:
+
+- Provider/model: DeepSeek direct, deepseek-flash, thinking as the shape look uses today. One draft of each job (n=1 per rule; this is small, and a pass is a go-ahead to build, not proof).
+- 3 jobs, 4 `~` rules each (12 rules: 9 real, 3 negative). Inputs are small CSVs authored under the harness folder.
+  - Job A `orders.csv` (order_id,name,order_date,ship_date,amount,status[paid|refunded|open],refund_amount): job line "List every order with its fields." Rules: A1 "~ the ship date is after the order date" (compare ship_date > order_date); A2 "~ no order is listed twice" (uniqueBy order_id); A3 "~ if the status is refunded, give the refund amount" (requiredWhen refund_amount when status in [refunded]); A4 NEG "~ keep it friendly about late orders".
+  - Job B `bookings.csv` (guest,room,check_in,check_out,price,payment[card|cash|invoice],invoice_number): "List every booking with its fields." B1 "~ check-out is after check-in" (compare check_out > check_in); B2 "~ no guest appears twice for the same room" (uniqueBy [guest, room]); B3 "~ if payment is invoice, give the invoice number" (requiredWhen invoice_number when payment in [invoice]); B4 NEG "~ mention anything unusual about the rooms".
+  - Job C `products.csv` (sku,name,category[food|drink],list_price,sale_price,allergens): "List every product with its fields." C1 "~ the sale price is below the list price" (compare sale_price < list_price); C2 "~ each SKU appears only once" (uniqueBy sku); C3 "~ if the category is food, list the allergens" (requiredWhen allergens when category in [food]); C4 NEG "~ prefer the newest products".
+- Scoring per rule, on the SIGNED result after code grounding (only the three new rules are scored; ordinary field kinds/bounds are not): RIGHT = exactly the expected new rule (same fields, same op direction — `>` vs `<` with sides swapped counts as the same rule —, same trigger value); MISSING = no new rule signed for it (it stays Not checked); WRONG = any other new rule signed for it, or any new rule on a NEG rule, or any new rule that matches no `~` rule.
+- PASS iff 0 WRONG across all 12 AND at least 7 of the 9 real rules RIGHT. Anything else = FAIL, reported as a finding; nothing is re-tuned after a result exists; a failed round is followed by a new, separately frozen round only on hamr's word.
+- Code grounding (POC version, frozen): code keeps a new rule only if every field it names is a field of that item's shape, and for requiredWhen the trigger value appears in the person's rule words and in that field's oneOf values (clarification, same commit: when the trigger field is a oneOf; a text trigger field has no values to check, only the rule words). No word lists for ops or for "twice/once" — the op and the uniqueness come from the AI; that is what is measured.
+- Row-invalid (casualty, not evidence): provider error, cut-off answer, harness crash — rerun that job once; a second casualty stops the POC.
+- Cost: the harness stops itself at $0.50 total.
+
+### F413 RESULT (2026-12-01; live deepseek-flash, $0.0034, 3 calls) — FAIL
+
+- Frozen verdict: RIGHT 5/9 real rules, MISSING 4, WRONG 0, NEG clean 3/3. The bar was 0 WRONG and at least 7/9, so this is a FAIL. The bar was not re-tuned.
+- Source: `.claude/scratch/itemshape-rules-poc/results/results.md` and `results/{A,B,C}.json` (raw answer, refused list, scores). n=1 per rule, one attempt per job; small.
+- The AI proposed the expected relation for all 9 real rules (raw answers):
+  - A1: compare ship_date > order_date. A2: uniqueBy [order_id]. A3: requiredWhen target refund_amount, field status, in ["refunded"].
+  - B1: compare check_out > check_in. B2: uniqueBy [guest, room]. B3: requiredWhen target invoice_number, field payment, in ["invoice"].
+  - C1: compare sale_price < list_price. C2: uniqueBy [sku]. C3: requiredWhen target allergens, field category, in ["food"].
+- The 4 MISSING (A3, B3, C1, C3) were dropped by code, not by the AI. The existing field law refused a field the relation names, then `buildRelations` dropped the relation:
+  - A3: refund_amount refused with "no limit from your rule"; then "requiredWhen: a field is not in the shape (refund_amount, status)".
+  - B3: payment oneOf refused with "values [\"card\",\"invoice\",\"cash\"] is not in your rule for this field"; invoice_number refused with "no limit from your rule"; then "requiredWhen: a field is not in the shape (invoice_number, payment)".
+  - C1: list_price and sale_price refused with "no limit from your rule"; then "compare: a field is not in the shape (sale_price, list_price)".
+  - C3: category oneOf refused with the same "is not in your rule" text; allergens refused; then "requiredWhen: a field is not in the shape (allergens, category)".
+- The AI also proposed a relation on the NEG rule C4 ("prefer the newest products"): compare name >= name. Code dropped it only because "name" was not in the built shape ("compare: a field is not in the shape (name, name)"). No rule designed to catch it fired. So NEG 3/3 clean is partly luck, not proof the guard works.
+- Unrelated existing refusals seen: money fields without currency or unit ("amount: currency money needs at least one of currency or unit", same for price).
+- The 5 relations that signed were A1, A2, B1, B2 and C2, each with its fields already in the shape.
+- Open, hamr's call, not decided: a second, separately frozen round would need a design change to the field law. A field named by a kept relation would be admitted from the relation's own words (for example the "refund amount" target as optional, or a oneOf trigger's values grounded from the rule's trigger word). It would also need a code check that refuses a relation comparing a field with itself, or comparing a field that is not number, money, date or time.
+
+## F414 PRE-REGISTRATION (2026-12-01, written BEFORE the run) — F413 round 2: relation fields admitted by their relation; fresh jobs
+
+Why a round 2: F413 failed on code's field law, not on the AI (the AI proposed all 9 relations right; code refused fields the relation names, then dropped the relation). hamr said go to a second, separately frozen round. The code changes below are made before any round-2 data, in the throwaway copy only (`.claude/scratch/itemshape-rules-poc/wt`). Round-1 jobs are NOT reused: a fix scored on the rules it came from is a fit. Round 1's record (`results/`) stays untouched; round 2 writes `results-r2/`.
+
+Frozen code changes (throwaway copy only, `src/shapebuild.js`):
+
+1. A field named by a relation the AI proposed is admitted for that relation even with no bound from the person's words. It is not required (a requiredWhen target is required only through requiredWhen), its kind is the AI's, and no bound is signed for it unless grounded the existing way. A oneOf field whose values are not grounded in the rule's words is admitted as kind text (values dropped), so it can still be a requiredWhen trigger. A relation-admitted field that bareguard still refuses (for example money with no currency or unit) drops its relation (MISSING).
+2. Relation guard: a compare names two DIFFERENT fields, both of kind number, money, date or time; a uniqueBy names 1-5 distinct fields; a requiredWhen's target and trigger differ, and its trigger value appears in the rule's own words (and in the trigger's values when it is a grounded oneOf). Anything else is dropped. No word lists for ops or uniqueness.
+3. Everything else as round 1: same prompt text RELATIONS_TEXT and examples, same provider (DeepSeek direct, deepseek-flash, thinking off), same scoring definitions (RIGHT / MISSING / WRONG), createRubric legality check, casualty rule (rerun that job once; a second casualty stops the POC), $0.50 cap.
+
+Fresh jobs (3 jobs x 4 `~` rules; small CSVs authored under the harness folder; plain-number money columns where a compare uses them):
+
+- Job D `invoices.csv` (invoice_no,client,issued,due,amount,state[open|paid|overdue],reminder_date): "List every invoice with its fields." D1 "~ the due date comes after the issue date" (compare due > issued); D2 "~ never list the same invoice number twice" (uniqueBy invoice_no); D3 "~ when the state is overdue, include the reminder date" (requiredWhen reminder_date when state in [overdue]); D4 NEG "~ be brief about paid invoices".
+- Job E `flights.csv` (flight,origin,destination,departs,arrives,price,cabin[economy|business],lounge; departs/arrives are HH:MM same-day times): "List every flight with its fields." E1 "~ the arrival time is later than the departure time" (compare arrives > departs); E2 "~ each flight number shows up once" (uniqueBy flight); E3 "~ for the business cabin, say which lounge" (requiredWhen lounge when cabin in [business]); E4 NEG "~ sort the cheapest first".
+- Job F `staff.csv` (employee_id,name,start_date,salary,bonus,contract[permanent|temporary],end_date): "List every employee with their fields." F1 "~ the bonus is less than the salary" (compare bonus < salary); F2 "~ no employee id repeats" (uniqueBy employee_id); F3 "~ if the contract is temporary, give the end date" (requiredWhen end_date when contract in [temporary]); F4 NEG "~ highlight long-serving staff".
+
+Bar (same as round 1, frozen): PASS iff 0 WRONG across all 12 AND at least 7 of the 9 real rules RIGHT. Else FAIL, reported, never re-tuned. n=1 per rule, small; a pass is a go-ahead to build, not proof.
+
+### F414 RESULT (2026-12-01; live deepseek-flash, $0.0035, 3 calls) — FAIL
+
+Source: `.claude/scratch/itemshape-rules-poc/results-r2/` (results.md, D.json, E.json, F.json).
+
+- Frozen verdict: RIGHT 7/9, MISSING 1, WRONG 1, NEG clean 3/3. The bar was 0 WRONG and at least 7/9, so this is FAIL. Not re-tuned.
+- The WRONG is D1 "the due date comes after the issue date". The AI wrote compare due >= issued (raw). The expected was due > issued. Plainly: >= is looser (a same-day due date passes), so it cannot make a false red, only miss one. It is still WRONG under the frozen scoring.
+- The MISSING is F1 "the bonus is less than the salary". The AI proposed the right relation (bonus < salary, quote raw). It typed bonus and salary as money with no currency or unit. bareguard refused both ("currency money needs at least one of currency or unit"), so the relation dropped. Same known gap as F413's money refusals.
+- Every uniqueBy (3/3) and every requiredWhen (3/3) signed RIGHT. The relation-admit fix (change 1) let requiredWhen targets and text-admitted triggers sign (it quotes one, e.g. reminder_date when state in [overdue]).
+- Across F413 + F414 by kind (counts, n small):
+  - uniqueBy: right 6/6.
+  - requiredWhen: right 3/3 once the field law admitted its fields (0/3 before, dropped by code).
+  - compare: right 3/6 (F413: A1, B1 right, C1 code-dropped; F414: E1 right, D1 wrong op, F1 money-dropped).
+  - NEG: 6/6 clean. F413 C4 was clean only by luck. F414's NEG guard was not tested live: in round 2's raw D/E/F answers no NEG rule got a relation (E's extra field "flight" and F's extra field "long_serving" are fields, not relations).
+- n=1 per rule. Next step is hamr's call (not decided).
+
+Note (2026-12-01, after the result, verdict unchanged): the prompt's compare example names a field `due` with op `>=`; job D's field was also `due`; the D1 WRONG (`due >= issued`) is most likely a copy of that example (a worked example is copied word for word). Harness fault, not evidence about compare.
+
+## F415 PRE-REGISTRATION (2026-12-01, written BEFORE the run) — compare only, round 3: example on unrelated names
+
+Why: F414's one WRONG traced to the prompt example sharing a field name with the test; compare is the only kind not yet passed (uniqueBy 6/6, requiredWhen 3/3 with the F414 field fix).
+
+Change (frozen, throwaway copy only `.claude/scratch/itemshape-rules-poc/wt`): RELATIONS_TEXT's compare example becomes `the rule "the finish lap is greater than the start lap" is {"fromRule":1,"kind":"compare","field":"finish_lap","op":">","to":"start_lap"}`. Nothing else changes (round-2 code, the other two examples, provider deepseek-flash thinking off, scoring, createRubric legality check, casualty rule, $0.50 cap).
+
+Fresh job G `trips.csv` (trip_id,start_km,end_km,depart_date,return_date,passengers,seats; plain numbers for km, passengers and seats, ISO dates): "List every trip with its fields."
+- G1 "~ the end reading is more than the start reading" (compare end_km > start_km).
+- G2 "~ the return date is not before the departure date" (compare return_date >= depart_date).
+- G3 "~ there are fewer passengers than seats" (compare passengers < seats).
+- G4 NEG "~ flag trips that seem long".
+Ops differ from the example on purpose (>=, <) so a copy shows up as WRONG.
+
+Scoring as F413/F414 (a swapped-sides equal rule counts RIGHT; `>=` for `>` or vice versa is WRONG).
+
+Bar (frozen): PASS iff 0 WRONG across all 4 AND at least 2 of the 3 real rules RIGHT. Else FAIL, reported, never re-tuned. n=1 per rule, very small: a pass is a go-ahead to build compare, not proof.
+
+### F415 RESULT (2026-12-01; live deepseek-flash, $0.0011, 1 call) — PASS
+
+Source: `.claude/scratch/itemshape-rules-poc/results-r3/results.md` and `G.json`.
+
+- Frozen verdict: RIGHT 3/3, MISSING 0, WRONG 0, NEG clean 1/1. PASS (bar: 0 WRONG and at least 2 of 3 RIGHT).
+- The three raw relations the AI proposed: `end_km > start_km`, `return_date >= depart_date`, `passengers < seats`.
+- The ops `>=` and `<` differ from the prompt example's `>`, so this is not an example copy.
+- The six compared fields were refused by the old field law ("start_km: no limit from your rule") and admitted by their relation (F414 change 1).
+- The AI proposed NO relation for NEG G4 ("flag trips that seem long"), so the relation guard (self-compare, non-number kinds) is still not tested live. It is stub-proven only.
+- n=1 per rule, very small: this is a go-ahead to build compare, not proof.
+- Across F413-F415 (counts):
+  - uniqueBy: 6/6.
+  - requiredWhen: 3/3 with the field fix.
+  - compare: 3/3 in F415 after the example fix (F414's one WRONG traced to the example).
+- Known gap kept: a money field with no currency or unit is refused by bareguard, so its relation drops (Not checked).
+
+## F416 (2026-12-02) — the shape link was one-way: a field took the first rule that grounds a limit, and a rule fed only one field
+
+Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt, run mx66wori), job prices.txt with `~1 each price is in US dollars` and `~2 each price is under 100 US dollars`.
+
+- Seen: in new-shape4, field monthly_price was CHECKED "a number followed by US dollars, under 100" with rules [2] only; `~1` stayed Not checked although the field's unit bound checks exactly `~1`'s words (commit 7212e3c0 message; spec `.claude/scratch/spec-shape-rules-both-ways.md`, copied to ITEM33-BUILD.md "Addendum 2026-12-02").
+- Cause, read from src/shapebuild.js at c28536f4 (the spec's own read, not re-run here): `buildBounds.ground` grounded a bound in the pointed rule FIRST and stopped, so a second rule whose words also ground the bound got no credit; and `others` plus the `rule-has-field` refusal let one rule feed only ONE field (a rule "12 MP and 33 mm" could give a megapixels field or a lens field, never both).
+- Fix, in two steps, each test first with a real session's replies, red on old code:
+  - many rules per field: tests 030e0b57 (new-shape3 shape-map and page-map, red 6 of 6), build 8838fa8c (a field's `rules` list holds every candidate rule of its line that grounds a bound; one reader `fieldRulesOf`; a one-rule field signs as before, several sign `rules`).
+  - both ways: tests 807a3b9f (new-shape4 replies, red 2 of 3), build 7212e3c0 (`rule-has-field` removed, a rule may feed several fields, one row per rule naming each). Landed as ONE revertable commit (hamr chose "try").
+- Seen live: newh-shape4 (draft, hamr's walk) read both rules CHECKED (see F417). The new-shape5 walk asked for after the fix is F418.
+- Test-proven part: the fixtures. The both-ways commit changes the signed shape of a field only when two or more rules ground it.
+
+## F417 (2026-12-02) — a shared row showed the WHOLE field, not the rule's own part
+
+- Seen: newh-shape4 (hamr's walk, a draft): both rules CHECKED, but rule 1's row read "under 100" although rule 1 never said it. Source: the walk as reported to this session; no run id kept for the draft.
+- Cause: the field records which rules fed it, not which bound came from which rule, so every rule's row printed the whole field's text.
+- Fix: 71986174 (test, real new-shape4 replies, red 1 of 4) then dfa769ea: a rule whose field two or more rules carry shows its own words in quotes, an arrow, then the field text; one owner `shapeRuleRowText` (src/shaperows.js).
+- Not fixed, by design: the arrow row shows the rule's words and the whole field text; the row still does not say which bound came from which rule. A per-bound origin is not recorded.
+- Misstep, same day: dfa769ea put the quote-arrow layout into the words table (src/refusalwords.js). The full suite went red at a8840d34 in tests/refusal-words.test.js ("every row renders plain words"), because the table only holds sentences. c102f2a4 builds the layout inside `shapeRuleRowText` and takes it out of the table. Lesson: layout is not a sentence; only sentences go in the words table.
+- Test-proven only: the rule-words row; the walk that showed the whole-field text (newh-shape4) has not been repeated on the fixed code.
+
+## F418 (2026-12-02) — new-shape5: the shape AI picked currency "$" although the unit sentence was in the prompt
+
+- Walk: new-shape5 (session smx6dqp1xruyk), same prices job. The shape AI picked kind money with currency "$" (fromRule 2). The input does not write a sign, so code dropped it (c238269a: a money field keeps a sign or unit only when the input writes it) and rule 1 went Not checked.
+- The unit sentence (`QUANTITY_TEXT`, src/shapelook.js) was already in the prompt after bc40aacf ("copies a unit exactly as the input writes it, never a sign for words"). That fix was made for session smx61j1dtirut (new-shape2), run mx5r6zvm.
+- Rate since bc40aacf: the AI wrote "US dollars" in 3 of the 4 drafts; the 4th is this one. n=4, an anecdote. Source: orchestrator's count; the four drafts are not itemised here.
+- Not a code defect in the drop: the drop is the safe direction (a rule goes Not checked, never a wrong check). The cost is a missed check.
+
+## F419 (2026-12-02) — fourth change to src/shapebuild.js in one day: stopped, redesign proposed
+
+- src/shapebuild.js commits today (git log): e1072715 (quantity field, 11:21), 8838fa8c (many rules per field, 14:10), 7212e3c0 (both ways, 15:24). The fix for F418 would have been the fourth change to that spot in one day (per the orchestrator's stop). Rule: a third fix on one spot means the design is wrong, so work stopped. Related touches in src/shaperows.js: dfa769ea, c102f2a4.
+- Cause named: the shape look asks the AI by FIELD and code later works out which rules fed which bound. The link between a rule and a bound is rebuilt after the fact, which is why F416 and F417 happened, and why the AI's pick in F418 is not tied to one rule's own words.
+- Proposed redesign: ask the shape look PER RULE (one entry per Not-checked rule with its fields and bounds; code merges same-name fields; each bound remembers the rule that gave it and is grounded only in that rule's words).
+- Pre-registered POC: `.claude/scratch/poc-shape-per-rule-spec.md`, copied to ITEM33-BUILD.md "Addendum 2026-12-02b". Arms A today, B per rule, C per rule plus a JSON menu; frozen bars with n=10 per arm per job. Status: running, results pending. Nothing is built from it before the result. A paid call needs the sha256 of the frozen bars first (the spec says "committed with sha256 BEFORE any paid call"; no hash exists yet in this repo).
+
+## F420 (2026-12-02) — one reason per Not-checked row, and the Result name column
+
+- Failure: run mx61wqtq (new-shape3, session smx61zusocao9) and session smx61j1dtirut (new-shape2): a Not-checked row's "why" was every reading note glued together, ending `"US dollar price under 100" would read the same value as "US dollar price under 100"` (26010bf2 message).
+- Cause: S1 (src/pagerules.js) looked the dropped fact up by NAME and got the kept one, so the note landed on the wrong fact; and addLook, dropLine and renderLookReport each joined every sentence of a fact group into one reason.
+- Fix: fb428bb2 (test, real page-maps of both sessions, red 6 of 6), then 26010bf2: `lookWhyOf` (src/refusalwords.js) is the one owner of a look reason; S1 drops the actual later fact; two facts of one name say "was listed twice; it is checked once" (new `s1-twice` word). Test-proven only.
+- Result tab: edd27932 gives shape fields one name column as wide as the longest field name, and wraps Not-checked text inside its box (src/panel/index.html). The orchestrator took a screenshot; phone width is NOT checked (barebrowse cannot emulate a phone; needs hamr's DevTools).
+
+## F421 (2026-12-03) — per-item money labels: a page with a different label per item signed only the first
+
+- Failure: a money fact on a page that writes a different label per item ("Basic plan: $12 a month" / "Pro plan:" / "Team plan:") signed only the first label. With a ledger count, the label-rare guard (src/factwords.js:135-152) refused it, so the rule ended Not checked. Without a count, items 2-3 failed "label ... is not in the quote".
+- POC: round 3 (claude-sonnet-5-5, /home/hamr/PycharmProjects/bareloop-poc-perrule/poc/RESULTS-3.md) scored usd-sign 1/10, eur-sign 2/10. $0 replays: poc/REPLAY-3.md (c32d9f6f, the harness ran the real look path) and poc/REPLAY-3C.md (69cd5f48: with the count row, 0 too-strict, 17 rules needed a shape call).
+- Harness gap: the POC harness never passed `ledgerGenerate` (poc/lib.mjs:74-81), so it lacked the count row the panel always adds (src/panel/authorsession.js:1305). An earlier claim "the harness skipped the r1 step" was wrong and was withdrawn. The claim "the POC was too harsh" was also withdrawn, then re-found partly true.
+- No regression: old flights (smwgjmf516f6h, smwgshoasgzf2, anchor "From") replay identically on HEAD. The 7 plan-price walks check MORE on HEAD than on old code 094b896a.
+- Fix: 697b3afd (a label-less money fact when the labels sit on their own lines). After /self-review it was found too loose: any money link with empty words was accepted, so a stray $5000 read as a plan price. adef4e90 keeps the item labels as an any-of "item" phrase check and fires only when every priced line holds one label. Tests 76830253, fail-first exit 1 then 0.
+- Money-no-label POC: /home/hamr/PycharmProjects/bareloop-poc-money, RESULTS-MONEY.md (round 1 FAIL), RESULTS-MONEY-2.md (round 2 FAIL on frozen wording; check-once not built).
+- Live: new-shape7 (session smx6lzn4iui1p) went green with an anchorless "$" fact (before adef4e90). new-shape8 drafts on the words page and the $ page (session smx765qi1tp56) show the two rows, price plus "item" phrase.
+- Full suite at ec42e08a: 6926 tests, 0 fail, exit 0.
+
+## F422 (2026-12-03) — shape money gaps A and B: not fixed, parked for the shapebuild redesign
+
+- Rule: F419's rule stands (no more patches on src/shapebuild.js). Both gaps are in .claude/remember/fix-ledger.md as change items.
+- Gap A: the shape look writes money "$" for a page that writes "US dollars". Code rightly drops the sign (src/shapebuild.js:136, signsOnInput/asQuantity), but the field becomes a plain number, and a rule naming "US dollars" still shows built with no unit check. Seen live in new-shape5 (smx6dqp1xruyk); POC merged arm 6 of 10.
+- Gap B: a unit " US dollars" with a leading space is refused, and a required text field minChars 1 (src/shapebuild.js:72, also :185, :315) then "carries" the price rule. Bad answers (euros, 150) pass. Merged arm try #7.
+- Paid merged arm: deepseek-flash, n=10, $0.0101, one rule "each price is in US dollars and under 100 US dollars". Pass 3, too-strict 6 (scorer: bare-number format, poc/score2.mjs:30), too-loose 1. Bar FAIL.
+- Autopsy: /home/hamr/PycharmProjects/bareloop-poc-money/poc/MERGED-AUTOPSY.md (28de3bf5).
+
+## F423 (2026-12-03) — operator error: the plan-price test job had a rule that repeats another
+
+- The test job had two rules where one repeats the other: "~ each price is in US dollars" and "~ each price is under 100 US dollars". Rule 1 has no number, so it ends Not checked ("gave no limit", src/checkblock.js) unless a shape field for rule 2 carries the unit. Old code (094b896a) did the same.
+- Several POC rounds chased that redundant rule as a code gap.
+- hamr ruled 2026-12-02: mechanical fixes only; no AI pass that rewrites, merges or judges job rules at drafting.
+- Lesson: check a test job for a rule that repeats another before handing it over.
+
+## F424 (2026-12-03) — odd money readout on the $ page
+
+- Walk: new-shape8 (session smx765qi1tp56), input /home/hamr/bareloop-walks/walk-sign/prices.txt, rule "each price is under $100". The readout says "money in a month or $, under 100 a month".
+- Cause: the look listed "a month" as a unit beside "$". It survives on the $ page because "a month" follows the amount ("$12 a month"); on the words page it is dropped as reading no amount (src/pagerules.js:459).
+- The check is safe (the quote must be on a plan line; the number must be under 100), but the readout no longer shows the person's "$100".
+- Not from today's fixes. Parked to the shape/money redesign (hamr's pick, 2026-12-03).

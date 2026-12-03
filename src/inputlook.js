@@ -10,7 +10,7 @@
 
 import { scanLabels, labelOnList, renderLabelList, normLabel, LABEL_SHAPES, TAG } from './labelscan.js';
 import { FACT_SHAPES, FACT_OPS } from './facts.js';
-import { dropRows, dropLine } from './refusalwords.js';
+import { dropRows, dropLine, lookWhyOf } from './refusalwords.js';
 
 /** the name of the answer tool - the one place the AI's report enters */
 export const LOOK_REPORT_TOOL = 'report_look';
@@ -149,7 +149,7 @@ export function lookPrompt({ jobLines, labels, lists }) {
 }
 
 /** @typedef {{line: number, name: string, shape: string, source: string, label?: string, labelId?: string, value?: string, phrase?: string, example: string, rule?: any, aiProposal?: boolean, forRule?: number, reading?: import('./pagerules.js').Reading,
- *   words?: string[], labels?: string[], unit?: string[], currency?: string[], lang?: string, decimal?: string}} LookFact  `words` / `labels` / `unit` / `currency`: what the page-word map kept (idea A core) */
+ *   words?: string[], labels?: string[], itemLabels?: string[], unit?: string[], currency?: string[], lang?: string, decimal?: string}} LookFact  `words` / `labels` / `unit` / `currency`: what the page-word map kept (idea A core) */
 /** @typedef {{line: number, rule?: number, words?: string, why: string}} LookNotFound */
 /** @typedef {{facts: LookFact[], prose: {line: number, text?: string}[], notFound: LookNotFound[], dropped?: import('./refusalwords.js').Dropped[]}} LookReport */
 
@@ -178,6 +178,7 @@ export function lookFactOf(k, source) {
   if (k.lang !== undefined) out.lang = k.lang;
   if (k.decimal !== undefined) out.decimal = k.decimal;
   if (k.forRule !== undefined) out.forRule = k.forRule;
+  if (k.itemLabels) out.itemLabels = [...k.itemLabels]; // per-item money (src/pagerules.js): the labels of the item lines
   if (k.reading) out.reading = { ...k.reading };
   return out;
 }
@@ -276,8 +277,8 @@ export function renderLookReport(report) {
   // NO SILENT DROP: a word, fact or rule the page rules removed is said to the drafter too, so it is never written back as a check
   for (const row of dropRows(report.dropped)) {
     add(row.line, row.full
-      ? `NOT CHECKED${row.rule !== undefined ? ` (rule ${row.rule})` : ''}: "${row.fact}" - ${row.sentences.join(' ')}`
-      : `LEFT OUT of "${row.fact}" (the rest is still checked): ${row.sentences.join(' ')}`);
+      ? `NOT CHECKED${row.rule !== undefined ? ` (rule ${row.rule})` : ''}: "${row.fact}" - ${lookWhyOf(row)}`
+      : `LEFT OUT of "${row.fact}" (the rest is still checked): ${lookWhyOf(row)}`);
   }
   for (const p of report.prose) add(p.line, 'WRITTEN TEXT (not looked up; keep its word/section counts)');
   for (const n of report.notFound) add(n.line, `NOT FOUND${n.rule ? ` (rule ${n.rule})` : ''}: ${n.words ? `${JSON.stringify(n.words)} - ` : ''}${n.why}`);

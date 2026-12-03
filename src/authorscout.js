@@ -53,6 +53,7 @@ import { LiteCtx } from 'litectx';
 import { seedListing, GATE_AUDIT_FILE, ARBITER_BOOK_STORES } from './kinds.js';
 import { TOOL_MENU, WRITE_VERBS, STORE_VERBS } from './job.js';
 import { TOOL_BY_VERB, CTX_TOOLS, createCtxTools, toolAction, gatedShellOptions, strategyFor } from './tools.js';
+import { mcpAllowlist } from './stepmcp.js';
 import { redactSecrets, SECRET_PATTERNS } from './validate.js';
 import { extractArtifact, priceOf, scrubRaw, stampRaw, tallyCalls, capStop, callCasualty } from './text.js';
 import { PROVIDER_TIMEOUT_MS } from './clock.js';
@@ -321,6 +322,7 @@ export function classifySurvey(blob, meta) {
 export async function defaultSurveyor({ workdir, granted, auditPath = join(workdir, GATE_AUDIT_FILE), ctx = true }) {
   const gate = new Gate({
     fs: { writeScope: [], readScope: [workdir], deny: [auditPath, ...ARBITER_BOOK_STORES.map((s) => join(workdir, s))] },
+    tools: { allowlist: mcpAllowlist(granted, undefined, undefined, workdir) }, // bareguard #86: closed by default; the scout's own verbs only
     limits: { maxTurns: AUTHOR_SCOUT_ROUNDS + 2 },
     audit: { path: auditPath },
     secrets: { patterns: SECRET_PATTERNS },

@@ -169,7 +169,7 @@ test('start-from?mode=schedule: the card data — current words, no refusal when
   assert.equal(card.scheduleCard.scheduled, true);
   assert.equal(card.scheduleCard.now, 'Every day at 09:00');
   assert.equal(card.scheduleCard.refusal, null);
-  assert.deepEqual(card.scheduleCard.trigger, DAILY);
+  assert.deepEqual(card.scheduleCard.trigger, { ...DAILY, days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] }, 'the card also carries the days a daily ticks (display only)');
   assert.equal('editNote' in card.scheduleCard, false);
   assert.equal(card.scheduleCard.words.cancelSchedule, 'Cancel schedule');
   const plain = (await w.p.get('/api/author/start-from?runid=r1')).body;

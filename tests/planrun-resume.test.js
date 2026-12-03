@@ -20,6 +20,7 @@ import { signCloseScripts } from '../src/close-integrity.js';
 // mkWorker builds (src/planrun.js), to prove the runtime belt with no fixture
 // standing in for bareguard's own fs primitive.
 import { Gate } from 'bareguard';
+import { mcpAllowlist } from '../src/stepmcp.js';
 import { GATE_AUDIT_FILE, ARBITER_BOOK_STORES } from '../src/kinds.js';
 // the check gap's ONE ceiling — the backstop test below derives both arms from it
 // rather than respelling 12000, so a change to the constant moves the test with it
@@ -1973,7 +1974,7 @@ test('F178/F177: the real bareguard Gate denies WRITE/EDIT into .git or a NESTED
       readScope: [wd],
       deny: [auditPath, ...ARBITER_BOOK_STORES.map((s) => join(wd, s))],
     },
-    tools: { denyArgPatterns: { write: [FORBIDDEN_WRITE_SEGMENT_PATTERN], edit: [FORBIDDEN_WRITE_SEGMENT_PATTERN] } },
+    tools: { denyArgPatterns: { write: [FORBIDDEN_WRITE_SEGMENT_PATTERN], edit: [FORBIDDEN_WRITE_SEGMENT_PATTERN] }, allowlist: mcpAllowlist(['read', 'write', 'edit'], undefined, undefined, wd) }, // allowlist: bareguard #86, closed by default
     audit: { path: null }, // fileless — this test asserts the DECISION, not the audit file
   });
 

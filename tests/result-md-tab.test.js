@@ -103,7 +103,7 @@ test('download?view=1: a .md opens inline as text/plain with nosniff; without vi
 
 test('page: the top card draws a Saved row from data.md linking download?view=1; the page types none of the gone/changed words and builds no path', () => {
   const f = PAGE.slice(PAGE.indexOf('function renderResult()'), PAGE.indexOf('function paintResultBody'));
-  assert.ok(f.indexOf('data.md') > f.indexOf('result-head') && f.indexOf('data.md') < f.indexOf('resultLineCard(line'), 'the row is in the top card, before the line cards');
+  assert.ok(f.indexOf('data.md') > f.indexOf('result-head') && f.indexOf('data.md') < f.indexOf('rubricResultHtml('), 'the row is in the top card, before the line cards');
   assert.match(f, /view=1/);
   assert.match(f, /data-testid="result-md/);
   assert.equal(/saved file (is gone|changed)/.test(PAGE), false, 'the page types none of code\'s words');
