@@ -27,7 +27,7 @@
 import { itemPath } from '../repocite.js';
 import { createServer } from 'node:http';
 import {
-  readFileSync, existsSync, readdirSync, lstatSync, realpathSync,
+  readFileSync, existsSync, readdirSync, lstatSync, realpathSync, statSync,
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -957,6 +957,26 @@ export function needsStateFor(f) {
   return { needs: tag, removedMs: null, expired: canResume && tag === null };
 }
 
+/** spine path -> its last replay and parsed records, keyed by the spine's own size and mtime (fwdloop v0.42.0 am9f: answer an unchanged run from the last call) @type {Map<string, {sig: string, summary: any, rawRecords: any[]}>} */
+const spineReads = new Map();
+/**
+ * The replay and the raw records of one spine, read again only when the file changed. Both depend on the spine's bytes and its path alone (`skipAudit`: no sidecar is read, the clock is
+ * never asked), so an unchanged file answers from the last call; everything that depends on the clock, a live process, other files or the removals list (`live`, `died`, `needs`, the
+ * resume plan, the ended line) is still worked out by `summarizeRow` on every call. The stamp is taken BEFORE the read: a file written in between only costs one extra read next call.
+ * Only an ended run (a job-end) is kept, and only the rows of the last call: a live run's file changes anyway, and a row that left the list leaves the cache.
+ * @param {string} spine @returns {{summary: any, rawRecords: any[]}}
+ */
+function readSpineOnce(spine) {
+  const st = statSync(spine);
+  const sig = `${st.size}:${st.mtimeMs}`;
+  const hit = spineReads.get(spine);
+  if (hit && hit.sig === sig) return hit;
+  const summary = replayOne(spine, { skipAudit: true });
+  const rawRecords = readSpine(spine, 'view').records;
+  if (summary.outcome !== null && summary.outcome !== undefined) spineReads.set(spine, { sig, summary, rawRecords });
+  return { summary, rawRecords };
+}
+
 /**
  * One `/api/runs` row, or `{ ...row, fileMissing: true }` when the row's
  * spine no longer exists on disk — never silently listed as if it were
@@ -981,8 +1001,7 @@ function summarizeRow(row, nowMs = Date.now(), removals = undefined, events = []
   let summary;
   let rawRecords;
   try {
-    summary = replayOne(row.spine, { skipAudit: true });
-    rawRecords = readSpine(row.spine, 'view').records;
+    ({ summary, rawRecords } = readSpineOnce(row.spine));
   } catch (e) {
     return {
       runid: row.runid, job: row.job, at: row.at, via: row.via, fileMissing: false, readError: String(/** @type {Error} */ (e).message),
@@ -1166,10 +1185,13 @@ export function listRuns(opts = {}) {
   const nowMs = clockOf(opts);
   const nos = runNumbers(rows);
   const removals = readNeedsRemovals(opts);
-  return rows
+  const listed = rows
     .map((row, index) => ({ row, index })) // index: stable tie-break, see doc above
     .sort((a, b) => newestFirst(a.row, b.row) || (a.index - b.index))
     .map(({ row }) => ({ ...summarizeRow(row, nowMs, removals, events), runNo: nos.get(row.runid) }));
+  const spines = new Set(rows.map((r) => r.spine));
+  for (const k of spineReads.keys()) if (!spines.has(k)) spineReads.delete(k); // a spine that left the list leaves the cache
+  return listed;
 }
 
 /**
