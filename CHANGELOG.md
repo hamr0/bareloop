@@ -9,6 +9,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Fixed
 
+- **The Audit no longer prints "check: unknown" under a scout or plan part (hamr 2026-12-04, F427, run mx7ym8na).** Only step and fix tries send a check from `getRunRounds`; step/fix behaviour is unchanged. Test-proven, not seen live.
+
 - **The Audit drafting table no longer shows raw call names ("looking at your input (ledger-suggest)"); a step's later calls read "<step> · call N" (hamr 2026-12-04, F427, run mx7ym8na).** The words are built once in `readDraftSteps` (`call.text`), the page prints them. Test-proven, not seen live.
 
 - **A suggested check with no words and no name no longer reads `count ""` in the Audit (hamr 2026-12-04, F427, run mx7ym8na).** It now reads "A suggested count check was not built: <reason>"; with words or a name the sentence is unchanged. Test-proven, not seen live.

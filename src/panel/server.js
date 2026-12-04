@@ -3000,7 +3000,8 @@ export function getRunRounds(runid, query = {}, opts = {}) {
     totalRounds,
     offset,
     limit,
-    check: graded ? { outcome: window.outcome, detail: window.detail } : null,
+    // only a step or fix try ran a check; a scout/plan/replan/judge part's whole-part window has none (F427 C: it read "check: unknown")
+    check: graded && (part.kind === 'step' || part.kind === 'fix') ? { outcome: window.outcome, detail: window.detail } : null,
     toolLogSaved,
   };
 }
