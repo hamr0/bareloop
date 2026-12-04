@@ -59,7 +59,7 @@ test('list: typing filters by case-insensitive substring of the job name; matche
 test('list: empty states — no match says so with the query; no green jobs at all says that; a failed load says it could not load', () => {
   const q = { value: 'zz' };
   const list = { innerHTML: '' };
-  const mk = (jobs, failed) => build(['rwMark', 'rwMeta', 'renderReuseList'], { rwQ: q, rwList: list, escapeXml }, `var rwJobs = ${JSON.stringify(jobs)}; var rwFailed = ${failed}; var rwShown = []; var rwHl = 0;`).renderReuseList;
+  const mk = (jobs, failed) => build(['rwMark', 'rwMeta', 'renderReuseList'], { rwQ: q, rwList: list, escapeXml }, `var rwJobs = ${JSON.stringify(jobs)}; var rwFailed = ${failed}; var rwFailText = PW.readJobs; var rwShown = []; var rwHl = 0;`).renderReuseList;
   mk(JOBS, false)();
   assert.match(list.innerHTML, /No green job matches "zz"\./);
   q.value = '<b>';
@@ -70,6 +70,9 @@ test('list: empty states — no match says so with the query; no green jobs at a
   assert.match(list.innerHTML, /No green jobs yet\./);
   mk(null, true)();
   assert.match(list.innerHTML, /Could not read your job list\. Reload the page\./);
+  // F428: a stale-token refusal shows the restarted line there instead
+  build(['rwMark', 'rwMeta', 'renderReuseList'], { rwQ: q, rwList: list, escapeXml }, 'var rwJobs = null; var rwFailed = true; var rwFailText = "The panel was restarted"; var rwShown = []; var rwHl = 0;').renderReuseList();
+  assert.match(list.innerHTML, /The panel was restarted/);
 });
 
 test('pick: a job hands its newest-green runid and the card Model to the EXISTING reuse door (reuseWorkflow -> start-from?runid=&model=) — no second fill path', async () => {

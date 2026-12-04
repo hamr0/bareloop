@@ -73,7 +73,8 @@ test('page wiring: the lock is synced wherever sessionLive changes (refreshStart
 const LINE = 'The panel was restarted — reload this page. A drafting session that was open is gone (nothing more is spent).';
 function stale() {
   let hooked = 0;
-  const src = `var STALE_TOKEN_REFUSAL = ${JSON.stringify('refused — missing or wrong token')}; var STALE_TOKEN_LINE = ${JSON.stringify(LINE)}; var staleTokenHook = function(){ hook(); };
+  const src = `var STALE_TOKEN_REFUSAL = ${JSON.stringify('refused — missing or wrong token')}; var STALE_TOKEN_LINE = ${JSON.stringify(LINE)}; var staleTokenHook = function(){ hook(); }; var STALE_RELOAD_MARK = 'm'; var sessionStorage = { getItem: function(){ return '1'; }, removeItem: function(){} }; var location = { reload: function(){ throw new Error('reload'); } };
+${fnSrc('staleTokenAction')}
 ${fnSrc('staleTokenCheck')}
 return staleTokenCheck;`;
   // eslint-disable-next-line no-new-func
@@ -96,5 +97,7 @@ test('page wiring: both call helpers run every response through staleTokenCheck;
   assert.match(fnSrc('authorPost'), /staleTokenCheck\(j, r\.status\)/);
   assert.match(fnSrc('authorGet'), /staleTokenCheck\(j, r\.status\)/);
   assert.match(PAGE, /staleTokenHook = function\(\)\{\s*actionErrEl\.textContent = STALE_TOKEN_LINE;\s*if\(pollTimer\)\{ clearInterval\(pollTimer\); pollTimer = null; \}/);
-  assert.doesNotMatch(PAGE, /location\.reload/, 'no auto-reload');
+  // F428: the one reload lives only in staleTokenCheck, decided by staleTokenAction (see panel-page.test.js)
+  assert.equal(PAGE.match(/location\.reload/g).length, 1, 'exactly one reload site');
+  assert.match(fnSrc('staleTokenCheck'), /staleTokenAction\(done\) === "reload"/);
 });
