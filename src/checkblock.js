@@ -134,6 +134,15 @@ function placeFacts(name, strips, mk) {
 }
 
 /**
+ * The ONE owner of "look fact -> link" (a `~` rule's tied look fact, or the row a look fact becomes): every field a link or a row reads - name, shape, words, unit, currency, decimal, lang,
+ * source, itemLabels (per-item money, src/pagerules.js). A second hand-built copy once dropped `itemLabels`, and a label-less money link then read nothing (run mx8lt6p8, hamr 2026-12-04).
+ * @param {any} f a look fact (src/inputlook.js `LookFact`) @returns {any}
+ */
+function linkOfLookFact(f) {
+  return { name: f.name, shape: f.shape, words: [...(f.words ?? [])], unit: f.unit, currency: f.currency, decimal: f.decimal, lang: f.lang, source: f.source, itemLabels: f.itemLabels };
+}
+
+/**
  * The Drop/Add choices of rows, tied to the line's words (not its number) and the row's own name, so a Revise keeps them. ONE owner for the block's own record and for a Drop made on a signed card.
  * @param {{n: number, text: string}[]} lines @param {{line: number, key: string, choice: string}[]} picks @returns {{lineWords: string, occurrence: number, tail: string, choice: string}[]}
  */
@@ -400,7 +409,7 @@ export class CheckBlock {
       // a fact the look tied to a COUNTING `~` rule stays a fact of its own: the pick path owns that rule (R10, hamr 2026-11-09), so the rule uses no link
       const tied = Number.isInteger(f.forRule) ? this.ruleRows(f.line).find((r) => r.rule === f.forRule) : undefined;
       const row = tied && !isCountable(tied.text) ? tied : undefined;
-      const carried = { name: f.name, shape: f.shape, words: [...(f.words ?? [])], unit: f.unit, currency: f.currency, decimal: f.decimal, lang: f.lang, source: f.source, itemLabels: f.itemLabels };
+      const carried = linkOfLookFact(f);
       if (row) { (row.links ??= []).push({ ...carried, reading: f.reading }); continue; }
       this.addRow({ key: `L${f.line}.fact.${norm(f.name)}`, line: f.line, kind: 'fact', by: 'agent', from: 'look', ...carried });
     }
@@ -1260,7 +1269,7 @@ export class CheckBlock {
     if (!open.length) return { refusedBecause: refusalWords('check-edit', 'on-list-reading', {}) };
     for (const r of open) {
       r.aiReading = { fact: fact.name, reading: e.reading };
-      if (!r.links?.length) (r.links ??= []).push({ name: fact.name, shape: fact.shape, words: [...(fact.words ?? [])], unit: fact.unit, currency: fact.currency, decimal: fact.decimal, lang: fact.lang, source: fact.source });
+      if (!r.links?.length) (r.links ??= []).push(linkOfLookFact(fact));
     }
     return { accepted: true, landedKey: open[0].key };
   }
