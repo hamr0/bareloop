@@ -489,15 +489,15 @@ theme wiki pages, not here; the PRD keeps only the ruling, one paragraph each, a
       run (F185, open) — still left UNTICKED, hamr decides. **2026-09-16 (hamr's word):** ticked
       — run `mu2p83go` went green end to end, and F185's developer hand-step is closed by
       `scripts/run-u.mjs --spec` (commit 110263a).
-    - [ ] Ruling 5's round-2 open-question path — see item 34's L23/F175 (not duplicated here).
-      — fixed in code (commit 245437c), not yet proven live.
+    - [x] Ruling 5's round-2 open-question path — see item 34's L23/F175 (not duplicated here).
+      — fixed in code (commit 245437c), not yet proven live. — done (sweep 2026-12-04: forceAnsweredQuestions built, 74be51c0, src/authorflow.js:1995; test-proven only, not seen live)
     - [x] Release-order deviation: M3 pieces were built on the fix branch instead of after its
       release, per item 34's own line below. — settled: v0.26.0 shipped.
     - [x] L17 ("authoring provider selectable") is provider-selectable but not DeepSeek-reachable
       from the form — `scripts/run-interview.mjs` never asks for or writes `baseUrl`. — fixed:
       `--base-url` flag (commit e91e37f). **2026-09-15: proven live**, runs `mu2js0c0`,
       `mu2qmept` (FINDINGS).
-    - [ ] `prepareSource` freezes tracked files only — a repo job's toolchain (e.g.
+    - [x] `prepareSource` freezes tracked files only — a repo job's toolchain (e.g.
       `node_modules`) is absent from the prepared tree, undocumented in the interview/hand-off.
       — fixed: `$0` stop names the install command (commit 941cf7d), not yet proven live —
       plus F177 (commit 496bb54) and F178: a signed fence can no longer name `.git` or
@@ -510,11 +510,11 @@ theme wiki pages, not here; the PRD keeps only the ruling, one paragraph each, a
       item 3, tree `source-mu2bglzc`), and signed run `mu2p83go` then recorded only
       `src/checks.js` as changed (F185–F188). Still owed: F178 (`.git`/`node_modules`
       write-fence denial) never exercised live. **2026-09-16:** F178 CLOSED as unreachable-by-
-      construction (docs/logs/FINDINGS.md F178) — never exercised live, and never will be.
+      construction (docs/logs/FINDINGS.md F178) — never exercised live, and never will be. — done (sweep 2026-12-04: live-proven except F178, closed unreachable; commits 941cf7d, 496bb54, 0720a66, 3fda3a0, b884c3e)
     - [x] The real person path (`run-interview` → spawned `run-author` reading the keyboard) has
       never run live — ruling 9's proof is still owed. **2026-09-15: proven live**, run
       `mu2qmept` (F182).
-    - [ ] The plain-folder confirm turn (D5) and soft-green jobs through the confirm turn are
+    - [x] The plain-folder confirm turn (D5) and soft-green jobs through the confirm turn are
       stub-tested only, never run live. **2026-09-16:** both the plain-folder run and the
       soft-green run fired live; both produced defects rather than a pass, so this row stays
       UNTICKED. The soft-green run (`mu4hec9u`, `deepseek-flash`) is F190
@@ -528,9 +528,9 @@ theme wiki pages, not here; the PRD keeps only the ruling, one paragraph each, a
       language to key off). Fixed in code: the confirm turn over a plain folder is now gone
       entirely (D5 amended, see `docs/product/ITEM33-BUILD.md`) — the stop fires immediately at
       $0. F190 also fixed properly this pass, routed through `buildRunnerProviders` rather than
-      the hand-copied conditional. Both fail-first proven in tests, neither re-proven live.
-    - [ ] Soft-green calibration: refused on every live run so far — OPEN, has-doc fix built but not
-      re-proven live, see FINDINGS F192 (hamr rulings B 2026-09-21, A 2026-10-08).
+      the hand-copied conditional. Both fail-first proven in tests, neither re-proven live. — withdrawn (sweep 2026-12-04: plain-folder confirm turn gone (F191); soft-green judge engine removed in CHANGELOG [0.57.0])
+    - [x] Soft-green calibration: refused on every live run so far — OPEN, has-doc fix built but not
+      re-proven live, see FINDINGS F192 (hamr rulings B 2026-09-21, A 2026-10-08). — withdrawn (sweep 2026-12-04: src/calibrate.js deleted, CHANGELOG [0.57.0]; F192 closed in FINDINGS)
     - [x] `bareloop.context.md` does not describe commit 2b45f09's change (`classGuards` +
       write-fence protections, the model's `notChecked` list). — fixed in the v0.26.0 docs follow-up
     - [x] `src/authoring.js` (`TYPES_GENRE_TEMPLATE`) is model-facing prompt text not yet listed
@@ -1115,7 +1115,7 @@ theme wiki pages, not here; the PRD keeps only the ruling, one paragraph each, a
     | L20 | `src/index.js` exported 255 names; the test's marker check credited 86 as documented. Of the other 169, 91 were already described in the doc's prose but lacked a marker, and 78 were mentioned nowhere. | FIX, option A — document the names a user of the package needs; stop exporting the rest, so the public list is what the doc covers. Breaking change for anyone importing a removed name. | `6189eff` — 91 names got markers, 78 dropped from the root export (255 → 177), `tests/index.test.js` now guards both ways (every export documented, every documented name exported). |
     | L21 | 2026-09-13: an untracked/ignored subfolder inside a repo froze as `kind: 'repo'` holding none of Source's own files | FIX — refused as `source-untracked-in-repo` for now (ruling A, 2026-09-13); revisit option B (freeze it as a plain folder on hidden git) once M4 gives plain-folder jobs their own checks | 95c1948 |
     | L22 | First live confirm-turn fire: the model-invented "protection" it showed a person was one the close cannot check | FIX — protections now render from `classGuards`, never the model; the model returns `notChecked` instead | 2b45f09, see F174 |
-    | L23 | Same live fire: a `questions` ambiguity the model raised honestly can be confirmed away on round 1 with no forced resolution, and the signed goal can drop a check both source answers asked for | PARTIAL FIX — the model's own `questions` now reach `accepted.openQuestions` on every accepting path (a related ledger bug fixed too), so the question is no longer silently dropped from the signed record; the confirm menu still lets "Confirm" bypass an unresolved question without forcing it (that half stays open). Fixed in code with tests, not yet proven live. | see F175 |
+    | L23 | Same live fire: a `questions` ambiguity the model raised honestly can be confirmed away on round 1 with no forced resolution, and the signed goal can drop a check both source answers asked for | PARTIAL FIX — the model's own `questions` now reach `accepted.openQuestions` on every accepting path (a related ledger bug fixed too), so the question is no longer silently dropped from the signed record; the confirm menu still lets "Confirm" bypass an unresolved question without forcing it (that half stays open). Fixed in code with tests, not yet proven live. (sweep 2026-12-04: forceAnsweredQuestions built, 74be51c0, test-proven only) | see F175 |
     | L24 | Same live fire: the revise ladder can keep a later revision that is structurally worse (a broken parser field) than the sound one it replaced | FIX — falls back to the newest measured-sound iteration (a real red/green verdict, never an instrument-stop) when the last one is unsound; `stop` unchanged; the swap is named in a new `fellBack` return field and shown at the readout. Fixed in code with tests, not yet proven live. | see F176 |
     | L25 | Exported bundles will be run on the same or a different repo: the resume / refusal wording for a bundle (`RAISE maxWallMs … that is a spec edit` and the preview's `RAISE the number(s) … first`, `src/userrun.js`) and what can change on an exported job | BACKLOG — designed when bundles are run that way; no code change now | |
     | L26 | Thinking per phase. TODAY (2026-10-16): the "Thinking on" tick covers the drafter and the judge only (off unless ticked); the run's scout, planner, steps and fixes send no thinking field, so deepseek-flash thinks on all of them. POC: all-off run mvao31e3 ended plan-red (two invalid plans); split run mvaoagnq (planner thinks, scout/steps/fixes off) went green at about half the cost and time of the thinking-on greens. A pre-registered 16-run SPLIT vs ON contrast (`docs/logs/2026-10-16-run-thinking-split-contrast-prereg.md`) decides the split; it also records strikes, fix rounds, replans and first-try vs retry output tokens (report only). | BACKLOG — "thinking on for retries" (first try off, a strike or fix retry on; code decides, never the model; the signed cap never moves): test only if the contrast shows split runs retry or fail more. RULED 2026-10-16: if the split is built, the "Thinking on" tick stays as an override escape hatch that turns thinking on for every part of the run. Both tested 2026-10-16 (F230 SPLIT, F231 RETRY): frozen rule said NO BUILD both times; thinking stays as today. Medium code jobs 2026-10-16 (F232): RETRY met the frozen faster-or-cheaper rule on both jobs → RECOMMENDED as the default for code jobs only (RULED 2026-10-16, option A; see v1.105 item 1) (tick = think everywhere); build waits for hamr's go after the release. | — |
@@ -1449,7 +1449,7 @@ hamr amends the "rates are the customer's responsibility / no passthrough" rulin
   - PROPOSED, not ruled: the bench moves out of the shipped package to `scripts/` (to be confirmed in part (3)'s interview).
   - UI Export is MISSING today (panel Import is read-only; export is CLI-only) and is built in part (3). It mirrors the Reuse workflow card (the same four open boxes).
   - A bundle names its model; the CLI finds the key through the Settings rows; a missing row stops at $0 in plain words.
-- [ ] Open: the Export UI shape (interview before spec). [ ] Open: the bench move.
+- [x] Open: the Export UI shape (interview before spec). — withdrawn (sweep 2026-12-04: closed by ruling, PRD line 2052, no Export in the UI). [x] Open: the bench move. — done (sweep 2026-12-04: PRD line 2055, replay and bench live in scripts/)
 - Rulings: memory (stay public; work order; CLI runs exported jobs).
 
 ### Rubric job shape ruled (v1.94 — 2026-10-12)
@@ -2300,11 +2300,11 @@ hamr's goal, verbatim: "humans add rules they think matter, ai try to comply and
 
 ### Rubric checks on the one list; try-3 question replaces (v1.136 — 2026-11-14)
 
-- [ ] Rubric checks all on the one list; try-3 question replaces — spec signed 2026-11-14, ITEM33-BUILD addendum (c); not built.
+- [x] Rubric checks all on the one list; try-3 question replaces — spec signed 2026-11-14, ITEM33-BUILD addendum (c); not built. — done (sweep 2026-12-04: shipped v0.58.0, CHANGELOG:474-479; test-proven)
 
 ### Repo jobs on the one list (v1.137 — 2026-11-15)
 
-- [ ] Repo jobs on the one list under hamr's law (a rule shows as kept only when code proves it, else Not checked) — spec signed 2026-11-15, `docs/product/ITEM33-BUILD.md` Addendum 2026-11-15 (d); built on feat/one-list-rubric, not live-proven.
+- [x] Repo jobs on the one list under hamr's law (a rule shows as kept only when code proves it, else Not checked) — spec signed 2026-11-15, `docs/product/ITEM33-BUILD.md` Addendum 2026-11-15 (d); built on feat/one-list-rubric, not live-proven. — done (sweep 2026-12-04: shipped v0.58.0, CHANGELOG:485, 650fa4d2/a7570b01/024a3f0c; test-proven)
 
 
 ### Up to 2 MCP servers per job (v1.138 — 2026-11-17)
@@ -2314,14 +2314,14 @@ hamr's goal, verbatim: "humans add rules they think matter, ai try to comply and
 
 ### F201 + sheet jobs, fast menu dropped (v1.139 — 2026-11-17)
 
-- [ ] F201 look prompt copied from fwd v0.35.0; the `named` substring guard is withdrawn (hamr 2026-11-16: no code word lists) — `docs/product/ITEM33-BUILD.md` Addendum 2026-11-17.
-- [ ] Sheet (CSV) jobs copied from fwd v0.35.0 minus hitl: report output only (value / rows / days / bands); file-written claims (a tie with fwd's tool, F341); claim names never equal a box type; a row-numbered view of the sheet; code does the math (sums and counts from the rows the worker names); corrected am7 words. POC B done (F338, F339); POC D passed (F343) — same addendum.
+- [x] F201 look prompt copied from fwd v0.35.0; the `named` substring guard is withdrawn (hamr 2026-11-16: no code word lists) — `docs/product/ITEM33-BUILD.md` Addendum 2026-11-17. — done (sweep 2026-12-04: CHANGELOG [0.60.0], src/pagemap.js; live run mwi76vh8)
+- [x] Sheet (CSV) jobs copied from fwd v0.35.0 minus hitl: report output only (value / rows / days / bands); file-written claims (a tie with fwd's tool, F341); claim names never equal a box type; a row-numbered view of the sheet; code does the math (sums and counts from the rows the worker names); corrected am7 words. POC B done (F338, F339); POC D passed (F343) — same addendum. — done (sweep 2026-12-04: shipped v0.60.0, src/sheet*.js; F338/F339/F343)
 - Backlog (not built, unproven): sheet as output (a new worksheet beside the person's own).
 - fwd takes code-does-math and the am7 words from bareloop's release later (not urgent).
 - [x] Launcher fast menu dropped (hamr 2026-11-17, F340).
 - [x] S5 surfaces (card, Job tab, Result) and the $0 sheet re-check script built (2026-11-18); owed: the re-check on a live run, phone width, hamr's click-through; the `stagewords.js` question text is dropped — `docs/product/ITEM33-BUILD.md` Addendum 2026-11-17, S5.
 - [x] Plain `.md` result beside each delivered step file, and its Saved link on the Result tab (fwd M15 + am2) built (2026-11-18); owed: a live run, phone width, hamr's click-through — `docs/product/ITEM33-BUILD.md` Addendum 2026-11-18 (c).
-- [ ] POC C (drafts per job, base rate for `sheetChecks`) — same addendum.
+- [x] POC C (drafts per job, base rate for `sheetChecks`) — same addendum. — done (sweep 2026-12-04: FINDINGS F353, PASS leaning n=5 underpowered)
 - fwd F194 ("first suggestion on a rule wins" can keep a weaker check) is open; reported, not fixed here — same addendum, known risks.
 
 ### Sheet as a list of jobs, parked (v1.140 — 2026-11-17)
@@ -2337,16 +2337,16 @@ Approved by hamr 2026-11-17 ("go, poc first"). Branch `chore/fix-ledger`. Replac
 **The rule (withdrawn, kept as record).** Only lines starting with `~` are captured and checked. A line without `~` says what to do and is never checked. No AI rewrite, no guessing the person's intent from step prose.
 
 **What the person sees**
-- [ ] Job box hint, one line under the box, always shown: "Only lines starting with ~ are checked. Other lines say what to do."
-- [ ] Card, for a step with no `~` rule, one Not checked line: "Line 2: no ~ rule here. What the text says, you judge it at Accept."
-- [ ] Suggested box: look unchanged ("not in your job, not checked unless you add it"). Add writes a real `~` line into the job text directly under its step, so the job box shows it; Drop removes that line again; Revise keeps it (from then on it is the person's own text). A refused Add changes nothing and says why in plain words.
+- [x] Job box hint, one line under the box, always shown: "Only lines starting with ~ are checked. Other lines say what to do." — withdrawn (sweep 2026-12-04: R2 built then undone, ruled 2026-11-18, PRD line 2335)
+- [x] Card, for a step with no `~` rule, one Not checked line: "Line 2: no ~ rule here. What the text says, you judge it at Accept." — withdrawn (sweep 2026-12-04: same ruling, PRD line 2335)
+- [x] Suggested box: look unchanged ("not in your job, not checked unless you add it"). Add writes a real `~` line into the job text directly under its step, so the job box shows it; Drop removes that line again; Revise keeps it (from then on it is the person's own text). A refused Add changes nothing and says why in plain words. — withdrawn (sweep 2026-12-04: R4 dropped, never built, PRD line 2335)
 
 **What is checked**
-- [ ] `[you]` rows: only from `~` rules.
-- [ ] `[agent]` (`!`) rows: stay exactly as they worked before the two S4 patches, same flow, no change (hamr 2026-11-17 later: the earlier "only under a `~` rule" line is withdrawn; the only change is removing the forced rewrite attempt).
-- [ ] `[default]` code checks stay (file exists, saved sheet copy, write fence).
-- [ ] Step prose with no `~`: one Not checked line, judged at Accept.
-- [ ] One owner: the job lines. Card, job box, signed lines and Job tab all read that one text.
+- [x] `[you]` rows: only from `~` rules. — withdrawn (sweep 2026-12-04: same ruling, PRD line 2335)
+- [x] `[agent]` (`!`) rows: stay exactly as they worked before the two S4 patches, same flow, no change (hamr 2026-11-17 later: the earlier "only under a `~` rule" line is withdrawn; the only change is removing the forced rewrite attempt). — withdrawn (sweep 2026-12-04: same ruling, PRD line 2335; behaviour true today)
+- [x] `[default]` code checks stay (file exists, saved sheet copy, write fence). — withdrawn (sweep 2026-12-04: same ruling, PRD line 2335; behaviour true today)
+- [x] Step prose with no `~`: one Not checked line, judged at Accept. — withdrawn (sweep 2026-12-04: same ruling, PRD line 2335)
+- [x] One owner: the job lines. Card, job box, signed lines and Job tab all read that one text. — withdrawn (sweep 2026-12-04: same ruling, PRD line 2335; owner exists today)
 
 **What is NOT done**
 - AI job rewrite: parked (F349, 4 rounds, no stable pass).
@@ -2356,11 +2356,11 @@ Approved by hamr 2026-11-17 ("go, poc first"). Branch `chore/fix-ledger`. Replac
 
 **Build order** (each piece names its call site and a fail-first test; full gate per piece)
 - Order: R0 → R1 → R2 → R3 → R4 → S5 → POC C → branch-review → release (hamr 2026-11-17: R0 before S5 because R1-R4 change what S5 screens show).
-- [ ] R0 POC, $0, no AI: dry-run the R1 revert in a throwaway worktree, list every code path that builds a check from step prose, show who owns the job lines. Pre-registered bars; result to hamr before R1 if any bar fails.
-- [ ] R1 Revert 3463d6bb and 6e303060 (S1 stays).
-- [ ] R2 Job box hint, and remove prompt wording that says step prose is checked.
-- [ ] R3 Pinning tests only, no code change: a `~` rule gets a code check, `!` rows and `$` defaults stay as before.
-- [ ] R4 Add on a Suggested row writes a `~` line; Drop removes it; the write reaches the signed spec jobLines and resolved-spec (F351 drift points).
+- [x] R0 POC, $0, no AI: dry-run the R1 revert in a throwaway worktree, list every code path that builds a check from step prose, show who owns the job lines. Pre-registered bars; result to hamr before R1 if any bar fails. — done (sweep 2026-12-04: FINDINGS F351, commit d050c010)
+- [x] R1 Revert 3463d6bb and 6e303060 (S1 stays). — done (sweep 2026-12-04: commit 3fff80fc, v0.60.0; test-proven)
+- [x] R2 Job box hint, and remove prompt wording that says step prose is checked. — withdrawn (sweep 2026-12-04: built then undone by 6025e266, PRD line 2335, F352)
+- [x] R3 Pinning tests only, no code change: a `~` rule gets a code check, `!` rows and `$` defaults stay as before. — done (sweep 2026-12-04: tests/pin-tilde-flow.test.js, 4 pass)
+- [x] R4 Add on a Suggested row writes a `~` line; Drop removes it; the write reaches the signed spec jobLines and resolved-spec (F351 drift points). — withdrawn (sweep 2026-12-04: dropped, never built, PRD line 2335, F352)
 - [x] R0 done (F351): reverts clean; bar 1 failed only on a worktree artefact; R1 next.
 
 Files, tests and the live proof: `docs/product/ITEM33-BUILD.md` Addendum 2026-11-17 (b).
@@ -2370,7 +2370,7 @@ Files, tests and the live proof: `docs/product/ITEM33-BUILD.md` Addendum 2026-11
 
 Ruled by hamr 2026-11-18.
 
-- [ ] New use case: SHAPE CHECK for fixed-field report answers. Example: a research tracker where each item has a title (text, not empty), a status (one of: in progress / closed / finished) and a summary (text, at most 200 characters). It passes when the whole answer fits the shape; the words may vary. It checks shape only, never wording or truth.
+- [x] New use case: SHAPE CHECK for fixed-field report answers. Example: a research tracker where each item has a title (text, not empty), a status (one of: in progress / closed / finished) and a summary (text, at most 200 characters). It passes when the whole answer fits the shape; the words may vary. It checks shape only, never wording or truth. — done (sweep 2026-12-04: shape jobs, CHANGELOG 0.61.0, src/shapebuild.js; seen live in walks research-5, new-shape3/4/11/12)
 - Truth stays with cite: a field may also be marked cited (its value quoted from a real input line). Shape and truth are separate checks, never mixed. The person still judges truth at Accept (e.g. whether "finished" is really finished).
 - Same flow as every rubric job, nothing new: the person writes `~` rules, the drafting AI proposes `!` rows, code (never the AI) builds the schema, the person signs it, bareguard checks every run. The AI checks stay as they are.
 - Bareguard owns the check (asked of the bareguard session 2026-11-18): items with min/max count; fields required/optional; kinds text min/max chars, number min/max, one-of list, plus existing money/time/date; optional cited per field; later, a field required only if another field has a value (ticket actions). Reds name item + field, e.g. `#2:summary:too-long`. bareloop tests against bareguard's release.
@@ -2397,19 +2397,19 @@ Ruled by hamr 2026-11-18.
 
 Ruled by hamr 2026-11-19. Detail in `docs/product/ITEM33-BUILD.md` (addendum "shape jobs (itemShape)", through "Scope round 2 PASS and the gains rulings"); evidence F357-F365 in `docs/wiki/FINDINGS.md`.
 
-- [ ] Shape jobs (itemShape): `~` rules get today's truth check first; only a rule that would end Not checked takes a shape field. Strongest wins, no ask (the "rules or shape could both fit" ask is removed). F359, F360.
+- [x] Shape jobs (itemShape): `~` rules get today's truth check first; only a rule that would end Not checked takes a shape field. Strongest wins, no ask (the "rules or shape could both fit" ask is removed). F359, F360. — done (sweep 2026-12-04: v0.61.0, src/checkblock.js:281, src/authorjob.js:790; seen live in new-shape walks)
 - [x] Every shape row carries a `[shape]` tag (form only, not truth) and a Drop, the person's own `~` rows included; a dropped rule goes Not checked, and the card's "Add back" button undoes it (Revise keeps a Drop) (2ff04218, live walk research-5). (shipped v0.61.0, 2ff04218)
-- [ ] Boolean kind for yes/no fields (bareguard 0.37.0, `equals` true/false). F358.
-- [ ] The cite default always stays on a shape line; facts and shape ride one `results` answer (cited + closed itemShape). F361.
-- [ ] The shape look runs only when a rule is left Not checked, so page jobs stay byte-identical to today.
-- [ ] A shape field covers a `~` rule only with at least one real bound grounded in it (required + minChars 1 for "has a title"-style rules stays). F360.
-- [ ] Negating rules ("no nonstop") never take a shape; negations stay with the human. F360.
-- [ ] Scope rounds 3-5: the shape look prompt names the limit a field needs; round 5 PASS, UNDERPOWERED. Detail in `docs/product/ITEM33-BUILD.md` ("Scope rounds 3-5"). F366-F368.
-- [ ] Shape on D (repo) report jobs: same flow, lift the repo block, D-shaped look text; POC first; next after feat/shape-jobs. Pointer: ITEM33-BUILD Addendum 2026-11-19 (shape on D).
+- [x] Boolean kind for yes/no fields (bareguard 0.37.0, `equals` true/false). F358. — done (sweep 2026-12-04: src/shapemenu.js:13, src/shapelook.js:91; F358 POC PASS n=5 underpowered; test-proven only, not seen live)
+- [x] The cite default always stays on a shape line; facts and shape ride one `results` answer (cited + closed itemShape). F361. — done (sweep 2026-12-04: CHANGELOG:387, tests/shape-combined.test.js, F361; test-proven, not seen live as a combined line)
+- [x] The shape look runs only when a rule is left Not checked, so page jobs stay byte-identical to today. — done (sweep 2026-12-04: src/authorjob.js:790-793, src/shapelook.js:3)
+- [x] A shape field covers a `~` rule only with at least one real bound grounded in it (required + minChars 1 for "has a title"-style rules stays). F360. — done (sweep 2026-12-04: hasRealBound src/shapebuild.js:42, F360)
+- [x] Negating rules ("no nonstop") never take a shape; negations stay with the human. F360. — done (sweep 2026-12-04: src/checkblock.js:269; since bareguard 0.39 a kept relation may carry one, CHANGELOG:64)
+- [x] Scope rounds 3-5: the shape look prompt names the limit a field needs; round 5 PASS, UNDERPOWERED. Detail in `docs/product/ITEM33-BUILD.md` ("Scope rounds 3-5"). F366-F368. — done (sweep 2026-12-04: src/shapelook.js:83/91, CHANGELOG:391, F366-F368; round 5 stays underpowered)
+- [x] Shape on D (repo) report jobs: same flow, lift the repo block, D-shaped look text; POC first; next after feat/shape-jobs. Pointer: ITEM33-BUILD Addendum 2026-11-19 (shape on D). — done (sweep 2026-12-04: shipped as Review the code, v0.62.0 75847f0e; the repo change road blocks shape on purpose, src/checkblock.js:265; F377 PASS n=5 underpowered)
 - [x] Review the code (D repo jobs) + review by git range/branch: SIGNED 2026-11-20, being built on chore/barebrowse-031. POC round 3 PASS (n=5, underpowered). Pointer: ITEM33-BUILD "Addendum 2026-11-20: Review the code"; F376-F378. (shipped v0.62.0, 75847f0e; range/branch part of the same addendum)
 - [x] Review by git range or branch (hamr 2026-11-20, "important"): now Part 2 of the signed addendum above, same branch, POC first. (shipped v0.62.0, 75847f0e)
 - [x] Number-then-marker prices ("€216 total", "1.299,00 €") are already read (F251); POC 1 ran, premise stale, nothing to build. Why block A of the scope harness left those rules Not checked is unexplained, under investigation. F365.
-- [ ] Next on this branch: fwd v0.36.0's report-heading rule (`### The answer` only when code checked the line's own text), copied from fwd's released tag.
+- [x] Next on this branch: fwd v0.36.0's report-heading rule (`### The answer` only when code checked the line's own text), copied from fwd's released tag. — done (sweep 2026-12-04: commit 521e2ed4, v0.61.0, src/resultmd.js:143)
 - Status: rulings given, being built.
 - [x] Bold item rows on the Result fold are normal weight (a9b62515, live walk). (shipped v0.61.0, a9b62515)
 
@@ -2441,12 +2441,12 @@ Hamr's rule: anything not confirmed, walked, or still open goes first into the n
 - [x] Resume reuse line seen live 2026-11-24 (run mwue75ih leg 2); a later leg after edits correctly ran fresh (leg 3). F382, F394.
 - [x] Stop during a step check: seen live 2026-11-23, leg 1 ended stopped and Resume was offered (F388, F393).
 - [x] Sign & run early-click fix proven live (run mww606do, review-walk, 2026-11-25). F390.
-- [ ] Already-green delivery (findings + report) on a resumed leg is test-proven only, not seen live. F398. — moved to Next release (2026-11-25).
-- [ ] Phone-width checks of the new asks ("Did you mean", `~` refusal) need hamr's DevTools. F385, F387. — moved to Next release (2026-11-25).
+- [ ] Already-green delivery (findings + report) on a resumed leg is test-proven only, not seen live. F398. — moved to Next release (2026-11-25). (same as line 2470)
+- [ ] Phone-width checks of the new asks ("Did you mean", `~` refusal) need hamr's DevTools. F385, F387. — moved to Next release (2026-11-25). (same as line 2472)
 - [x] Drafter `allowPrefixes` vs the card's "unchecked" mismatch. F389. — moved to Next release (2026-11-25).
-- [ ] Rubric report: cumulative page dumps, no answer section. F391. — moved to Next release (2026-11-25).
-- [ ] Fix-ledger items from the 2026-11-23 self-review: range two-dot diff, resume reuses a saved red, refguess on common-word branch names with "No" not remembered. — moved to Next release (2026-11-25).
-- [ ] Copy from fwd's v0.37.0 tag (hamr picked "A", 2026-11-23: all five), from the tag only:
+- [x] Rubric report: cumulative page dumps, no answer section. F391. — moved to Next release (2026-11-25). — withdrawn (sweep 2026-12-04: F391 closed by hamr ruling A 2026-11-26, FINDINGS F391)
+- [ ] Fix-ledger items from the 2026-11-23 self-review: range two-dot diff, resume reuses a saved red, refguess on common-word branch names with "No" not remembered. — moved to Next release (2026-11-25). (range two-dot: withdrawn, hamr A 2026-11-27, ITEM33-BUILD Addendum 2026-11-27d; resume reuses a saved red: dropped 2026-12-04, it is the design)
+- [x] Copy from fwd's v0.37.0 tag (hamr picked "A", 2026-11-23: all five), from the tag only: — done (sweep 2026-12-04: copied per item, v0.63.0 a152c03b, 16dc2d8e, 5c4de0ff, bd53004a; F251 not copied by ruling; PRD line 2492)
   - am11, a list line counts its items: fwd 872e01f3 (P1 count = itemShape minItems/maxItems), 2295cd22 (P2 per-row run results), cc8fce50 (P3 green itemShape preflight); tests bd563c72, 4a5c81b8, cae23ba7. — copied (P1, P2; P3 does not apply: no canrun preflight here). Commit a152c03b.
   - Phrase alternatives, the airline case (`src/inputlook.js:173`). — copied. Commits 16dc2d8e, 5c4de0ff, bd53004a.
   - F251: the check block is the one decider; a line with no `~` holds no signable check; Add refused with the no-guardrail words. fwd 12e15916, test 25e7c30b. — NOT copied. hamr 2026-11-24: one `~` per job is the minimum, not per step; a step with no `~` keeps its `!` and `$` checks. fwd's F251 differs; hamr's word relayed to fwd so both repos match.
@@ -2455,7 +2455,7 @@ Hamr's rule: anything not confirmed, walked, or still open goes first into the n
   - Later, from fwd's NEXT tag only (unreleased now): am12 (count-row words), am14 (draft refusal in red under the Draft button, shorter job-box hint). am13 we already have.
 - [x] Drafting timer and Run tab NOW row — signed by hamr 2026-11-24 (shapes agreed in chat). Spec: ITEM33-BUILD.md "Addendum 2026-11-24" Part B. Built (b3b6ca3b..d526e755), walked live 2026-11-24.
 - [x] A check timeout (esp. a resumed leg's start check) ends close-red and removes Resume; make it resumable like provider-red, and check why the start check limit is 15 min vs the 30 min check limit (F393). RULED by hamr 2026-11-23: fix next branch. Built 2026-11-24: aae86b26 (check-timeout is resumable), 88f60280 (one 30-minute limit, drafter writes no timeoutMs); spec ITEM33-BUILD.md "Addendum 2026-11-24b". Both closed: one owner for all five check sites (7e864a6d), resume reads the plan from the last leg that had one (37d56ff3).
-- [ ] One run state file (F395, F396; folds F394) — signed by hamr 2026-11-24, POC first. Spec: ITEM33-BUILD.md "Addendum 2026-11-24" Part A. — moved to Next release (2026-11-25). (Part A pieces 2, 3, 4, 7, 12 shipped v0.63.0, 2bc4f5bf; left open: whether every Part A piece landed is unchecked, see the "pieces still open" line)
+- [x] One run state file (F395, F396; folds F394) — signed by hamr 2026-11-24, POC first. Spec: ITEM33-BUILD.md "Addendum 2026-11-24" Part A. — moved to Next release (2026-11-25). (Part A pieces 2, 3, 4, 7, 12 shipped v0.63.0, 2bc4f5bf; left open: whether every Part A piece landed is unchecked, see the "pieces still open" line) — done (sweep 2026-12-04: src/carrystore.js:23, v0.63.0 9660f542/2bc4f5bf; test-proven, resume walked live; same as line 2494)
 
 ### Next release (hamr 2026-11-25): start clean, then copy to and from fwd after both release
 
@@ -2463,7 +2463,7 @@ Hamr: "all next come next release ... we need to start clean; also a lot of borr
 
 hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here rides this branch; next: H2, then the zero-cycle test, then housekeeping, then the open items above in order.
 
-- [ ] FIRST: one place per run for its readings and one for its output, for all D and R jobs (F399, F396, F395). POC first; the design extends the signed one run state file (ITEM33-BUILD.md "Addendum 2026-11-24" Part A). Covers check results of every kind (rules/truth, shape items incl. red runs, file checks, $ defaults), findings, and delivered output; every view reads it. (shipped v0.64.0, 477fca54; left open: 1 checklist box, hamr's walk)
+- [x] FIRST: one place per run for its readings and one for its output, for all D and R jobs (F399, F396, F395). POC first; the design extends the signed one run state file (ITEM33-BUILD.md "Addendum 2026-11-24" Part A). Covers check results of every kind (rules/truth, shape items incl. red runs, file checks, $ defaults), findings, and delivered output; every view reads it. (shipped v0.64.0, 477fca54; left open: 1 checklist box, hamr's walk) — done (sweep 2026-12-04: v0.64.0 477fca54, src/runread.js, src/legs.js; walks passed, PRD line 2563)
   - state 2026-11-26: build done. 79 of 80 checklist boxes ticked; the 1 left is hamr's walk (whether a Result tab shows at all). The sheet arm is UNDERPOWERED. The shape grid look and the Audit head wording need hamr's walk. Parity PASS on 97 runs.
 - [x] Reuse reader (src/reuse.js readTry) reads the wrong leg on already-green resumes (mwvwcxvy, mwue75ih, mvtatlxw). Left out of 6e9678b3 (hamr B: near reuse grading). F399. (fixed v0.64.0, f880a35c; test-proven, not seen live)
   - state 2026-11-26: fixed by F399 (bugs 4, 5), test-proven, not seen live.
@@ -2476,14 +2476,14 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   - state 2026-11-26: ruled A, building (ITEM33-BUILD Addendum 2026-11-26d).
   - state 2026-11-26: built today, 350e24ca and a8962c69; a live draft (session smwxlttvfz78h) showed the guard equal to Destination docs/, and the `~` rule kept by the fence.
   - state 2026-11-27: ticked by hamr (A): test-proven, seen in one live draft (smwxlttvfz78h), no paid run yet.
-- [ ] F391 rubric report: cumulative page dumps, no answer section.
+- [x] F391 rubric report: cumulative page dumps, no answer section. — withdrawn (sweep 2026-12-04: F391 closed by hamr ruling A 2026-11-26, FINDINGS F391)
   - state 2026-11-26: open, not started.
   - state 2026-11-26: closed by hamr's ruling A — works as ruled (ITEM33-BUILD Addendum 2026-10-21 item 2, ruling 3a: a line with no kept money fact has no result lines, so its phrase facts pass through); root cause: an [agent] phrase 'Status' was the table header; the facts were sent to fwd; nothing built.
 - [x] Audit tab: a step the person STOPPED reads "failed" (walk 2026-11-25, run mwue75ih, step 2; spine seq 105 stop-requested, seq 107 escalation category "stopped", seq 109 step-end "escalated"). The word comes from partStatusFor (src/panel/status.js:99), which turns "escalated" into failed; only money/time caps are mapped (cappedLastStep, src/panel/server.js:3412). Fix in one owner: a step whose own escalation is category "stopped" reads stopped. Older than this branch (same on main).
   - state 2026-11-26: built (test- and replay-proven; hamr's click-through pending): a step ending `escalated` on its own `stopped` escalation reads stopped, and its re-run in the next leg reads continued (ITEM33-BUILD Addendum 2026-11-26f, F405).
   - state 2026-11-26: follow-up built (page test-proven; hamr's click-through pending): the stopped step's result sign is the stopped ■, not ✗ (Addendum 2026-11-26h round 2, F405). Open: a capped step's glyph is still ✗ against its ■ word; an empty first leg (mwue75ih leg 1 ran a scout round) waits for hamr's choice, P1 FAIL.
   - state 2026-11-26: built today, F405 0f012ca3 and Fix 1 4293cecb, replay- and test-proven; hamr saw "stopped" on mwue75ih live 2026-11-26; the glyph split is in the result-sign item below.
-- [ ] Audit tab: a leg that only re-ran the final check shows no row, so the parts list ends on the "resumed" line (walk 2026-11-25, run mwue75ih leg 3: seq 143 close-precheck satisfied, seq 145 job-end already-green). The parts builder (src/replay.js) has no part kind for a final close on its own; a plain green run's final close has no row either (it shows only in the checks box). Decide the row's look before building. Older than this branch (same on main).
+- [x] Audit tab: a leg that only re-ran the final check shows no row, so the parts list ends on the "resumed" line (walk 2026-11-25, run mwue75ih leg 3: seq 143 close-precheck satisfied, seq 145 job-end already-green). The parts builder (src/replay.js) has no part kind for a final close on its own; a plain green run's final close has no row either (it shows only in the checks box). Decide the row's look before building. Older than this branch (same on main). — done (sweep 2026-12-04: ab683e53, 92a0425f, badce69a, src/panel/server.js:444; seen live on mwue75ih)
   - state 2026-11-26: built, option B (replay- and test-proven; hamr's click-through and phone width pending).
   - state 2026-11-26: open, not started.
   - state 2026-11-26: built today, F406 ab683e53 plus 92a0425f; hamr saw the line on mwue75ih live 2026-11-26.
@@ -2491,13 +2491,13 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   - state 2026-11-26: open, not started.
 - [x] fwd exchange after both release: copy fwd's fixes from its tag (incl. am12, am14); tell fwd in one message our tag, files and signed text. Message sent to fwd 2026-11-25; fwd's reply: nothing open in am12-am15a; the copy is the v0.38.0 swap entry below.
   - state 2026-11-26: done. Sent, and copied am14b as the refusal boxes.
-- [ ] One run state file pieces still open (F395, F396).
+- [x] One run state file pieces still open (F395, F396). — done (sweep 2026-12-04: src/carrystore.js:23, v0.63.0 2bc4f5bf; walked live)
   - state 2026-11-26: unclear, check at /refactor. F399 built one place per run for readings and output (it names F396, F395 in its title), but no doc here says whether it covers every piece of the signed Part A.
-- [ ] F399 one place per run: hamr picked option 1 (readers over the spine, simple > clever) 2026-11-25; POC pre-registered in ITEM33-BUILD Addendum 2026-11-25b. Whole next-release list rides this branch (hamr: "we take it all in").
+- [x] F399 one place per run: hamr picked option 1 (readers over the spine, simple > clever) 2026-11-25; POC pre-registered in ITEM33-BUILD Addendum 2026-11-25b. Whole next-release list rides this branch (hamr: "we take it all in"). — done (sweep 2026-12-04: same build as line 2466; v0.65.0 59f6c8db)
   - round 2 PASS by hamr's ruling 2026-11-25; build spec + parity checklist: ITEM33-BUILD Addendum 2026-11-25d
   - build state 2026-11-26: 79 of 80 boxes ticked, parity PASS on 97 runs; ITEM33-BUILD Addendum 2026-11-25d
   - import-cycle cleanup plan (batches B, D, C, A, E, Bundle, F) and frozen bars: ITEM33-BUILD Addendum 2026-11-26; F403
-- [ ] A part that started but never finished shows no row: a scout the person stopped (run mwue75ih leg 1: scout-start seq 24, one scout worker-round seq 27, stop-requested 28, escalation stopped 29, job-end stopped 31) and a leg whose provider failed before any part (mwuxqx4f leg 5). hamr ruled A (2026-11-26): the parts builder (src/replay.js) shows the cut-off part as its own row, e.g. `[■] stopped  scout · 1 call · $0.0004 · you stopped it`. POC first: a $0 replay over the 97-run corpus where the only allowed change is new rows for parts that started and never ended. The first try (ITEM33-BUILD Addendum 2026-11-26h, a 'starting checks only' line) FAILED its POC because its premise was wrong: the orchestrator had claimed leg 1 ran only the starting checks, and that claim was withdrawn (leg 1 held a scout round).
+- [x] A part that started but never finished shows no row: a scout the person stopped (run mwue75ih leg 1: scout-start seq 24, one scout worker-round seq 27, stop-requested 28, escalation stopped 29, job-end stopped 31) and a leg whose provider failed before any part (mwuxqx4f leg 5). hamr ruled A (2026-11-26): the parts builder (src/replay.js) shows the cut-off part as its own row, e.g. `[■] stopped  scout · 1 call · $0.0004 · you stopped it`. POC first: a $0 replay over the 97-run corpus where the only allowed change is new rows for parts that started and never ended. The first try (ITEM33-BUILD Addendum 2026-11-26h, a 'starting checks only' line) FAILED its POC because its premise was wrong: the orchestrator had claimed leg 1 ran only the starting checks, and that claim was withdrawn (leg 1 held a scout round). — done (sweep 2026-12-04: 00d991bf F407, src/replay.js:1449; POC PASS on 97 runs; click-through and phone width pending per F407)
   - state 2026-11-26: ruled, not started; FIRST next session.
   - correction 2026-11-26: the "shows no row" premise above was wrong: the cut-off scout round / fix attempt is already inside a later leg's row (dated by its last attempt), so the earlier leg reads empty. hamr ruled "1": split a cross-leg part into one row per leg (ITEM33-BUILD Addendum 2026-11-26i).
 - [x] Result-sign (glyph) owner (F408, Addendum 2026-11-26j; click-through pending): sign and word of every part and try come from `partStatusFor`/`attemptStatusFor` in `getRunDetail`; the page derives none. Was: split owner, partResultGlyph (src/panel/index.html) reads the server's status only for a stopped single-attempt part (4293cecb). A capped part's word is capped while its glyph is ✗, and a stopped try inside a multi-attempt part shows ✗. One owner for the glyph is the fix (one-owner rule: no more per-case patches).
@@ -2539,7 +2539,7 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
   Seen live 2026-11-25 (hamr): name, Destination and no-~ refusals paint under their box. A no-box refusal under Draft is test-proven only, not seen live: every no-box start refusal is blocked by the card first (e.g. picking mcp auto-selects the first MCP). hamr: leave it.
 - [x] S3 Job box hint: one step per line, a `~` line is its rule. — shipped v0.64.0
 - [x] S4 count-row words pinned by a test (no wording change). — shipped v0.64.0
-- [ ] Phone width of the red lines: hamr's DevTools.
+- [x] Phone width of the red lines: hamr's DevTools. — done (hamr's walk 2026-11-27, PRD line 2563: New job red lines, phone width, pass)
 - Not copied: fwd's F259 fix, fwd 23777c8b, no-`~` step checks (F400).
 - /self-review, hamr's click-through of Result/Audit/Run on a resumed and a plain run, and push: not done yet.
 
@@ -2578,7 +2578,7 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 - [x] fwd M20 am9g (F283, fwd e7f15ffb): a `~` rule like "under $150" on a page in another currency goes Not checked, then rules-first handed it to the AI's shape field money "$" max 150, so an honest "€42" answer went red; fwd's fix: the other-currency verdict carries `final: true`, matchRule returns early, shapeCandidates skips it (3 lines in src/checkblock.js). Copy from fwd's next release tag only. — copied on fix/money-shape (fa3f9608, c4ffa240).
 - [x] fwd M20 am9h (F238, signed by fwd 2026-11-27; fwd e51f7141, 9b07e519): one writer for the Not checked list — the check block alone writes what is shown and saved; the page look's own lines go only to the drafter prompt; a look `!` fact row reads `line N: "<name>" — <look sentence>`; word notes go once under "How the page was read". Replaces bareloop's shownNotChecked filter (src/authorflow.js). Copy from fwd's next release tag only, with am9g. — not copied (hamr 2026-12-03): our authorflow shownNotChecked filter already hides the duplicate; see ITEM33-BUILD Addendum 2026-12-03b.
 - [ ] Fix ledger (.claude/remember/fix-ledger.md): NEGATING_RE silent Not checked, sheet number rules disagree (sheetfind vs sheetclaims), two Count bullets indistinguishable (resultmd). The two safety items were built pre-beta (ITEM33-BUILD Addendum 2026-11-27d); range two-dot stays as documented (hamr A).
-- [ ] Learnings box: run mwue75ih shows "1 hint" with blank lines while the record holds the hint text (649 chars); check the fold draws it. Not looked at in the page yet.
+- [x] Learnings box: run mwue75ih shows "1 hint" with blank lines while the record holds the hint text (649 chars); check the fold draws it. Not looked at in the page yet. — done (sweep 2026-12-04: stale premise; archived spine replays to 1 hint with rows, tests/panel-learnings-audit.test.js 11 pass; not seen in a browser)
 - Left as is (hamr 2026-11-27): a check-only first pass labelled "fix · 0 calls" (its fold says the opening close ran before any model call).
 - [x] New job card Schedule row: built with the one schedule list (see "One schedule list" in the Next-release list above).
 - [ ] Schedule "When a new email / chat message arrives" (hamr idea 2026-12-01): needs a watcher per source (likely MCP, like tickets), its own spec and POC; not on the menu until built.
@@ -2595,7 +2595,7 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
   - state 2026-12-02: built, 26010bf2; test-proven only, not seen live.
 - [x] Result tab: shape fields share one name column; Not-checked text wraps inside its box. F420.
   - state 2026-12-02: built, edd27932; screenshot by the orchestrator; phone width unchecked.
-- [ ] OPEN: ask the shape look PER RULE instead of per field (F419). POC running, results pending; nothing is built from it before the result. Spec: ITEM33-BUILD.md "Addendum 2026-12-02b".
+- [x] OPEN: ask the shape look PER RULE instead of per field (F419). POC running, results pending; nothing is built from it before the result. Spec: ITEM33-BUILD.md "Addendum 2026-12-02b". — withdrawn (sweep 2026-12-04: POC ran, F421/F422 merged arm bar FAIL, parked for the shapebuild redesign, nothing built)
 - [x] Inputs read by one decoder, valid UTF-8 else Windows-1252 (`decodeInputBytes`, src/text.js; fwdloop v0.41.0 M21 am3). Test-proven only, not seen live.
 - [x] bareguard `^0.41.0` and bare-agent `^0.62.0`: closed Gate defaults (every Gate lists its verbs, `mcpAllowlist`), `itemShape` relations (compare, requiredWhen, uniqueBy) and number `quantity` wired into the shape look. Relations seen live (run mx56cs04); quantity test-proven.
 - [x] A money field or fact carries a sign or unit only when the input writes it; a fact rule's per-fact legality is decided in `match()` (one owner, `truthRefused` deleted). Test-proven, walked on live drafts.
