@@ -2519,14 +2519,16 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   - [x] Runs list: an unchanged ended spine answered from the last call (src/panel/server.js `readSpineOnce`; byte-identical on a copy of the real list). Seen live 2026-12-03, hamr: "looks fine" (F429).
 - Known limits, look into later (hamr 2026-12-03; not scheduled, POC first if picked up):
   - [ ] Gap A: a "US dollars" rule on a page the shape look reads as "$" builds a plain number; the unit half is not checked while the row reads built (F422; retry-note design in PREREG-MONEY-3 M3b, not run).
-  - [ ] Lost period: the look lists "a month" / "per year" / "/hr" as a unit (14/15) but a shape field keeps it only 2/15; a yearly price passed as monthly 3/3 on a mixed page (F425 unit probe, n=3 per page).
+  - [x] Lost period: fixed by the job's own unit words winning (ownPhraseOf) and one owner for the look-fact link; seen live on the shape and fact roads (F425, F431).
   - [ ] H5: a required text field still carries a `~` rule that writes no number (e.g. "each price is in US dollars"); not seen live (F425).
   - Left as is: the "money in a month or $" readback (F424) is odd wording only; the check is correct.
 - Fix order for this branch (hamr 2026-12-03; reproduce or POC first, one at a time):
-  1. [ ] Lost period (the known limit above, F425): FIRST; reproduce first.
-  2. [ ] The worker hides the item that breaks a rule and the card does not say "every item is listed" is not checked (F426).
+  1. [x] Lost period (the known limit above, F425, F431): fixed, seen live (69140dba, 74a2eb10, 0c06d0da).
+  2. [x] Hidden item (F426): not a bug, left as is (F426 update 2026-12-04).
   3. [ ] Three odd Audit words: empty count name, `(ledger-suggest)`, `check: unknown` (F427).
   4. [ ] Keys/providers load slow, red message, Draft button late (F428); reproduce first, get the exact red words.
+  5. [x] "List N" means at least 1, no maximum; code reads the count from the job line (73eff9ba, 5016ec26; F430). Seen live.
+  6. [x] One owner for "look fact to link" (`linkOfLookFact`), so the reading-edit link keeps per-item labels (74a2eb10; F431). Seen live.
 
 Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" is correct for an old job. 9 = 6 job checks + 2 guards + the write fence (held counts as passed); the 8 Not checked rows are the drafter's own notes (closeDecl.notes) from a 2026-10-29 spec made before check lists (src/panel/jobplan.js:134). Old runs are not repaired for new rules.
 

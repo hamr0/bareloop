@@ -17151,6 +17151,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - The count check was dropped at drafting ("a result count needs a fact to count; this line has none"). The card's NOT CHECKED box says only "whether each one is true", so nothing tells the person that "every plan is listed" is not checked.
 - It should have been red, or at least visible. The same job with "under 100" (run mx7y0yos, new-shape9) listed all three and went green.
 - Not fixed; fix order is in the PRD (hamr 2026-12-03).
+- **Update 2026-12-04: NOT a bug.** In run mx7ya82x the PLANNER's worker order said "ignore prices of 50 or more", so the worker filtered to the plans that meet the rule (Basic, Pro). That matches hamr's goal: list whatever is there that meets the rule, at least one, and the person decides at the gate. Two $0 POCs on poc/hidden-item (/home/hamr/PycharmProjects/bareloop-poc-money): HIDDEN-1 (count input lines with the price form as a red) FAIL, 6 of 9 hazards counted Total/from/save lines (prereg f1fcaeb0, results 55f73def); HIDDEN-2 (the same count as a warning on real saved inputs) NOISE, 32 of 35 fired cases false, mostly fixed-count "List 3" jobs on pages of many items (prereg 772f2b9e, results acccfcf3). hamr: left as is.
 
 ## F427 (2026-12-03) — three odd words in the panel's Audit and drafting part
 
@@ -17173,3 +17174,22 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - am9g seen live: shape-money1 run mx7ym8na, "under $50" on a euro page stayed Not checked with the other-currency reason; no shape field took it.
 - Audit action words and the "File" header seen live; phone width not yet checked.
 - Runs-list speed (hamr): "looks fine".
+- Update 2026-12-04, walks: walk 6 (monthly-shape run mx7ywas1: a `~` rule writing "a month" kept it on the shape road), walk 7 / new-shape10, new-shape11 (run mx8rl2ds) and new-shape12 (run mx8tuma0) passed, see F431 and F432. The two harmless "[agent] fact ... No word on this page reads ... safely" Not-checked rows: hamr "leave them".
+
+## F430 (2026-12-04) — "List N" count: the AI picked it, now code reads it as at least 1
+
+- Before: the AI picked the count on the check list (older runs "at least 3", recent runs "exactly 3" on fact lines; none on shape-only lines, where it was dropped as "needs a fact to count", run mx7ya82x, see F426).
+- hamr ruled: "List 3" = at least 1, no maximum; "exactly / at least / at most / under N" keep their own reading.
+- POC poc/list-n: LISTN-1 FAIL (two Accepted runs with 4 and 5 results would turn red under "1 to N"; "one entry each" misread; prereg 0b1f77e7, results a7997200). hamr then picked "at least 1, no max". LISTN-2 PASS (no archived run changes; number words only before a plural; prereg feca4585, results f9f33e24).
+- Built 73eff9ba (one owner `jobLineCount`, src/checkpick.js). Test pins updated 5016ec26 (the first builder missed card-tags and card-split-page).
+- Seen live 2026-12-04: "at least 1 result" green with two plans, shape road (run mx8rl2ds) and fact road (run mx8tuma0).
+
+## F431 (2026-12-04) — lost period plus one label: the worker listed only Basic and passed
+
+- Seen live: run mx8lt6p8 (new-shape10). The AI look gave the labels Basic plan and Pro plan and the unit "a month". Code dropped "a month" (reads-no-amount: the number sits before "US dollars"), then "Pro plan:" (R1 same-value), so the signing anchor was "Basic plan:" only; the worker listed only Basic and passed (at least 1). This is the lost period of F425 in a live run.
+- hamr's rule: keep using units and sentences that are part of the job. The person's own rule phrase ("US dollars a month") is one form when the page writes it.
+- POC poc/unit-words: round 1 FAIL on bar 1 (a second hand-built link copy at checkblock editReading dropped `itemLabels`; prereg f766105e, results 7ec8c610). hamr: two copies are a one-owner fix, not a patch. Round 2 FAIL on bar 2 only (a replay without the drafter's reading edit signs nothing; prereg bc95085d, results 0d8ef083).
+- Live draft on the POC copy (new-shape11, session smx8rj41se3xv, run mx8rl2ds): shape road, "US dollars a month", green with Basic and Pro.
+- Built 69140dba (`ownPhraseOf`), 74a2eb10 (`linkOfLookFact` one owner plus guard test), 0c06d0da (a shape line's count row `L1.$count` shown on the card; one key owner `shapeCountRowKey`).
+- Seen live on the branch: new-shape12 run mx8tuma0, fact road: "money in US dollars a month", per-item "Basic plan"/"Pro plan", "at least 1 result", green with Basic 12 and Pro 29, yearly skipped.
+- Seen once, not chased: on the pre-draft card of new-shape12 the shape row read "a number, under 100" without the unit; the signed plan used the fact check.
