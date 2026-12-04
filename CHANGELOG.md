@@ -9,7 +9,7 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Fixed
 
-- **After a panel restart the open page reloads itself once, and if it is still stale it says "The panel was restarted" instead of "could not check the key" (hamr 2026-12-04, F428, walk new-price run mx98yzth).** One owner (`staleTokenCheck`, src/panel/index.html) decides reload-once (mark in sessionStorage, cleared by the first successful call, so no loop) or ask; every generic read failure (key line, spend, providers, MCP, jobs, models) shows the restarted line through `staleLineOr`. Test-proven, not seen live.
+- **After a panel restart the open page reloads itself once, and if it is still stale it says "The panel was restarted" instead of "could not check the key" (hamr 2026-12-04, F428, walk new-price run mx98yzth).** One owner (`staleTokenCheck`, src/panel/index.html) decides reload-once (mark in sessionStorage, cleared by the first successful call, so no loop) or ask; every generic read failure (key line, spend, providers, MCP, jobs, models) shows the restarted line through `staleLineOr`. Seen live 2026-12-04.
 
 - **The Audit no longer prints "check: unknown" under a scout or plan part (hamr 2026-12-04, F427, run mx7ym8na).** Only step and fix tries send a check from `getRunRounds`; step/fix behaviour is unchanged. Seen live (run mx98yzth).
 

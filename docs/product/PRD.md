@@ -2445,7 +2445,7 @@ Hamr's rule: anything not confirmed, walked, or still open goes first into the n
 - [ ] Phone-width checks of the new asks ("Did you mean", `~` refusal) need hamr's DevTools. F385, F387. — moved to Next release (2026-11-25). (same as line 2472)
 - [x] Drafter `allowPrefixes` vs the card's "unchecked" mismatch. F389. — moved to Next release (2026-11-25).
 - [x] Rubric report: cumulative page dumps, no answer section. F391. — moved to Next release (2026-11-25). — withdrawn (sweep 2026-12-04: F391 closed by hamr ruling A 2026-11-26, FINDINGS F391)
-- [ ] Fix-ledger items from the 2026-11-23 self-review: range two-dot diff, resume reuses a saved red, refguess on common-word branch names with "No" not remembered. — moved to Next release (2026-11-25). (range two-dot: withdrawn, hamr A 2026-11-27, ITEM33-BUILD Addendum 2026-11-27d; resume reuses a saved red: dropped 2026-12-04, it is the design)
+- [x] Fix-ledger items from the 2026-11-23 self-review: range two-dot diff, resume reuses a saved red, refguess on common-word branch names with "No" not remembered. — moved to Next release (2026-11-25). (range two-dot: withdrawn, hamr A 2026-11-27, ITEM33-BUILD Addendum 2026-11-27d; resume reuses a saved red: dropped 2026-12-04, it is the design) (refguess "No" not remembered: dropped 2026-12-04, hamr: a No changes nothing in the job, so being asked again after Revise is fine; seen live in panel session smx9dywwl3ltz)
 - [x] Copy from fwd's v0.37.0 tag (hamr picked "A", 2026-11-23: all five), from the tag only: — done (sweep 2026-12-04: copied per item, v0.63.0 a152c03b, 16dc2d8e, 5c4de0ff, bd53004a; F251 not copied by ruling; PRD line 2492)
   - am11, a list line counts its items: fwd 872e01f3 (P1 count = itemShape minItems/maxItems), 2295cd22 (P2 per-row run results), cc8fce50 (P3 green itemShape preflight); tests bd563c72, 4a5c81b8, cae23ba7. — copied (P1, P2; P3 does not apply: no canrun preflight here). Commit a152c03b.
   - Phrase alternatives, the airline case (`src/inputlook.js:173`). — copied. Commits 16dc2d8e, 5c4de0ff, bd53004a.
@@ -2487,7 +2487,7 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   - state 2026-11-26: built, option B (replay- and test-proven; hamr's click-through and phone width pending).
   - state 2026-11-26: open, not started.
   - state 2026-11-26: built today, F406 ab683e53 plus 92a0425f; hamr saw the line on mwue75ih live 2026-11-26.
-- [ ] Fix ledger (.claude/remember/fix-ledger.md), incl. resume reuses a saved red, refguess common-word branch (hamr A: next release).
+- [ ] Fix ledger (.claude/remember/fix-ledger.md), incl. resume reuses a saved red, refguess common-word branch (hamr A: next release). (refguess item dropped 2026-12-04, see line 2448)
   - state 2026-11-26: open, not started.
 - [x] fwd exchange after both release: copy fwd's fixes from its tag (incl. am12, am14); tell fwd in one message our tag, files and signed text. Message sent to fwd 2026-11-25; fwd's reply: nothing open in am12-am15a; the copy is the v0.38.0 swap entry below.
   - state 2026-11-26: done. Sent, and copied am14b as the refusal boxes.
@@ -2526,7 +2526,7 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   1. [x] Lost period (the known limit above, F425, F431): fixed, seen live (69140dba, 74a2eb10, 0c06d0da).
   2. [x] Hidden item (F426): not a bug, left as is (F426 update 2026-12-04).
   3. [x] Three odd Audit words (F427): fixed (cc141a6f, e7b55d6f, c52665d9); (b) and (c) seen live in run mx98yzth, (a) test-proven only.
-  4. [ ] Keys/providers load slow, red message, Draft button late (F428); reproduce first, get the exact red words. Seen once on a loaded machine (`could not check the key`, gone after refresh); hamr will report if it comes back.
+  4. [x] Keys/providers load slow, red message, Draft button late (F428); reproduce first, get the exact red words. Seen once on a loaded machine (`could not check the key`, gone after refresh); hamr will report if it comes back. — fixed (4a5d1aeb): one auto-reload after a restart, then the restarted line; seen live 2026-12-04.
   5. [x] "List N" means at least 1, no maximum; code reads the count from the job line (73eff9ba, 5016ec26; F430). Seen live.
   6. [x] One owner for "look fact to link" (`linkOfLookFact`), so the reading-edit link keeps per-item labels (74a2eb10; F431). Seen live.
 

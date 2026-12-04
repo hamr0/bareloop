@@ -17167,6 +17167,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Possible link: the page asks each provider for its model list on page open (src/panel/index.html `loadProviders(true)`).
 - Needs a reproduction and the exact red words before any fix.
 - Seen 2026-12-04 by hamr while fwd's full suite loaded the machine: the Settings key row showed `[✗] could not check the key`; it went away after a page refresh. hamr: it was a heavily loaded machine; he will report if it comes back. No exact error text beyond that line.
+- **Update 2026-12-04: fixed.** Cause: after a panel restart the open page kept its dead token; the key line showed `could not check the key` instead of the restarted line. Now the page reloads itself once, then shows the restarted line wherever a read fails (4a5d1aeb, one owner `staleTokenCheck`/`staleTokenAction`/`staleLineOr` in src/panel/index.html). Seen live 2026-12-04 (hamr: restart with a tab open, picking a model reloaded the page and the key line read ✓). The slow first load on a busy machine was not reproduced separately.
 
 ## F429 (2026-12-03) — walk passes, branch fix/money-shape (DeepSeek flash, branch panel)
 
