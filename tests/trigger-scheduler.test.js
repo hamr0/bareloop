@@ -61,6 +61,7 @@ test('a tick that finds the slot refused (key gone) writes one told row, consume
   for (let i = 0; i < 40; i += 1) await s.tick();
   assert.deepEqual(kinds(w), ['signed', 'armed', 'refused']);
   writeFileSync(join(w.home, '.env'), 'ANTHROPIC_API_KEY=fake-not-a-real-key\n', { mode: 0o600 });
+  w.now.add(2 * 60_000); // a refused start waits on the one back-off ladder before its next try
   await s.tick();
   assert.deepEqual(kinds(w), ['signed', 'armed', 'refused', 'fire', 'started']);
 });

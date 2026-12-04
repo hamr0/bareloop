@@ -113,8 +113,10 @@ export function createScheduleDoor(deps) {
   const starting = new Map();
   const installSteps = deps.installRetrySteps ?? INSTALL_RETRY_STEPS_MS;
   const giveUpMs = deps.installGiveUpMs ?? INSTALL_GIVE_UP_MS;
-  /** job -> {key, count, firstAt, until, why}: consecutive `install-needed` refusals; the job's fire waits until `until` (RULED 2026-10-15, Fibonacci waits). In memory: a restart begins at the first wait again. @type {Map<string, {key: string, count: number, firstAt: number, until: number, why: string}>} */
+  /** job -> {key, count, firstAt, until, why}: consecutive refusals of a start that consumed nothing (`install-needed`, RULED 2026-10-15; every other one, 2026-12-04); the job's fire waits until `until` (Fibonacci waits). In memory: a restart begins at the first wait again. @type {Map<string, {key: string, count: number, firstAt: number, until: number, why: string}>} */
   const installWait = new Map();
+  /** the one wait test: the job's fire for this cause key is inside a wait @param {string} job @param {string} key */
+  const waitsFor = (job, key) => { const w = installWait.get(job); return !!w && w.key === key && now() < w.until; };
   const triggersRoot = join(runlistHome(deps.home), 'triggers');
   /** @param {string} job */
   const dirOf = (job) => {
@@ -446,7 +448,7 @@ export function createScheduleDoor(deps) {
     },
 
     /**
-     * One fire, in this order (T15): busy, then monthly, then wouldAccept, then the starter (which calls `beforeSpawn`, the
+     * One fire, in this order (T15): inside a refused start's wait nothing; busy, then monthly, then wouldAccept, then the starter (which calls `beforeSpawn`, the
      * ONE consuming row, only after every "no" is behind it). Each outcome is ONE row in ledger.jsonl, told once per
      * `key|outcome|why` (read back from disk, so a restart does not repeat it). RULED 2026-10-14: a busy, monthly or refused
      * fire consumes NOTHING, so the next tick tries again; a spawn error after `beforeSpawn` writes a `released` row (bounded).
@@ -472,6 +474,24 @@ export function createScheduleDoor(deps) {
         return { outcome, why, told: !seen };
       };
       if (paused(job)) return { outcome: 'refused', why: refusalWords('schedule-fire', 'gave-up', {}), told: false };
+      // RULED 2026-10-15, widened 2026-12-04 to every refused start: inside a wait nothing is read or written (no run list, no spines, no copy, no install). `busy` and `monthly-exhausted` never wait.
+      if (waitsFor(job, key)) return { outcome: 'refused', why: /** @type {{why: string}} */ (installWait.get(job)).why, told: false };
+      /**
+       * THE back-off ladder (one owner): a refusal that consumed nothing waits the next step, and gives up when the wait would pass the give-up time.
+       * Told once; the give-up is ONE `gave-up` row written after the refusal row, so it is the newest outcome (the paused ledger state stops every later fire). @param {string} why
+       */
+      const refuse = (why) => {
+        const prev = installWait.get(job);
+        const count = (prev?.count ?? 0) + 1;
+        const firstAt = prev?.firstAt ?? now();
+        const step = installSteps[count - 1];
+        let gave = false;
+        if (step === undefined || now() + step - firstAt > giveUpMs) { installWait.delete(job); gave = true; }
+        else installWait.set(job, { key, count, firstAt, until: now() + step, why });
+        const out = told('refused', why);
+        if (gave) appendRow(ledger, { kind: 'gave-up', sig, at: now(), key, ...base, why });
+        return out;
+      };
       if (hooks.busy ?? busy(job)) return told('busy', refusalWords('schedule-fire', 'busy', {}));
       try {
         const room = checkMonthlyRoom({ capUsd: schedule.spec.budgetUsd, home: deps.home, sessionsRoot: deps.sessionsRoot, now });
@@ -486,11 +506,8 @@ export function createScheduleDoor(deps) {
       if (readLedger(ledger).rows.length > 0 && withoutReleased(readLedger(ledger).rows).some((r) => r.id === consumeId && (cause.kind !== 'ticket' || r.sig === sig))) {
         return { outcome: 'refused', why: refusalWords('schedule-fire', 'already-started', {}), told: false };
       }
-      // RULED 2026-10-15: inside an install-needed wait nothing is written, no session made, no copy or install run
-      const wait = installWait.get(job);
-      if (wait && wait.key === key && now() < wait.until) return { outcome: 'refused', why: wait.why, told: false };
       const accept = starter.wouldAccept(job, cause);
-      if (!accept.ok) return told('refused', accept.why);
+      if (!accept.ok) return refuse(accept.why);
       const beforeSpawn = hooks.beforeSpawn ?? (() => {
         if (cause.kind === 'file') recordRan(ledger, { sha: cause.sha, path: cause.path, size: cause.size ?? 0 }, now(), sig);
         else if (cause.kind === 'ticket') recordTicketRan(ledger, sig, { sha: cause.sha, name: `#${cause.number}` }, now());
@@ -504,16 +521,6 @@ export function createScheduleDoor(deps) {
         return { outcome: 'started', told: true, sessionId: r.sessionId };
       }
       starting.delete(job);
-      /** @type {string|null} set when this refusal is the one that gives up */
-      let gaveUpWhy = null;
-      if (r.installNeeded === true) {
-        const prev = installWait.get(job);
-        const count = (prev?.count ?? 0) + 1;
-        const firstAt = prev?.firstAt ?? now();
-        const step = installSteps[count - 1];
-        if (step === undefined || now() + step - firstAt > giveUpMs) { installWait.delete(job); gaveUpWhy = r.why; }
-        else installWait.set(job, { key, count, firstAt, until: now() + step, why: r.why });
-      }
       if (r.consumed) {
         // a spawn error AFTER the consuming row: release it so the slot or file is retryable, a bounded number of times
         const releases = readLedger(ledger).rows.filter((x) => x.kind === 'released' && x.of === consumeId).length;
@@ -523,10 +530,16 @@ export function createScheduleDoor(deps) {
         }
         return told('refused', lateRefusalWords(r.why, releases, MAX_RELEASES));
       }
-      const out = told('refused', r.why);
-      // ONE `gave-up` row, written after the refusal row so it is the newest outcome; the paused ledger state is what stops every later fire
-      if (gaveUpWhy !== null) appendRow(ledger, { kind: 'gave-up', sig, at: now(), key, ...base, why: gaveUpWhy });
-      return out;
+      return refuse(r.why);
+    },
+
+    /**
+     * True while a job's fire for this cause key (a file's or ticket's sha, a clock slot) sits inside a refused start's wait: the scheduler asks before it re-reads the queued file or the run list.
+     * @param {string} job @param {string} key
+     * @returns {boolean}
+     */
+    waiting(job, key) {
+      return waitsFor(job, key);
     },
 
     /**

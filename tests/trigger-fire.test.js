@@ -149,6 +149,7 @@ test('refused: the keys are gone -> a `refused` row in words, no session, no `fi
   assert.equal(w.made.length, 0, 'wouldAccept said no BEFORE any session');
   assert.equal(due(DAILY, w.rows(), SLOT + 1000).fire, true);
   writeFileSync(join(w.home, '.env'), 'ANTHROPIC_API_KEY=fake-not-a-real-key\n', { mode: 0o600 });
+  w.now.add(2 * 60_000); // a refused start waits (the one back-off ladder) before the next try
   assert.equal((await w.door.fire('sched-job', CLOCK())).outcome, 'started');
 });
 
@@ -161,11 +162,13 @@ test('refused: the stored spec no longer matches what was signed; the model line
   writeFileSync(sf, JSON.stringify(tampered));
   assert.match((await w.door.fire('sched-job', CLOCK())).why, /no longer matches what was signed/);
   writeFileSync(sf, good);
+  w.now.add(10 * 60_000); // each refusal waits before the next try (the one back-off ladder)
   const cfgPath = join(w.home, 'config.json');
   const cfg = readFileSync(cfgPath, 'utf8');
   writeFileSync(cfgPath, JSON.stringify({ keys: { ANTHROPIC_API_KEY: { shape: 'anthropic-api' } }, models: { ANTHROPIC_API_KEY: [{ model: 'claude-sonnet-5', use: false }] } }));
   assert.equal((await w.door.fire('sched-job', CLOCK())).outcome, 'refused');
   writeFileSync(cfgPath, cfg);
+  w.now.add(10 * 60_000);
   rmSync(w.notes);
   assert.match((await w.door.fire('sched-job', CLOCK())).why, /is not there/);
   assert.equal(w.made.length, 0);

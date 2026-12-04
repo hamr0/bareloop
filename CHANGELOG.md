@@ -9,6 +9,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Fixed
 
+- **A scheduled start the door refused (key gone, spec changed, input missing) now waits on the one back-off ladder (1, 2, 3, 5, 8, 13, 21 min, give up at 60, pill "Check") instead of retrying the whole start path every 500 ms (hamr 2026-12-04, panel idle ~50% CPU and 5-16 MB/s of reads; schedule change2 stuck on a refused file; POC poc/panel-load).** The door's one wait map, until now only for "install needed", takes every refusal that consumed nothing; folder, ticket and clock schedules all wait the same way, and inside the wait the scheduler neither re-reads the queued file nor the run list. A busy or monthly-exhausted fire is unchanged (asked again at once). Test-proven, not seen live.
+
 - **After a panel restart the open page reloads itself once, and if it is still stale it says "The panel was restarted" instead of "could not check the key" (hamr 2026-12-04, F428, walk new-price run mx98yzth).** One owner (`staleTokenCheck`, src/panel/index.html) decides reload-once (mark in sessionStorage, cleared by the first successful call, so no loop) or ask; every generic read failure (key line, spend, providers, MCP, jobs, models) shows the restarted line through `staleLineOr`. Seen live 2026-12-04.
 
 - **The Audit no longer prints "check: unknown" under a scout or plan part (hamr 2026-12-04, F427, run mx7ym8na).** Only step and fix tries send a check from `getRunRounds`; step/fix behaviour is unchanged. Seen live (run mx98yzth).
