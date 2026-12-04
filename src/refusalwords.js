@@ -1045,7 +1045,7 @@ export const REFUSAL_WORDS = {
   'block-reason/name-used-twice': (f) => `the name "${f.name}" is used twice on this line`,
   'block-reason/no-items-to-quote': () => 'there is no list of items to find quotes in',
   'block-reason/note-not-asked': (f) => `could not ask whether line ${f.line} also wants a note`,
-  'block-reason/suggestion-not-built': (f) => `A suggested check was not built (${f.what}): ${f.why}`,
+  'block-reason/suggestion-not-built': (f) => (f.what ? `A suggested check was not built (${f.kind} ${f.what}): ${f.why}` : `A suggested ${f.kind} check was not built: ${f.why}`),
   // the AI's row edits refused, each alone (src/checkblock.js applyEdit and its editors)
   'check-edit/fence-repo-only': () => 'a fence pointer is for a repo job',
   'check-edit/no-rule': () => 'names no ~ rule of this line',

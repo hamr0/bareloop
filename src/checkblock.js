@@ -1374,7 +1374,7 @@ export class CheckBlock {
   /** the suggestions code could not build, in one plain sentence each: the Audit's draft lines (never the card) */
   unbuiltSuggestions() {
     return this.rows.filter((r) => r.hidden === true).map((r) => ({
-      line: r.line, text: refusalWords('block-reason', 'suggestion-not-built', { what: `${r.kind} ${(r.words ?? []).length ? (r.words ?? []).map((/** @type {string} */ w) => `"${w}"`).join(', ') : `"${r.name ?? ''}"`}`, why: withoutNothingSigned(withoutBuildPrefix(String(r.reason ?? NOT_CHECKED))) }),
+      line: r.line, text: refusalWords('block-reason', 'suggestion-not-built', { kind: r.kind, what: (r.words ?? []).length ? (r.words ?? []).map((/** @type {string} */ w) => `"${w}"`).join(', ') : r.name ? `"${r.name}"` : '', why: withoutNothingSigned(withoutBuildPrefix(String(r.reason ?? NOT_CHECKED))) }),
     }));
   }
 

@@ -9,6 +9,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Fixed
 
+- **A suggested check with no words and no name no longer reads `count ""` in the Audit (hamr 2026-12-04, F427, run mx7ym8na).** It now reads "A suggested count check was not built: <reason>"; with words or a name the sentence is unchanged. Test-proven, not seen live.
+
 - **A shape line whose count comes from the job line ("List 3 plans") shows its count row on the plan card, Job tab and Audit, and the Result tab marks it when it fails (hamr 2026-12-04, "go"; draft new-shape11, session smx8rj41se3xv).** The count was signed as the row `L1.$count`, but the readers looked for the shape road's own key `L1.$shape`, so no count row was drawn ("the answer lists at least 1 item"). One owner of the row's key now (`shapeCountRowKey`, src/shaperows.js); the card readers and the Result tab both read it. Test-proven.
 
 - **One owner for "look fact to link" (`linkOfLookFact`, src/checkblock.js) (hamr 2026-12-04, "go"; run mx8lt6p8; POC UNITWORDS-2).** Two hand-built copies of the same link existed; the one made after the AI's reading edit left out the per-item labels, so a money line read per item signed no check at all. Both sites now call the one function, and a guard test fails if a second copy appears in src/ or bin/. Proven by a $0 replay; seen live on the shape road (new-shape11, run mx8rl2ds) and the fact road (new-shape12, run mx8tuma0).
