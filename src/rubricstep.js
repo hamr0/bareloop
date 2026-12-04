@@ -1254,7 +1254,7 @@ export function checksOfClose(closeDecl, jobLines = null) {
   const sheetItems = (/** @type {number} */ line) => sheetRowsOf({ stages: stages.filter((/** @type {any} */ st) => isRec(st) && isRec(st.params) && st.params.step === line) }, jobLines)
     .filter((x) => x.by !== 'default' || list.some((/** @type {any} */ r) => r.key === x.key)).map((x) => ({ line, text: x.text, by: x.by, key: x.key }));
   // shape jobs (clause 8): a shape line's part is one plan row per field (a `[you]` rule row's, an `[agent]` row's) and the line's `[default]` row, in code's words (src/shaperows.js `shapeRowsOf`)
-  const shapeItems = (/** @type {number} */ line) => shapeRowsOf({ stages: stages.filter((/** @type {any} */ st) => isRec(st) && isRec(st.params) && st.params.step === line) }, jobLines)
+  const shapeItems = (/** @type {number} */ line) => shapeRowsOf({ stages: stages.filter((/** @type {any} */ st) => isRec(st) && isRec(st.params) && st.params.step === line) }, jobLines, list)
     .filter((x) => x.by !== 'default' || list.some((/** @type {any} */ r) => r.key === x.key)).map((x) => ({ line, text: x.text, by: x.by, key: x.key, ...(x.truth ? {} : { shape: /** @type {const} */ (true) }) }));
   return [...stages.flatMap((/** @type {any} */ st) => (isRec(st) && st.kind === 'rubric-step' && isRec(st.params) && Array.isArray(st.params.parts)
     ? [...st.params.parts.flatMap((/** @type {any} */ p, /** @type {number} */ pi) => {
