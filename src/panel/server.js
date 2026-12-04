@@ -52,7 +52,7 @@ import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
 } from '../replayio.js';
 import { summarizeForAllLine, auditWindowsOf, replayRun, duration } from '../replay.js';
-import { stampMs, legsOf, latestJobStart, firstJobStart, readSpine, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
+import { stampMs, legsOf, latestJobStart, firstJobStart, readSpine, spineMemo, dropSpinesExcept, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
 import { chainSpend } from '../ledger.js';
 import { runBehaviour, writesBlocked } from '../behaviour.js';
 import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, floorsFromRecords, spendRoundsIn } from '../ledger.js';
@@ -957,24 +957,15 @@ export function needsStateFor(f) {
   return { needs: tag, removedMs: null, expired: canResume && tag === null };
 }
 
-/** spine path -> its last replay and parsed records, keyed by the spine's own size and mtime (fwdloop v0.42.0 am9f: answer an unchanged run from the last call) @type {Map<string, {sig: string, summary: any, rawRecords: any[]}>} */
-const spineReads = new Map();
 /**
- * The replay and the raw records of one spine, read again only when the file changed. Both depend on the spine's bytes and its path alone (`skipAudit`: no sidecar is read, the clock is
- * never asked), so an unchanged file answers from the last call; everything that depends on the clock, a live process, other files or the removals list (`live`, `died`, `needs`, the
- * resume plan, the ended line) is still worked out by `summarizeRow` on every call. The stamp is taken BEFORE the read: a file written in between only costs one extra read next call.
- * Only an ended run (a job-end) is kept, and only the rows of the last call: a live run's file changes anyway, and a row that left the list leaves the cache.
+ * The replay and the raw records of one spine, worked out again only when the file changed (fwdloop v0.42.0 am9f: answer an unchanged run from the last call). Both depend on the spine's
+ * bytes and its path alone (`skipAudit`: no sidecar is read, the clock is never asked); everything that depends on the clock, a live process, other files or the removals list (`live`,
+ * `died`, `needs`, the resume plan, the ended line) is still worked out by `summarizeRow` on every call. The ONE spine cache lives in `readSpine` (src/legs.js, ended runs only).
  * @param {string} spine @returns {{summary: any, rawRecords: any[]}}
  */
 function readSpineOnce(spine) {
-  const st = statSync(spine);
-  const sig = `${st.size}:${st.mtimeMs}`;
-  const hit = spineReads.get(spine);
-  if (hit && hit.sig === sig) return hit;
-  const summary = replayOne(spine, { skipAudit: true });
-  const rawRecords = readSpine(spine, 'view').records;
-  if (summary.outcome !== null && summary.outcome !== undefined) spineReads.set(spine, { sig, summary, rawRecords });
-  return { summary, rawRecords };
+  const summary = spineMemo(spine, () => replayOne(spine, { skipAudit: true }));
+  return { summary, rawRecords: readSpine(spine, 'view').records };
 }
 
 /**
@@ -1190,7 +1181,7 @@ export function listRuns(opts = {}) {
     .sort((a, b) => newestFirst(a.row, b.row) || (a.index - b.index))
     .map(({ row }) => ({ ...summarizeRow(row, nowMs, removals, events), runNo: nos.get(row.runid) }));
   const spines = new Set(rows.map((r) => r.spine));
-  for (const k of spineReads.keys()) if (!spines.has(k)) spineReads.delete(k); // a spine that left the list leaves the cache
+  dropSpinesExcept(spines); // a spine that left the list leaves the cache
   return listed;
 }
 

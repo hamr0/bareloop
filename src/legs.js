@@ -13,7 +13,7 @@
 // A spine with NO marker (every run written before P5-R, and every run nobody resumed) is ONE leg:
 // `legsOf` over it returns that file's records, unchanged.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { refusalWords } from './refusalwords.js';
 import { parseJsonlText } from './jsonlread.js';
 
@@ -303,6 +303,47 @@ export function parseSpineText(raw) {
   return { records, tolerated, corrupt, skipped };
 }
 
+/** spine file -> its parse (and a value worked out from it), keyed by the file's own size and mtime: THE spine cache. Only an ENDED spine is kept (a live one changes anyway) @type {Map<string, {sig: string, parsed: ReturnType<typeof parseSpineText>, memo?: any}>} */
+const spineCache = new Map();
+const SPINE_CACHE_MAX = 600;
+/** @param {string} file @returns {string|null} `size:mtimeMs`, or null when the file cannot be stat'ed (the read then raises its own error) */
+function stampOf(file) {
+  try { const st = statSync(file); return `${st.size}:${st.mtimeMs}`; } catch { return null; }
+}
+/**
+ * The parse of a spine file, read again only when its size or mtime changed. The stamp is taken BEFORE the read: a file written in between only costs one extra read next call.
+ * A resume appended after job-end changes the size, so it is seen on the very next read. Callers get the SAME object back and never change it.
+ * @param {string} file @returns {{parsed: ReturnType<typeof parseSpineText>}}
+ */
+function cachedParse(file) {
+  const sig = stampOf(file);
+  const hit = sig === null ? undefined : spineCache.get(file);
+  if (hit && hit.sig === sig) return hit;
+  const parsed = parseSpineText(readFileSync(file, 'utf8'));
+  if (sig !== null && legsOf(parsed.records).at(-1)?.outcome != null) {
+    if (spineCache.size >= SPINE_CACHE_MAX) spineCache.delete(/** @type {string} */ (spineCache.keys().next().value));
+    spineCache.set(file, { sig, parsed });
+  }
+  return { parsed };
+}
+/**
+ * A value worked out from an ENDED spine (the panel's replay summary), kept in the same entry and dropped with it: computed once per unchanged file. A live or unreadable spine computes it every call.
+ * @template T @param {string} file @param {() => T} compute @returns {T}
+ */
+export function spineMemo(file, compute) {
+  const sig = stampOf(file);
+  const hit = spineCache.get(file);
+  if (sig !== null && hit && hit.sig === sig && hit.memo !== undefined) return hit.memo;
+  const v = compute(); // reads the spine through readSpine, which may fill the entry
+  const now = spineCache.get(file);
+  if (sig !== null && now && now.sig === sig) now.memo = v;
+  return v;
+}
+/** A spine that left the runs list leaves the cache. @param {Set<string>} keep */
+export function dropSpinesExcept(keep) {
+  for (const k of spineCache.keys()) if (!keep.has(k)) spineCache.delete(k);
+}
+
 /**
  * ONE reader of a spine FILE. The caller says what a damaged line means to it (never a default):
  * - `'view'`: a screen or readout. It shows every line that parses and reports the rest (`skipped`, `corrupt`) so
@@ -316,7 +357,7 @@ export function parseSpineText(raw) {
  * @returns {{ records: any[], tolerated: {line: number, why: 'tail'|'before-leg-resume'}[], corrupt: {line: number, message: string}|null, skipped: number }}
  */
 export function readSpine(file, policy) {
-  const parsed = parseSpineText(readFileSync(file, 'utf8'));
+  const parsed = cachedParse(file).parsed;
   if (policy === 'throw' && parsed.corrupt) throw new Error(refusalWords('jsonl-read', 'corrupt-line', { file, line: parsed.corrupt.line, message: parsed.corrupt.message }));
   return parsed;
 }
