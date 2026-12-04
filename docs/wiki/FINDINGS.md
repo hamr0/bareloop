@@ -17174,7 +17174,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - am9g seen live: shape-money1 run mx7ym8na, "under $50" on a euro page stayed Not checked with the other-currency reason; no shape field took it.
 - Audit action words and the "File" header seen live; phone width not yet checked.
 - Runs-list speed (hamr): "looks fine".
-- Update 2026-12-04, walks: walk 6 (monthly-shape run mx7ywas1: a `~` rule writing "a month" kept it on the shape road), walk 7 / new-shape10, new-shape11 (run mx8rl2ds) and new-shape12 (run mx8tuma0) passed, see F431 and F432. The two harmless "[agent] fact ... No word on this page reads ... safely" Not-checked rows: hamr "leave them".
+- Update 2026-12-04, walks: walk 6 (monthly-shape run mx7ywas1: a `~` rule writing "a month" kept it on the shape road), walk 7 / new-shape10, new-shape11 (run mx8rl2ds) and new-shape12 (run mx8tuma0) passed, see F430 and F431. The two harmless "[agent] fact ... No word on this page reads ... safely" Not-checked rows: hamr "leave them".
 
 ## F430 (2026-12-04) — "List N" count: the AI picked it, now code reads it as at least 1
 
