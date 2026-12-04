@@ -217,7 +217,7 @@ export function humanRowWords(h) {
  * skipped (a torn last line must not hide the rest).
  * @param {string} dir
  * @returns {{no: number, id: string, label: string, status: 'running'|'done'|'failed', startedAt: string, endedAt: string|null, wallMs: number|null,
- *   calls: {label: string, model: string|null, costUsd: number|null, unpricedRounds: number, at: string}[],
+ *   calls: {label: string, text: string, model: string|null, costUsd: number|null, unpricedRounds: number, at: string}[],
  *   humans: ReturnType<typeof humanRowWords>[]}[]}
  */
 export function readDraftSteps(dir) {
@@ -247,7 +247,7 @@ export function readDraftSteps(dir) {
     } else if (ev.kind === 'human' && byNo.has(ev.no) && typeof ev.question === 'string' && typeof ev.answer === 'string') {
       byNo.get(ev.no).humans.push(humanRowWords({ question: ev.question, answer: ev.answer, source: ev.source, ...(typeof ev.choice === 'string' ? { choice: ev.choice } : {}), ...(typeof ev.words === 'string' ? { words: ev.words } : {}), ...(Number.isInteger(ev.line) ? { line: ev.line } : {}), at: ev.at }));
     } else if (ev.kind === 'call') {
-      const c = { label: String(ev.label), model: typeof ev.model === 'string' ? ev.model : null, costUsd: typeof ev.costUsd === 'number' ? ev.costUsd : null, unpricedRounds: Number(ev.unpricedRounds) || 0, at: String(ev.at) };
+      const c = { label: String(ev.label), text: '', model: typeof ev.model === 'string' ? ev.model : null, costUsd: typeof ev.costUsd === 'number' ? ev.costUsd : null, unpricedRounds: Number(ev.unpricedRounds) || 0, at: String(ev.at) };
       byNo.get(ev.no)?.calls.push(c);
     }
   }
@@ -256,6 +256,8 @@ export function readDraftSteps(dir) {
     const a = Date.parse(x.startedAt);
     const b = x.endedAt === null ? NaN : Date.parse(x.endedAt);
     x.wallMs = Number.isFinite(a) && Number.isFinite(b) ? Math.max(0, b - a) : null;
+    // the ONE owner of a call row's words (F427 B): the raw call name stays data; the page prints this
+    x.calls.forEach((/** @type {{text: string}} */ c, /** @type {number} */ i) => { c.text = i === 0 ? x.label : `${x.label} \u00B7 call ${i + 1}`; });
   }
   return steps;
 }

@@ -9,6 +9,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Fixed
 
+- **The Audit drafting table no longer shows raw call names ("looking at your input (ledger-suggest)"); a step's later calls read "<step> · call N" (hamr 2026-12-04, F427, run mx7ym8na).** The words are built once in `readDraftSteps` (`call.text`), the page prints them. Test-proven, not seen live.
+
 - **A suggested check with no words and no name no longer reads `count ""` in the Audit (hamr 2026-12-04, F427, run mx7ym8na).** It now reads "A suggested count check was not built: <reason>"; with words or a name the sentence is unchanged. Test-proven, not seen live.
 
 - **A shape line whose count comes from the job line ("List 3 plans") shows its count row on the plan card, Job tab and Audit, and the Result tab marks it when it fails (hamr 2026-12-04, "go"; draft new-shape11, session smx8rj41se3xv).** The count was signed as the row `L1.$count`, but the readers looked for the shape road's own key `L1.$shape`, so no count row was drawn ("the answer lists at least 1 item"). One owner of the row's key now (`shapeCountRowKey`, src/shaperows.js); the card readers and the Result tab both read it. Test-proven.

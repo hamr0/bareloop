@@ -101,7 +101,7 @@ test('page Audit table: one row per step ("–" when it made no call), a further
   assert.equal(rows.length, 5, 'setup, confirm, confirm\'s 2nd call, draft, total');
   assert.match(rows[0], /checking setup<\/td><td>–<\/td><td>–<\/td><td>–<\/td><td>–<\/td>/, 'a step with no call shows – in Time (hamr 2026-11-24, C: no per-step times) / Calls / Model / Cost');
   assert.match(rows[1], /confirming plan<\/td><td>–<\/td><td>1<\/td><td>deepseek-flash<\/td><td>\$0\.00(?:\d\d)<\/td>/, 'the step row carries its first call and the panel\'s 4-decimal rule under a cent');
-  assert.match(rows[2], /confirming plan \(confirm#2\)<\/td><td>–<\/td><td>1<\/td><td>deepseek-flash<\/td><td>\$0\.02<\/td>/, 'a repeated call gets its own row, named by its own label');
+  assert.match(rows[2], /confirming plan \u00B7 call 2<\/td><td>–<\/td><td>1<\/td><td>deepseek-flash<\/td><td>\$0\.02<\/td>/, 'a repeated call gets its own row, named by its position in the step');
   assert.match(rows[4], /drafting-total.*<b>total<\/b>.*<td>3<\/td><td>–<\/td><td>\$0\.08<\/td>/);
   const header = partLine1Text(part, {}).split(' &middot; ')[1];
   assert.equal(rows[4].match(/<td>(\$[\d.]+|at least \$[\d.]+)<\/td><\/tr>$/)?.[1], header, 'the total row\'s cost IS the header\'s money');
@@ -114,7 +114,7 @@ test('page Audit table: an unpriced call reads "unknown", never $0; an incomplet
     extra: [{ kind: 'call', no: 2, step: 'draft', label: 'revise-1', model: 'deepseek-flash', costUsd: null, unpricedRounds: 0, at: at(4, 39) }],
   });
   const html = draftingTableHtml(part);
-  assert.match(html, /drafting \(revise-1\)<\/td><td>–<\/td><td>1<\/td><td>deepseek-flash<\/td><td>unknown<\/td>/);
+  assert.match(html, /drafting \u00B7 call 2<\/td><td>–<\/td><td>1<\/td><td>deepseek-flash<\/td><td>unknown<\/td>/);
   assert.match(html, /<td>at least \$0\.05<\/td><\/tr>/);
 });
 
@@ -142,4 +142,16 @@ test('Audit Draft group: a draft that follows another says `revise 1` / `revise 
     assert.equal(rows.length, 6, 'the five rows of a first draft, plus the label');
     assert.equal(partLine2Text(part), `${label} · checking setup · confirming plan · drafting`);
   }
+});
+
+test('F427 B (run mx7ym8na): later calls read "<step> \u00B7 call N" from the server-built text; no raw call name reaches the table', (t) => {
+  const { draftingTableHtml } = load();
+  const part = realPart(t, { extra: [
+    { kind: 'call', no: 1, step: 'confirm', label: 'ledger-suggest', model: 'deepseek-flash', costUsd: 0.01, unpricedRounds: 0, at: at(3, 0) },
+  ] });
+  const html = draftingTableHtml(part);
+  assert.match(html, /confirming plan \u00B7 call 2<\/td>/);
+  assert.match(html, /confirming plan \u00B7 call 3<\/td>/);
+  assert.doesNotMatch(html, /confirm#2|ledger-suggest/, 'the raw call name is data, never page text');
+  assert.deepEqual(part.draftSteps.find((x) => x.id === 'confirm').calls.map((c) => c.text), ['confirming plan', 'confirming plan \u00B7 call 2', 'confirming plan \u00B7 call 3'], 'one owner: draftspend builds the words');
 });

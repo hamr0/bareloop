@@ -3696,8 +3696,8 @@
     if(c.unpricedRounds > 0) return "unknown (" + c.unpricedRounds + " unpriced round" + (c.unpricedRounds === 1 ? "" : "s") + ")";
     return panelMoney(c.costUsd);
   }
-  // one row per drafting step ("–" where it made no call); a step's further calls get their own row named by the
-  // call's own label (confirm#2, revise-1…); the last row is the total, equal to the header's money
+  // one row per drafting step ("–" where it made no call); a step's further calls get their own row, worded by the
+  // server once (`call.text`: "<step> · call N"; the raw call name is never shown); the last row is the total, equal to the header's money
   function draftingTableHtml(part){
     var rows = "";
     // fwd am14 item 6: a revise or a Start over says so, first, in the server's own words (`revise 1`, `revise 2`, `start over`); a first draft has no such row
@@ -3715,7 +3715,7 @@
       rows += "<tr><td>" + escapeXml(st.label) + "</td><td>" + wall + "</td><td>" + (first ? "1" : "–") + "</td><td>" +
         (first && first.model ? escapeXml(first.model) : "–") + "</td><td>" + (first ? draftingCallCost(first) : "–") + "</td></tr>";
       calls.slice(1).forEach(function(c){
-        rows += "<tr><td>" + escapeXml(st.label) + " (" + escapeXml(c.label) + ")</td><td>–</td><td>1</td><td>" +
+        rows += "<tr><td>" + escapeXml(c.text) + "</td><td>–</td><td>1</td><td>" +
           (c.model ? escapeXml(c.model) : "–") + "</td><td>" + draftingCallCost(c) + "</td></tr>";
       });
       // PRD v1.106 Part 5 Q1: each question the person answered, under its step, in the server's own words (asked, then said); wraps
