@@ -17159,13 +17159,14 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - (a) `line 1 · A suggested check was not built (count ""): ...` shows an empty name in quotes.
 - (b) A drafting row reads `looking at your input (ledger-suggest)`: a code word shown to the person.
 - (c) The scout and plan parts end with `check: unknown`, which says nothing to the person.
-- Not fixed; fix order is in the PRD.
+- **Update 2026-12-04: fixed.** (a) a nameless suggested check reads `A suggested count check was not built: <why>` (cc141a6f, words in src/refusalwords.js); test-proven only, not seen live (walk draft new-price, session smx98se1csm46, built every suggestion, so no not-built row). (b) a step's later drafting calls read `<step> · call N`, never the raw call name; one owner `readDraftSteps` builds `call.text` (src/draftspend.js, e7b55d6f). Seen live: run mx98yzth (new-price) shows `looking at your input`, `· call 2`, `· call 3`. (c) scout and plan parts send no check, so no `check: unknown` (`getRunRounds`, src/panel/server.js, c52665d9); only one site decides it. Seen live: run mx98yzth scout and plan rounds return `check: null`. Run mx98yzth green with Basic 12 and Pro 29, Team 79 left out (under 50).
 
 ## F428 (2026-12-03) — keys and providers load slowly (hamr's report, not reproduced)
 
 - hamr saw: loading the LLM keys/providers takes a while, sometimes shows red with a message that it won't affect things, and sometimes the Draft button takes a while to become usable. No exact text captured.
 - Possible link: the page asks each provider for its model list on page open (src/panel/index.html `loadProviders(true)`).
 - Needs a reproduction and the exact red words before any fix.
+- Seen 2026-12-04 by hamr while fwd's full suite loaded the machine: the Settings key row showed `[✗] could not check the key`; it went away after a page refresh. hamr: it was a heavily loaded machine; he will report if it comes back. No exact error text beyond that line.
 
 ## F429 (2026-12-03) — walk passes, branch fix/money-shape (DeepSeek flash, branch panel)
 

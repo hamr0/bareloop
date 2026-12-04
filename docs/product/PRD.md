@@ -2525,8 +2525,8 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
 - Fix order for this branch (hamr 2026-12-03; reproduce or POC first, one at a time):
   1. [x] Lost period (the known limit above, F425, F431): fixed, seen live (69140dba, 74a2eb10, 0c06d0da).
   2. [x] Hidden item (F426): not a bug, left as is (F426 update 2026-12-04).
-  3. [ ] Three odd Audit words: empty count name, `(ledger-suggest)`, `check: unknown` (F427).
-  4. [ ] Keys/providers load slow, red message, Draft button late (F428); reproduce first, get the exact red words.
+  3. [x] Three odd Audit words (F427): fixed (cc141a6f, e7b55d6f, c52665d9); (b) and (c) seen live in run mx98yzth, (a) test-proven only.
+  4. [ ] Keys/providers load slow, red message, Draft button late (F428); reproduce first, get the exact red words. Seen once on a loaded machine (`could not check the key`, gone after refresh); hamr will report if it comes back.
   5. [x] "List N" means at least 1, no maximum; code reads the count from the job line (73eff9ba, 5016ec26; F430). Seen live.
   6. [x] One owner for "look fact to link" (`linkOfLookFact`), so the reading-edit link keeps per-item labels (74a2eb10; F431). Seen live.
 
