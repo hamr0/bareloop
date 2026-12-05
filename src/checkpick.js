@@ -54,6 +54,8 @@ export function guardrailItemCount(g) {
 /** a list-bound word the guardrail uses: the count it names, or the one it stands for ("more than 3" = at least 4, "fewer than 3" = at most 2) */
 const MORE_THAN = /(?<!\b(?:no|not)\s)\bmore\s+than\s+(\d+)\b/i;
 const FEWER_THAN = /(?<!\b(?:no|not)\s)\b(?:(?:fewer|less)\s+than|under|below)\s+(\d+)\b/i;
+/** "not under / not below / not fewer than / not less than" at the end of a phrase: at least N (read by a words rule, in front of its number) */
+const NOT_FEWER_THAN = /\bnot\s+(?:under|below|(?:fewer|less)\s+than)$/i;
 /** the numbers a text says as "under / fewer than / less than / below N" (the one reader of that wording: a list-items rule and a shape field's bound both use it) @param {string} text @returns {number[]} */
 export function underNumbers(text) {
   return [...String(text).matchAll(new RegExp(FEWER_THAN.source, 'gi'))].map((m) => Number(m[1]));
@@ -65,8 +67,13 @@ const MORE_THAN_ALL = /(?<!\b(?:no|not)\s)\b(?:more\s+than|over)\s+(\d+)\b/gi;
 const saysMoreThan = (text, n) => [...String(text).matchAll(MORE_THAN_ALL)].some((m) => Number(m[1]) === n);
 /** the whole-output word bound a rule's own words stand for: "under / fewer than / below / less than N words" is at most N-1, "more than / over N words" is at least N+1; "at most / no more than / up to / at least / no fewer than N" stay N @param {string} text @param {number} n @returns {{rule: 'maxWords'|'minWords', value: number}} */
 function wordsCheck(text, n) {
-  if (/\b(at least|min(?:imum)?|no fewer than)\b/i.test(text) || MORE_THAN.test(text) || OVER.test(text)) return { rule: 'minWords', value: saysMoreThan(text, n) ? n + 1 : n };
-  return { rule: 'maxWords', value: underNumbers(text).includes(n) ? n - 1 : n };
+  // the direction and value come only from the phrase in front of THIS words number, never from a "more than" / "at least" said about something else in the line
+  const m = [...String(text).matchAll(/(?<![\d,])(\d{1,3}(?:,\d{3})+|\d+)\s*words?\b/gi)].find((x) => readNumber(x[1]) === n);
+  const before = m ? String(text).slice(0, m.index).trimEnd() : '';
+  const near = `${before.split(/\s+/).slice(-3).join(' ')} ${n}`;
+  if (saysMoreThan(near, n)) return { rule: 'minWords', value: n + 1 };
+  if (NOT_FEWER_THAN.test(before) || /\b(?:at least|min(?:imum)?(?:\s+of)?|no fewer than)$/i.test(before)) return { rule: 'minWords', value: n };
+  return { rule: 'maxWords', value: underNumbers(near).includes(n) ? n - 1 : n };
 }
 /** the numbers a words rule may carry: a number said with a strict word is its bound ("under N words" carries N-1, not N: N is the rule's own edge, which fails it; "more than / over N words" carries N+1) @param {string} rule @param {string} g @returns {number[]} */
 function wordBoundNumbers(rule, g) {

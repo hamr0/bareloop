@@ -32,3 +32,19 @@ test('the suggestion prompt says the same reading', () => {
   assert.match(SUGGEST_SYSTEM, /under \/ fewer than \/ below \/ less than N words': use maxWords N-1/);
   assert.match(SUGGEST_SYSTEM, /more than \/ over N words': use minWords N\+1/);
 });
+
+// fwd repro: the direction comes from the phrase right in front of the words number, never from another "more than" / "over" elsewhere in the line.
+for (const [text, rule, value] of [
+  ['under 100 words, with more than 3 sources', 'maxWords', 99],
+  ['no more than 100 words, over 3 sources', 'maxWords', 100],
+  ['not under 100 words', 'minWords', 100],
+  ['not fewer than 100 words', 'minWords', 100],
+  ['not less than 100 words', 'minWords', 100],
+  ['at least 3 sources and under 100 words', 'maxWords', 99],
+  ['more than 100 words', 'minWords', 101],
+  ['under 100 words', 'maxWords', 99],
+]) {
+  test(`"${text}" reads ${rule} ${value}`, () => {
+    assert.deepEqual(countCheck(text), { rule, value });
+  });
+}
