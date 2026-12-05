@@ -79,3 +79,18 @@ test('a busy fire is NOT backed off: it is told once and asked again at once', a
   assert.equal(w.door.waiting('sched-job', String(CLOCK().slot)), false);
   assert.equal((await w.door.fire('sched-job', CLOCK(), { busy: false })).outcome, 'started');
 });
+
+test('a refusal with a DIFFERENT key starts a fresh ladder: file A refused twice, then file B refused once, B waits step 1 (not step 3) and keeps its own start', async () => {
+  const w = await refusedWorld('files');
+  const fileA = { kind: 'file', path: join(w.inbox, 'a.txt'), sha: 'sha-a' };
+  const fileB = { kind: 'file', path: join(w.inbox, 'b.txt'), sha: 'sha-b' };
+  assert.equal((await w.door.fire('sched-job', fileA)).outcome, 'refused');
+  w.now.add(INSTALL_RETRY_STEPS_MS[0] + 1000);
+  assert.equal((await w.door.fire('sched-job', fileA)).outcome, 'refused'); // A is now on step 2 (waits 2 min)
+  w.now.add(INSTALL_RETRY_STEPS_MS[1] + 1000);
+  assert.equal((await w.door.fire('sched-job', fileB)).outcome, 'refused'); // B is the first refusal of ITS cause
+  assert.equal(w.door.waiting('sched-job', 'sha-b'), true);
+  w.now.add(INSTALL_RETRY_STEPS_MS[0] + 1000); // step 1, not step 3
+  assert.equal(w.door.waiting('sched-job', 'sha-b'), false, 'B waited step 1 only; it did not inherit A\'s count');
+  assert.equal(w.rows().filter((r) => r.kind === 'gave-up').length, 0);
+});

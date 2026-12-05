@@ -481,7 +481,7 @@ export function createScheduleDoor(deps) {
        * Told once; the give-up is ONE `gave-up` row written after the refusal row, so it is the newest outcome (the paused ledger state stops every later fire). @param {string} why
        */
       const refuse = (why) => {
-        const prev = installWait.get(job);
+        const prev = installWait.get(job)?.key === key ? installWait.get(job) : undefined; // a different cause starts its own ladder
         const count = (prev?.count ?? 0) + 1;
         const firstAt = prev?.firstAt ?? now();
         const step = installSteps[count - 1];
