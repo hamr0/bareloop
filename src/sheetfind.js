@@ -8,15 +8,41 @@
 import { parseCsv } from './csv.js';
 import { norm } from './pickrecord.js';
 import { wordForms } from './factwords.js';
+import { NUM_COMMA } from './pagerules.js';
 
 /** a column fits when a plain number fills at least this share of the rows (F71 (b)) */
 export const FIT_RATIO = 0.9;
-/** The ONE number reader for a sheet cell (column find and totals): plain numbers only - optional sign, digits with commas only as thousands groups of three, optional decimals. A currency sign (`$10`, `€10`), a comma decimal (`12,50`), `1e3`, `0x10` and `.5` are not numbers. One reader, so the column a person is asked about is always one the total can add (F356). @param {string} cell @returns {number|null} */
-export function readCellNumber(cell) {
-  const t = cell.trim();
-  return /^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(t) ? Number(t.replace(/,/g, '')) : null;
-}
+/** a plain number as a dot-decimal sheet writes it: optional sign, digits with commas only as thousands groups of three, optional decimals */
+const DOT_NUMBER = /^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
+/** a plain number as a comma-decimal sheet writes it: optional sign, then the page money reader's comma shape (src/pagerules.js, the one comma-number shape) */
+const COMMA_NUMBER = new RegExp(`^[+-]?(?:${NUM_COMMA})$`);
 
+/**
+ * The ONE number reader for a sheet column (column find and totals): the decimal mark is decided once per COLUMN from its cells (spec-sheet-decimal, hamr 2026-12-05).
+ *   A cell with a comma and 1-2 digits after it (`12,50`), or both marks with the comma last (`1.234,50`), is a COMMA cell; a cell with a dot and 1-2 digits after it (`8.50`), or both marks with the dot last
+ *   (`1,234.50`), is a DOT cell; any other plain number (`12`, `1,250`, `1.250`) is unclear on its own. Only COMMA (+ unclear) cells: comma style; only DOT (+ unclear): dot style; both: not a number column
+ *   (style null, no cell reads); only unclear: dot style (no signal, code never guesses a country). Dot style is the strict plain reader (F356). Comma style reads `.` or a space as thousands.
+ * A currency sign (`$10`, `€10`), `1e3`, `0x10` and `.5` are never numbers. One reader, so the column a person is asked about is always one the total can add (F356).
+ * @param {string[]} cells the column's cells, every row @returns {{style: 'comma'|'dot'|null, values: (number|null)[]}} each cell's value, or null when it is not a number in the column's style
+ */
+export function columnNumbers(cells) {
+  const t = cells.map((c) => String(c ?? '').trim());
+  let comma = 0;
+  let dot = 0;
+  for (const c of t) {
+    const asComma = COMMA_NUMBER.test(c);
+    const asDot = DOT_NUMBER.test(c);
+    const at = c.lastIndexOf(',');
+    const dotAt = c.lastIndexOf('.');
+    // a comma cell: only the comma shape reads it, and it has a decimal comma (1-2 digits after it, or a dot/space group before it)
+    if (asComma && at !== -1 && (c.length - at - 1 <= 2 || /[. ]/.test(c.slice(0, at)))) comma += 1;
+    // a dot cell: only the dot shape reads it, and it has a decimal dot (1-2 digits after it, or a comma group before it)
+    else if (asDot && dotAt !== -1 && (c.length - dotAt - 1 <= 2 || c.slice(0, dotAt).includes(','))) dot += 1;
+  }
+  if (comma > 0 && dot > 0) return { style: null, values: t.map(() => null) };
+  if (comma > 0) return { style: 'comma', values: t.map((c) => (COMMA_NUMBER.test(c) ? Number(c.replace(/[. ]/g, '').replace(',', '.')) : null)) };
+  return { style: 'dot', values: t.map((c) => (DOT_NUMBER.test(c) ? Number(c.replace(/,/g, '')) : null)) };
+}
 
 /**
  * @typedef {{kind: 'header', column: string}} FoundHeader the word IS a column (nothing to ask)
@@ -35,7 +61,7 @@ export function findColumn(csvText, word) {
   const hit = header.find((h) => norm(h) === norm(word) && norm(h) !== '') ?? header.find((h) => norm(h) !== '' && wordForms(word).includes(norm(h)));
   if (hit !== undefined) return { kind: 'header', column: hit };
   const n = rows.length;
-  const cols = header.map((h) => ({ h, n: rows.filter((r) => readCellNumber(String(r.byName[h] ?? '')) !== null).length }));
+  const cols = header.map((h) => ({ h, n: columnNumbers(rows.map((r) => String(r.byName[h] ?? ''))).values.filter((v) => v !== null).length }));
   const fit = cols.filter((c) => n > 0 && c.n / n >= FIT_RATIO);
   if (fit.length === 0) return { kind: 'none', rows: n };
   const best = Math.max(...fit.map((c) => c.n));

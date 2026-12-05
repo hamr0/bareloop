@@ -10,8 +10,9 @@ const totalOf = (cells) => {
   return sheetTotalLines(checks, claims, tables)[0];
 };
 
-test('F356: a decimal comma is not a number, the total is not computed', () => {
-  assert.match(totalOf(['12,50', '3,00']), /not computed \(row 2 has no number in the column "Amount"\)/);
+test('F356 / spec-sheet-decimal: a decimal-comma column is totalled in its own style; a column mixing comma and dot is not computed', () => {
+  assert.equal(totalOf(['12,50', '3,00']), 'Total of rows 2, 3: 15,50 (computed by code from the rows named)'); // was "not computed" under the interim strict reader (b44877d4)
+  assert.match(totalOf(['12,50', '3.00']), /not computed \(row 2 has no number in the column "Amount"\)/);
 });
 test('F356: exponent and hex are not numbers', () => {
   assert.match(totalOf(['1e3']), /not computed \(row 2 /);

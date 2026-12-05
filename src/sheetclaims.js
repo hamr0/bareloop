@@ -11,7 +11,7 @@
 import { rubricVocabulary } from 'bareguard';
 import { bareguardChecks, SHEET_RULES, MAX_SHEET_CHECKS, sheetNoClaimReds } from './sheetchecks.js';
 import { refusalWords } from './refusalwords.js';
-import { readCellNumber } from './sheetfind.js';
+import { columnNumbers } from './sheetfind.js';
 
 const V = /** @type {any} */ (rubricVocabulary);
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -205,6 +205,8 @@ export function sheetNumberedView(text, rowStarts) {
 
 /** @param {number} n @param {number} d @returns {string} n with `d` decimals and thousands marks */
 const fmt = (n, d) => Number(n.toFixed(d)).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+/** @param {number} n @param {number} d @returns {string} n in a comma column's own style: `.` thousands, `,` decimals (`1.239,50`) */
+const fmtComma = (n, d) => fmt(n, d).replace(/[.,]/g, (m) => (m === ',' ? '.' : ','));
 
 /**
  * The plain line(s) the report carries for each sumIf / countIf check: `Total of rows 3, 5, 9: 1,234.50 (computed by code from the rows named)` and `Count of rows 3, 5, 9: 3 (computed by code from the rows named)`.
@@ -227,19 +229,22 @@ export function sheetTotalLines(checks, claims, tables) {
     const list = rows.length > 0 ? `rows ${rows.join(', ')}` : 'no rows';
     if (c.op === 'countIf') { out.push(`Count of ${list}: ${rows.length} (computed by code from the rows named)`); continue; }
     const col = table.header.indexOf(c.column);
+    const read = columnNumbers(table.rows.map((r) => String(r.cells[col] ?? '')));
+    const valueOf = new Map(table.rows.map((r, i) => [r.rowNumber, read.values[i]]));
+    const mark = read.style === 'comma' ? ',' : '.';
     let sum = 0;
     let decimals = 0;
     let bad = null;
     for (const n of rows) {
       const cell = String(byRow.get(n)?.cells[col] ?? '').trim();
       if (cell === '') continue;
-      const v = readCellNumber(cell);
+      const v = valueOf.get(n) ?? null;
       if (v === null) { bad = n; break; }
       sum += v;
-      decimals = Math.max(decimals, (cell.split('.')[1] ?? '').length);
+      decimals = Math.max(decimals, (cell.split(mark)[1] ?? '').length);
     }
     out.push(bad === null
-      ? `Total of ${list}: ${fmt(sum, Math.min(decimals, 6))} (computed by code from the rows named)`
+      ? `Total of ${list}: ${(read.style === 'comma' ? fmtComma : fmt)(sum, Math.min(decimals, 6))} (computed by code from the rows named)`
       : refusalWords('sheet-total', 'not-computed', { list, bad, column: c.column }));
   }
   return out;
