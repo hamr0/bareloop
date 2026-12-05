@@ -61,3 +61,16 @@ test('bytes guard: with 4 ticket schedules of 470 KB ledgers a warm runs-list ca
   const mb = (rchar() - before) / 1e6;
   assert.ok(mb < 0.6, `a warm call read ${mb.toFixed(3)} MB`);
 });
+
+test('a full spine cache re-reading an ALREADY cached file (it changed, still ended) evicts no other entry', () => {
+  const dir = tmp('rb-spine-full-');
+  const rec = (o) => `${JSON.stringify(o)}\n`;
+  const ended = (n) => rec({ type: 'job-start', ts: '2026-12-04T10:00:00.000Z', n }) + rec({ type: 'job-end', outcome: 'green', ts: '2026-12-04T10:00:02.000Z' });
+  const files = [];
+  const reads = [];
+  for (let i = 0; i < 600; i += 1) { files.push(join(dir, `u-${i}.jsonl`)); writeFileSync(files[i], ended(i)); reads.push(readSpine(files[i], 'view')); }
+  assert.equal(readSpine(files[0], 'view'), reads[0], 'the cache holds the first file before the re-read');
+  writeFileSync(files[599], `${ended(599)}${rec({ type: 'leg-resume', ts: '2026-12-04T11:00:00.000Z' })}${rec({ type: 'job-end', outcome: 'green', ts: '2026-12-04T11:00:02.000Z' })}`);
+  assert.equal(readSpine(files[599], 'view').records.length, 4, 'the changed file is read again');
+  assert.equal(readSpine(files[0], 'view'), reads[0], 'the first file is still cached: re-setting a cached key evicted nothing');
+});

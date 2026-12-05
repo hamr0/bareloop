@@ -15,7 +15,7 @@
 
 import { readFileSync } from 'node:fs';
 import { refusalWords } from './refusalwords.js';
-import { parseJsonlText, statSig } from './jsonlread.js';
+import { parseJsonlText, setBounded, statSig } from './jsonlread.js';
 
 /** The marker record's `type`. */
 export const LEG_RESUME = 'leg-resume';
@@ -317,8 +317,7 @@ function cachedParse(file) {
   if (hit && hit.sig === sig) return hit;
   const parsed = parseSpineText(readFileSync(file, 'utf8'));
   if (sig !== null && legsOf(parsed.records).at(-1)?.outcome != null) {
-    if (spineCache.size >= SPINE_CACHE_MAX) spineCache.delete(/** @type {string} */ (spineCache.keys().next().value));
-    spineCache.set(file, { sig, parsed });
+    setBounded(spineCache, SPINE_CACHE_MAX, file, { sig, parsed });
   }
   return { parsed };
 }

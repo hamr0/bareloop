@@ -9,6 +9,12 @@ export function statSig(file) {
   try { const st = statSync(file); return `${st.size}:${st.mtimeMs}`; } catch { return null; }
 }
 
+/** set a key in a stat-sig cache kept to `max` entries: a NEW key at the cap drops the oldest first, a key already cached evicts nothing (the ONE spelling the spine and trigger-ledger caches use) @template K, V @param {Map<K, V>} map @param {number} max @param {K} key @param {V} value */
+export function setBounded(map, max, key, value) {
+  if (map.size >= max && !map.has(key)) map.delete(/** @type {K} */ (map.keys().next().value));
+  map.set(key, value);
+}
+
 /**
  * @param {string} text
  * @returns {{ records: any[], bad: {line: number, message: string}[] }} every line that parses, and every non-blank line that does not (1-based)

@@ -9,7 +9,7 @@ import {
   appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync,
 } from 'node:fs';
 import { dirname } from 'node:path';
-import { readAdvisoryJsonl, statSig } from './jsonlread.js';
+import { readAdvisoryJsonl, setBounded, statSig } from './jsonlread.js';
 
 /** @typedef {{id?: string, kind: string, sig?: string, at?: number, [k: string]: unknown}} LedgerRow */
 
@@ -31,10 +31,7 @@ export function readLedger(file) {
   const rows = raw.records.filter((row) => row && typeof row === 'object' && !Array.isArray(row));
   const read = { rows, skipped: raw.skipped + (raw.records.length - rows.length) };
   if (sig === null) ledgerCache.delete(file);
-  else {
-    if (ledgerCache.size >= LEDGER_CACHE_MAX && !ledgerCache.has(file)) ledgerCache.delete(/** @type {string} */ (ledgerCache.keys().next().value));
-    ledgerCache.set(file, { sig, read });
-  }
+  else setBounded(ledgerCache, LEDGER_CACHE_MAX, file, { sig, read });
   return read;
 }
 
