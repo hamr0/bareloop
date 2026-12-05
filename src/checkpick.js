@@ -178,7 +178,7 @@ export function keepOrDrop(guardrail, sug) {
       const named = rule === 'maxWords' || rule === 'minWords' ? wordBoundNumbers(rule, guardrail)
         : k === 'wordsPerSection' ? [guardrailWordsPerSection(guardrail)].filter((x) => x !== null)
           : listBoundNumbers(rule, guardrail);
-      if (!named.includes(v) && named.length === 0 && (rule === 'maxWords' || rule === 'minWords')) { // every words number reads the other way: the guardrail asks for the other check
+      if (named.length === 0 && (rule === 'maxWords' || rule === 'minWords')) { // every words number reads the other way: the guardrail asks for the other check
         const asks = guardrailWordNumbers(guardrail).length > 0 ? wordsCheck(guardrail, guardrailWordNumbers(guardrail)[0]) : null;
         if (asks) return { kept: false, why: refusalWords('check-drop', 'wrong-way', { field: k, value: v, asks: plainWords(asks) }) };
       }
