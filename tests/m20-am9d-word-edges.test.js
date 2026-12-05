@@ -6,7 +6,8 @@ import { countCheck, keepOrDrop, SUGGEST_SYSTEM, wordBoundNumbers } from '../src
 
 const WORDS = [
   ['under', 'maxWords', 79], ['fewer than', 'maxWords', 79], ['below', 'maxWords', 79], ['less than', 'maxWords', 79],
-  ['more than', 'minWords', 81], ['over', 'minWords', 81],
+  ['more than', 'minWords', 81], ['over', 'minWords', 81], ['above', 'minWords', 81],
+  ['shorter than', 'maxWords', 79], ['no shorter than', 'minWords', 80],
   ['at most', 'maxWords', 80], ['no more than', 'maxWords', 80], ['up to', 'maxWords', 80], ['at least', 'minWords', 80], ['no fewer than', 'minWords', 80],
 ];
 
@@ -111,3 +112,8 @@ test('Min. 100 words reads no direction', () => assert.deepEqual(countCheck('Min
 for (const text of ['100 words, at least 3 sources', '100 words; minimum 3 bullets']) {
   test(`"${text}": the minimum is about the other count, not the words number`, () => assert.notEqual(countCheck(text)?.rule, 'minWords'));
 }
+
+test('"80 words or longer" reads minWords 80 (the after side, like "or more")', () => {
+  assert.deepEqual(countCheck('80 words or longer'), { rule: 'minWords', value: 80 });
+  assert.deepEqual(keepOrDrop('80 words or longer', { rule: 'minWords', value: 80 }), { kept: true, check: { rule: 'minWords', value: 80 } });
+});
