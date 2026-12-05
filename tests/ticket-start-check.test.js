@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import path from 'node:path';
 import { appendMcpCheck } from '../src/mcpchecks.js';
 import { refusalWords } from '../src/refusalwords.js';
+import { newestUnrunTicket } from '../src/ticketnext.js';
 import { createAuthorRoutes } from '../src/panel/authorroutes.js';
 import { world, makeRepo, keysHome, draftSeams, baseCard, FAKE_TOOLS } from './flowtype-world.mjs';
 
@@ -39,8 +40,10 @@ test('nothing new: the start is refused in the card\'s own words, nothing is mad
 });
 
 test('a look that cannot read (a locked pass) is refused at Start with the SAME cause words as the run-start refusal, and "Nothing spent."', async (t) => {
-  const say = refusalWords('ticket-next', 'look-failed', { reason: 'GitHub token unavailable — the server asked for a login (is pass locked?)' });
-  const r = await rig(t, () => ({ ok: false, say }));
+  const reason = 'GitHub token unavailable — the server asked for a login (is pass locked?)';
+  const say = refusalWords('ticket-next', 'look-failed', { reason });
+  // the REAL reader (src/ticketnext.js) runs; only its look is stubbed, so its own words reach the card
+  const r = await rig(t, (o) => newestUnrunTicket({ ...o, look: async () => ({ ok: false, error: reason }) }));
   const out = await r.routes.startSession(r.tk(), null, r.inputs);
   assert.equal(out.error, `${say} Nothing spent.`);
   assert.equal(r.routes.sessions.size, 0);
