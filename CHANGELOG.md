@@ -8,6 +8,7 @@ feature lands, **patch** = docs, fixes, scaffolding.
 ## [Unreleased]
 
 ### Fixed
+- A words rule (`under 100 words, with more than 3 sources`, `no more than 100 words, over 3 sources`, `not under 100 words`) now reads its direction and value only from the words right in front of the words number, so a "more than" or "over" about something else in the line no longer flips it, and "not under / not fewer than N words" reads as at least N.
 
 - **A warm runs-list call no longer re-reads every schedule ledger and every ended spine: one stamp cache (size and mtime) in the ledger reader and the spine reader (hamr 2026-12-04, panel idle load; POC poc/panel-load).** With four ticket schedules of 470 KB ledgers a warm `/api/runs` call read about 7.5 MB; now under 0.6 MB. The runs list's own spine cache is folded into the spine reader, so one spine cache remains (ended spines only; a growing spine, a resume after job-end, an outside append or a rewrite is seen on the very next read; entries are capped and a run that leaves the list leaves the cache). Seen live 2026-12-05 (idle CPU ~50% to 0%).
 
