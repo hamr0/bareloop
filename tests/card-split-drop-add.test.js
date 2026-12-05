@@ -8,9 +8,10 @@ import { CheckBlock } from '../src/checkblock.js';
 const row = (/** @type {any} */ b, /** @type {string} */ key) => b.rows.find((/** @type {any} */ r) => r.key === key);
 const facts = (/** @type {any} */ b) => b.reconcile().parts.flatMap((/** @type {any} */ p) => p.facts ?? []);
 
-test('A: origin, destination and the count are in the job (built, [agent]); Nonstop is not, so it is Suggested with code\'s own sentence and is not in the close', async () => {
+test('A: origin and destination are in the job (built, [agent]), the count is code own; Nonstop is not, so it is Suggested with code\'s own sentence and is not in the close', async () => {
   const { block } = await draftBlock('A');
-  for (const k of ['L1.fact.origin', 'L1.fact.destination', 'L1.count.3-3']) { assert.equal(row(block, k).state, 'built', k); assert.equal(row(block, k).by, 'agent'); }
+  for (const k of ['L1.fact.origin', 'L1.fact.destination']) { assert.equal(row(block, k).state, 'built', k); assert.equal(row(block, k).by, 'agent'); }
+  assert.deepEqual([row(block, 'L1.$count').state, row(block, 'L1.$count').by], ['built', 'default'], 'the count is code\'s reading of the job line ("List 3" = at least 1)');
   const n = row(block, 'L1.phrase.nonstop');
   assert.equal(n.state, 'suggested');
   assert.deepEqual(block.suggestedView().map((x) => x.key), ['L1.phrase.nonstop']);

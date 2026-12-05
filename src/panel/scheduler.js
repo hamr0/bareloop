@@ -59,6 +59,8 @@ export function createScheduler(opts) {
   function runQueue(job, ledger, sig, nowMs, isBusy, pending, ticket = false) {
     let queue = queueOf(readSeen(ledger, ticket ? sig : undefined));
     if (queue.length === 0 || inflight.has(job)) return;
+    // inside a refused start's wait the head is neither re-read nor re-fired (one ladder: the door's)
+    if (door.waiting(job, queue[0].sha)) return;
     /** a ticket has no file to look at again: it is its number. @param {any} q */
     const causeOf = (q) => (ticket ? { kind: /** @type {const} */ ('ticket'), number: q.number, sha: q.sha, ...(typeof q.reason === 'string' ? { why: q.reason } : {}), ...(q.anyway === true ? { anyway: true } : {}) } : { kind: /** @type {const} */ ('file'), path: q.path, sha: q.sha, size: q.size });
     const busy = isBusy();

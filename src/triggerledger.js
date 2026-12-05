@@ -9,19 +9,30 @@ import {
   appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync,
 } from 'node:fs';
 import { dirname } from 'node:path';
-import { readAdvisoryJsonl } from './jsonlread.js';
+import { readAdvisoryJsonl, setBounded, statSig } from './jsonlread.js';
 
 /** @typedef {{id?: string, kind: string, sig?: string, at?: number, [k: string]: unknown}} LedgerRow */
 
+/** ledger file -> its parsed rows, keyed by the file's own size and mtime; `appendRow` (the one writer) drops the entry. Callers get the same object back and never change it @type {Map<string, {sig: string, read: {rows: LedgerRow[], skipped: number}}>} */
+const ledgerCache = new Map();
+const LEDGER_CACHE_MAX = 200;
+
 /**
- * Every row that parses, oldest first, and how many lines did not. A missing file is no rows.
+ * Every row that parses, oldest first, and how many lines did not. A missing file is no rows. Read again only when the file's size or mtime changed (an outside append or rewrite is seen on the very next read).
+ * The stamp is taken BEFORE the read: a file written in between only costs one extra read next call.
  * @param {string} file
  * @returns {{rows: LedgerRow[], skipped: number}}
  */
 export function readLedger(file) {
-  const read = readAdvisoryJsonl(file);
-  const rows = read.records.filter((row) => row && typeof row === 'object' && !Array.isArray(row));
-  return { rows, skipped: read.skipped + (read.records.length - rows.length) };
+  const sig = statSig(file); // null: missing, no rows below
+  const hit = sig === null ? undefined : ledgerCache.get(file);
+  if (hit && hit.sig === sig) return hit.read;
+  const raw = readAdvisoryJsonl(file);
+  const rows = raw.records.filter((row) => row && typeof row === 'object' && !Array.isArray(row));
+  const read = { rows, skipped: raw.skipped + (raw.records.length - rows.length) };
+  if (sig === null) ledgerCache.delete(file);
+  else setBounded(ledgerCache, LEDGER_CACHE_MAX, file, { sig, read });
+  return read;
 }
 
 /** @param {string} file @returns {boolean} the file is non-empty and its last byte is not a newline (a torn tail). */
@@ -52,6 +63,7 @@ export function appendRow(file, row, opts = {}) {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const lead = endsTorn(file) ? '\n' : '';
   appendFileSync(file, `${lead}${JSON.stringify(row)}\n`, { mode: 0o600 });
+  ledgerCache.delete(file);
 }
 
 /**

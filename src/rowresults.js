@@ -11,7 +11,7 @@
 import { plainFactItem } from './facts.js';
 import { plainStepGap } from './rubricstep.js';
 import { plainShapeItem, itemFieldOf, parseShapeItem } from './shapewords.js';
-import { fieldRulesOf, shapePartOf, shapeRowKey, shapeDefaultKey, relationFieldNames } from './shaperows.js';
+import { fieldRulesOf, shapePartOf, shapeRowKey, shapeCountRowKey, relationFieldNames } from './shaperows.js';
 
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -70,7 +70,8 @@ export function rowResultsOf(list, params, graded) {
     // count) or an item red with no field lands on the line's `[default]` row, the one that says "the answer is a list of items"
     if (g.check === 'itemShape') {
       const shape = shapePartOf(params);
-      const defaults = rows.filter((r) => r.kind === 'shape' && r.key === shapeDefaultKey(n));
+      const countKey = shapeCountRowKey(rows, n, Array.isArray(params.parts) ? params.parts.indexOf(shape) : -1);
+      const defaults = rows.filter((r) => (r.kind === 'shape' || r.kind === 'count') && r.key === countKey);
       const raw = g.kind === 'item-shape' && Array.isArray(g.items) ? g.items : null;
       // fwdloop v0.37.0 (M19 am11 item 4): a count gap (`count-under`, `count-over`) is on the row of the `~` rule that set that bound: a rule row that points at the shape part and is no field's rule. With several such rules the bound the gap
       // names (`limit`) picks the one whose own bound it is (`graded.ruleCounts`, rule number -> {min?, max?}); a gap no rule owns is never put on a guessed row.

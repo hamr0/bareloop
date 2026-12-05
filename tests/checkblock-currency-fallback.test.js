@@ -34,3 +34,17 @@ test('B good case: a rule in the SAME currency as the fact still builds', () => 
     assert.deepEqual(allFacts.find((f) => f.name === 'price')?.rule, { op: 'lt', value: 150 }, rule);
   }
 });
+
+// fwdloop v0.42.0 am9g F283 (copy, hamr 2026-12-03): the shape field the AI proposed for "under $150" ({money, currency "$", max 150}) must not take a rule the truth check left Not checked for another currency.
+test('F283: "under $150" on a euro page stays Not checked with the other-currency reason; the shape field does not take it', async () => {
+  const { buildShapes } = await import('../src/shapebuild.js');
+  const { b } = make(['under $150', 'nonstop'], [price()]);
+  const lines = [{ n: 2, text: 'list 3 flights from Madrid to Rome', rules: ['under $150', 'nonstop'] }];
+  const sug = [{ line: 2, fields: [{ name: 'price', kind: 'money', required: true, bounds: { currency: '$', max: 150 }, fromRule: 1 }], extraFields: [], itemCountFrom: [] }];
+  b.setShape(buildShapes({ lines, labels: ['flights'], suggestions: sug }));
+  const row = b.rows.find((r) => r.key === 'L2.~1');
+  assert.equal(row?.state, 'not-checked');
+  assert.match(String(row?.reason), /another currency than the page/);
+  assert.notEqual(row?.can?.how, 'shape');
+  assert.equal(b.shapeCandidates().some((c) => c.rule === 1), false);
+});

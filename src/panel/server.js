@@ -27,7 +27,7 @@
 import { itemPath } from '../repocite.js';
 import { createServer } from 'node:http';
 import {
-  readFileSync, existsSync, readdirSync, lstatSync, realpathSync,
+  readFileSync, existsSync, readdirSync, lstatSync, realpathSync, statSync,
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -46,13 +46,13 @@ import { jobTypeLine, sourceOf } from '../sourcedefaults.js';
 import { rangeTokens } from '../rangereview.js';
 import { draftingPartFor, sessionDirForRow, readDraftSteps, readDraftLedger, mmss, stepped } from '../draftspend.js';
 import { isAgree } from '../pagemap.js';
-import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduledWords, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS, withResume, panelMoney2 } from '../refusalwords.js';
+import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduledWords, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS, withResume, panelMoney2, actionWords } from '../refusalwords.js';
 import { newCardChoices } from '../schedulechoices.js';
 import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
 } from '../replayio.js';
 import { summarizeForAllLine, auditWindowsOf, replayRun, duration } from '../replay.js';
-import { stampMs, legsOf, latestJobStart, firstJobStart, readSpine, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
+import { stampMs, legsOf, latestJobStart, firstJobStart, readSpine, spineMemo, dropSpinesExcept, legsWallMs, stopFilePath, capKindOf, currentLegView, finalCloseOf, endOf, END_WORDS, endKindOfWords } from '../legs.js';
 import { chainSpend } from '../ledger.js';
 import { runBehaviour, writesBlocked } from '../behaviour.js';
 import { SPEND_RECORD_TYPES, ACCOUNTED_ROUND_TYPES, floorsFromRecords, spendRoundsIn } from '../ledger.js';
@@ -958,6 +958,17 @@ export function needsStateFor(f) {
 }
 
 /**
+ * The replay and the raw records of one spine, worked out again only when the file changed (fwdloop v0.42.0 am9f: answer an unchanged run from the last call). Both depend on the spine's
+ * bytes and its path alone (`skipAudit`: no sidecar is read, the clock is never asked); everything that depends on the clock, a live process, other files or the removals list (`live`,
+ * `died`, `needs`, the resume plan, the ended line) is still worked out by `summarizeRow` on every call. The ONE spine cache lives in `readSpine` (src/legs.js, ended runs only).
+ * @param {string} spine @returns {{summary: any, rawRecords: any[]}}
+ */
+function readSpineOnce(spine) {
+  const summary = spineMemo(spine, () => replayOne(spine, { skipAudit: true }));
+  return { summary, rawRecords: readSpine(spine, 'view').records };
+}
+
+/**
  * One `/api/runs` row, or `{ ...row, fileMissing: true }` when the row's
  * spine no longer exists on disk — never silently listed as if it were
  * still there (the same rule {@link import('../runlist.js').formatRunRow}
@@ -981,8 +992,7 @@ function summarizeRow(row, nowMs = Date.now(), removals = undefined, events = []
   let summary;
   let rawRecords;
   try {
-    summary = replayOne(row.spine, { skipAudit: true });
-    rawRecords = readSpine(row.spine, 'view').records;
+    ({ summary, rawRecords } = readSpineOnce(row.spine));
   } catch (e) {
     return {
       runid: row.runid, job: row.job, at: row.at, via: row.via, fileMissing: false, readError: String(/** @type {Error} */ (e).message),
@@ -1166,10 +1176,13 @@ export function listRuns(opts = {}) {
   const nowMs = clockOf(opts);
   const nos = runNumbers(rows);
   const removals = readNeedsRemovals(opts);
-  return rows
+  const listed = rows
     .map((row, index) => ({ row, index })) // index: stable tie-break, see doc above
     .sort((a, b) => newestFirst(a.row, b.row) || (a.index - b.index))
     .map(({ row }) => ({ ...summarizeRow(row, nowMs, removals, events), runNo: nos.get(row.runid) }));
+  const spines = new Set(rows.map((r) => r.spine));
+  dropSpinesExcept(spines); // a spine that left the list leaves the cache
+  return listed;
 }
 
 /**
@@ -2836,6 +2849,7 @@ export function getRunAudit(runid, opts = {}) {
     return {
       time: typeof r.ts === 'string' ? r.ts : null,
       action: r.action && typeof r.action.type === 'string' ? r.action.type : null,
+      actionText: !isModelCall && r.action && typeof r.action.type === 'string' ? actionWords(typeof r.action.args?.tool === 'string' ? r.action.args.tool : r.action.type) : null,
       path,
       pathShort: shortenPath(path, treeRoot),
       decision: typeof r.decision === 'string' ? r.decision : null,
@@ -2977,7 +2991,8 @@ export function getRunRounds(runid, query = {}, opts = {}) {
     totalRounds,
     offset,
     limit,
-    check: graded ? { outcome: window.outcome, detail: window.detail } : null,
+    // only a step or fix try ran a check; a scout/plan/replan/judge part's whole-part window has none (F427 C: it read "check: unknown")
+    check: graded && (part.kind === 'step' || part.kind === 'fix') ? { outcome: window.outcome, detail: window.detail } : null,
     toolLogSaved,
   };
 }

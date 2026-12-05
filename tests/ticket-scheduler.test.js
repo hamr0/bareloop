@@ -26,13 +26,14 @@ function setup(t, { issues = newestFirst(5), env = {}, ticketWatch, busy = false
   const clock = { t: 1_000_000 };
   const fires = [];
   const told = [];
-  const state = { busy, paused };
+  const state = { busy, paused, waiting: false, busyAsked: 0 };
   const door = {
     scan: () => [{ job: 'tk', schedule }],
     armFor() {},
     ledgerOf: () => ledger,
     paused: () => state.paused,
-    busy: () => state.busy,
+    waiting: () => state.waiting,
+    busy: () => { state.busyAsked += 1; return state.busy; },
     tellOnce(job, sig, tag, why) { told.push(why); return true; },
     async fire(job, cause, hooks = {}) {
       if (hooks.busy) { fires.push({ busy: true, number: cause.number }); return { outcome: 'busy' }; }
@@ -87,7 +88,7 @@ test('looks never overlap: a slow look still out when the next 15 minutes pass s
   const gate = new Promise((r) => { release = r; });
   const look = async () => { calls += 1; await gate; return { ok: true, first: true, found: [{ number: 1, state: 'open', labels: [] }], changed: [], pages: 1 }; };
   const schedule = { specHash: SIG, trigger: { kind: 'new-ticket', input: 'issues' }, spec: { flowType: 'tickets', mcp: { server: 'github', tools: ['list_issues'] }, inputs: [{ n: 1, label: 'issues', value: LIST }] } };
-  const door = { scan: () => [{ job: 'tk', schedule }], armFor() {}, ledgerOf: () => ledger, paused: () => false, busy: () => false, tellOnce() {}, async fire() { return { outcome: 'started' }; } };
+  const door = { scan: () => [{ job: 'tk', schedule }], armFor() {}, ledgerOf: () => ledger, paused: () => false, waiting: () => false, busy: () => false, tellOnce() {}, async fire() { return { outcome: 'started' }; } };
   const clock = { t: 1_000_000 };
   const s = createScheduler({ door, now: () => clock.t, intervalMs: 0, look });
   await s.tick();
@@ -118,6 +119,21 @@ test('new tickets get one `arrived` row each and start oldest first, one at a ti
   await f.step(1000);
   assert.deepEqual(f.fires.map((x) => x.number), [6, 7], 'a seen ticket never runs again');
   assert.equal(f.rows('arrived').length, 2);
+});
+
+test('a ticket whose start sits inside a refused start\'s wait is neither asked about busy nor fired; past the wait it fires', async (t) => {
+  const f = setup(t);
+  await f.step();
+  f.setList(newestFirst(6));
+  f.state.waiting = true;
+  await f.step(15 * MIN);
+  await f.step(1000);
+  assert.deepEqual(f.rows('arrived').map((r) => r.number), [6], 'the ticket arrived');
+  assert.deepEqual(f.fires, [], 'nothing fired inside the wait');
+  assert.equal(f.state.busyAsked, 0, 'the run list was not asked about inside the wait');
+  f.state.waiting = false;
+  await f.step(1000);
+  assert.deepEqual(f.fires.map((x) => x.number), [6]);
 });
 
 test('the arrival time is the scheduler clock, not the wall clock', async (t) => {

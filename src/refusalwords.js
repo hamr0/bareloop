@@ -540,6 +540,12 @@ export const REFUSAL_WORDS = {
   'ticket-freeze/dir-taken': (f) => `${f.dir} is already in this repository, and bareloop keeps the ticket there - rename it, then start the run again`,
   'ticket-freeze/write-failed': (f) => `the ticket could not be written (${f.why})`,
   // the Schedule row of the New job card, checked at $0 before any session (src/cardschedule.js): every one ends "Nothing spent."
+  'card-count': (f) => {
+    const [lo, hi] = [f.min, f.max].map((v) => (v === undefined ? undefined : Number(v)));
+    const items = (/** @type {number} */ n) => `${n} item${n === 1 ? '' : 's'}`;
+    if (lo !== undefined && hi !== undefined) return lo === hi ? `exactly ${items(lo)}` : `between ${lo} and ${items(hi)}`;
+    return lo !== undefined ? `at least ${items(lo)}` : `at most ${items(Number(hi))}`;
+  },
   'card-schedule/not-signable': () => `The Schedule is not something this card can sign. ${NOTHING_SPENT}`,
   'card-schedule/has-schedule': (f) => `${hasScheduleWords(f.job)} ${NOTHING_SPENT}`,
   'card-schedule/cannot-start-on-ticket': () => 'This job cannot start on a new ticket.',
@@ -1018,6 +1024,7 @@ export const REFUSAL_WORDS = {
   'block-reason/after-last': () => 'no more tries: Start over (rows are never changed by the AI after the last try)',
   'block-reason/no-pick': () => 'No check was picked for it, so you judge it at Accept.',
   'block-reason/item-count-by-rule': () => 'your rule on this line sets the item count',
+  'block-reason/item-count-by-input': () => 'the inputs on this line set the item count',
   'block-reason/negated': () => 'it says what is not needed, so there is nothing to check',
   'block-reason/dropped': () => 'You dropped it.',
   'block-reason/suggested': () => 'Suggested: not in your job, so it is not checked unless you add it.',
@@ -1027,7 +1034,6 @@ export const REFUSAL_WORDS = {
   'block-reason/week-only': () => 'It names a version or a date from the input, true only for the input as it is today, so you judge it at Accept.',
   'block-reason/not-yet-matched': () => 'not yet matched',
   'block-reason/not-checked': () => 'not checked',
-  'block-reason/rule-says-it': (f) => `a ~ rule already says it: line ${f.line} rule ${f.rule} names the number`,
   'block-reason/bound-not-own-words': () => 'a bound in the rule is not written in your own words',
   'block-reason/other-currency': () => "the amount in your rule is in another currency than the page's prices, so it is not checked.",
   'block-reason/look-gave-no-limit': (f) => `the look tied a fact to this rule but gave no limit, and ${f.ownWhy ? `in your words ${f.ownWhy}` : 'your own words give none code can read'}, so you judge it at Accept.`,
@@ -1039,7 +1045,7 @@ export const REFUSAL_WORDS = {
   'block-reason/name-used-twice': (f) => `the name "${f.name}" is used twice on this line`,
   'block-reason/no-items-to-quote': () => 'there is no list of items to find quotes in',
   'block-reason/note-not-asked': (f) => `could not ask whether line ${f.line} also wants a note`,
-  'block-reason/suggestion-not-built': (f) => `A suggested check was not built (${f.what}): ${f.why}`,
+  'block-reason/suggestion-not-built': (f) => (f.what ? `A suggested check was not built (${f.kind} ${f.what}): ${f.why}` : `A suggested ${f.kind} check was not built: ${f.why}`),
   // the AI's row edits refused, each alone (src/checkblock.js applyEdit and its editors)
   'check-edit/fence-repo-only': () => 'a fence pointer is for a repo job',
   'check-edit/no-rule': () => 'names no ~ rule of this line',
@@ -1055,7 +1061,7 @@ export const REFUSAL_WORDS = {
   'check-edit/names-no-input': (f) => `names no input; the job has ${f.count}: ${f.list}`,
   'check-edit/no-words': () => 'no words given',
   'check-edit/no-name': () => 'no usable name',
-  'check-edit/no-legal-number': () => 'no legal number given',
+  'check-edit/count-not-said': () => 'the job line says no number of results, so there is no count to add',
   'check-edit/on-list-look-fact': (f) => `already on the list: the look's fact "${f.fact}" is tied to your rule ${f.rule} on line ${f.line}`,
   'check-edit/on-list-rule-says': (f) => `already on the list: a ~ rule says it (line ${f.line} rule ${f.rule})`,
   'check-edit/on-list': () => 'already on the list',
@@ -1930,6 +1936,7 @@ export const REFUSAL_WORDS = {
   'check-drop/does-not-take': (f) => `${f.rule} does not take ${f.field}`,
   'check-drop/not-whole': (f) => `${f.field} ${f.value} is not a whole number >= ${f.floor}`,
   'check-drop/number-not-named': (f) => `${f.field} ${f.value} is not a number the guardrail names (${f.named})`,
+  'check-drop/wrong-way': (f) => `${f.field} ${f.value} points the wrong way: the guardrail asks for ${f.asks}`,
   'check-drop/not-words': (f) => `${f.field} is not a list of words`,
   'check-drop/words-not-in': (f) => `${f.field} "${f.word}" is not in the guardrail's words`,
   'check-drop/word-not-of': (f) => `${f.field} word "${f.word}" is not a word of the guardrail`,
@@ -2295,6 +2302,8 @@ const READING_HEAD = ' I read it as: ';
 const READING_ASKED = '. Agree?';
 /** @param {number} n @param {string} rule @param {string} reading @returns {string} a reading ask: the question only (hamr 2026-11-15: buttons only, so no answer words; a rule is changed by Revise) */
 export const readingQuestion = (n, rule, reading) => `Your line ${n} says "${rule}".${READING_HEAD}${reading}${READING_ASKED}`;
+/** @param {number} n @param {string} rule @param {string} codeWords @param {string} aiWords @returns {string} a words rule the AI read the other way (hamr 2026-12-05): both readings, said plainly */
+export const wordsDisagreeQuestion = (n, rule, codeWords, aiWords) => `Line ${n}, rule "${rule}": I read this as ${codeWords}; the AI read it as ${aiWords}.`;
 /** @param {unknown} q a recorded question @returns {string|null} the reading a reading ask proposed, or null when it was another kind of question */
 export function readingOfQuestion(q) {
   const s = String(q ?? '');
@@ -3143,3 +3152,13 @@ export function triesTailWords(n) {
 
 /** the card line of a run that can be resumed says so: the line, then ' — resume' @param {string} line @param {boolean} resumeOk @returns {string} */
 export const withResume = (line, resumeOk) => (resumeOk ? `${line} — resume` : line);
+
+// borrowed-from: fwdloop src/refusalwords.js@v0.42.0 (`ACTION_WORDS`, `actionWords`; M21 am13c item 3), keyed here by bareloop's own tool names (src/tools.js `toolAction`, TOOL_BY_VERB)
+/** the plain phrase for each action a step can take, shown in the Rounds table's Action column: a gate-audit row's tool (`args.tool`, else its action type); a tool not on this table (an MCP tool) keeps its own name. The one table; the page holds none. */
+const ACTION_WORDS = Object.freeze({
+  read: 'read', shell_read: 'read', shell_grep: 'searched files', write: 'wrote a file', shell_write: 'wrote a file', edit: 'changed a file', shell_edit: 'changed a file',
+  ctx_recall: 'looked up code', ctx_get: 'read part of a file', ctx_impact: 'found what uses it', ctx_related: 'found linked files', ctx_recent: 'listed recent changes',
+  ctx_compress: 'read a function\'s outline', ctx_peek: 'glanced at set-aside text', ctx_stash: 'set text aside', ctx_remember: 'saved a note', ctx_forget: 'dropped a note',
+});
+/** @param {string} tool the action's tool name or type @returns {string} */
+export const actionWords = (tool) => (Object.hasOwn(ACTION_WORDS, tool) ? /** @type {Record<string, string>} */ (ACTION_WORDS)[tool] : tool);

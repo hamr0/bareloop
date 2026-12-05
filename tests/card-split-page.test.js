@@ -36,7 +36,8 @@ test('draft A, the signed preview: [agent] rows carry Drop, [you] rows none, Non
   const rowOf = (/** @type {RegExp} */ re) => h.split('</div>').find((x) => re.test(x)) ?? '';
   assert.match(rowOf(/fact · price/), /\[you\]/); assert.doesNotMatch(rowOf(/fact · price/), /<button/);
   assert.match(rowOf(/fact · departure time/), /\[you\]/); assert.doesNotMatch(rowOf(/fact · departure time/), /<button/);
-  for (const re of [/fact · origin/, /fact · destination/, /fact · results/]) { assert.match(rowOf(re), /\[agent\]/, String(re)); assert.match(rowOf(re), /data-rowop="drop" data-rowkey="L1\./, String(re)); }
+  assert.match(rowOf(/fact · results/), /\[default\]/); assert.match(rowOf(/fact · results/), /at least 1 result/);
+  for (const re of [/fact · origin/, /fact · destination/]) { assert.match(rowOf(re), /\[agent\]/, String(re)); assert.match(rowOf(re), /data-rowop="drop" data-rowkey="L1\./, String(re)); }
   assert.match(h, /SUGGESTED \u00B7 add if you want it/);
   const sug = h.slice(h.indexOf('plan-suggested'));
   assert.match(sug, /must say &quot;Nonstop&quot;[^]*data-rowop="add" data-rowkey="L1\.phrase\.nonstop"/);

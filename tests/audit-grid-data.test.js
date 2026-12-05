@@ -67,3 +67,19 @@ test('rounds: the existing per-attempt endpoint also serves a step try that was 
   assert.ok(graded.check && graded.check.outcome, 'a graded try keeps its check line');
   assert.equal(getRunRounds('mvdg1xo3', { part: idx, attempt: cut.n + 1 }, { home: world.home }), null);
 });
+
+test('F427 C (run mx7ym8na): scout and plan parts run no check, so their rounds page sends none (no "check: unknown"); a step try keeps its check', () => {
+  const world = makePart5World();
+  const d = getRunDetail('mvdg1xo3', { home: world.home });
+  const kinds = new Set();
+  d.parts.forEach((p, i) => {
+    if (p.kind !== 'scout' && p.kind !== 'plan') return;
+    const page = getRunRounds('mvdg1xo3', { part: i, attempt: 1 }, { home: world.home });
+    if (!page) return;
+    kinds.add(p.kind);
+    assert.equal(page.check, null, `${p.kind} part sends no check`);
+  });
+  assert.ok(kinds.size > 0, 'the fixture has at least one scout or plan part served');
+  const step = d.parts.findIndex((p) => p.kind === 'step');
+  assert.ok(getRunRounds('mvdg1xo3', { part: step, attempt: 1 }, { home: world.home }).check, 'a step try keeps its check');
+});

@@ -112,17 +112,17 @@ async function closeWorld(replies, { lines = jobLines, lk = look, second = false
 
 test('A5/A6/A10 authorClose: the drafter prompt does not restate the list; an edit the page cannot prove is refused ALONE and its reason says so; a legal count lands beside the look fact; each try and the end are logged', async () => {
   const w = await closeWorld([
-    [{ op: 'add', kind: 'phrase', line: 1, name: 'made up', source: 'Changelog', words: ['zzz'] }, { op: 'add', kind: 'count', line: 1, min: 1, max: 1 }],
+    [{ op: 'add', kind: 'phrase', line: 1, name: 'made up', source: 'Changelog', words: ['zzz'] }],
     [],
-  ], { lines: [{ n: 1, text: 'Summarise the latest release' }] });
+  ], { lines: [{ n: 1, text: 'List 3 releases' }] });
   assert.equal(w.r.ok, true, JSON.stringify(w.r.reds));
   assert.doesNotMatch(w.prompts[0].split('INPUT "Changelog"')[0], /THE LIST OF CHECKS|THE CONFIRMED PLAN|! fact|\$ default/);
   const parts = w.r.declaration.stages[1].params.parts;
   assert.deepEqual(parts[0].facts.map((f) => f.name), ['release heading']);
-  assert.deepEqual(parts[0].count, { min: 1, max: 1 }, 'the count rides with the fact');
+  assert.deepEqual(parts[0].count, { min: 1 }, "the line's own count (List 3 = at least 1) rides with the fact");
   const tries = w.phases.filter(([n]) => n === 'draft-ledger-try');
   assert.equal(tries.length, 2, 'a refused edit starts one revise (ruling 3); the empty reply settles it');
-  assert.deepEqual([tries[0][1].kept, tries[0][1].refused.map((x) => x.op)], [1, ['add']]);
+  assert.deepEqual([tries[0][1].kept, tries[0][1].refused.map((x) => x.op)], [0, ['add']]);
   assert.match(tries[0][1].refused[0].reason, /not in the input/);
   const end = w.phases.find(([n]) => n === 'draft-ledger')[1].rows;
   assert.ok(end.every((x) => ['built', 'not-checked', 'empty'].includes(x.state)));
@@ -183,13 +183,12 @@ test('A2/A3 authorCloseForJob (rubric): the block is built once before the draft
   assert.equal(by('L1.~1').by, 'you');
   // N-1: the look's "release heading" is not what the job line says ("Summarise the latest release"), so it is Suggested too
   assert.equal(by('L1.fact.release heading').state, 'suggested');
-  // N-1 (hamr 2026-11-13): the count of 1 is not in the job line; with no fact built on the line code cannot build it, so it is hidden (Audit only) until the fact is added, when it is offered
-  const count = rows.find((r) => r.kind === 'count');
-  assert.equal(count.state, 'not-checked');
-  assert.equal(count.hidden, true);
+  // the AI's count of 1 is refused: the job line says no number, and the count is only ever code's reading of the line (jobLineCount)
+  assert.equal(rows.some((r) => r.kind === 'count'), false);
+  assert.match(w.seen.block.deltaLog.find((d) => d.label === 'pre:ledger-suggest').edits.find((e) => e.kind === 'count').refusedBecause, /says no number of results/);
   assert.deepEqual(w.seen.block.suggestedView().map((x) => x.key), ['L1.fact.release heading']);
   assert.deepEqual(w.seen.block.rowChoice('L1.fact.release heading', 'add'), { ok: true });
-  assert.deepEqual(w.seen.block.suggestedView().map((x) => x.key), ['L1.count.1-1'], 'with the fact on, the count is buildable, so it is offered');
+  assert.deepEqual(w.seen.block.suggestedView().map((x) => x.key), [], 'nothing is left under Suggested');
   // a phrase the input does not hold is an edit refused alone: no row, the reason is in the block's reply record
   assert.equal(rows.some((r) => r.words?.[0] === 'not in the file'), false);
   assert.match(w.seen.block.deltaLog.find((d) => d.label === 'pre:ledger-suggest').edits.find((e) => e.kind === 'phrase').refusedBecause, /not in the input/);

@@ -17135,3 +17135,82 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Cause: the look listed "a month" as a unit beside "$". It survives on the $ page because "a month" follows the amount ("$12 a month"); on the words page it is dropped as reading no amount (src/pagerules.js:459).
 - The check is safe (the quote must be on a plan line; the number must be under 100), but the readout no longer shows the person's "$100".
 - Not from today's fixes. Parked to the shape/money redesign (hamr's pick, 2026-12-03).
+
+## F425 (2026-12-03) — money-shape B1/B2 proven at $0; the lost period unit is open
+
+- POC: /home/hamr/PycharmProjects/bareloop-poc-money, branch poc/money-3 (cut from main 57c735ad). Round M3a: its bars were met, but the broad B2 and the broad F424 change broke 12 existing tests and turned two working flights checks into Not checked, so the round FAILed by breadth (RESULTS-MONEY-3a.md). Round 1b: narrowed (B2 by field name, F424 by scope) FAIL on a5 (RESULTS-MONEY-3b.md). Round 1c: B2 without any name match PASS a1-a6 (RESULTS-MONEY-3c.md). F424 form change and the F424 readback words were dropped by hamr.
+- Built: B1 (trim a unit or currency form, `signsOnInput`) and B2 (`writesNoNumber`) on fix/money-shape; tests/money-shape.test.js red on 57c735ad, green after. Test- and replay-proven, not seen live.
+- Known open hole (recorded, not a bar): a required text field plus a rule that writes no number ("each price is in US dollars") still carries that rule (H5).
+- Unit probe (RESULTS-MONEY-3c-units.md, deepseek-flash, $0.0167, 15 drafts, n=3 per page, UNDERPOWERED, descriptive only): the look listed a period unit ("a month", "per year") 14 of 15; the period stayed in the signed check 2 of 15; U5 (yearly price on a page asking monthly) went green 3 of 3 as monthly. So a lost period unit can pass a wrong-period answer; the cause and a fix need a POC first.
+- Not done: gap A retry (PREREG-MONEY-3 M3b), the lost-period gap above.
+
+## F426 (2026-12-03) — the worker passed by leaving out the item that broke the rule
+
+- Walk: run mx7ya82x (session smx7y5ndo97z0, job new-shape9-2), input /home/hamr/bareloop-walks/walk-money-rule/prices.txt (Basic 12, Pro 29, Team 79 US dollars a month). Job: "List each plan with its monthly price. ~ each price is in US dollars ~ each price is under 50 US dollars".
+- It went GREEN. output/steps/1.json listed only Basic and Pro; Team (79) was left out. The shape check (monthly_price number, lt 50, unit "US dollars") passed for each listed item.
+- The count check was dropped at drafting ("a result count needs a fact to count; this line has none"). The card's NOT CHECKED box says only "whether each one is true", so nothing tells the person that "every plan is listed" is not checked.
+- It should have been red, or at least visible. The same job with "under 100" (run mx7y0yos, new-shape9) listed all three and went green.
+- Not fixed; fix order is in the PRD (hamr 2026-12-03).
+- **Update 2026-12-04: NOT a bug.** In run mx7ya82x the PLANNER's worker order said "ignore prices of 50 or more", so the worker filtered to the plans that meet the rule (Basic, Pro). That matches hamr's goal: list whatever is there that meets the rule, at least one, and the person decides at the gate. Two $0 POCs on poc/hidden-item (/home/hamr/PycharmProjects/bareloop-poc-money): HIDDEN-1 (count input lines with the price form as a red) FAIL, 6 of 9 hazards counted Total/from/save lines (prereg f1fcaeb0, results 55f73def); HIDDEN-2 (the same count as a warning on real saved inputs) NOISE, 32 of 35 fired cases false, mostly fixed-count "List 3" jobs on pages of many items (prereg 772f2b9e, results acccfcf3). hamr: left as is.
+
+## F427 (2026-12-03) — three odd words in the panel's Audit and drafting part
+
+- Seen live in run mx7ym8na (job shape-money1, session smx7yky9gvfi0).
+- (a) `line 1 · A suggested check was not built (count ""): ...` shows an empty name in quotes.
+- (b) A drafting row reads `looking at your input (ledger-suggest)`: a code word shown to the person.
+- (c) The scout and plan parts end with `check: unknown`, which says nothing to the person.
+- **Update 2026-12-04: fixed.** (a) a nameless suggested check reads `A suggested count check was not built: <why>` (cc141a6f, words in src/refusalwords.js); test-proven only, not seen live (walk draft new-price, session smx98se1csm46, built every suggestion, so no not-built row). (b) a step's later drafting calls read `<step> · call N`, never the raw call name; one owner `readDraftSteps` builds `call.text` (src/draftspend.js, e7b55d6f). Seen live: run mx98yzth (new-price) shows `looking at your input`, `· call 2`, `· call 3`. (c) scout and plan parts send no check, so no `check: unknown` (`getRunRounds`, src/panel/server.js, c52665d9); only one site decides it. Seen live: run mx98yzth scout and plan rounds return `check: null`. Run mx98yzth green with Basic 12 and Pro 29, Team 79 left out (under 50).
+
+## F428 (2026-12-03) — keys and providers load slowly (hamr's report, not reproduced)
+
+- hamr saw: loading the LLM keys/providers takes a while, sometimes shows red with a message that it won't affect things, and sometimes the Draft button takes a while to become usable. No exact text captured.
+- Possible link: the page asks each provider for its model list on page open (src/panel/index.html `loadProviders(true)`).
+- Needs a reproduction and the exact red words before any fix.
+- Seen 2026-12-04 by hamr while fwd's full suite loaded the machine: the Settings key row showed `[✗] could not check the key`; it went away after a page refresh. hamr: it was a heavily loaded machine; he will report if it comes back. No exact error text beyond that line.
+- **Update 2026-12-04: fixed.** Cause: after a panel restart the open page kept its dead token; the key line showed `could not check the key` instead of the restarted line. Now the page reloads itself once, then shows the restarted line wherever a read fails (4a5d1aeb, one owner `staleTokenCheck`/`staleTokenAction`/`staleLineOr` in src/panel/index.html). Seen live 2026-12-04 (hamr: restart with a tab open, picking a model reloaded the page and the key line read ✓). The slow first load on a busy machine was not reproduced separately.
+
+## F429 (2026-12-03) — walk passes, branch fix/money-shape (DeepSeek flash, branch panel)
+
+- Money B1/B2 seen live: run mx7y0yos kept the price field with unit "US dollars", lt 100, both rules on it; the plan text field carries no rule.
+- am9d seen live: words-shape run mx7yh1u6, "under 20 words" -> at most 19, "more than 5 words" -> at least 6; an answer of exactly 19 words went green.
+- am9g seen live: shape-money1 run mx7ym8na, "under $50" on a euro page stayed Not checked with the other-currency reason; no shape field took it.
+- Audit action words and the "File" header seen live; phone width not yet checked.
+- Runs-list speed (hamr): "looks fine".
+- Update 2026-12-04, walks: walk 6 (monthly-shape run mx7ywas1: a `~` rule writing "a month" kept it on the shape road), walk 7 / new-shape10, new-shape11 (run mx8rl2ds) and new-shape12 (run mx8tuma0) passed, see F430 and F431. The two harmless "[agent] fact ... No word on this page reads ... safely" Not-checked rows: hamr "leave them".
+
+## F430 (2026-12-04) — "List N" count: the AI picked it, now code reads it as at least 1
+
+- Before: the AI picked the count on the check list (older runs "at least 3", recent runs "exactly 3" on fact lines; none on shape-only lines, where it was dropped as "needs a fact to count", run mx7ya82x, see F426).
+- hamr ruled: "List 3" = at least 1, no maximum; "exactly / at least / at most / under N" keep their own reading.
+- POC poc/list-n: LISTN-1 FAIL (two Accepted runs with 4 and 5 results would turn red under "1 to N"; "one entry each" misread; prereg 0b1f77e7, results a7997200). hamr then picked "at least 1, no max". LISTN-2 PASS (no archived run changes; number words only before a plural; prereg feca4585, results f9f33e24).
+- Built 73eff9ba (one owner `jobLineCount`, src/checkpick.js). Test pins updated 5016ec26 (the first builder missed card-tags and card-split-page).
+- Seen live 2026-12-04: "at least 1 result" green with two plans, shape road (run mx8rl2ds) and fact road (run mx8tuma0).
+
+## F431 (2026-12-04) — lost period plus one label: the worker listed only Basic and passed
+
+- Seen live: run mx8lt6p8 (new-shape10). The AI look gave the labels Basic plan and Pro plan and the unit "a month". Code dropped "a month" (reads-no-amount: the number sits before "US dollars"), then "Pro plan:" (R1 same-value), so the signing anchor was "Basic plan:" only; the worker listed only Basic and passed (at least 1). This is the lost period of F425 in a live run.
+- hamr's rule: keep using units and sentences that are part of the job. The person's own rule phrase ("US dollars a month") is one form when the page writes it.
+- POC poc/unit-words: round 1 FAIL on bar 1 (a second hand-built link copy at checkblock editReading dropped `itemLabels`; prereg f766105e, results 7ec8c610). hamr: two copies are a one-owner fix, not a patch. Round 2 FAIL on bar 2 only (a replay without the drafter's reading edit signs nothing; prereg bc95085d, results 0d8ef083).
+- Live draft on the POC copy (new-shape11, session smx8rj41se3xv, run mx8rl2ds): shape road, "US dollars a month", green with Basic and Pro.
+- Built 69140dba (`ownPhraseOf`), 74a2eb10 (`linkOfLookFact` one owner plus guard test), 0c06d0da (a shape line's count row `L1.$count` shown on the card; one key owner `shapeCountRowKey`).
+- Seen live on the branch: new-shape12 run mx8tuma0, fact road: "money in US dollars a month", per-item "Basic plan"/"Pro plan", "at least 1 result", green with Basic 12 and Pro 29, yearly skipped.
+- Seen once, not chased: on the pre-draft card of new-shape12 the shape row read "a number, under 100" without the unit; the signed plan used the fact check.
+
+## F432 (2026-12-04) — the panel burned ~50% of a core at idle: a refused schedule retried every tick and every read re-read every file
+
+- hamr: the panel "has been slowing down a lot after the last release", "not usable if I have multiple scheduled jobs". Measured live: ~50% of a core and 5-16 MB/s reads at idle.
+- Cause (diagnosis $0, report /tmp/claude-1000/s/711986488520/scratchpad/panel-cpu-diagnosis.md): schedule change2 (folder trigger on /home/hamr/bareloop-inbox) stuck on bareguard.md, refused since 2026-10-15 (secret shape). A refused fire consumes nothing, so the 500 ms scheduler tick retried the whole start every tick, re-reading every spine (track record, monthly room) and the inbox file twice. Separately every runs-list call read each trigger ledger 2-4x uncached; ticket schedule r7-sched's ledger had grown to 1,843 rows (one 'unreadable' row every 15 min). Not a code regression: v0.63.0-v0.66.0 tags on the same data cost the same; cost grows with the number of runs.
+- r7-sched 'is pass locked?' cause: ~/.mcp.json github server runs `pass fwdloop/gh_token`; bareloop starts it from the detached panel with only PATH and HOME, so gpg cannot prompt; empty token, GitHub device-login reply mapped to the "is pass locked?" words. Not changed.
+- POC poc/panel-load (copy bareloop-poc-money; prereg c739e168, sha256 5eabc34b...73b2; results ee8a8dc5): bars 1,2,4,5,6 PASS, bar 3 FAIL (warm runs list already cached on this branch); bar 1 passes only with both fixes (A alone 0.27 MB/s).
+- Built: A 5c48e56f (a refused scheduled start waits on the one install-wait ladder, 1-21 min then pause with "Check"; busy and monthly-exhausted unchanged by hamr's ruling), B 045119e6 (one size:mtime stamp cache inside readSpine and readLedger; the runs-list cache folded in).
+- Seen live 2026-12-05 (hamr restarted the panel): idle CPU 0%, reads ~0.03 MB/s (983 KB in 30 s).
+- Correction 2026-12-05: that measurement (08:18) was taken on panel pid 3188990 running the INSTALLED v0.65.0 (/home/hamr/.local/lib/node_modules/bareloop), not the branch, so it did not prove A+B. Re-measured on the branch panel (pid 3587269, started by path `node /home/hamr/PycharmProjects/bareloop/bin/bareloop.mjs`, 2026-12-05 ~14:14): 0.0% CPU, 11 s of CPU time in 13 min idle. A+B now seen live on the right build.
+
+## F433 (2026-12-05) — words rule direction: one table instead of a third patch
+
+- fwdloop reported at $0 that a words rule read "more than"/"over" anywhere in the line as its direction. Fixed in ffe87081; then the same reader was patched on two more paths (ab96edef keepOrDrop, abf94a95 shape bounds); a 4th gap showed ("500 words minimum" read as at most). By the third-patch rule this was a redesign: one table says which way a words rule points (before or after the number).
+- POC poc/word-table: round 1 FAIL on a text-scanning guard only; round 2 PASS: 50/50 synthetic vs old 41/50, 0 differences on 19 real rule texts. Lean build cb491bb8 is byte-identical to the passed arm.
+- e70c5ddf: a words question says when the AI read the rule the other way, and it counts toward the 3 questions (hamr 2026-12-05, option A). Test-proven only, not seen live.
+- Walk new-shape13 run-1 (run mxag6jb1, DeepSeek deepseek-flash, $0.0065 run + $0.0032 draft), green and Accepted: "30 words minimum" asked as "at least 30 words", "under 80 words" as "at most 79 words"; both checks passed live (answer ~62 words). "name each plan with its price" stayed Not checked (money-none: the rule names no amount; unchanged on this branch).
+- Also on this branch: b5346637 back-off ladder per key (test-proven only); fc6771f3 one bounded-cache helper (setBounded) for the spine and trigger-ledger caches (test-proven only).
+- Update 2026-12-05, walk new-shape14 (run mxam75x0): the words-direction table fix (cb491bb8, e6d9bc14) was seen live. Still test-proven only: the "AI read it the other way" words question (e70c5ddf), the back-off ladder per key (b5346637), `setBounded` (fc6771f3).

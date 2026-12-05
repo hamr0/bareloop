@@ -18,7 +18,7 @@ test('the wording maps to the right rule and value', () => {
     ['under 4 bullets', 'maxListItems', 3],
     ['below 4 items', 'maxListItems', 3],
     ['under 1 bullet', 'maxListItems', 0],
-    ['under 80 words', 'maxWords', 80],
+    ['under 80 words', 'maxWords', 79],
     ['at least 3 bullets', 'minListItems', 3],
     ['minimum 3 bullets', 'minListItems', 3],
     ['no fewer than 3 bullets', 'minListItems', 3],

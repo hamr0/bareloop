@@ -1212,7 +1212,7 @@
                 <div class="hint" data-testid="audit-flat-roundnote" style="overflow-wrap:anywhere;margin-bottom:6px;">Round numbers here count the whole run. In the Grouped view each step counts its own rounds from 1.</div>
                 <div class="audit-table-scroll">
                   <table data-testid="audit-table">
-                    <thead><tr><th>Round</th><th>Step</th><th>Action</th><th>Path</th><th>Decision</th><th>Time</th></tr></thead>
+                    <thead><tr><th>Round</th><th>Step</th><th>Action</th><th>File</th><th>Decision</th><th>Time</th></tr></thead>
                     <tbody id="audit-tbody"></tbody>
                   </table>
                 </div>
@@ -1363,13 +1363,28 @@
 
   // After a panel restart this page's token is dead: the server refuses EVERY call with 403 and the exact reason
   // below (checkHumanGuard, src/panel/authorroutes.js). The ONE place the page makes calls swaps that raw text for
-  // one clear line and tells the Chat poll to stop (staleTokenHook, set by the Chat code). No auto-reload.
+  // one clear line and tells the Chat poll to stop (staleTokenHook, set by the Chat code). F428: the FIRST stale refusal
+  // reloads the page once (staleTokenAction; the mark lives in sessionStorage, so it survives the reload, and the first
+  // call that succeeds clears it); a refusal after that reload asks instead, so no loop is possible. The swapped result
+  // carries `stale: true` so every generic "could not ..." fallback can show the same line (staleLineOr).
   var STALE_TOKEN_REFUSAL = PW.staleTokenRefusal;
   var STALE_TOKEN_LINE = PW.restarted;
   var staleTokenHook = function(){};
+  var STALE_RELOAD_MARK = "bareloop-stale-reloaded";
+  function staleTokenAction(alreadyReloaded){ return alreadyReloaded ? "ask" : "reload"; }
+  // a result that is the stale-token refusal shows the restarted line; anything else keeps the caller's own words
+  function staleLineOr(r, fallback){ return r && r.stale === true ? r.error : fallback; }
   function staleTokenCheck(j, status){
-    if(j && j.ok === false && j.error === STALE_TOKEN_REFUSAL && (status === undefined || status === 403)){
+    if(j && j.ok === true){
+      try{ sessionStorage.removeItem(STALE_RELOAD_MARK); }catch(e){}
+    } else if(j && j.ok === false && j.error === STALE_TOKEN_REFUSAL && (status === undefined || status === 403)){
       j.error = STALE_TOKEN_LINE;
+      j.stale = true;
+      var done = true; // storage unreadable = never reload (no loop)
+      try{ done = sessionStorage.getItem(STALE_RELOAD_MARK) === "1"; }catch(e){}
+      if(staleTokenAction(done) === "reload"){
+        try{ sessionStorage.setItem(STALE_RELOAD_MARK, "1"); location.reload(); return j; }catch(e){}
+      }
       staleTokenHook();
     }
     return j;
@@ -2640,7 +2655,7 @@
   function auditIsModelCall(r){ return r.kind === "model-call"; }
   function auditIsBlocked(r){ return !auditIsModelCall(r) && (r.decision === "block" || r.decision === "deny" || r.decision === false); }
   function auditRoundCellHtml(r){ return (typeof r.round === "number") ? String(r.round) : "&mdash;"; }
-  function auditActionCellHtml(r){ return auditIsModelCall(r) ? "model call" : escapeXml(r.action || "unknown"); }
+  function auditActionCellHtml(r){ return auditIsModelCall(r) ? "model call" : escapeXml(r.actionText || r.action || "unknown"); }
   // item 2 (2026-09-26): shows the SHORT (tree-root-relative) path with the
   // full absolute path in a `title` tooltip — never losing the full path,
   // never showing a short path that isn't real (server sends both fields;
@@ -3282,7 +3297,7 @@
       return "<tr><td>&mdash;</td><td>&mdash;</td><td>human</td><td>" + (r.path ? escapeXml(r.path) : "&mdash;") + "</td><td>" + escapeXml(r.text) + "</td><td>" +
         auditTimeCellHtml({ time: r.time }) + "</td></tr>";
     }).join("");
-    return '<div class="audit-table-scroll"><table class="rounds-table" data-testid="door-table"><thead><tr><th>Round</th><th>Try</th><th>Action</th><th>Path</th><th>Decision</th><th>Time</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
+    return '<div class="audit-table-scroll"><table class="rounds-table" data-testid="door-table"><thead><tr><th>Round</th><th>Try</th><th>Action</th><th>File</th><th>Decision</th><th>Time</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
   }
   // PRD v1.119 (signed mock design/audit-grid-mock.html variant F): ONE look for a plan step's tries and the fix loop's tries. A grid per part (rows =
   // the part's checks in DECLARED order with their plain questions, columns = tries), under it an "errors" list (one row per try that failed or has
@@ -3647,7 +3662,7 @@
     } else {
       roundsEl.innerHTML =
         '<div class="audit-table-scroll"><table class="rounds-table" data-testid="rounds-table">' +
-        '<thead><tr><th>Round</th><th>Action</th><th>Path</th><th>Decision</th><th>Time</th></tr></thead>' +
+        '<thead><tr><th>Round</th><th>Action</th><th>File</th><th>Decision</th><th>Time</th></tr></thead>' +
         '<tbody>' + rowsHtml + '</tbody></table></div>';
     }
     roundsEl.insertAdjacentHTML("beforeend", '<div class="rounds-page-info">' + pageInfo + checkLine + '</div>');
@@ -3696,8 +3711,8 @@
     if(c.unpricedRounds > 0) return "unknown (" + c.unpricedRounds + " unpriced round" + (c.unpricedRounds === 1 ? "" : "s") + ")";
     return panelMoney(c.costUsd);
   }
-  // one row per drafting step ("–" where it made no call); a step's further calls get their own row named by the
-  // call's own label (confirm#2, revise-1…); the last row is the total, equal to the header's money
+  // one row per drafting step ("–" where it made no call); a step's further calls get their own row, worded by the
+  // server once (`call.text`: "<step> · call N"; the raw call name is never shown); the last row is the total, equal to the header's money
   function draftingTableHtml(part){
     var rows = "";
     // fwd am14 item 6: a revise or a Start over says so, first, in the server's own words (`revise 1`, `revise 2`, `start over`); a first draft has no such row
@@ -3715,7 +3730,7 @@
       rows += "<tr><td>" + escapeXml(st.label) + "</td><td>" + wall + "</td><td>" + (first ? "1" : "–") + "</td><td>" +
         (first && first.model ? escapeXml(first.model) : "–") + "</td><td>" + (first ? draftingCallCost(first) : "–") + "</td></tr>";
       calls.slice(1).forEach(function(c){
-        rows += "<tr><td>" + escapeXml(st.label) + " (" + escapeXml(c.label) + ")</td><td>–</td><td>1</td><td>" +
+        rows += "<tr><td>" + escapeXml(c.text) + "</td><td>–</td><td>1</td><td>" +
           (c.model ? escapeXml(c.model) : "–") + "</td><td>" + draftingCallCost(c) + "</td></tr>";
       });
       // PRD v1.106 Part 5 Q1: each question the person answered, under its step, in the server's own words (asked, then said); wraps
@@ -5167,7 +5182,7 @@
     var keepNote = false;
     function loadMoney(){
       authorGet("/api/settings/money").then(function(r){
-        if(!r || !r.ok){ noteEl.textContent = PW.readSpend; return; }
+        if(!r || !r.ok){ noteEl.textContent = staleLineOr(r, PW.readSpend); return; }
         document.getElementById("ml-usd").textContent = moneyCell(r.monthUsd, r.monthAtLeast) + " / " + moneyCell(r.totalUsd, r.totalAtLeast);
         document.getElementById("ml-tokens").textContent = tokensText(r.monthTokens) + " / " + tokensText(r.totalTokens);
         if(document.activeElement !== limitInput){
@@ -5222,7 +5237,7 @@
     // `list` true = also ask each provider for its model list (free): on page open and on Reload keys. A save repaints without asking again.
     function loadProviders(list){
       return authorGet("/api/settings/providers").then(function(d){
-        if(!d || !d.ok){ setNote(document.getElementById("keys-refusal"), true, PW.readProviders); return; }
+        if(!d || !d.ok){ setNote(document.getElementById("keys-refusal"), true, staleLineOr(d, PW.readProviders)); return; }
         paintProviders(d, list === true);
         document.dispatchEvent(new CustomEvent("bareloop-providers-changed"));
       }, function(){ setNote(document.getElementById("keys-refusal"), true, networkText()); });
@@ -5530,7 +5545,7 @@
     var MCP_TOOLS_SHOWN = 5;
     function loadMcp(){
       return authorGet("/api/settings/mcp").then(function(d){
-        if(!d || !d.ok){ setNote(document.getElementById("mcp-problem"), true, PW.readMcp); return; }
+        if(!d || !d.ok){ setNote(document.getElementById("mcp-problem"), true, staleLineOr(d, PW.readMcp)); return; }
         mcpData = d; setNote(document.getElementById("mcp-problem"), true, d.problem || d.note || ""); paintMcp();
       }, function(){ setNote(document.getElementById("mcp-problem"), true, networkText()); });
     }
@@ -5968,6 +5983,7 @@
     var rwPickedTxt = document.getElementById("rw-picked-txt");
     var rwJobs = null;
     var rwFailed = false;
+    var rwFailText = "";
     var rwShown = [];
     var rwHl = 0;
     function verdictValue(){
@@ -6014,16 +6030,17 @@
           return '<li data-i="' + i + '" data-testid="rw-item" class="' + (i === rwHl ? "hl" : "") + '"><div class="rw-name">' + rwMark(j.job, q) + '</div><div class="rw-meta">' + escapeXml(rwMeta(j)) + "</div></li>";
         }).join("");
       } else {
-        rwList.innerHTML = '<div class="rw-empty" data-testid="rw-empty">' + (rwFailed ? PW.readJobs
+        rwList.innerHTML = '<div class="rw-empty" data-testid="rw-empty">' + (rwFailed ? rwFailText
           : loading ? "Loading\u2026" : (all.length === 0 ? "No green jobs yet." : 'No green job matches "' + escapeXml(q) + '".')) + "</div>";
       }
     }
     function loadReuseJobs(){
       authorGet("/api/author/reuse-jobs" + (modelSelect.value ? "?" + pickQuery(modelSelect.value) : "")).then(function(r){
         rwFailed = !(r && r.ok);
+        rwFailText = rwFailed ? staleLineOr(r, PW.readJobs) : "";
         rwJobs = rwFailed ? null : r.jobs;
         renderReuseList();
-      }).catch(function(){ rwFailed = true; rwJobs = null; renderReuseList(); });
+      }).catch(function(){ rwFailed = true; rwFailText = PW.readJobs; rwJobs = null; renderReuseList(); });
     }
     // the empty search state: card emptied, nothing picked, Sign & run disabled until a job is picked
     // (the boxes are NOT cleared here: clicking the Reuse radio never blanks typing; only a pick fills the card)
@@ -6235,7 +6252,7 @@
     // (`keyOk` stays true) — an endpoint can be flaky; a missing/bad KEY
     // blocks Start and always shows red.
     function modelStatusLine(r, modelId){
-      if(!r || !r.ok) return { keyOk: false, ok: false, text: "[✗] could not check the key" };
+      if(!r || !r.ok) return { keyOk: false, ok: false, text: "[✗] " + staleLineOr(r, "could not check the key") };
       var keyFound = r.keyStatus === "found";
       if(!keyFound){
         var problem = r.keyStatus === "missing" ? " not set" : (" " + r.keyProblem);
@@ -6354,19 +6371,19 @@
         modelSelect.innerHTML = '<option value="">Reading your models\u2026</option>';
       }
       authorGet("/api/author/models").then(function(r){
-        if(!r || !r.ok) throw new Error("read");
+        if(!r || !r.ok){ var bad = new Error("read"); bad.reply = r; throw bad; }
         modelReads = 0;
         modelLines = r.lines || [];
         modelSay = r.say || "";
         renderModelOptions();
         refreshModelStatus();
-      }).catch(function(){
+      }).catch(function(e){
         modelReads += 1;
         if(modelReads <= 5){
           modelSelect.innerHTML = '<option value="">' + PW.readModelsRetry + "</option>";
           setTimeout(loadModels, 1500);
         } else {
-          modelSelect.innerHTML = '<option value="">' + PW.readModels + "</option>";
+          modelSelect.innerHTML = '<option value="">' + staleLineOr(e && e.reply, PW.readModels) + "</option>";
         }
         refreshModelStatus();
       });

@@ -48,11 +48,9 @@ test('4: Drop on an [agent] row moves it to Suggested (it was buildable); Add pu
   assert.ok(facts(block).some((/** @type {any} */ f) => f.phrase === 'Boston'));
   assert.deepEqual(block.suggestedView(), []);
   assert.equal(block.signedRows().find((/** @type {any} */ r) => r.key === ORIGIN)?.state, 'built');
-  // the count row (agent, job-derived) round-trips the same way, and can be dropped again after an Add
-  assert.deepEqual(block.rowChoice('L1.count.3-3', 'drop'), { ok: true });
-  assert.equal(row(block, 'L1.count.3-3').state, 'suggested');
-  assert.deepEqual(block.rowChoice('L1.count.3-3', 'add'), { ok: true });
-  assert.deepEqual(block.rowChoice('L1.count.3-3', 'drop'), { ok: true });
+  // the count row is code's own `$` row (read from the job line), not an agent row: it has no Drop or Add
+  assert.equal(row(block, 'L1.$count').by, 'default');
+  assert.equal(block.rowChoice('L1.$count', 'drop').ok, false);
 });
 
 const PAGE = readFileSync(fileURLToPath(new URL('../src/panel/index.html', import.meta.url)), 'utf8');

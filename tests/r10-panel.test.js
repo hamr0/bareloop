@@ -32,7 +32,7 @@ test('the panel: a proposal is asked in fwd\'s words (a rule with no check is no
     generate: async () => { throw new Error('no model call'); },
     lookFn: async () => survey,
     pickGenerate: async (_m, tools) => {
-      await tools.find((t) => t.name === SUGGEST_TOOL).execute({ checks: [{ line: 1, guardrail: 1, rule: 'maxWords', value: 80 }, { line: 1, guardrail: 2, rule: 'none' }] });
+      await tools.find((t) => t.name === SUGGEST_TOOL).execute({ checks: [{ line: 1, guardrail: 1, rule: 'maxWords', value: 79 }, { line: 1, guardrail: 2, rule: 'none' }] });
       return { text: '', error: null, msgs: [], metrics: { costUsd: 0.0009, unpricedRounds: 0 } };
     },
     confirmGenerate: async (_c, tools) => { const P = { goal: 'g', checks: [], notChecked: [], questions: [] }; await tools[0].execute(P); return { text: '', error: null, cost: 0.0005 }; },
@@ -40,25 +40,25 @@ test('the panel: a proposal is asked in fwd\'s words (a rule with no check is no
   });
   assert.ok(await until(() => session.state.pendingAsk?.kind === 'answer'), `${session.state.phase} / ${session.state.error}`);
   const said = () => session.state.messages.filter((/** @type {any} */ m) => m.role === 'bot').at(-1).text;
-    assert.match(said(), /\(1 of 1\), about job line 1: Line 1, guardrail "under 80 words": I propose at most 80 words\.$/);
-  assert.equal(session.state.pendingAsk.question, 'Line 1, guardrail "under 80 words": I propose at most 80 words.', 'no typed-answer words: buttons only');
+    assert.match(said(), /\(1 of 1\), about job line 1: Line 1, guardrail "under 80 words": I propose at most 79 words\.$/);
+  assert.equal(session.state.pendingAsk.question, 'Line 1, guardrail "under 80 words": I propose at most 79 words.', 'no typed-answer words: buttons only');
   assert.equal(legs.length, 0, 'asked before any draft');
   session.send('', 'agree');
   assert.ok(await until(() => session.state.pendingAsk?.kind === 'menu'), 'then the plan is confirmed as usual');
   // the plan menu (before signing) draws the agreed pick once, as a `[you]` row
   const menuPlan = session.state.messages.filter((/** @type {any} */ m) => m.kind === 'plan').at(-1).plan;
-  assert.deepEqual(menuPlan.lines[0].picked, ['at most 80 words']);
+  assert.deepEqual(menuPlan.lines[0].picked, ['at most 79 words']);
   assert.equal(session.signPrepare().ok, true);
   assert.ok(await until(() => legs.length === 1));
-  assert.deepEqual(legs[0].jobLines[0].rules, ['at most 80 words', 'be nice']);
+  assert.deepEqual(legs[0].jobLines[0].rules, ['at most 79 words', 'be nice']);
   // one rule in, one rule out (2026-11-14): agree REPLACES the asked rule in the signed job lines and its row; that row carries the pick (no aiProposal)
-  assert.deepEqual(legs[0].block.rows.filter((r) => r.kind === 'rule').map((r) => [r.rule, r.text, r.pick ?? null, r.left ?? false]), [[1, 'at most 80 words', { rule: 'maxWords', value: 80 }, false], [2, 'be nice', null, false]]);
+  assert.deepEqual(legs[0].block.rows.filter((r) => r.kind === 'rule').map((r) => [r.rule, r.text, r.pick ?? null, r.left ?? false]), [[1, 'at most 79 words', { rule: 'maxWords', value: 79 }, false], [2, 'be nice', null, false]]);
   assert.equal(legs[0].block.rows.find((r) => r.kind === 'rule' && r.rule === 2)?.reason, 'No rule can check this, so you judge it at Accept.');
   const log = readFileSync(join(session.state.outDir, 'draft-log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.ok(log.some((e) => e.kind === 'call' && e.label === 'check-suggest' && e.costUsd === 0.0009), 'the suggestion call is booked like a drafting call');
   const picks = log.filter((e) => e.kind === 'check-pick');
   assert.deepEqual(picks.map((e) => [e.rule, e.how]), [[1, 'agree']]);
-  assert.deepEqual(picks[0].picked, { rule: 'maxWords', value: 80 });
+  assert.deepEqual(picks[0].picked, { rule: 'maxWords', value: 79 });
 });
 
 test('the prepared plan card (through the real drafting loop) has ONE row for the pick (a `[you]` check row, no separate "You picked" row), and the unpicked rule under Not checked', async () => {

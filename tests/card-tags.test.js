@@ -23,14 +23,14 @@ const byOf = (/** @type {any[]} */ items, /** @type {RegExp} */ re) => items.fin
 const ledgerOf = (/** @type {any} */ block) => block.rows.map((r) => ({ key: r.key, words: r.kind === 'rule' ? [r.text ?? ''] : (r.words ?? []) }));
 
 for (const which of /** @type {const} */ (['A', 'B'])) {
-  test(`draft ${which}: the card rows are tagged by row kind: price and departure [you], origin, destination and the count [agent]`, async () => {
+  test(`draft ${which}: the card rows are tagged by row kind: price and departure [you], origin and destination [agent], the count [default] (code-made)`, async () => {
     const { block, d } = await draftBlock(which);
     const card = cardOfClose({ closeDecl: block.closeView(), jobLines: d.jobLines, ledger: ledgerOf(block) });
     assert.equal(byOf(card.checkItems, /^fact · price /), 'you', JSON.stringify(card.checkItems));
     assert.equal(byOf(card.checkItems, /^fact · departure time /), 'you');
     assert.equal(byOf(card.checkItems, /^fact · origin /), 'agent');
     assert.equal(byOf(card.checkItems, /^fact · destination /), 'agent');
-    assert.equal(byOf(card.checkItems, /^fact · results — /), 'agent');
+    assert.equal(byOf(card.checkItems, /^fact · results — /), 'default');
     const html = renderJobPlan(planFromConfirm(d.jobLines, { ...card, checks: card.checkItems.map((c) => c.text), protections: [] }));
     assert.match(html, /<span class="by tagcol" data-testid="plan-by" data-by="you">\[you\]<\/span><span class="kind" data-testid="ck-kind">truth<\/span><span class="ck-t">fact · price /);
     assert.match(html, /<span class="by tagcol" data-testid="plan-by" data-by="agent">\[agent\]<\/span><span class="kind" data-testid="ck-kind">truth<\/span><span class="ck-t">fact · origin /);

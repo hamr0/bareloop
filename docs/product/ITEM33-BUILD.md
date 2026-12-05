@@ -6846,3 +6846,22 @@ key `$(pass show amr/deepseek_api | head -1)` as DEEPSEEK_API_KEY env prefix onl
 - Fail is reported as FAIL; no re-tune, a second round only with a new frozen prereg.
 
 Status (2026-12-02): running, results pending. The "committed with sha256" step is not yet in the repo. See FINDINGS F419.
+
+## Addendum 2026-12-03: money-shape B1/B2
+
+Rulings (hamr 2026-12-03): money fix first. B2 without a field-name match (round 1c). The F424 readback words are dropped (not ported). Keep "a month" as a unit. Gap A retry and the lost period unit (F425) are a later round, POC first.
+
+- B1: `signsOnInput` trims a unit or currency form before it is checked (src/shapebuild.js).
+- B2: a required text field's minChars 1 carries a rule only when the rule writes no number (`writesNoNumber`); otherwise it stands as a bound, carries no rule and is not a real bound.
+- Proof: tests/money-shape.test.js (red on 57c735ad, green after); POC rounds M3a, 1b, 1c; FINDINGS F425. Test- and replay-proven, not seen live.
+
+## Addendum 2026-12-03b fwd v0.42.0 copies
+
+hamr 2026-12-03 picked all four ("2") from fwdloop's RELEASED tag v0.42.0. Copies are rewrites in bareloop's own style; each is test-proven, not seen live. Twelve items read:
+
+- COPY 1. am9d word-count edges (fwd 2639d561, 5082245c, 6bb64cce): under/fewer than/below/less than N words = N-1, more than/over N words = N+1, no more than/at most/up to N = N, at least/no fewer than N = N. `wordsCheck` and `wordBoundNumbers` in src/checkpick.js; prompt line updated. Existing r10 pins moved from 80 to 79 for "under 80 words". Tests: tests/m20-am9d-word-edges.test.js.
+- COPY 2. am9g other-currency final (fwd e7f15ffb): `final: true` on the other-currency reason in src/checkblock.js, read by matchRule and shapeCandidates. Test: tests/checkblock-currency-fallback.test.js.
+- COPY 3. Plain action words in the Audit Rounds (fwd 417bcf61): one `ACTION_WORDS` table in src/refusalwords.js keyed by bareloop's tool names (a gate-audit row's args.tool, else its action type); the server hands `actionText`; header Path -> File. The step's top-bar totals and the removed tools line of fwd's commit are not taken (our tool breakdown line stays; it is a count per tool). Test: tests/audit-action-words.test.js.
+- COPY 4 (cache). Runs list speed (fwd a1b5711a, baa653ff, 686d862a): ours keeps each ended spine's replay and raw records keyed by the spine's size and mtime (`readSpineOnce`, src/panel/server.js); everything that depends on the clock, a live process, other files or the removals list is still worked out per call. Not fwd's listStops (flows, history files): bareloop has one file per run. Byte-identical payload on a copy of the real list (call 1, call 2, after appending to one spine). Test: tests/runs-list-cache.test.js.
+- ALREADY HAVE: per-leg folds and divider; step totals and goal naming; own drafting on redraft; MCP refusal under Draft.
+- NOT APPLICABLE: no-sideways-scroll layout; F301 double full stop; readFileInside; the learnings row; one Not-checked writer (our authorflow filter already hides the duplicate).

@@ -9,15 +9,15 @@
 import { globToPrefix } from './validate.js';
 import { refusalWords, withoutBuildPrefix, withoutNothingSigned, dropRows, dropSentence, lookWhyOf, escapeRe } from './refusalwords.js';
 import { countExact, countPhrase, checkFactWords, keptSetOf } from './factwords.js';
-import { isCountable, keepOrDrop, countCheck, obviousCheck, partOfPick, plainWords, sameRuleWords } from './checkpick.js';
+import { isCountable, keepOrDrop, countCheck, jobLineCount, obviousCheck, partOfPick, plainWords, sameRuleWords } from './checkpick.js';
 import { phraseInNoResult, asSeenOf } from './pagedry.js';
 import { boundInWords, rubricStepShapeReds, floorWords, stageKeyOf, guardKeyOf, FENCE_KEY, PROSE_WORDS, defaultCitedText, defaultNoteText, readLimit, holdsManyBounds, NEGATING_RE, WHY_OTHER_CURRENCY } from './rubricstep.js';
 import { validReading, canReadLimit } from './pagerules.js';
 import { weekOnly, weekTokens, WEEK_ONLY_WORDS, MAX_BANG, WAITING_PICK_WORDS, WAITING_READING_WORDS } from './checklist.js';
 import { fitPlacePhrase } from './placerule.js';
-import { ruleWords, isAmountShape, isPhraseShape, isLegalCount } from './facts.js';
+import { ruleWords, isAmountShape, isPhraseShape } from './facts.js';
 import { SIGNED_ROW_FIELDS } from './declaredclose.js';
-import { factSentence, countSentence } from './facts.js';
+import { factSentence } from './facts.js';
 import { isDeepStrictEqual } from 'node:util';
 import { buildSheetPart } from './sheetclaims.js';
 import { sheetCheckSentence } from './sheetchecks.js';
@@ -35,6 +35,9 @@ import { isRowChoice, norm } from './pickrecord.js';
 
 /** the card's fixed words, one spelling (the renderer reads them; a test reads them too) */
 export const CARD_T = Object.freeze({ count: 'result count', cited: 'every claim is backed by a quote copied from', theInput: 'the input', numbers: 'every number in the text is in a checked quote of line', withWords: 'with the words' });
+
+/** a line's result count in plain words, the ONE spelling the card reads ("at least 1 item", "between 1 and 3 items", "exactly 3 items") @param {{min?: number, max?: number}} c */
+export const countWords = (c) => refusalWords('card-count', '', { min: c.min, max: c.max });
 
 /** the four row edits an AI reply may hold */
 export const EDIT_OPS = Object.freeze(['add', 'reading', 'pick', 'not-checkable', 'fence']);
@@ -81,6 +84,7 @@ export const REASON = Object.freeze({
   afterLast: refusalWords('block-reason', 'after-last', {}),
   noPick: refusalWords('block-reason', 'no-pick', {}),
   itemCountByRule: refusalWords('block-reason', 'item-count-by-rule', {}),
+  itemCountByInput: refusalWords('block-reason', 'item-count-by-input', {}),
   negated: refusalWords('block-reason', 'negated', {}),
   dropped: refusalWords('block-reason', 'dropped', {}),
   suggested: refusalWords('block-reason', 'suggested', {}),
@@ -96,7 +100,7 @@ export function renderCard(rows) {
     if (r.kind === 'floor') body = floorWords(r.line, r.carriesText !== false, r.listLine === true);
     else if (r.kind === 'prose') body = PROSE_WORDS;
     else if (r.kind === 'rule') body = `"${r.text}"${r.pick && !sameRuleWords(r.text, plainWords(r.pick)) ? ` -> ${plainWords(r.pick)}` : ''}`;
-    else if (r.kind === 'count') body = `${CARD_T.count} ${r.min ?? ''}-${r.max ?? ''}`;
+    else if (r.kind === 'count') body = `${CARD_T.count} ${countWords(r)}`;
     else if (r.kind === 'cited') body = `${CARD_T.cited} "${r.source ?? CARD_T.theInput}"`;
     else if (r.kind === 'note') body = defaultNoteText(r.line);
     else if (r.kind === 'numbers') body = `${CARD_T.numbers} ${(r.after ?? []).join(', ')}`;
@@ -127,6 +131,15 @@ function placeFacts(name, strips, mk) {
   const base = String(name).replace(/\b(?:version|date|and)\b/gi, ' ').replace(/\s+/g, ' ').trim();
   const nm = (/** @type {string} */ sfx) => (base === '' ? sfx : `${base.slice(0, 64 - sfx.length - 1).trimEnd()} ${sfx}`);
   return strips.map((s) => mk(nm(s.kind), { shape: 'phrase', phrase: s.value, place: s.rule }));
+}
+
+/**
+ * The ONE owner of "look fact -> link" (a `~` rule's tied look fact, or the row a look fact becomes): every field a link or a row reads - name, shape, words, unit, currency, decimal, lang,
+ * source, itemLabels (per-item money, src/pagerules.js). A second hand-built copy once dropped `itemLabels`, and a label-less money link then read nothing (run mx8lt6p8, hamr 2026-12-04).
+ * @param {any} f a look fact (src/inputlook.js `LookFact`) @returns {any}
+ */
+function linkOfLookFact(f) {
+  return { name: f.name, shape: f.shape, words: [...(f.words ?? [])], unit: f.unit, currency: f.currency, decimal: f.decimal, lang: f.lang, source: f.source, itemLabels: f.itemLabels };
 }
 
 /**
@@ -267,7 +280,7 @@ export class CheckBlock {
    */
   shapeCandidates() {
     if (this.repo !== null) return [];
-    return this.rows.filter((r) => r.kind === 'rule' && !r.left && !r.can?.ok && !r.can?.ask && !this.isSheetLine(r.line)).map((r) => ({ line: r.line, rule: Number(r.rule), ...(NEGATING_RE.test(String(r.text)) ? { relationOnly: /** @type {const} */ (true) } : {}) }));
+    return this.rows.filter((r) => r.kind === 'rule' && !r.left && !r.can?.ok && !r.can?.ask && !r.can?.final && !this.isSheetLine(r.line)).map((r) => ({ line: r.line, rule: Number(r.rule), ...(NEGATING_RE.test(String(r.text)) ? { relationOnly: /** @type {const} */ (true) } : {}) }));
   }
 
   /**
@@ -371,6 +384,9 @@ export class CheckBlock {
       this.lines.push({ n: l.n, text: l.text });
       (l.rules ?? []).forEach((t, i) => this.addRow({ key: `L${l.n}.~${i + 1}`, line: l.n, kind: 'rule', by: 'you', from: 'rule', origin: 'job', text: t, rule: i + 1 }));
       if (this.repo === null) this.addRow({ key: `L${l.n}.$floor`, line: l.n, kind: 'floor', by: 'default', from: 'default', state: 'built', reason: null, text: "the file exists and its text is not empty (code's own floor)" });
+      // the line's result count is CODE's reading of the line's own words (jobLineCount, the one owner); the AI's count is never used
+      const count = this.repo === null ? jobLineCount(l.text) : null;
+      if (count !== null) this.addRow({ key: `L${l.n}.$count`, line: l.n, kind: 'count', by: 'default', from: 'default', ...count });
     }
   }
 
@@ -393,7 +409,7 @@ export class CheckBlock {
       // a fact the look tied to a COUNTING `~` rule stays a fact of its own: the pick path owns that rule (R10, hamr 2026-11-09), so the rule uses no link
       const tied = Number.isInteger(f.forRule) ? this.ruleRows(f.line).find((r) => r.rule === f.forRule) : undefined;
       const row = tied && !isCountable(tied.text) ? tied : undefined;
-      const carried = { name: f.name, shape: f.shape, words: [...(f.words ?? [])], unit: f.unit, currency: f.currency, decimal: f.decimal, lang: f.lang, source: f.source, itemLabels: f.itemLabels };
+      const carried = linkOfLookFact(f);
       if (row) { (row.links ??= []).push({ ...carried, reading: f.reading }); continue; }
       this.addRow({ key: `L${f.line}.fact.${norm(f.name)}`, line: f.line, kind: 'fact', by: 'agent', from: 'look', ...carried });
     }
@@ -454,7 +470,7 @@ export class CheckBlock {
   }
 
   /** a `!` row: the agent's fact, phrase or count (a look fact tied to a rule is a link on that rule's row, never a row of its own) */
-  isBang(/** @type {Row} */ r) { return r.by === 'agent' && (r.kind === 'fact' || r.kind === 'phrase' || r.kind === 'count'); }
+  isBang(/** @type {Row} */ r) { return r.by === 'agent' && (r.kind === 'fact' || r.kind === 'phrase'); }
 
   /**
    * The job's own word for a `!` row: when none of its page words is in the job line or its `~` rules but a proper name the job holds (capital or digit first, 3+ characters) is a whole-word part of one
@@ -470,10 +486,9 @@ export class CheckBlock {
     }
   }
 
-  /** are the row's words (or its count number, or the name it asks for a fact by) in the job line or its `~` rules? Normalised, case-insensitive */
+  /** are the row's words (or the name it asks for a fact by) in the job line or its `~` rules? Normalised, case-insensitive */
   inJob(/** @type {Row} */ r) {
     const said = this.said(r.line);
-    if (r.kind === 'count') return [r.min, r.max].filter((x) => Number.isInteger(x)).some((n) => new RegExp(`(?<![\\d.])${n}(?![\\d.])`).test(said));
     // a money, time, number or date fact the person asked for BY NAME ("the release heading") is in the job too: the look's page words rarely echo the job's own words. A phrase or place is job-derived
     // only when its own words are in the person's text: a name the AI gave it is no proof (hamr 2026-11-15, live run mwi76vh8: "friendly" for "Select flight")
     return (r.words ?? []).some((/** @type {string} */ w) => inText(said, w)) || (r.kind === 'fact' && !isPhraseShape(r.shape) && typeof r.name === 'string' && inText(said, r.name));
@@ -494,18 +509,15 @@ export class CheckBlock {
     }
   }
 
-  /** a `!` count row is built unless a `~` rule on its line already names the number */
-  matchCount(/** @type {Row} */ r) {
-    const nums = [r.min, r.max].filter((x) => Number.isInteger(x)).map(String);
-    const said = this.ruleRows(r.line).find((x) => nums.some((n) => new RegExp(`(?<![\\d.])${n}(?![\\d.])`).test(x.text)));
-    r.can = said ? { ok: false, why: refusalWords('block-reason', 'rule-says-it', { line: r.line, rule: said.rule }) } : { ok: true, how: 'count' };
-  }
+  /** the line's `$` count row (code's reading of the line's own words) is always buildable; build() decides which part carries it */
+  matchCount(/** @type {Row} */ r) { r.can = { ok: true, how: 'count' }; }
 
   /** RULES FIRST (hamr 2026-11-19): today's truth check for the rule; only a rule that ends with none and no open ask takes the shape field proposed for it (the strongest check wins, no ask) @param {Row} r */
   matchRule(r) {
     this.matchTruthRule(r);
     // matchTruthRule already refused a check code cannot legally build (live mwnbs3np: 4 results, a title said once), so can.ok means a legal check exists; a rule with none may take its shape field (hamr: shape for what code could not check)
-    if (r.can?.ask || r.can?.ok) return;
+    // `final`: the page itself says this rule cannot be checked (an amount in another currency than the page's prices): the AI's own shape answer is no way round it, the person reads the reason
+    if (r.can?.ask || r.can?.final || r.can?.ok) return;
     const sh = this.takesShape(r);
     if (sh === null) return;
     r.can = this.shapeDrops.rules.has(`${r.line}:${r.rule}`) ? { ok: false, why: REASON.dropped } : { ok: true, how: 'shape', name: sh.name };
@@ -575,7 +587,7 @@ export class CheckBlock {
       this.takeFact(r, { ok: true, how: 'fact', link: l, reading: undefined });
       return;
     }
-    if (otherCurrency) { r.can = { ok: false, why: refusalWords('block-reason', 'other-currency', {}) }; return; }
+    if (otherCurrency) { r.can = { ok: false, final: true, why: refusalWords('block-reason', 'other-currency', {}) }; return; }
     if (r.links?.length && !links.length) { r.can = { ok: false, why: REASON.lookNoWords }; return; }
     // a READING the person corrected in words (applyAnswer `rule`): code tried the new words above; what it cannot prove is Not checked with REASON.noRule, never a second question
     if (r.corrected) { r.can = { ok: false, why: REASON.noRule }; return; }
@@ -612,7 +624,7 @@ export class CheckBlock {
     }
     const proposal = r.pickProposal ?? countCheck(r.text);
     if (!this.asks) r.can = { ok: false, why: REASON.noRule };
-    else if (proposal) r.can = { ok: false, ask: 'check', proposal, why: REASON.waitingPick };
+    else if (proposal) r.can = { ok: false, ask: 'check', proposal, ...(r.aiOther && r.pickProposal ? { disagreed: r.aiOther } : {}), why: REASON.waitingPick };
     else r.can = { ok: false, why: REASON.noRule };
   }
 
@@ -695,7 +707,7 @@ export class CheckBlock {
     const i = rows.findIndex((k) => k.includes(r.key));
     const part = i >= 0 ? parts[i] : null;
     const names = r.factNames ?? [];
-    const text = !ok || !part ? null : r.kind === 'count' ? countSentence(part) : (part.facts ?? []).filter((/** @type {any} */ f) => names.includes(f.name)).map((/** @type {any} */ f) => factSentence(f, part.source)).join('; ');
+    const text = !ok || !part ? null : (part.facts ?? []).filter((/** @type {any} */ f) => names.includes(f.name)).map((/** @type {any} */ f) => factSentence(f, part.source)).join('; ');
     for (const a of snap) { a.x.state = a.state; a.x.reason = a.reason; a.x.part = a.part; a.x.factNames = a.factNames; }
     r.held = true;
     if (ok && text) r.offer = { text };
@@ -723,7 +735,8 @@ export class CheckBlock {
       if (r.can.how === 'sheet') { sheetRows.push(r); continue; }
       if (r.can.how === 'shape') { shapeRows.push(r); continue; }
       // a line is a sheet line or a facts line, never both (a stage-shape red): a page fact on a sheet line is Not checked in plain words
-      if (this.isSheetLine(l.n) && (r.kind === 'fact' || r.kind === 'phrase' || r.kind === 'count')) { r.state = 'not-checked'; r.reason = REASON.sheetFacts; continue; }
+      if (this.isSheetLine(l.n) && r.kind === 'count') { r.state = 'dropped'; r.reason = null; continue; } // a sheet line has no results list: the line's count has nothing to count
+      if (this.isSheetLine(l.n) && (r.kind === 'fact' || r.kind === 'phrase')) { r.state = 'not-checked'; r.reason = REASON.sheetFacts; continue; }
       if (r.can.how === 'pick') {
         const p = partOfPick(r.pick, r.text, [r.rule]);
         const reds = rubricStepShapeReds({ step: l.n, parts: [p] }, 'trial');
@@ -759,7 +772,7 @@ export class CheckBlock {
       }
     } else if (countRow) { countRow.state = 'not-checked'; countRow.reason = this.rowsOn(l.n).some((x) => x.held && (x.kind === 'fact' || x.kind === 'phrase')) ? REASON.countNeedsSuggested : REASON.countNeedsFact; }
     // facts+shape: the shape part follows the fact part (the same `results` list); its fields are the rules no truth check could take
-    if (shapeRows.length > 0) this.buildShapePartOf(l, shapeRows, lineParts, lineRows);
+    if (shapeRows.length > 0) this.buildShapePartOf(l, shapeRows, lineParts, lineRows, facts.length ? null : countRow);
     for (const { p, key } of pickParts) { lineParts.push(p); lineRows.push([key]); }
     this.buildDefaults(l, lineParts, lineRows, factLines);
   }
@@ -787,9 +800,10 @@ export class CheckBlock {
    * Shape jobs: ONE shape part per shape line, from the fields that stand (a `[you]` rule row's field, then the `[agent]` fields the person has not dropped and that are not Suggested) and the item count the person's words gave. Every
    * row it carries points at it. A line left with no field has no part and no `[default]` row.
    * The part is validated by `rubricStepShapeReds` (names, kinds, count, and bareguard's own `createRubric` over the `itemShape` check): a part code cannot legally build leaves its rows Not checked in that red's own words, as `buildSheetPartOf` does.
-   * @param {{n: number, text: string}} l @param {Row[]} shapeRows @param {any[]} lineParts @param {string[][]} lineRows
+   * `countRow`: the line's `$` count row when no fact part carries it (a line with no results list but its items): the part's item count is the line's own, unless a `~` rule or the inputs already set the count (that row says so).
+   * @param {{n: number, text: string}} l @param {Row[]} shapeRows @param {any[]} lineParts @param {string[][]} lineRows @param {Row|null} [countRow]
    */
-  buildShapePartOf(l, shapeRows, lineParts, lineRows) {
+  buildShapePartOf(l, shapeRows, lineParts, lineRows, countRow = null) {
     const b = this.shapeBuilt?.built[l.n];
     // the source's `[default]` fields are always on the line; one a rule was mapped onto is carried by that rule's own row, unless the person dropped the rule (then it stands as the plain `[default]` field)
     const fields = (b?.fields ?? []).filter((f) => !f.rel && (f.by === 'default' || shapeRows.some((r) => (f.by === 'you' && r.kind === 'rule' && f.rules.includes(r.rule)) || (f.by === 'agent' && r.key === shapeRowKey(l.n, f.name))))).map((f) => {
@@ -817,12 +831,15 @@ export class CheckBlock {
       for (const r of shapeRows.filter((x) => x.kind === 'shape' && x.by === 'default' && x.key === shapeDefaultKey(l.n))) { r.state = 'not-checked'; r.reason = REASON.itemCountByRule; }
       shapeRows = shapeRows.filter((r) => !(r.kind === 'shape' && r.by === 'default' && r.key === shapeDefaultKey(l.n)));
     }
-    const part = buildShapePart({ text: `the items of line ${l.n}`, fields: partFields.map((f) => ({ name: f.name, spec: fieldSpec(f), rules: f.rules, by: f.by, ...(f.rel ? { rel: true } : {}) })), relations, itemCount: ruleCount ?? b.itemCount, countRules: countRows.map((r) => Number(r.rule)), ...(this.defaults.cite ? { cite: this.defaults.cite } : {}) });
+    const lineCount = countRow !== null && ruleCount === null && !b.itemCount ? { min: countRow.min, ...(countRow.max !== undefined ? { max: countRow.max } : {}) } : null;
+    if (countRow !== null && lineCount === null) countRow.reason = ruleCount !== null ? REASON.itemCountByRule : REASON.itemCountByInput;
+    const part = buildShapePart({ text: `the items of line ${l.n}`, fields: partFields.map((f) => ({ name: f.name, spec: fieldSpec(f), rules: f.rules, by: f.by, ...(f.rel ? { rel: true } : {}) })), relations, itemCount: ruleCount ?? b.itemCount ?? lineCount, countRules: countRows.map((r) => Number(r.rule)), ...(this.defaults.cite ? { cite: this.defaults.cite } : {}) });
     const reds = rubricStepShapeReds({ step: l.n, parts: [...lineParts.filter((p) => p.class === 'fact'), part] }, 'trial');
-    if (reds.length) { for (const r of shapeRows) { r.state = 'not-checked'; r.reason = refusalWords('block-reason', 'part-not-built', { part: 'shape', detail: reds[0]?.detail }); } return; }
+    if (reds.length) { for (const r of [...shapeRows, ...(lineCount !== null && countRow !== null ? [countRow] : [])]) { r.state = 'not-checked'; r.reason = refusalWords('block-reason', 'part-not-built', { part: 'shape', detail: reds[0]?.detail }); } return; }
     lineParts.push(part);
-    lineRows.push(shapeRows.map((r) => r.key));
+    lineRows.push([...shapeRows.map((r) => r.key), ...(lineCount !== null && countRow !== null ? [countRow.key] : [])]);
     for (const r of shapeRows) { r.state = 'built'; r.reason = null; }
+    if (lineCount !== null && countRow !== null) { countRow.state = 'built'; countRow.reason = null; }
   }
 
   /**
@@ -1080,7 +1097,7 @@ export class CheckBlock {
     this.open = [];
     for (const r of this.rows) {
       if (!r.can?.ask) continue;
-      this.open.push({ key: `${r.key}:${r.can.ask}`, rowKey: r.key, line: r.line, ruleText: r.text, ask: r.can.ask, proposal: r.can.proposal ?? null, ...(typeof r.can.question === 'string' ? { question: r.can.question } : {}), ...(Array.isArray(r.can.columns) ? { columns: r.can.columns, readings: r.can.readings } : {}), offers: { agree: r.can.proposal != null, drop: true } });
+      this.open.push({ key: `${r.key}:${r.can.ask}`, rowKey: r.key, line: r.line, ruleText: r.text, ask: r.can.ask, proposal: r.can.proposal ?? null, ...(r.can.disagreed ? { disagreed: r.can.disagreed } : {}), ...(typeof r.can.question === 'string' ? { question: r.can.question } : {}), ...(Array.isArray(r.can.columns) ? { columns: r.can.columns, readings: r.can.readings } : {}), offers: { agree: r.can.proposal != null, drop: true } });
     }
     return this.open;
   }
@@ -1221,10 +1238,8 @@ export class CheckBlock {
   }
 
   addCount(/** @type {any} */ e) {
-    if (!isLegalCount({ min: e.min, max: e.max })) return { refusedBecause: refusalWords('check-edit', 'no-legal-number', {}) };
-    if (this.rowsOn(e.line, 'count').length) return { refusedBecause: refusalWords('check-edit', 'on-list-count', {}) };
-    const row = this.addRow({ key: `L${e.line}.count.${e.min ?? ''}-${e.max ?? ''}`, line: e.line, kind: 'count', by: 'agent', from: 'agent', min: e.min, max: e.max });
-    return { accepted: true, landedKey: row.key };
+    // the AI's own count is never used: the line's count is code's reading of its words (jobLineCount), already on the list when the line says one
+    return { refusedBecause: this.rowsOn(e.line, 'count').length ? refusalWords('check-edit', 'on-list-count', {}) : refusalWords('check-edit', 'count-not-said', {}) };
   }
 
   /** the `~` rule rows of a line an edit names by number */
@@ -1254,7 +1269,7 @@ export class CheckBlock {
     if (!open.length) return { refusedBecause: refusalWords('check-edit', 'on-list-reading', {}) };
     for (const r of open) {
       r.aiReading = { fact: fact.name, reading: e.reading };
-      if (!r.links?.length) (r.links ??= []).push({ name: fact.name, shape: fact.shape, words: [...(fact.words ?? [])], unit: fact.unit, currency: fact.currency, decimal: fact.decimal, lang: fact.lang, source: fact.source });
+      if (!r.links?.length) (r.links ??= []).push(linkOfLookFact(fact));
     }
     return { accepted: true, landedKey: open[0].key };
   }
@@ -1266,6 +1281,7 @@ export class CheckBlock {
     const res = keepOrDrop(r.text, /** @type {any} */ ({ ...e.check }));
     if (!res.kept) return { refusedBecause: String(res.why) };
     r.pickProposal = res.check;
+    if (e.aiOther) r.aiOther = e.aiOther; // the AI read this words rule the other way (rowsFromAnswer): the ask says so
     return { accepted: true, landedKey: r.key };
   }
 
@@ -1359,7 +1375,7 @@ export class CheckBlock {
   /** the suggestions code could not build, in one plain sentence each: the Audit's draft lines (never the card) */
   unbuiltSuggestions() {
     return this.rows.filter((r) => r.hidden === true).map((r) => ({
-      line: r.line, text: refusalWords('block-reason', 'suggestion-not-built', { what: `${r.kind} ${(r.words ?? []).length ? (r.words ?? []).map((/** @type {string} */ w) => `"${w}"`).join(', ') : `"${r.name ?? ''}"`}`, why: withoutNothingSigned(withoutBuildPrefix(String(r.reason ?? NOT_CHECKED))) }),
+      line: r.line, text: refusalWords('block-reason', 'suggestion-not-built', { kind: r.kind, what: (r.words ?? []).length ? (r.words ?? []).map((/** @type {string} */ w) => `"${w}"`).join(', ') : r.name ? `"${r.name}"` : '', why: withoutNothingSigned(withoutBuildPrefix(String(r.reason ?? NOT_CHECKED))) }),
     }));
   }
 

@@ -34,7 +34,7 @@ async function draftWith(rule, { send = 'agree', jobText = `1. Summarise the lat
     lookFn: async () => survey,
     pickGenerate: async (_m, tools) => {
       suggestCalls += 1;
-      await tools.find((t) => t.name === SUGGEST_TOOL).execute({ checks: [{ line: 1, guardrail: 1, rule: 'maxWords', value: 80 }] });
+      await tools.find((t) => t.name === SUGGEST_TOOL).execute({ checks: [{ line: 1, guardrail: 1, rule: 'maxWords', value: 79 }] });
       return { text: '', error: null, msgs: [], metrics: { costUsd: 0.0009, unpricedRounds: 0 } };
     },
     confirmGenerate: async (_c, tools) => { await tools[0].execute({ goal: 'g', checks: [], notChecked: [], questions: [] }); return { text: '', error: null, cost: 0.0005 }; },
@@ -54,11 +54,11 @@ async function draftWith(rule, { send = 'agree', jobText = `1. Summarise the lat
 
 test('agree to different words REPLACES the rule: one rule in the job text, the rows and the signed rows (live run mwgjnrkz showed two)', async () => {
   const { leg, session } = await draftWith('under 80 words');
-  assert.deepEqual(leg.jobLines[0].rules, ['at most 80 words']);
-  assert.equal(leg.jobLines[0].rule, 'at most 80 words');
-  assert.equal(session.state.card.jobText, 'Summarise the latest release\n~ at most 80 words');
+  assert.deepEqual(leg.jobLines[0].rules, ['at most 79 words']);
+  assert.equal(leg.jobLines[0].rule, 'at most 79 words');
+  assert.equal(session.state.card.jobText, 'Summarise the latest release\n~ at most 79 words');
   const rows = leg.block.rows.filter((r) => r.kind === 'rule');
-  assert.deepEqual(rows.map((r) => [r.line, r.rule, r.text, r.pick ?? null]), [[1, 1, 'at most 80 words', { rule: 'maxWords', value: 80 }]]);
+  assert.deepEqual(rows.map((r) => [r.line, r.rule, r.text, r.pick ?? null]), [[1, 1, 'at most 79 words', { rule: 'maxWords', value: 79 }]]);
   assert.deepEqual(leg.block.signedRows().filter((r) => r.kind === 'rule').map((r) => [r.rule, r.state]), [[1, 'built']]);
 });
 
@@ -68,7 +68,7 @@ test('typed words are retired (hamr 2026-11-15): the question takes its button o
   const survey = { state: 'PRESENT', reason: null, cause: null, budgetStop: null, calls: [], raws: [], facts: { rubricFiles: true, inputs: [{ n: 1, label: 'Changelog' }], look: { facts: [], prose: [], notFound: [] } } };
   const session = createSession({ checkType: 'rubric', model: 'claude-sonnet-5', jobName: 'r10-same-typed', jobText: '1. Summarise the latest release\n~ under 80 words', inputs: `Changelog: ${file}`, destination: join(tmp(), 'delivered'), capUsd: 1 }, {
     env: { ANTHROPIC_API_KEY: 'fake-not-a-real-key' }, home: keysHome(), sessionsRoot: tmp('r10-sess-'), generate: async () => { throw new Error('no model call'); }, lookFn: async () => survey,
-    pickGenerate: async (_m, tools) => { await tools[0].execute({ checks: [{ line: 1, guardrail: 1, rule: 'maxWords', value: 80 }] }); return { text: '', error: null, msgs: [], metrics: { costUsd: 0.0009, unpricedRounds: 0 } }; },
+    pickGenerate: async (_m, tools) => { await tools[0].execute({ checks: [{ line: 1, guardrail: 1, rule: 'maxWords', value: 79 }] }); return { text: '', error: null, msgs: [], metrics: { costUsd: 0.0009, unpricedRounds: 0 } }; },
     confirmGenerate: async (_c, tools) => { await tools[0].execute({ goal: 'g', checks: [], notChecked: [], questions: [] }); return { text: '', error: null, cost: 0.0005 }; },
     authorFn: async () => ({ ok: false, stop: 'max-revisions', declaration: null, iterations: [], raws: [], cost: { costUsd: 0, knownUsd: 0, spendComplete: true, calls: [], unpricedRounds: 0 }, reds: [] }),
   });
@@ -93,5 +93,5 @@ test('a re-draft from the replaced job text asks NOTHING for that rule (count as
   const first = await draftWith('under 80 words');
   const again = await draftWith('', { send: null, jobText: first.session.state.card.jobText });
   assert.deepEqual([again.asked, again.suggestCalls], [0, 0]);
-  assert.deepEqual(again.leg.jobLines[0].rules, ['at most 80 words']);
+  assert.deepEqual(again.leg.jobLines[0].rules, ['at most 79 words']);
 });

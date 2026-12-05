@@ -38,7 +38,7 @@ test('the Round table the page used to draw for a whole step is still served (?a
 test('door fold and markers: the door table has the human row; the marker text is the server\'s', () => {
   const door = green.parts.at(-1);
   const html = doorTableHtml(door);
-  assert.match(html, /<th>Round<\/th><th>Try<\/th><th>Action<\/th><th>Path<\/th><th>Decision<\/th><th>Time<\/th>/);
+  assert.match(html, /<th>Round<\/th><th>Try<\/th><th>Action<\/th><th>File<\/th><th>Decision<\/th><th>Time<\/th>/);
   assert.match(html, /<td>&mdash;<\/td><td>&mdash;<\/td><td>human<\/td><td>output\/steps\/1\.json<\/td><td>paused for you<\/td>/);
   assert.match(actorMarkHtml(door), /\[human · ask\]/);
   assert.match(actorMarkHtml(green.parts[stepIdx(green)]), /\[model\]/);

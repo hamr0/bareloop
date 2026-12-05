@@ -92,6 +92,7 @@ test('a persistently refused start writes a bounded number of rows (NEW test #1,
   assert.equal(w.spawnFn.spawns.length, 0);
   // the key appears: the next tick writes exactly one ran and one started
   wf(key, 'ANTHROPIC_API_KEY=fake-not-a-real-key\n', { mode: 0o600 });
+  w.now.add(2 * 60_000); // the refused start waited (the one back-off ladder): past the wait the next try starts
   assert.equal((await w.door.fire('sched-job', { kind: 'file', path: f, sha, size: 4 })).outcome, 'started');
   const after = readLedger(w.ledger).rows;
   assert.equal(after.filter((r) => r.kind === 'ran').length, 1);

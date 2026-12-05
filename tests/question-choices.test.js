@@ -17,7 +17,7 @@ import { copyFileSync, writeFileSync } from 'node:fs';
 import { ANTH_CFG } from './helpers.js';
 
 const PICK_JOB = '1. Summarise the latest release\n~ under 80 words\n~ be nice';
-const PICKS = [{ line: 1, guardrail: 1, rule: 'maxWords', value: 80 }, { line: 1, guardrail: 2, rule: 'none' }];
+const PICKS = [{ line: 1, guardrail: 1, rule: 'maxWords', value: 79 }, { line: 1, guardrail: 2, rule: 'none' }];
 const asking = (s) => s.state.pendingAsk?.kind === 'answer';
 /** open the first question of a pick draft */
 async function pickDraft(jobText = PICK_JOB) {
@@ -92,18 +92,18 @@ test('session: a proposal ask carries Agree + Drop it, its box shows the questio
   const ask = w.session.state.pendingAsk;
   assert.equal(ask.total, 1, 'only the proposal is a question (option A, hamr 2026-11-15)');
   assert.deepEqual(ask.box.choices.map((c) => c.choice), ['agree', 'drop']);
-  assert.equal(ask.box.text, 'Line 1, guardrail "under 80 words": I propose at most 80 words.');
-  assert.equal(ask.question, 'Line 1, guardrail "under 80 words": I propose at most 80 words.', 'no typed-answer words: buttons only');
+  assert.equal(ask.box.text, 'Line 1, guardrail "under 80 words": I propose at most 79 words.');
+  assert.equal(ask.question, 'Line 1, guardrail "under 80 words": I propose at most 79 words.', 'no typed-answer words: buttons only');
   assert.equal(ask.box.orLabel, null, 'no box to type in');
-  assert.equal(w.bot().at(-1).text.endsWith('I propose at most 80 words.'), true, 'the thread holds the panel copy');
+  assert.equal(w.bot().at(-1).text.endsWith('I propose at most 79 words.'), true, 'the thread holds the panel copy');
   assert.deepEqual(w.session.send('', 'agree'), { ok: true });
   assert.ok(await until(() => w.session.state.pendingAsk?.kind === 'menu'));
   assert.equal(w.session.signPrepare().ok, true);
   assert.ok(await until(() => w.legs.length === 1));
   // ruling 1 (2026-11-12): agree writes a `~` line into the signed job lines AND a row with the SAME rule number; the agreed rule's row carries the pick (no aiProposal)
-  assert.deepEqual(w.legs[0].jobLines[0].rules, ['at most 80 words', 'be nice'], 'one rule in, one rule out: the agreed words REPLACED "under 80 words"');
+  assert.deepEqual(w.legs[0].jobLines[0].rules, ['at most 79 words', 'be nice'], 'one rule in, one rule out: the agreed words REPLACED "under 80 words"');
   const blockRows = w.legs[0].block.rows.filter((r) => r.kind === 'rule');
-  assert.deepEqual(blockRows.map((r) => [r.rule, r.text, r.pick ?? null, r.left ?? false]), [[1, 'at most 80 words', { rule: 'maxWords', value: 80 }, false], [2, 'be nice', null, false]]);
+  assert.deepEqual(blockRows.map((r) => [r.rule, r.text, r.pick ?? null, r.left ?? false]), [[1, 'at most 79 words', { rule: 'maxWords', value: 79 }, false], [2, 'be nice', null, false]]);
   assert.equal(blockRows[1].reason, 'No rule can check this, so you judge it at Accept.');
   const rows = human(w);
   assert.deepEqual(rows.map((r) => [r.answer, r.choice]), [['agree', 'agree']], 'the human row keeps the answer words, and says which button');

@@ -19,6 +19,16 @@ export const shapeRowKey = (line, name) => `L${line}.shape.${name}`;
 /** @param {number} line */
 export const shapeDefaultKey = (line) => `L${line}.$shape`;
 
+/**
+ * The key of the signed row that is a shape part's `[default]` item-count row: the line's own count row (`L<n>.$count`, kind count, built, pointing at this part) when the count came from the job line's words
+ * (jobLineCount), else `L<n>.$shape`. ONE owner: the plan card, the Job tab and the Audit (shapeRowsOf) and the Result tab (rowresults.js) read it, so the row cannot be signed under one key and looked up under another.
+ * @param {any[]|null} list the signed close's list @param {number} line @param {number} partIndex the index of the shape part in its step's parts @returns {string}
+ */
+export function shapeCountRowKey(list, line, partIndex) {
+  const own = (list ?? []).find((/** @type {any} */ x) => isRec(x) && x.line === line && x.kind === 'count' && x.state === 'built' && isRec(x.part) && x.part.part === partIndex);
+  return own ? String(own.key) : shapeDefaultKey(line);
+}
+
 /** the words of the `[default]` row of a shape line, drawn only when the person's words gave an item count (hamr 2026-11-18: the card's `$` row is the Not checked line): `exactly 2 items` @param {{min?: number, max?: number}|null} [count] @returns {string|null} */
 export function shapeDefaultWords(count = null) {
   if (count && Number.isInteger(count.min) && count.min === count.max) return `the answer lists exactly ${count.min} item${count.min === 1 ? '' : 's'}`;
@@ -169,10 +179,10 @@ export function shapeRuleRowText(fs, rules, rel, rule) {
 /**
  * The shape rows of a signed close, read from its shape parts: one per field (a `[you]` rule row's, an `[agent]` row's), then the line's `[default]` row. A close with no shape part has none.
  * `rule` is the rule a `[you]` row is. Text is code's (never a model's).
- * @param {any} closeDecl @param {any[]|null} [jobLines] the person's numbered lines
+ * @param {any} closeDecl @param {any[]|null} [jobLines] the person's numbered lines @param {any[]|null} [signedList] the signed list, when the caller holds it apart from `closeDecl` (the row key of the line's count, shapeCountRowKey)
  * @returns {{line: number, key: string, by: 'you'|'agent'|'default', text: string, name?: string, rule?: number, truth?: true}[]}
  */
-export function shapeRowsOf(closeDecl, jobLines = null) {
+export function shapeRowsOf(closeDecl, jobLines = null, signedList = null) {
   const stages = isRec(closeDecl) && Array.isArray(closeDecl.stages) ? closeDecl.stages : [];
   /** @type {{line: number, key: string, by: 'you'|'agent'|'default', text: string, name?: string, rule?: number, shape: true, truth?: true}[]} */
   const out = [];
@@ -203,12 +213,13 @@ export function shapeRowsOf(closeDecl, jobLines = null) {
     const relRules = new Set(rels.map((x) => x.rule));
     // (a signed list that still carries the line's `[default]` count row keeps it: that count is code's own or the AI-pointed rule's, drawn as before)
     const listed = Array.isArray(isRec(closeDecl) ? closeDecl.list : null) ? closeDecl.list : null;
-    const defaultKept = listed === null || listed.some((/** @type {any} */ x) => isRec(x) && x.key === shapeDefaultKey(n) && x.state === 'built');
+    const countKey = shapeCountRowKey(listed ?? signedList, n, Array.isArray(st.params.parts) ? st.params.parts.indexOf(part) : -1);
+    const defaultKept = listed === null || listed.some((/** @type {any} */ x) => isRec(x) && x.key === countKey && x.state === 'built');
     const countRules = defaultKept ? [] : (Array.isArray(part.rules) ? part.rules : []).filter((/** @type {number} */ r) => !fieldRules.has(r) && !relRules.has(r) && lineRules((jobLines ?? []).find((/** @type {any} */ l) => isRec(l) && l.n === n))[r - 1] !== undefined);
     const countWords = shapeCountWords(part);
     for (const r of countRules) if (countWords !== null) out.push({ line: n, key: `L${n}.~${r}`, by: 'you', text: countWords, rule: r, shape: true });
     const dw = countRules.length > 0 ? null : shapeDefaultWords(Number.isInteger(part.minItems) ? { min: part.minItems, max: part.maxItems } : null);
-    if (dw !== null) out.push({ line: n, key: shapeDefaultKey(n), by: 'default', text: dw, shape: true });
+    if (dw !== null) out.push({ line: n, key: countKey, by: 'default', text: dw, shape: true });
     // the source's `[default]` cite: its own signed row (`L<n>.$cited`), a truth check (not a form check)
     if (typeof part.cite === 'string') out.push({ line: n, key: `L${n}.$cited`, by: 'default', text: CITE_WORDS, shape: true, truth: true });
   }

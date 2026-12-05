@@ -802,7 +802,7 @@ function auditCellBuilderSource(html) {
 
 test('item 2: audit table header carries a Round column, and the shared cell builders render a model-call row distinctly from a tool-call row', () => {
   const html = readFileSync(PAGE_PATH, 'utf8');
-  assert.match(html, /<thead><tr><th>Round<\/th><th>Step<\/th><th>Action<\/th><th>Path<\/th><th>Decision<\/th><th>Time<\/th><\/tr><\/thead>/);
+  assert.match(html, /<thead><tr><th>Round<\/th><th>Step<\/th><th>Action<\/th><th>File<\/th><th>Decision<\/th><th>Time<\/th><\/tr><\/thead>/);
   const body = auditCellBuilderSource(html);
   assert.match(body, /r\.kind === "model-call"/);
   assert.match(body, /"model call"/);
@@ -822,7 +822,7 @@ test('item: Decision cell for a model-call row shows only cost/tokens/duration, 
   assert.doesNotMatch(decisionAssign.slice(0, decisionAssign.indexOf('return "<span')), /model call/);
   assert.match(decisionAssign, /return escapeXml\(bits\.join\(" · "\)\)/);
   // Action cell keeps identifying a model-call row as such.
-  assert.match(body, /auditIsModelCall\(r\) \? "model call" : escapeXml\(r\.action \|\| "unknown"\)/);
+  assert.match(body, /auditIsModelCall\(r\) \? "model call" : escapeXml\(r\.actionText \|\| r\.action \|\| "unknown"\)/);
 });
 
 test('item: Audit table cells are built in Round, Step, Action, Path, Decision, Time order, matching the header', () => {
@@ -908,7 +908,7 @@ test('item 1: renderRoundsPage builds a real table (thead + rounds-table), the r
   assert.match(html, /function renderRoundToolRow\(tc\)\{/);
   assert.match(html, /auditRowClassName\(tc\)/, 'a denied tool-call row must reuse the same row-blocked class Flat uses');
   assert.match(html, /<table class="rounds-table" data-testid="rounds-table">/);
-  assert.match(html, /<thead><tr><th>Round<\/th><th>Action<\/th><th>Path<\/th><th>Decision<\/th><th>Time<\/th><\/tr><\/thead>/);
+  assert.match(html, /<thead><tr><th>Round<\/th><th>Action<\/th><th>File<\/th><th>Decision<\/th><th>Time<\/th><\/tr><\/thead>/);
   // wrapped in the same scroll/sticky-header wrapper Flat uses
   assert.match(html, /<div class="audit-table-scroll"><table class="rounds-table"/);
   // still keeps pagination working across the load-more append path (item 5)
@@ -1911,7 +1911,7 @@ test('build item 5: modelStatusLine — key found, reachability not yet checked 
 
 test('build item 5: modelStatusLine — an unusable model-check response (server error) reads as one red line, keyOk false', () => {
   const html = readFileSync(PAGE_PATH, 'utf8');
-  const modelStatusLine = loadFns(html, ['reachStatusText', 'modelStatusLine'], 'modelStatusLine');
+  const modelStatusLine = loadFns(html, ['reachStatusText', 'staleLineOr', 'modelStatusLine'], 'modelStatusLine');
   assert.equal(modelStatusLine(null, 'deepseek-flash').text, '[✗] could not check the key');
   assert.equal(modelStatusLine({ ok: false }, 'deepseek-flash').text, '[✗] could not check the key');
   assert.equal(modelStatusLine({ ok: false }, 'deepseek-flash').keyOk, false);
@@ -2510,4 +2510,73 @@ test('the page writes none of its own failure sentences: the words come from the
   assert.equal(words.staleTokenRefusal, 'refused — missing or wrong token');
   assert.ok(!/refused \(\d/.test(words.refusedNoReason) && words.refusedNoReason.length > 10);
   for (const key of Object.keys(words)) assert.ok(html.includes(`PW.${key}`), `PW.${key} is read by the page`);
+});
+
+// ---------------------------------------------------------------------------
+// F428: a panel restart kills the open page's token. The page reloads itself ONCE (mark in sessionStorage, cleared by the
+// first call that succeeds); if still stale it asks; every generic "could not ..." fallback shows the restarted line.
+// ---------------------------------------------------------------------------
+
+/** staleTokenCheck + its decision, loaded verbatim with a fake sessionStorage / location / PW. */
+function loadStaleToken() {
+  const html = readFileSync(PAGE_PATH, 'utf8');
+  const store = new Map();
+  const calls = { reload: 0, hook: 0 };
+  const sessionStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+  const body = ['staleTokenAction', 'staleTokenCheck'].map((n) => extractFnSource(html, n)).join('\n');
+  // eslint-disable-next-line no-new-func
+  const make = new Function('sessionStorage', 'location', 'PW', 'staleTokenHook', `var STALE_TOKEN_REFUSAL = PW.staleTokenRefusal; var STALE_TOKEN_LINE = PW.restarted; var STALE_RELOAD_MARK = 'bareloop-stale-reloaded';\n${body}\nreturn { staleTokenAction: staleTokenAction, staleTokenCheck: staleTokenCheck };`);
+  const PW = { staleTokenRefusal: 'refused — missing or wrong token', restarted: 'The panel was restarted — reload this page.' };
+  const fns = make(sessionStorage, { reload: () => { calls.reload += 1; } }, PW, () => { calls.hook += 1; });
+  return { ...fns, store, calls, PW };
+}
+
+test('F428: staleTokenAction — first stale refusal reloads, a second one (already reloaded) asks', () => {
+  const { staleTokenAction } = loadStaleToken();
+  assert.equal(staleTokenAction(false), 'reload');
+  assert.equal(staleTokenAction(true), 'ask');
+});
+
+test('F428: staleTokenCheck — reloads once, then asks and never reloads again; a success clears the mark so a later restart gets its one reload', () => {
+  const { staleTokenCheck, store, calls, PW } = loadStaleToken();
+  const stale = () => ({ ok: false, error: PW.staleTokenRefusal });
+  const j1 = staleTokenCheck(stale(), 403);
+  assert.equal(calls.reload, 1);
+  assert.equal(store.get('bareloop-stale-reloaded'), '1');
+  assert.equal(j1.error, PW.restarted);
+  assert.equal(j1.stale, true);
+  const j2 = staleTokenCheck(stale(), 403); // after the reload, still stale
+  assert.equal(calls.reload, 1, 'no second reload');
+  assert.equal(calls.hook, 1, 'asks instead');
+  assert.equal(j2.error, PW.restarted);
+  staleTokenCheck({ ok: true }, 200);
+  assert.equal(store.has('bareloop-stale-reloaded'), false, 'mark cleared by a success');
+  staleTokenCheck(stale(), 403);
+  assert.equal(calls.reload, 2, 'a later restart reloads once again');
+});
+
+test('F428: staleTokenCheck — a non-token refusal is left alone (no reload, no flag)', () => {
+  const { staleTokenCheck, calls } = loadStaleToken();
+  const j = staleTokenCheck({ ok: false, error: 'something else' }, 403);
+  assert.equal(calls.reload, 0);
+  assert.equal(j.stale, undefined);
+  assert.equal(j.error, 'something else');
+});
+
+test('F428: modelStatusLine — a stale-token refusal shows the restarted line, never "could not check the key"; a real failure keeps today\'s text', () => {
+  const html = readFileSync(PAGE_PATH, 'utf8');
+  const modelStatusLine = loadFns(html, ['reachStatusText', 'staleLineOr', 'modelStatusLine'], 'modelStatusLine');
+  const line = modelStatusLine({ ok: false, stale: true, error: 'The panel was restarted — reload this page.' }, 'm');
+  assert.match(line.text, /The panel was restarted/);
+  assert.doesNotMatch(line.text, /could not check the key/);
+  assert.equal(line.keyOk, false);
+  assert.equal(modelStatusLine({ ok: false }, 'm').text, '[✗] could not check the key');
+});
+
+test('F428: every generic read-failure fallback goes through staleLineOr (one owner), not a per-site token check', () => {
+  const html = readFileSync(PAGE_PATH, 'utf8');
+  for (const w of ['readSpend', 'readProviders', 'readMcp', 'readJobs', 'readModels']) {
+    assert.match(html, new RegExp(`staleLineOr\\([^)]*PW\\.${w}\\)`), `${w} must pass through staleLineOr`);
+  }
+  assert.doesNotMatch(html, /r\.error === STALE_TOKEN|\.error === STALE_TOKEN_LINE/, 'no per-site string check of the stale line');
 });

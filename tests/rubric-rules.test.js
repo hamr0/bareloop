@@ -125,7 +125,7 @@ test('authorClose: an edit that names words the input does not hold is refused A
     seen.push(messages);
     calls += 1;
     await tools.find((t) => t.name === ROW_EDIT_TOOL).execute({ edits: calls === 1
-      ? [{ op: 'add', kind: 'phrase', line: 1, name: 'release number', source: 'Changelog', words: ['Release number:'] }, { op: 'add', kind: 'count', line: 1, min: 2, max: 2 }]
+      ? [{ op: 'add', kind: 'phrase', line: 1, name: 'release number', source: 'Changelog', words: ['Release number:'] }]
       : [] });
     return { text: '', error: null, msgs: [], metrics: { costUsd: 0.01, unpricedRounds: 0 } };
   };
@@ -151,7 +151,7 @@ test('authorClose: an edit that names words the input does not hold is refused A
   const part = r.declaration.stages[1].params.parts[0];
   assert.deepEqual(Object.keys(part).sort(), ['class', 'count', 'facts', 'source', 'text'], 'nothing is added to the part by code beyond the rows: no record, no test evidence, no sample');
   // (count 2: the version heading words are in this input only twice, and the draft gate's M1 rule refuses a count above the words' own count: see the build status note)
-  assert.deepEqual(part.count, { min: 2, max: 2 });
+  assert.deepEqual(part.count, { min: 1 });
 });
 
 // A ~ rule is carried only by a part on ITS OWN step: a part on another step never covers it.
