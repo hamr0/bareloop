@@ -5,6 +5,11 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
+## [Unreleased]
+
+### Security
+- The lock file moves the transitive `ws` (via barebrowse) from 8.22.0 to 8.23.1 (GHSA-37g9-w4hg-h9qr, memory exhaustion by unbounded automatic pong responses); `npm audit --omit=dev` is clean again. Copied from fwdloop v0.43.1. Lock file only; not shipped in the package.
+
 ## [0.67.0] - 2026-12-05
 
 ### Added
