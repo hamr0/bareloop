@@ -99,3 +99,14 @@ for (const [text, max, min, count] of AFTER_CASES) {
     assert.deepEqual(countCheck(text), count);
   });
 }
+
+// ---- punctuation between the direction phrase and "N words" (self-review 2026-12-05) ----------------------------------------------------------------------
+for (const [text, rule] of [
+  ['minimum: 100 words', 'minWords'], ['Min. 100 words', 'minWords'], ['100 words, minimum', 'minWords'], ['100 words (minimum)', 'minWords'], ['100 words - minimum', 'minWords'], ['100 words; minimum', 'minWords'],
+  ['max: 100 words', 'maxWords'], ['max. 100 words', 'maxWords'], ['100 words (max)', 'maxWords'], ['100 words, maximum', 'maxWords'], ['No minimum. 100 words max', 'maxWords'],
+]) {
+  test(`"${text}" reads ${rule} 100`, () => assert.deepEqual(countCheck(text), { rule, value: 100 }));
+}
+for (const text of ['100 words, at least 3 sources', '100 words; minimum 3 bullets']) {
+  test(`"${text}": the minimum is about the other count, not the words number`, () => assert.notEqual(countCheck(text)?.rule, 'minWords'));
+}

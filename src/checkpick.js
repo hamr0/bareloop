@@ -70,19 +70,32 @@ const WORD_DIRECTION = [
 ];
 /** an after-phrase counts only when it ENDS its clause ("100 words or more." yes, "100 words or more sources" no) */
 const CLAUSE_END = /^(?:\s*$|\s*[.,;:!?)]|\s+(?:and|or|but|with|while|plus)\b)/;
-/** the first WORD_DIRECTION row whose phrase sits right before (side 'before') or right after (side 'after') a words number @param {'before'|'after'} side @param {string} s lower-case text on that side, trimmed at the number @returns {{rule: 'maxWords'|'minWords', offset: number}|null} */
+/** the first WORD_DIRECTION row whose phrase sits right before (side 'before') or right after (side 'after') a words number; punctuation may sit between them ("minimum: 100 words", "Min. 100 words", "100 words, minimum", "100 words (max)") @param {'before'|'after'} side @param {string} s lower-case text on that side, trimmed at the number @returns {{rule: 'maxWords'|'minWords', offset: number}|null} */
 function wordDirectionOf(side, s) {
+  if (side === 'before') s = s.replace(/\b(min|max)\.$/, '$1').replace(/:$/, '').trimEnd();
+  else s = s.replace(/^\s*[,(;\-–—]\s*/, '');
   for (const [at, rule, offset, phrases] of WORD_DIRECTION) {
     if (at === side && phrases.some((w) => { const ph = w.join(' '); return side === 'before' ? s.endsWith(ph) && !/\w/.test(s.charAt(s.length - ph.length - 1)) : s.startsWith(ph) && CLAUSE_END.test(s.slice(ph.length)); })) return { rule, offset };
   }
   return null;
 }
-/** the whole-output word bound a rule's own words stand for, read from WORD_DIRECTION: the phrase right before THIS "N words" or right after it, never one said about something else in the line; the before side wins when both speak; none: at most N @param {string} text @param {number} n @returns {{rule: 'maxWords'|'minWords', value: number}} */
-function wordsCheck(text, n) {
+/** the whole-output word bound a rule's own words stand for, read from WORD_DIRECTION: the phrase right before THIS "N words" or right after it, never one said about something else in the line; the before side wins when both speak; none: at most N, with `said` false (code read no direction). The ONE reading: wordsCheck and wordsSaid both come from it @param {string} text @param {number} n @returns {{rule: 'maxWords'|'minWords', value: number, said: boolean}} */
+function wordsRead(text, n) {
   const m = [...String(text).matchAll(/(?<![\d,])(\d{1,3}(?:,\d{3})+|\d+)\s*words?\b/gi)].find((x) => readNumber(x[1]) === n);
   const t = String(text);
-  const { rule, offset } = (m && (wordDirectionOf('before', t.slice(0, m.index).trimEnd().toLowerCase()) ?? wordDirectionOf('after', t.slice(m.index + m[0].length).trimStart().toLowerCase()))) || { rule: 'maxWords', offset: 0 };
-  return { rule, value: n + offset };
+  const found = m && (wordDirectionOf('before', t.slice(0, m.index).trimEnd().toLowerCase()) ?? wordDirectionOf('after', t.slice(m.index + m[0].length).trimStart().toLowerCase()));
+  const { rule, offset } = found || { rule: 'maxWords', offset: 0 };
+  return { rule, value: n + offset, said: !!found };
+}
+/** the check wordsRead names (no `said`: this is what goes into rows and the close) @param {string} text @param {number} n @returns {{rule: 'maxWords'|'minWords', value: number}} */
+function wordsCheck(text, n) {
+  const { rule, value } = wordsRead(text, n);
+  return { rule, value };
+}
+/** true when code read this rule's words direction from a real phrase (not the "at most N" default) @param {string} text @returns {boolean} */
+function wordsSaid(text) {
+  const w = guardrailWordNumbers(text);
+  return w.length === 1 && wordsRead(text, w[0]).said;
 }
 /** the numbers a words rule may carry: only the ones the guardrail reads that WAY ("under N words" carries N-1 as maxWords and nothing as minWords; "more than / over N words" carries N+1 as minWords), the direction read by wordsCheck, the one owner @param {'maxWords'|'minWords'} rule @param {string} g @returns {number[]} */
 export function wordBoundNumbers(rule, g) {
@@ -375,7 +388,7 @@ export function rowsFromAnswer(scoped, args) {
     const own = countCheck(s.text);
     // hamr 2026-12-05: a words rule the AI read the OTHER way is kept beside code's reading, so the person is told (the question counts toward the 3)
     const isWords = (/** @type {any} */ c) => c?.rule === 'minWords' || c?.rule === 'maxWords';
-    const aiOther = e !== undefined && isWords(e) && isWords(own) && e.rule !== own?.rule ? { rule: e.rule, value: e.value } : null;
+    const aiOther = e !== undefined && isWords(e) && isWords(own) && wordsSaid(s.text) && e.rule !== own?.rule ? { rule: e.rule, value: e.value } : null;
     return { ...s, check: own, why: own ? null : res.why, ...(aiOther ? { aiOther } : {}) };
   });
 }
