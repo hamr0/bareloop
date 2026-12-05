@@ -2534,6 +2534,7 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   9. [x] Words disagree question: says when the AI read the rule the other way, counts toward the 3 questions (e70c5ddf; F433). Test-proven only.
   10. [x] Back-off ladder per key (b5346637; F433). Test-proven only.
   11. [x] One bounded-cache helper (`setBounded`, src/jsonlread.js) for the spine and trigger-ledger caches, so a re-read file no longer evicts another (fc6771f3; F433). Test-proven only.
+  12. [x] European sheets: a `;` CSV reads as columns; a decimal-comma column is offered and totalled in its own style, a mixed column is not (F434). Test-proven only.
 - fwd v0.43.0 M22 am4 (Reuse When goes with the new job): no gap here, nothing copied — bareloop's Reuse is the New job card whose Schedule row is sent with the start (src/panel/index.html currentCard, src/panel/authorroutes.js cardScheduleOf). Checked 2026-12-05.
 
 Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" is correct for an old job. 9 = 6 job checks + 2 guards + the write fence (held counts as passed); the 8 Not checked rows are the drafter's own notes (closeDecl.notes) from a 2026-10-29 spec made before check lists (src/panel/jobplan.js:134). Old runs are not repaired for new rules.
