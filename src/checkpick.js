@@ -54,30 +54,35 @@ export function guardrailItemCount(g) {
 /** a list-bound word the guardrail uses: the count it names, or the one it stands for ("more than 3" = at least 4, "fewer than 3" = at most 2) */
 const MORE_THAN = /(?<!\b(?:no|not)\s)\bmore\s+than\s+(\d+)\b/i;
 const FEWER_THAN = /(?<!\b(?:no|not)\s)\b(?:(?:fewer|less)\s+than|under|below)\s+(\d+)\b/i;
-/** "not under / not below / not fewer than / not less than" at the end of a phrase: at least N (read by a words rule, in front of its number) */
-const NOT_FEWER_THAN = /\bnot\s+(?:under|below|(?:fewer|less)\s+than)$/i;
-/** "at least / minimum (of) / no fewer than" at the end of a phrase: at least N (read by a words rule, in front of its number) */
-const AT_LEAST_END = /\b(?:at least|min(?:imum)?(?:\s+of)?|no fewer than|no less than)$/i;
-/** "N words or more / or above / or over": at least N (read by a words rule, after its number) */
-const OR_MORE_AFTER = /^\s*or\s+(?:more|above|over)\b/i;
 /** the numbers a text says as "under / fewer than / less than / below N" (the one reader of that wording: a list-items rule and a shape field's bound both use it) @param {string} text @returns {number[]} */
 export function underNumbers(text) {
   return [...String(text).matchAll(new RegExp(FEWER_THAN.source, 'gi'))].map((m) => Number(m[1]));
 }
-/** "over N" reads like "more than N" for a WORDS rule only (a list's "over" stays unread here) */
-const OVER = /(?<!\b(?:no|not)\s)\bover\s+(\d+)\b/i;
-const MORE_THAN_ALL = /(?<!\b(?:no|not)\s)\b(?:more\s+than|over)\s+(\d+)\b/gi;
-/** does `text` say "more than / over N" (not "no more than", not "not over")? @param {string} text @param {number} n */
-const saysMoreThan = (text, n) => [...String(text).matchAll(MORE_THAN_ALL)].some((m) => Number(m[1]) === n);
-/** the whole-output word bound a rule's own words stand for: "under / fewer than / below / less than N words" is at most N-1, "more than / over N words" is at least N+1; "at most / no more than / up to / at least / no fewer than N" stay N @param {string} text @param {number} n @returns {{rule: 'maxWords'|'minWords', value: number}} */
+/** the ONE table of words-direction phrases, each a row [side, rule, offset from N, phrases as word arrays]: a phrase right BEFORE "N words" ("under N words") or right AFTER it ("N words minimum"). Longer phrases come in earlier rows than the shorter ones they end with ("no more than" before "more than") */
+/** @type {['before'|'after', 'maxWords'|'minWords', number, string[][]][]} */
+const WORD_DIRECTION = [
+  ['before', 'maxWords', 0, [['no', 'more', 'than'], ['not', 'more', 'than'], ['not', 'over'], ['at', 'most'], ['up', 'to'], ['max'], ['maximum'], ['maximum', 'of']]],
+  ['before', 'minWords', 0, [['no', 'fewer', 'than'], ['no', 'less', 'than'], ['not', 'fewer', 'than'], ['not', 'less', 'than'], ['not', 'under'], ['not', 'below'], ['at', 'least'], ['min'], ['min', 'of'], ['minimum'], ['minimum', 'of']]],
+  ['before', 'maxWords', -1, [['under'], ['fewer', 'than'], ['less', 'than'], ['below']]],
+  ['before', 'minWords', 1, [['more', 'than'], ['over']]],
+  ['after', 'minWords', 0, [['minimum'], ['min'], ['at', 'least'], ['or', 'more'], ['or', 'above'], ['or', 'over']]],
+  ['after', 'maxWords', 0, [['maximum'], ['max'], ['at', 'most'], ['or', 'fewer'], ['or', 'less'], ['or', 'under']]],
+];
+/** an after-phrase counts only when it ENDS its clause ("100 words or more." yes, "100 words or more sources" no) */
+const CLAUSE_END = /^(?:\s*$|\s*[.,;:!?)]|\s+(?:and|or|but|with|while|plus)\b)/;
+/** the first WORD_DIRECTION row whose phrase sits right before (side 'before') or right after (side 'after') a words number @param {'before'|'after'} side @param {string} s lower-case text on that side, trimmed at the number @returns {{rule: 'maxWords'|'minWords', offset: number}|null} */
+function wordDirectionOf(side, s) {
+  for (const [at, rule, offset, phrases] of WORD_DIRECTION) {
+    if (at === side && phrases.some((w) => { const ph = w.join(' '); return side === 'before' ? s.endsWith(ph) && !/\w/.test(s.charAt(s.length - ph.length - 1)) : s.startsWith(ph) && CLAUSE_END.test(s.slice(ph.length)); })) return { rule, offset };
+  }
+  return null;
+}
+/** the whole-output word bound a rule's own words stand for, read from WORD_DIRECTION: the phrase right before THIS "N words" or right after it, never one said about something else in the line; the before side wins when both speak; none: at most N @param {string} text @param {number} n @returns {{rule: 'maxWords'|'minWords', value: number}} */
 function wordsCheck(text, n) {
-  // the direction and value come only from the phrase in front of THIS words number, never from a "more than" / "at least" said about something else in the line
   const m = [...String(text).matchAll(/(?<![\d,])(\d{1,3}(?:,\d{3})+|\d+)\s*words?\b/gi)].find((x) => readNumber(x[1]) === n);
-  const before = m ? String(text).slice(0, m.index).trimEnd() : '';
-  const near = `${before.split(/\s+/).slice(-3).join(' ')} ${n}`;
-  if (saysMoreThan(near, n)) return { rule: 'minWords', value: n + 1 };
-  if (NOT_FEWER_THAN.test(before) || AT_LEAST_END.test(before) || (m && OR_MORE_AFTER.test(String(text).slice(m.index + m[0].length)))) return { rule: 'minWords', value: n };
-  return { rule: 'maxWords', value: underNumbers(near).includes(n) ? n - 1 : n };
+  const t = String(text);
+  const { rule, offset } = (m && (wordDirectionOf('before', t.slice(0, m.index).trimEnd().toLowerCase()) ?? wordDirectionOf('after', t.slice(m.index + m[0].length).trimStart().toLowerCase()))) || { rule: 'maxWords', offset: 0 };
+  return { rule, value: n + offset };
 }
 /** the numbers a words rule may carry: only the ones the guardrail reads that WAY ("under N words" carries N-1 as maxWords and nothing as minWords; "more than / over N words" carries N+1 as minWords), the direction read by wordsCheck, the one owner @param {'maxWords'|'minWords'} rule @param {string} g @returns {number[]} */
 export function wordBoundNumbers(rule, g) {

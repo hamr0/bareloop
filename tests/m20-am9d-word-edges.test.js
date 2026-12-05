@@ -2,7 +2,7 @@
 // "at most / no more than / up to / at least / no fewer than N" stay N. Both paths end the same: code's own reader (countCheck) and the AI suggestion's keep-or-drop. $0.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { countCheck, keepOrDrop, SUGGEST_SYSTEM } from '../src/checkpick.js';
+import { countCheck, keepOrDrop, SUGGEST_SYSTEM, wordBoundNumbers } from '../src/checkpick.js';
 
 const WORDS = [
   ['under', 'maxWords', 79], ['fewer than', 'maxWords', 79], ['below', 'maxWords', 79], ['less than', 'maxWords', 79],
@@ -77,5 +77,25 @@ for (const text of ['no less than 100 words', '100 words or more', '100 words or
   test(`"${text}" reads minWords 100`, () => {
     assert.deepEqual(countCheck(text), { rule: 'minWords', value: 100 });
     assert.equal(keepOrDrop(text, { rule: 'minWords', value: 100 }).kept, true);
+  });
+}
+
+// the words-direction table reads a phrase AFTER the number too ("500 words minimum"), only when it ends its clause
+const AFTER_CASES = [
+  ['500 words minimum', [], [500], { rule: 'minWords', value: 500 }],
+  ['500 words at least', [], [500], { rule: 'minWords', value: 500 }],
+  ['Write 500 words minimum.', [], [500], { rule: 'minWords', value: 500 }],
+  ['500 words min', [], [500], { rule: 'minWords', value: 500 }],
+  ['1,000 words minimum', [], [1000], { rule: 'minWords', value: 1000 }],
+  ['under 100 words or more concise', [99], [], { rule: 'maxWords', value: 99 }],
+  ['under 1,000 words or more concise', [999], [], { rule: 'maxWords', value: 999 }],
+  ['100 words or more sources', [100], [], { rule: 'maxWords', value: 100 }],
+  ['at most 3 bullets, 100 words minimum', [], [100], null],
+];
+for (const [text, max, min, count] of AFTER_CASES) {
+  test(`"${text}" reads max ${JSON.stringify(max)}, min ${JSON.stringify(min)}`, () => {
+    assert.deepEqual(wordBoundNumbers('maxWords', text), max);
+    assert.deepEqual(wordBoundNumbers('minWords', text), min);
+    assert.deepEqual(countCheck(text), count);
   });
 }
