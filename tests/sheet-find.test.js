@@ -68,9 +68,11 @@ test('no data rows: nothing fits', () => {
   assert.deepEqual(findColumn('Date,Amount\n', 'Price'), { kind: 'none', rows: 0 });
 });
 
-test('one number reader: a decimal comma and a comma list are not numbers (the totals call them "not computed" too); a glued currency sign is', () => {
+test('one number reader: a decimal comma, a comma list and a glued currency sign are not numbers (the totals call them "not computed" too); plain numbers are', () => {
   const col = (/** @type {string[]} */ cells) => findColumn(`When,Value\n${cells.map((c, i) => `2026-09-0${i + 1},"${c}"`).join('\n')}\n`, 'Price');
   assert.deepEqual(col(['12,50', '3,00', '4,25']), { kind: 'none', rows: 3 });
   assert.deepEqual(col(['1,2,3', '1,2,3', '1,2,3']), { kind: 'none', rows: 3 });
-  assert.deepEqual(col(['$1,234.50', '€10', '-$5']), { kind: 'ask', column: 'Value', numbers: 3, rows: 3 });
+  assert.deepEqual(col(['$10', '$5', '$7']), { kind: 'none', rows: 3 });
+  assert.deepEqual(col(['$1,234.50', '€10', '-$5']), { kind: 'none', rows: 3 });
+  assert.deepEqual(col(['12', '8.50', '1,234']), { kind: 'ask', column: 'Value', numbers: 3, rows: 3 });
 });

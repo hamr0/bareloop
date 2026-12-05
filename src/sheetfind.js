@@ -11,10 +11,10 @@ import { wordForms } from './factwords.js';
 
 /** a column fits when a plain number fills at least this share of the rows (F71 (b)) */
 export const FIT_RATIO = 0.9;
-/** The ONE number reader for a sheet cell (column find and totals), the same acceptance as bareguard's own: optional sign, an optional $ € £ glued to the digits, commas only as thousands groups of three, optional decimals. `12,50`, `1,2,3`, `1e3`, `0x10`, `.5` are not numbers (F356). The sign is not part of the value. @param {string} cell @returns {number|null} */
+/** The ONE number reader for a sheet cell (column find and totals): plain numbers only - optional sign, digits with commas only as thousands groups of three, optional decimals. A currency sign (`$10`, `€10`), a comma decimal (`12,50`), `1e3`, `0x10` and `.5` are not numbers. One reader, so the column a person is asked about is always one the total can add (F356). @param {string} cell @returns {number|null} */
 export function readCellNumber(cell) {
   const t = cell.trim();
-  return /^[+-]?[$€£]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(t) ? Number(t.replace(/[$€£,]/g, '')) : null;
+  return /^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(t) ? Number(t.replace(/,/g, '')) : null;
 }
 
 

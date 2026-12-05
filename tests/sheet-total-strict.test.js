@@ -20,7 +20,12 @@ test('F356: exponent and hex are not numbers', () => {
 test('F356: thousands groups still sum', () => {
   assert.equal(totalOf(['1,234.50', ' 10 ']), 'Total of rows 2, 3: 1,244.50 (computed by code from the rows named)');
 });
-test('a currency sign glued to the digits is read (as bareguard reads it); the sign is not part of the value', () => {
-  assert.equal(totalOf(['$1,234.50', '€10', '-$5']), 'Total of rows 2, 3, 4: 1,239.50 (computed by code from the rows named)');
+test('a currency sign is not a number: the total is not computed, so a $ / € column never sums', () => {
+  assert.match(totalOf(['$1,234.50']), /not computed \(row 2 /);
+  assert.match(totalOf(['€10']), /not computed \(row 2 /);
+  assert.match(totalOf(['-$5']), /not computed \(row 2 /);
   assert.match(totalOf(['$-5']), /not computed \(row 2 /);
+});
+test('plain 12 / 8.50 / 1,234 sum to 1,254.50', () => {
+  assert.equal(totalOf(['12', '8.50', '1,234']), 'Total of rows 2, 3, 4: 1,254.50 (computed by code from the rows named)');
 });
