@@ -15,7 +15,7 @@
 import { createRubric } from 'bareguard';
 import { wordsSaidOn } from './rubricstep.js';
 import { lineRules } from './jobline.js';
-import { underNumbers, atMostNumbers } from './checkpick.js';
+import { underNumbers, atMostNumbers, wordBoundNumbers } from './checkpick.js';
 import { SHAPE_KINDS, ENTRY_KINDS, GROUNDED_BOUNDS, UPPER_BOUNDS, COUNT_BOUNDS, RELATION_KINDS, COMPARE_OPS, COMPARE_KINDS, UNIQUE_MAX_FIELDS, WHEN_TRIGGER_KINDS, nameWhy, shapeNameRules } from './shapemenu.js';
 import { shapeItemCheck } from './shaperows.js';
 import { asList } from './facts.js';
@@ -77,6 +77,10 @@ export function boundGrounded(key, v, text, required = false) {
   if (numeric) {
     const n = typeof v === 'number' ? v : Number(String(v).replace(',', '.').match(/-?\d+(?:\.\d+)?/)?.[0]);
     if (!Number.isFinite(n)) return false;
+    if (key === 'minWords' || key === 'maxWords') { // a words bound is grounded only when the rule's words point THAT way (wordBoundNumbers, one owner); "under N" sent as N and "at most N" sent as N-1 stay, lawOfWords signs them
+      const named = wordBoundNumbers(key, text);
+      return named.includes(n) || (key === 'maxWords' && ((underNumbers(text).includes(n) && named.includes(n - 1)) || (atMostNumbers(text).includes(n + 1) && named.includes(n + 1))));
+    }
     const cands = UPPER_BOUNDS.includes(key) ? [n, n + 1, Math.ceil(n)] : [n];
     const said = new Set((t.match(/\d+(?:[.,]\d+)?/g) ?? []).map((x) => Number(x.replace(',', '.'))));
     return cands.some((c) => said.has(c));

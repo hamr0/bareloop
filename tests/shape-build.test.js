@@ -238,3 +238,21 @@ test('hasRealBound: a number, a count, one-of values, a yes/no value or an entry
   for (const b of [{ lt: 1500 }, { minChars: 1 }, { maxWords: 5 }, { values: ['a'] }, { equals: false }, { maxEntries: 2 }, { of: { kind: 'text', maxChars: 4 } }, { currency: '\u20ac', max: 3 }]) assert.equal(hasRealBound(b), true, JSON.stringify(b));
   for (const b of [{}, { currency: '\u20ac' }, { unit: 'euros' }, { fromText: true }, { unique: true }, { of: { kind: 'text' } }, { ignoreCase: true }]) assert.equal(hasRealBound(b), false, JSON.stringify(b));
 });
+
+// a words bound is grounded only in the direction the rule's own words say (wordBoundNumbers, one owner); "under N" sent as N and "at most N" sent as N-1 stay, lawOfWords signs them
+for (const [text, key, v, ok] of [
+  ['under 100 words', 'minWords', 100, false],
+  ['not under 100 words, more than 3 sources', 'minWords', 3, false],
+  ['not under 100 words, more than 3 sources', 'minWords', 100, true],
+  ['at most 100 words', 'maxWords', 101, false],
+  ['under 100 words', 'maxWords', 100, true],
+  ['the summary is more than 5 words', 'minWords', 6, true],
+  ['the summary is more than 5 words', 'maxWords', 5, false],
+  ['under 100 words, with more than 3 sources', 'minWords', 100, false],
+  ['no more than 100 words, over 3 sources', 'minWords', 100, false],
+  ['not under 100 words', 'maxWords', 100, false],
+]) {
+  test(`boundGrounded: "${text}" + ${key} ${v} is ${ok ? 'grounded' : 'not grounded'}`, () => {
+    assert.equal(boundGrounded(key, v, text), ok);
+  });
+}

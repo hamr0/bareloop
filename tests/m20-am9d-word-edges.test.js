@@ -71,3 +71,11 @@ test('a wrong-way suggestion is dropped with a reason that says which way the gu
   assert.match(r.why, /wrong way/);
   assert.match(r.why, /at most 99 words/);
 });
+
+// "no less than N words" and "N words or more / above / over" read as at least N
+for (const text of ['no less than 100 words', '100 words or more', '100 words or above', '100 words or over']) {
+  test(`"${text}" reads minWords 100`, () => {
+    assert.deepEqual(countCheck(text), { rule: 'minWords', value: 100 });
+    assert.equal(keepOrDrop(text, { rule: 'minWords', value: 100 }).kept, true);
+  });
+}
