@@ -17204,3 +17204,12 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - POC poc/panel-load (copy bareloop-poc-money; prereg c739e168, sha256 5eabc34b...73b2; results ee8a8dc5): bars 1,2,4,5,6 PASS, bar 3 FAIL (warm runs list already cached on this branch); bar 1 passes only with both fixes (A alone 0.27 MB/s).
 - Built: A 5c48e56f (a refused scheduled start waits on the one install-wait ladder, 1-21 min then pause with "Check"; busy and monthly-exhausted unchanged by hamr's ruling), B 045119e6 (one size:mtime stamp cache inside readSpine and readLedger; the runs-list cache folded in).
 - Seen live 2026-12-05 (hamr restarted the panel): idle CPU 0%, reads ~0.03 MB/s (983 KB in 30 s).
+- Correction 2026-12-05: that measurement (08:18) was taken on panel pid 3188990 running the INSTALLED v0.65.0 (/home/hamr/.local/lib/node_modules/bareloop), not the branch, so it did not prove A+B. Re-measured on the branch panel (pid 3587269, started by path `node /home/hamr/PycharmProjects/bareloop/bin/bareloop.mjs`, 2026-12-05 ~14:14): 0.0% CPU, 11 s of CPU time in 13 min idle. A+B now seen live on the right build.
+
+## F433 (2026-12-05) — words rule direction: one table instead of a third patch
+
+- fwdloop reported at $0 that a words rule read "more than"/"over" anywhere in the line as its direction. Fixed in ffe87081; then the same reader was patched on two more paths (ab96edef keepOrDrop, abf94a95 shape bounds); a 4th gap showed ("500 words minimum" read as at most). By the third-patch rule this was a redesign: one table says which way a words rule points (before or after the number).
+- POC poc/word-table: round 1 FAIL on a text-scanning guard only; round 2 PASS: 50/50 synthetic vs old 41/50, 0 differences on 19 real rule texts. Lean build cb491bb8 is byte-identical to the passed arm.
+- e70c5ddf: a words question says when the AI read the rule the other way, and it counts toward the 3 questions (hamr 2026-12-05, option A). Test-proven only, not seen live.
+- Walk new-shape13 run-1 (run mxag6jb1, DeepSeek deepseek-flash, $0.0065 run + $0.0032 draft), green and Accepted: "30 words minimum" asked as "at least 30 words", "under 80 words" as "at most 79 words"; both checks passed live (answer ~62 words). "name each plan with its price" stayed Not checked (money-none: the rule names no amount; unchanged on this branch).
+- Also on this branch: b5346637 back-off ladder per key (test-proven only); fc6771f3 one bounded-cache helper (setBounded) for the spine and trigger-ledger caches.
