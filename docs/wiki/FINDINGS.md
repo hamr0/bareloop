@@ -17195,3 +17195,12 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Built 69140dba (`ownPhraseOf`), 74a2eb10 (`linkOfLookFact` one owner plus guard test), 0c06d0da (a shape line's count row `L1.$count` shown on the card; one key owner `shapeCountRowKey`).
 - Seen live on the branch: new-shape12 run mx8tuma0, fact road: "money in US dollars a month", per-item "Basic plan"/"Pro plan", "at least 1 result", green with Basic 12 and Pro 29, yearly skipped.
 - Seen once, not chased: on the pre-draft card of new-shape12 the shape row read "a number, under 100" without the unit; the signed plan used the fact check.
+
+## F432 (2026-12-04) — the panel burned ~50% of a core at idle: a refused schedule retried every tick and every read re-read every file
+
+- hamr: the panel "has been slowing down a lot after the last release", "not usable if I have multiple scheduled jobs". Measured live: ~50% of a core and 5-16 MB/s reads at idle.
+- Cause (diagnosis $0, report /tmp/claude-1000/s/711986488520/scratchpad/panel-cpu-diagnosis.md): schedule change2 (folder trigger on /home/hamr/bareloop-inbox) stuck on bareguard.md, refused since 2026-10-15 (secret shape). A refused fire consumes nothing, so the 500 ms scheduler tick retried the whole start every tick, re-reading every spine (track record, monthly room) and the inbox file twice. Separately every runs-list call read each trigger ledger 2-4x uncached; ticket schedule r7-sched's ledger had grown to 1,843 rows (one 'unreadable' row every 15 min). Not a code regression: v0.63.0-v0.66.0 tags on the same data cost the same; cost grows with the number of runs.
+- r7-sched 'is pass locked?' cause: ~/.mcp.json github server runs `pass fwdloop/gh_token`; bareloop starts it from the detached panel with only PATH and HOME, so gpg cannot prompt; empty token, GitHub device-login reply mapped to the "is pass locked?" words. Not changed.
+- POC poc/panel-load (copy bareloop-poc-money; prereg c739e168, sha256 5eabc34b...73b2; results ee8a8dc5): bars 1,2,4,5,6 PASS, bar 3 FAIL (warm runs list already cached on this branch); bar 1 passes only with both fixes (A alone 0.27 MB/s).
+- Built: A 5c48e56f (a refused scheduled start waits on the one install-wait ladder, 1-21 min then pause with "Check"; busy and monthly-exhausted unchanged by hamr's ruling), B 045119e6 (one size:mtime stamp cache inside readSpine and readLedger; the runs-list cache folded in).
+- Seen live 2026-12-05 (hamr restarted the panel): idle CPU 0%, reads ~0.03 MB/s (983 KB in 30 s).

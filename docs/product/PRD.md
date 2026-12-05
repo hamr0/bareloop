@@ -2529,6 +2529,8 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   4. [x] Keys/providers load slow, red message, Draft button late (F428); reproduce first, get the exact red words. Seen once on a loaded machine (`could not check the key`, gone after refresh); hamr will report if it comes back. — fixed (4a5d1aeb): one auto-reload after a restart, then the restarted line; seen live 2026-12-04.
   5. [x] "List N" means at least 1, no maximum; code reads the count from the job line (73eff9ba, 5016ec26; F430). Seen live.
   6. [x] One owner for "look fact to link" (`linkOfLookFact`), so the reading-edit link keeps per-item labels (74a2eb10; F431). Seen live.
+  7. [x] Panel idle load (F432): a refused schedule backs off on the install-wait ladder; one stamp cache in readSpine/readLedger (5c48e56f, 045119e6). Seen live 2026-12-05: idle CPU ~50% to 0%.
+- fwd v0.43.0 M22 am4 (Reuse When goes with the new job): no gap here, nothing copied — bareloop's Reuse is the New job card whose Schedule row is sent with the start (src/panel/index.html currentCard, src/panel/authorroutes.js cardScheduleOf). Checked 2026-12-05.
 
 Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" is correct for an old job. 9 = 6 job checks + 2 guards + the write fence (held counts as passed); the 8 Not checked rows are the drafter's own notes (closeDecl.notes) from a 2026-10-29 spec made before check lists (src/panel/jobplan.js:134). Old runs are not repaired for new rules.
 
@@ -2583,7 +2585,7 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 - [x] New job card Schedule row: built with the one schedule list (see "One schedule list" in the Next-release list above).
 - [ ] Schedule "When a new email / chat message arrives" (hamr idea 2026-12-01): needs a watcher per source (likely MCP, like tickets), its own spec and POC; not on the menu until built.
 - [ ] Schedule "When a new PR arrives" (hamr 2026-12-01): today the new-ticket watcher reads issue lists only (src/ticketshape.js ticketListsOf); a pulls list runs by hand or on a clock. Needs its own spec; not on the menu until built.
-- [ ] fwd test teardown deadlock (hamr 2026-12-03, "1"): a test's after() closes the panel with `server.close()`, which waits for a headless browser's keep-alive poll connection that only a later after() kills, so a suite can hang at random. bareloop has the same `server.close()` (src/panel/server.js:4749, no closeAllConnections); not seen here. fwd's fix is test-side only (its test handle calls `server.closeAllConnections()` before close, plus an 8-round keep-alive regression test). Copy from fwd's next release tag only.
+- [x] fwd test teardown deadlock (hamr 2026-12-03, "1"): a test's after() closes the panel with `server.close()`, which waits for a headless browser's keep-alive poll connection that only a later after() kills, so a suite can hang at random. bareloop has the same `server.close()` (src/panel/server.js:4749, no closeAllConnections); not seen here. fwd's fix is test-side only (its test handle calls `server.closeAllConnections()` before close, plus an 8-round keep-alive regression test). Copy from fwd's next release tag only. — not needed here (checked 2026-12-04 against fwd v0.43.0): no bareloop test drives a browser against a panel, so the hang cannot occur; copy from fwd's tag if one ever does.
 
 ### Shape fields and ~ rules link both ways (2026-12-02)
 
