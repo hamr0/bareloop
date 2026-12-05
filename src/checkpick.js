@@ -388,7 +388,7 @@ export function rowsFromAnswer(scoped, args) {
     const own = countCheck(s.text);
     // hamr 2026-12-05: a words rule the AI read the OTHER way is kept beside code's reading, so the person is told (the question counts toward the 3)
     const isWords = (/** @type {any} */ c) => c?.rule === 'minWords' || c?.rule === 'maxWords';
-    const aiOther = e !== undefined && isWords(e) && isWords(own) && wordsSaid(s.text) && e.rule !== own?.rule ? { rule: e.rule, value: e.value } : null;
+    const aiOther = e !== undefined && isWords(e) && isWords(own) && wordsSaid(s.text) && e.rule !== own?.rule && Number.isInteger(e.value) && e.value > 0 ? { rule: e.rule, value: e.value } : null;
     return { ...s, check: own, why: own ? null : res.why, ...(aiOther ? { aiOther } : {}) };
   });
 }

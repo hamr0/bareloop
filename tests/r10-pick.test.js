@@ -312,3 +312,13 @@ test('rowsFromAnswer: a words rule with no direction phrase ("about 100 words") 
   for (const r of rows) assert.equal(r.aiOther, undefined, r.text);
   assert.deepEqual(rows[0].check, { rule: 'maxWords', value: 100 });
 });
+
+test('rowsFromAnswer: the AI\'s other-way reading is kept (aiOther) only when its value is a whole number above 0; text, markup, 0, negative or fractional values carry none', () => {
+  const rs = [{ line: 1, rule: 1, text: '500 words minimum' }];
+  for (const value of ['xxxx"<b>', 0, -3, 2.5, null, undefined]) {
+    const [row] = rowsFromAnswer(rs, { checks: [{ line: 1, guardrail: 1, rule: 'maxWords', value }] });
+    assert.deepEqual(row.check, { rule: 'minWords', value: 500 });
+    assert.equal(row.aiOther, undefined, String(value));
+  }
+  assert.deepEqual(rowsFromAnswer(rs, { checks: [{ line: 1, guardrail: 1, rule: 'maxWords', value: 500 }] })[0].aiOther, { rule: 'maxWords', value: 500 });
+});
