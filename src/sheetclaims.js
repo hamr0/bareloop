@@ -11,6 +11,7 @@
 import { rubricVocabulary } from 'bareguard';
 import { bareguardChecks, SHEET_RULES, MAX_SHEET_CHECKS, sheetNoClaimReds } from './sheetchecks.js';
 import { refusalWords } from './refusalwords.js';
+import { readCellNumber } from './sheetfind.js';
 
 const V = /** @type {any} */ (rubricVocabulary);
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -202,8 +203,6 @@ export function sheetNumberedView(text, rowStarts) {
 
 // ── (iii) code does the math ─────────────────────────────────────────────────────────────────────────────────────────
 
-/** A strict plain number: optional sign, digits (commas only as thousands groups of three), optional decimals. `12,50`, `1e3`, `0x10` are not numbers (F356). */
-const PLAIN_CELL_NUMBER = /^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
 /** @param {number} n @param {number} d @returns {string} n with `d` decimals and thousands marks */
 const fmt = (n, d) => Number(n.toFixed(d)).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 
@@ -234,8 +233,8 @@ export function sheetTotalLines(checks, claims, tables) {
     for (const n of rows) {
       const cell = String(byRow.get(n)?.cells[col] ?? '').trim();
       if (cell === '') continue;
-      if (!PLAIN_CELL_NUMBER.test(cell)) { bad = n; break; }
-      const v = Number(cell.replaceAll(',', ''));
+      const v = readCellNumber(cell);
+      if (v === null) { bad = n; break; }
       sum += v;
       decimals = Math.max(decimals, (cell.split('.')[1] ?? '').length);
     }

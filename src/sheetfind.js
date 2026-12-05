@@ -11,7 +11,11 @@ import { wordForms } from './factwords.js';
 
 /** a column fits when a plain number fills at least this share of the rows (F71 (b)) */
 export const FIT_RATIO = 0.9;
-const PLAIN_NUMBER = /^[-+]?\d[\d,]*(\.\d+)?$/;
+/** The ONE number reader for a sheet cell (column find and totals), the same acceptance as bareguard's own: optional sign, an optional $ € £ glued to the digits, commas only as thousands groups of three, optional decimals. `12,50`, `1,2,3`, `1e3`, `0x10`, `.5` are not numbers (F356). The sign is not part of the value. @param {string} cell @returns {number|null} */
+export function readCellNumber(cell) {
+  const t = cell.trim();
+  return /^[+-]?[$€£]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(t) ? Number(t.replace(/[$€£,]/g, '')) : null;
+}
 
 
 /**
@@ -31,7 +35,7 @@ export function findColumn(csvText, word) {
   const hit = header.find((h) => norm(h) === norm(word) && norm(h) !== '') ?? header.find((h) => norm(h) !== '' && wordForms(word).includes(norm(h)));
   if (hit !== undefined) return { kind: 'header', column: hit };
   const n = rows.length;
-  const cols = header.map((h) => ({ h, n: rows.filter((r) => PLAIN_NUMBER.test(String(r.byName[h] ?? '').trim())).length }));
+  const cols = header.map((h) => ({ h, n: rows.filter((r) => readCellNumber(String(r.byName[h] ?? '')) !== null).length }));
   const fit = cols.filter((c) => n > 0 && c.n / n >= FIT_RATIO);
   if (fit.length === 0) return { kind: 'none', rows: n };
   const best = Math.max(...fit.map((c) => c.n));
