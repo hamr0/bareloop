@@ -246,3 +246,62 @@ test('the plan card: a pick is one `[you]` check row under its line (planFromCon
   assert.deepEqual(plan.lines[0].picked, ['at most 80 words']);
   assert.equal(planFromConfirm([{ n: 1, text: 'x', rule: '', rules: [] }], { checkItems: [] }).lines[0].picked, undefined);
 });
+
+// ---- hamr 2026-12-05 (option A): a words rule the AI read the other way is asked in words, and it counts toward the 3 asks --------------------------------------
+test('rowsFromAnswer: a wrong-way AI words pick keeps code\'s reading as the check and the AI\'s as aiOther; an agreeing pick, a non-words pick and a rule code cannot read have none', () => {
+  const rs = [{ line: 1, rule: 1, text: '500 words minimum' }, { line: 1, rule: 2, text: 'under 100 words' }, { line: 1, rule: 3, text: 'at least 50 words' }, { line: 1, rule: 4, text: 'exactly 3 bullets' }, { line: 1, rule: 5, text: 'between 100 and 200 words' }];
+  const rows = rowsFromAnswer(rs, { checks: [
+    { line: 1, guardrail: 1, rule: 'maxWords', value: 500 }, { line: 1, guardrail: 2, rule: 'minWords', value: 100 }, { line: 1, guardrail: 3, rule: 'minWords', value: 50 },
+    { line: 1, guardrail: 4, rule: 'maxWords', value: 3 }, { line: 1, guardrail: 5, rule: 'minWords', value: 100 }] });
+  assert.deepEqual(rows[0].check, { rule: 'minWords', value: 500 });
+  assert.deepEqual(rows[0].aiOther, { rule: 'maxWords', value: 500 });
+  assert.deepEqual(rows[1].check, { rule: 'maxWords', value: 99 });
+  assert.deepEqual(rows[1].aiOther, { rule: 'minWords', value: 100 });
+  assert.equal(rows[2].aiOther, undefined, 'the AI agreed');
+  assert.equal(rows[3].aiOther, undefined, 'not a words rule');
+  assert.equal(rows[4].aiOther, undefined, 'code reads no single bound here');
+});
+/** a block with one `~` rule and the pick edit rowsFromAnswer would send for it */
+function disagreeBlock(text, ai) {
+  const row = rowsFromAnswer([{ line: 1, rule: 1, text }], { checks: [{ line: 1, guardrail: 1, ...ai }] })[0];
+  const b = new CheckBlock({ texts: { Changelog: 'x' }, labels: ['Changelog'] });
+  b.fromJob([{ n: 1, text: 'Summarise', rule: text, rules: [text] }]);
+  b.addLook([]);
+  b.applyDelta({ label: 'pre', pre: true, edits: [{ op: 'pick', line: 1, rules: [1], check: row.check, ...(row.aiOther ? { aiOther: row.aiOther } : {}) }] });
+  b.reconcile();
+  return b;
+}
+test('the block: a disagreeing words pick is one counted ask that says both readings; an agreeing pick keeps today\'s words and is not counted', () => {
+  const [a, ...rest] = questionsOfBlock(disagreeBlock('500 words minimum', { rule: 'maxWords', value: 500 }));
+  assert.equal(rest.length, 0);
+  assert.deepEqual([a.ask, a.counted, a.check], ['check', true, { rule: 'minWords', value: 500 }]);
+  assert.equal(a.question, 'Line 1, rule "500 words minimum": I read this as at least 500 words; the AI read it as at most 500 words.');
+  const [g] = questionsOfBlock(disagreeBlock('500 words minimum', { rule: 'minWords', value: 500 }));
+  assert.deepEqual([g.counted, g.question], [false, 'Line 1, guardrail "500 words minimum": I propose at least 500 words.']);
+});
+test('Agree on a disagreeing ask: the job line\'s rule becomes code\'s plain words (one in, one out); Drop it leaves the words; a Revise carry holds no aiOther', () => {
+  const b = disagreeBlock('500 words minimum', { rule: 'maxWords', value: 500 });
+  const [q] = questionsOfBlock(b);
+  assert.deepEqual(b.applyAnswer(q.key, 'agree'), { ok: true });
+  b.reconcile();
+  assert.deepEqual(b.jobLinesView([{ n: 1, text: 'Summarise' }])[0].rules, ['at least 500 words']);
+  assert.equal(b.open.length, 0);
+  const d = disagreeBlock('500 words minimum', { rule: 'maxWords', value: 500 });
+  assert.deepEqual(d.applyAnswer(questionsOfBlock(d)[0].key, 'drop'), { ok: true });
+  assert.deepEqual(d.jobLinesView([{ n: 1, text: 'Summarise' }])[0].rules, ['500 words minimum']);
+  const c = new CheckBlock({ texts: { Changelog: 'x' }, labels: ['Changelog'] });
+  c.fromJob([{ n: 1, text: 'Summarise', rule: '500 words minimum', rules: ['500 words minimum'] }]);
+  c.addLook([]);
+  c.carry({ picks: [{ line: 1, rule: 1, check: { rule: 'minWords', value: 500 } }], left: [] });
+  assert.equal(c.rows.some((r) => r.aiOther), false);
+});
+test('the cap: disagreeing words picks count toward MAX_QUESTIONS, so four stop at $0 with the list and ask nothing; three are asked', async () => {
+  const mk = (k) => ({ n: 1, text: 'Do', rule: Array.from({ length: k }, (_, i) => `${i + 1}00 words minimum`).join('; '), rules: Array.from({ length: k }, (_, i) => `${i + 1}00 words minimum`) });
+  const wrong = (k) => ({ checks: Array.from({ length: k }, (_, i) => ({ line: 1, guardrail: i + 1, rule: 'maxWords', value: (i + 1) * 100 })) });
+  const four = await doorWorld([mk(4)], { suggest: wrong(4), answer: () => 'agree' });
+  assert.equal(four.r.stop, 'look-asks-too-many');
+  assert.equal(four.asked.length, 0);
+  const three = await doorWorld([mk(3)], { suggest: wrong(3), answer: () => 'agree' });
+  assert.equal(three.asked[0].length, 3);
+  assert.ok(three.asked[0].every((q) => q.counted));
+});

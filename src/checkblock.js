@@ -624,7 +624,7 @@ export class CheckBlock {
     }
     const proposal = r.pickProposal ?? countCheck(r.text);
     if (!this.asks) r.can = { ok: false, why: REASON.noRule };
-    else if (proposal) r.can = { ok: false, ask: 'check', proposal, why: REASON.waitingPick };
+    else if (proposal) r.can = { ok: false, ask: 'check', proposal, ...(r.aiOther && r.pickProposal ? { disagreed: r.aiOther } : {}), why: REASON.waitingPick };
     else r.can = { ok: false, why: REASON.noRule };
   }
 
@@ -1097,7 +1097,7 @@ export class CheckBlock {
     this.open = [];
     for (const r of this.rows) {
       if (!r.can?.ask) continue;
-      this.open.push({ key: `${r.key}:${r.can.ask}`, rowKey: r.key, line: r.line, ruleText: r.text, ask: r.can.ask, proposal: r.can.proposal ?? null, ...(typeof r.can.question === 'string' ? { question: r.can.question } : {}), ...(Array.isArray(r.can.columns) ? { columns: r.can.columns, readings: r.can.readings } : {}), offers: { agree: r.can.proposal != null, drop: true } });
+      this.open.push({ key: `${r.key}:${r.can.ask}`, rowKey: r.key, line: r.line, ruleText: r.text, ask: r.can.ask, proposal: r.can.proposal ?? null, ...(r.can.disagreed ? { disagreed: r.can.disagreed } : {}), ...(typeof r.can.question === 'string' ? { question: r.can.question } : {}), ...(Array.isArray(r.can.columns) ? { columns: r.can.columns, readings: r.can.readings } : {}), offers: { agree: r.can.proposal != null, drop: true } });
     }
     return this.open;
   }
@@ -1281,6 +1281,7 @@ export class CheckBlock {
     const res = keepOrDrop(r.text, /** @type {any} */ ({ ...e.check }));
     if (!res.kept) return { refusedBecause: String(res.why) };
     r.pickProposal = res.check;
+    if (e.aiOther) r.aiOther = e.aiOther; // the AI read this words rule the other way (rowsFromAnswer): the ask says so
     return { accepted: true, landedKey: r.key };
   }
 

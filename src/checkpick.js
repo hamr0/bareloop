@@ -361,9 +361,9 @@ export function obviousCheck(text) {
 
 /**
  * What the call's answer comes to, one row per scoped rule: the check kept (or null) and why it was dropped. A rule the answer never mentions is dropped as `no entry`; an
- * entry for a rule that was not sent is ignored.
+ * entry for a rule that was not sent is ignored. `aiOther`: the AI's words pick when it read the rule the other way than code (hamr 2026-12-05).
  * @param {Rule[]} scoped @param {any} args the tool call's arguments
- * @returns {(Rule & {check: Record<string, any>|null, why: string|null})[]}
+ * @returns {(Rule & {check: Record<string, any>|null, why: string|null, aiOther?: Record<string, any>})[]}
  */
 export function rowsFromAnswer(scoped, args) {
   const entries = Array.isArray(args?.checks) ? args.checks : [];
@@ -373,7 +373,10 @@ export function rowsFromAnswer(scoped, args) {
     if (res.kept) return { ...s, check: res.check, why: null };
     // R10 (hamr 2026-11-09): a count rule is never "I can't check this"; with no kept pick from the call, CODE proposes the check its own readers name
     const own = countCheck(s.text);
-    return { ...s, check: own, why: own ? null : res.why };
+    // hamr 2026-12-05: a words rule the AI read the OTHER way is kept beside code's reading, so the person is told (the question counts toward the 3)
+    const isWords = (/** @type {any} */ c) => c?.rule === 'minWords' || c?.rule === 'maxWords';
+    const aiOther = e !== undefined && isWords(e) && isWords(own) && e.rule !== own?.rule ? { rule: e.rule, value: e.value } : null;
+    return { ...s, check: own, why: own ? null : res.why, ...(aiOther ? { aiOther } : {}) };
   });
 }
 

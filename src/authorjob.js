@@ -746,7 +746,7 @@ export async function authorCloseForJob({
       const sug = await runCheckSuggest({ jobLines, scoped: matched.askRules, generate: pickGenerate, ceilingUsd, onCall, priorCalls: survey?.calls ?? [], priorRaws: survey?.raws ?? [] });
       survey.calls = [...(survey.calls ?? []), ...sug.calls];
       survey.raws = [...(survey.raws ?? []), ...sug.raws];
-      block.applyDelta({ label: 'pre:check-suggest', pre: true, edits: sug.rows.filter((r) => r.check).map((r) => ({ op: 'pick', line: r.line, rules: [r.rule], check: r.check })) });
+      block.applyDelta({ label: 'pre:check-suggest', pre: true, edits: sug.rows.filter((r) => r.check).map((r) => ({ op: 'pick', line: r.line, rules: [r.rule], check: r.check, ...(r.aiOther ? { aiOther: r.aiOther } : {}) })) });
       block.reconcile();
     }
     // the call for extra `!` checks (count, phrase): its proposals are edits like the drafter's own

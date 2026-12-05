@@ -2302,6 +2302,8 @@ const READING_HEAD = ' I read it as: ';
 const READING_ASKED = '. Agree?';
 /** @param {number} n @param {string} rule @param {string} reading @returns {string} a reading ask: the question only (hamr 2026-11-15: buttons only, so no answer words; a rule is changed by Revise) */
 export const readingQuestion = (n, rule, reading) => `Your line ${n} says "${rule}".${READING_HEAD}${reading}${READING_ASKED}`;
+/** @param {number} n @param {string} rule @param {string} codeWords @param {string} aiWords @returns {string} a words rule the AI read the other way (hamr 2026-12-05): both readings, said plainly */
+export const wordsDisagreeQuestion = (n, rule, codeWords, aiWords) => `Line ${n}, rule "${rule}": I read this as ${codeWords}; the AI read it as ${aiWords}.`;
 /** @param {unknown} q a recorded question @returns {string|null} the reading a reading ask proposed, or null when it was another kind of question */
 export function readingOfQuestion(q) {
   const s = String(q ?? '');
