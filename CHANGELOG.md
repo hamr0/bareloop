@@ -5,7 +5,7 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
-## [Unreleased]
+## [0.67.0] - 2026-12-05
 
 ### Added
 - When the AI read a words rule the other way from code ("500 words minimum": code reads at least 500, the AI read at most 500), the check question now says both readings, and it counts toward the 3 questions. Agree writes code's reading as the rule; Drop it leaves the rule Not checked, as before (hamr 2026-12-05).
