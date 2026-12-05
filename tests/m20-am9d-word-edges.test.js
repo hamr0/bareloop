@@ -48,3 +48,26 @@ for (const [text, rule, value] of [
     assert.deepEqual(countCheck(text), { rule, value });
   });
 }
+
+// a suggestion's DIRECTION is read by the one reader (wordsCheck) the rule's own check uses, never by its number alone: 'under 100 words' + minWords 100 is a wrong-way check that used to be kept.
+for (const [text, rule, value, kept] of [
+  ['under 100 words', 'minWords', 100, false],
+  ['under 100 words', 'maxWords', 99, true],
+  ['not under 100 words', 'maxWords', 100, false],
+  ['not under 100 words', 'minWords', 100, true],
+  ['under 100 words, with more than 3 sources', 'minWords', 100, false],
+  ['under 100 words, with more than 3 sources', 'maxWords', 99, true],
+  ['more than 100 words', 'minWords', 101, true],
+  ['more than 100 words', 'maxWords', 100, false],
+]) {
+  test(`keep-or-drop on "${text}" with ${rule} ${value} is ${kept ? 'kept' : 'dropped'}`, () => {
+    assert.equal(keepOrDrop(text, { rule, value }).kept, kept);
+  });
+}
+
+test('a wrong-way suggestion is dropped with a reason that says which way the guardrail asks', () => {
+  const r = /** @type {any} */ (keepOrDrop('under 100 words', { rule: 'minWords', value: 100 }));
+  assert.equal(r.kept, false);
+  assert.match(r.why, /wrong way/);
+  assert.match(r.why, /at most 99 words/);
+});

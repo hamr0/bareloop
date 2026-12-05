@@ -56,6 +56,8 @@ const MORE_THAN = /(?<!\b(?:no|not)\s)\bmore\s+than\s+(\d+)\b/i;
 const FEWER_THAN = /(?<!\b(?:no|not)\s)\b(?:(?:fewer|less)\s+than|under|below)\s+(\d+)\b/i;
 /** "not under / not below / not fewer than / not less than" at the end of a phrase: at least N (read by a words rule, in front of its number) */
 const NOT_FEWER_THAN = /\bnot\s+(?:under|below|(?:fewer|less)\s+than)$/i;
+/** "at least / minimum (of) / no fewer than" at the end of a phrase: at least N (read by a words rule, in front of its number) */
+const AT_LEAST_END = /\b(?:at least|min(?:imum)?(?:\s+of)?|no fewer than)$/i;
 /** the numbers a text says as "under / fewer than / less than / below N" (the one reader of that wording: a list-items rule and a shape field's bound both use it) @param {string} text @returns {number[]} */
 export function underNumbers(text) {
   return [...String(text).matchAll(new RegExp(FEWER_THAN.source, 'gi'))].map((m) => Number(m[1]));
@@ -72,16 +74,12 @@ function wordsCheck(text, n) {
   const before = m ? String(text).slice(0, m.index).trimEnd() : '';
   const near = `${before.split(/\s+/).slice(-3).join(' ')} ${n}`;
   if (saysMoreThan(near, n)) return { rule: 'minWords', value: n + 1 };
-  if (NOT_FEWER_THAN.test(before) || /\b(?:at least|min(?:imum)?(?:\s+of)?|no fewer than)$/i.test(before)) return { rule: 'minWords', value: n };
+  if (NOT_FEWER_THAN.test(before) || AT_LEAST_END.test(before)) return { rule: 'minWords', value: n };
   return { rule: 'maxWords', value: underNumbers(near).includes(n) ? n - 1 : n };
 }
-/** the numbers a words rule may carry: a number said with a strict word is its bound ("under N words" carries N-1, not N: N is the rule's own edge, which fails it; "more than / over N words" carries N+1) @param {string} rule @param {string} g @returns {number[]} */
+/** the numbers a words rule may carry: only the ones the guardrail reads that WAY ("under N words" carries N-1 as maxWords and nothing as minWords; "more than / over N words" carries N+1 as minWords), the direction read by wordsCheck, the one owner @param {'maxWords'|'minWords'} rule @param {string} g @returns {number[]} */
 function wordBoundNumbers(rule, g) {
-  return guardrailWordNumbers(g).map((n) => {
-    if (rule === 'maxWords' && underNumbers(g).includes(n)) return n - 1;
-    if (rule === 'minWords' && saysMoreThan(g, n)) return n + 1;
-    return n;
-  });
+  return guardrailWordNumbers(g).map((n) => wordsCheck(g, n)).filter((c) => c.rule === rule).map((c) => c.value);
 }
 /** the numbers a text says as "at most / up to / no more than / not more than N" @param {string} text @returns {number[]} */
 export function atMostNumbers(text) {
@@ -178,6 +176,10 @@ export function keepOrDrop(guardrail, sug) {
       const named = rule === 'maxWords' || rule === 'minWords' ? wordBoundNumbers(rule, guardrail)
         : k === 'wordsPerSection' ? [guardrailWordsPerSection(guardrail)].filter((x) => x !== null)
           : listBoundNumbers(rule, guardrail);
+      if (!named.includes(v) && named.length === 0 && (rule === 'maxWords' || rule === 'minWords')) { // every words number reads the other way: the guardrail asks for the other check
+        const asks = guardrailWordNumbers(guardrail).length > 0 ? wordsCheck(guardrail, guardrailWordNumbers(guardrail)[0]) : null;
+        if (asks) return { kept: false, why: refusalWords('check-drop', 'wrong-way', { field: k, value: v, asks: plainWords(asks) }) };
+      }
       if (!named.includes(v)) return { kept: false, why: refusalWords('check-drop', 'number-not-named', { field: k, value: v, named: named.join(', ') || 'it names none' }) };
       check[k] = v;
     } else if (WORD_FIELDS.includes(k)) {

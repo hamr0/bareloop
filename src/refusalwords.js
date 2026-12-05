@@ -1936,6 +1936,7 @@ export const REFUSAL_WORDS = {
   'check-drop/does-not-take': (f) => `${f.rule} does not take ${f.field}`,
   'check-drop/not-whole': (f) => `${f.field} ${f.value} is not a whole number >= ${f.floor}`,
   'check-drop/number-not-named': (f) => `${f.field} ${f.value} is not a number the guardrail names (${f.named})`,
+  'check-drop/wrong-way': (f) => `${f.field} ${f.value} points the wrong way: the guardrail asks for ${f.asks}`,
   'check-drop/not-words': (f) => `${f.field} is not a list of words`,
   'check-drop/words-not-in': (f) => `${f.field} "${f.word}" is not in the guardrail's words`,
   'check-drop/word-not-of': (f) => `${f.field} word "${f.word}" is not a word of the guardrail`,
