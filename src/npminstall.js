@@ -46,17 +46,17 @@ export function npmEnv(base) {
  */
 export function nativePackagesOf(cwd) {
   /** @type {Set<string>} */ const names = new Set();
-  /** @param {string} nm a node_modules folder */
-  const walk = (nm) => {
+  /** @param {string} nm a node_modules folder @param {string} [scope] the `@scope` folder `nm` is, when it is one */
+  const walk = (nm, scope = '') => {
     let entries;
     try { entries = readdirSync(nm, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
       if (!e.isDirectory() || e.name.startsWith('.')) continue;
       const dir = join(nm, e.name);
-      if (e.name.startsWith('@')) { walk(dir); continue; }
+      if (e.name.startsWith('@') && scope === '') { walk(dir, e.name); continue; }
       let pkg = null;
       try { pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')); } catch { /* no readable package.json: not a package */ }
-      if (pkg !== null && typeof pkg === 'object' && (existsSync(join(dir, 'binding.gyp')) || pkg.gypfile === true) && typeof pkg.name === 'string') names.add(pkg.name);
+      if (pkg !== null && typeof pkg === 'object' && (existsSync(join(dir, 'binding.gyp')) || pkg.gypfile === true) && !e.name.startsWith('-')) names.add(scope === '' ? e.name : `${scope}/${e.name}`); // the INSTALLED folder's name (an alias's inner pkg.name builds nothing); a leading "-" would read as an npm flag
       walk(join(dir, 'node_modules'));
     }
   };
