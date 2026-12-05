@@ -70,9 +70,9 @@ const WORD_DIRECTION = [
 ];
 /** an after-phrase counts only when it ENDS its clause ("100 words or more." yes, "100 words or more sources" no) */
 const CLAUSE_END = /^(?:\s*$|\s*[.,;:!?)]|\s+(?:and|or|but|with|while|plus)\b)/;
-/** the first WORD_DIRECTION row whose phrase sits right before (side 'before') or right after (side 'after') a words number; punctuation may sit between them ("minimum: 100 words", "Min. 100 words", "100 words, minimum", "100 words (max)") @param {'before'|'after'} side @param {string} s lower-case text on that side, trimmed at the number @returns {{rule: 'maxWords'|'minWords', offset: number}|null} */
+/** the first WORD_DIRECTION row whose phrase sits right before (side 'before') or right after (side 'after') a words number; punctuation may sit between them ("minimum: 100 words", "100 words, minimum", "100 words (max)") @param {'before'|'after'} side @param {string} s lower-case text on that side, trimmed at the number @returns {{rule: 'maxWords'|'minWords', offset: number}|null} */
 function wordDirectionOf(side, s) {
-  if (side === 'before') s = s.replace(/\b(min|max)\.$/, '$1').replace(/:$/, '').trimEnd();
+  if (side === 'before') s = s.replace(/:$/, '').trimEnd();
   else s = s.replace(/^\s*[,(;\-–—]\s*/, '');
   for (const [at, rule, offset, phrases] of WORD_DIRECTION) {
     if (at === side && phrases.some((w) => { const ph = w.join(' '); return side === 'before' ? s.endsWith(ph) && !/\w/.test(s.charAt(s.length - ph.length - 1)) : s.startsWith(ph) && CLAUSE_END.test(s.slice(ph.length)); })) return { rule, offset };

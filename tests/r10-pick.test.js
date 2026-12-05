@@ -307,7 +307,7 @@ test('the cap: disagreeing words picks count toward MAX_QUESTIONS, so four stop 
 });
 
 test('rowsFromAnswer: a words rule with no direction phrase ("about 100 words") gets no aiOther, whatever the AI picked; the check is as before', () => {
-  const rs = ['about 100 words', 'around 100 words', 'exactly 100 words', 'a short summary of 100 words'].map((text, i) => ({ line: 1, rule: i + 1, text }));
+  const rs = ['about 100 words', 'around 100 words', 'exactly 100 words', 'a short summary of 100 words', 'Min. 100 words'].map((text, i) => ({ line: 1, rule: i + 1, text }));
   const rows = rowsFromAnswer(rs, { checks: rs.map((r) => ({ line: 1, guardrail: r.rule, rule: 'minWords', value: 100 })) });
   for (const r of rows) assert.equal(r.aiOther, undefined, r.text);
   assert.deepEqual(rows[0].check, { rule: 'maxWords', value: 100 });
