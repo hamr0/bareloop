@@ -13,9 +13,9 @@
 // A spine with NO marker (every run written before P5-R, and every run nobody resumed) is ONE leg:
 // `legsOf` over it returns that file's records, unchanged.
 
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { refusalWords } from './refusalwords.js';
-import { parseJsonlText } from './jsonlread.js';
+import { parseJsonlText, statSig } from './jsonlread.js';
 
 /** The marker record's `type`. */
 export const LEG_RESUME = 'leg-resume';
@@ -306,17 +306,13 @@ export function parseSpineText(raw) {
 /** spine file -> its parse (and a value worked out from it), keyed by the file's own size and mtime: THE spine cache. Only an ENDED spine is kept (a live one changes anyway) @type {Map<string, {sig: string, parsed: ReturnType<typeof parseSpineText>, memo?: any}>} */
 const spineCache = new Map();
 const SPINE_CACHE_MAX = 600;
-/** @param {string} file @returns {string|null} `size:mtimeMs`, or null when the file cannot be stat'ed (the read then raises its own error) */
-function stampOf(file) {
-  try { const st = statSync(file); return `${st.size}:${st.mtimeMs}`; } catch { return null; }
-}
 /**
  * The parse of a spine file, read again only when its size or mtime changed. The stamp is taken BEFORE the read: a file written in between only costs one extra read next call.
  * A resume appended after job-end changes the size, so it is seen on the very next read. Callers get the SAME object back and never change it.
  * @param {string} file @returns {{parsed: ReturnType<typeof parseSpineText>}}
  */
 function cachedParse(file) {
-  const sig = stampOf(file);
+  const sig = statSig(file);
   const hit = sig === null ? undefined : spineCache.get(file);
   if (hit && hit.sig === sig) return hit;
   const parsed = parseSpineText(readFileSync(file, 'utf8'));
@@ -331,7 +327,7 @@ function cachedParse(file) {
  * @template T @param {string} file @param {() => T} compute @returns {T}
  */
 export function spineMemo(file, compute) {
-  const sig = stampOf(file);
+  const sig = statSig(file);
   const hit = spineCache.get(file);
   if (sig !== null && hit && hit.sig === sig && hit.memo !== undefined) return hit.memo;
   const v = compute(); // reads the spine through readSpine, which may fill the entry

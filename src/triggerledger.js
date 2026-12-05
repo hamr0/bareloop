@@ -6,10 +6,10 @@
 // file does not end in a newline, so a torn line can never glue onto the next row. One half without the other
 // is worse than neither: skip-only loses the next good row into the torn line, fresh-line-only throws on read.
 import {
-  appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync,
+  appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync,
 } from 'node:fs';
 import { dirname } from 'node:path';
-import { readAdvisoryJsonl } from './jsonlread.js';
+import { readAdvisoryJsonl, statSig } from './jsonlread.js';
 
 /** @typedef {{id?: string, kind: string, sig?: string, at?: number, [k: string]: unknown}} LedgerRow */
 
@@ -24,8 +24,7 @@ const LEDGER_CACHE_MAX = 200;
  * @returns {{rows: LedgerRow[], skipped: number}}
  */
 export function readLedger(file) {
-  let sig = null;
-  try { const st = statSync(file); sig = `${st.size}:${st.mtimeMs}`; } catch { /* missing: no rows below */ }
+  const sig = statSig(file); // null: missing, no rows below
   const hit = sig === null ? undefined : ledgerCache.get(file);
   if (hit && hit.sig === sig) return hit.read;
   const raw = readAdvisoryJsonl(file);
