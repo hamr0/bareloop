@@ -91,3 +91,24 @@ test('a leading UTF-8 byte-order mark is dropped once: a BOM + quoted first head
   assert.deepEqual(parseCsv('Invoice #,Amt\n1,2\n').header, ['Invoice #', 'Amt'], 'no BOM: unchanged');
   assert.equal(parseCsv('A,B\n﻿1,2\n').rows[0].byName.A, '﻿1', 'only a LEADING mark is dropped; one inside the data is data');
 });
+
+// hamr 2026-12-05 (spec-sheet-decimal, "A"): a `;`-separated sheet (European Excel/LibreOffice export) is read as columns; the separator is read once from the first record
+test('a ; header with more ; than , is split on ;', () => {
+  const { header, rows } = parseCsv('Item;Amount\nTea;12,50\nMilk;8,00\n');
+  assert.deepEqual(header, ['Item', 'Amount']);
+  assert.deepEqual(rows.map((r) => r.raw), [['Tea', '12,50'], ['Milk', '8,00']]);
+  assert.equal(rows[1].rowNumber, 3);
+});
+test('a comma CSV with a ; inside a quoted header cell stays comma', () => {
+  const { header, rows } = parseCsv('"a;b;c",Amount\nTea,5\n');
+  assert.deepEqual(header, ['a;b;c', 'Amount']);
+  assert.deepEqual(rows[0].raw, ['Tea', '5']);
+});
+test('a one-column header (no separator) stays one column, and a tie stays comma', () => {
+  assert.deepEqual(parseCsv('Item\nTea;12\n').header, ['Item']);
+  assert.deepEqual(parseCsv('a;b,c\n1,2\n').header, ['a;b', 'c']);
+});
+test('a ; file with a quoted ; cell keeps the cell whole', () => {
+  const { rows } = parseCsv('Item;Note\nTea;"x;y"\n');
+  assert.deepEqual(rows[0].raw, ['Tea', 'x;y']);
+});
