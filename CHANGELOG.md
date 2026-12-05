@@ -10,6 +10,12 @@ feature lands, **patch** = docs, fixes, scaffolding.
 ### Security
 - The lock file moves the transitive `ws` (via barebrowse) from 8.22.0 to 8.23.1 (GHSA-37g9-w4hg-h9qr, memory exhaustion by unbounded automatic pong responses); `npm audit --omit=dev` is clean again. Copied from fwdloop v0.43.1. Lock file only; not shipped in the package.
 
+### Fixed
+- A sheet cell like `$1,234.50`, `€10` or `-$5` now counts in a Total line (the sign is not part of the value), as the check itself reads it; and the column finder no longer calls `12,50` or `1,2,3` numbers, so it agrees with the total (which says "not computed" for them).
+- The install step now rebuilds a native package by the folder it is installed in, so a package installed under another name (an alias) is rebuilt and no longer builds nothing; a folder name starting with "-" is never handed to npm.
+- The words table also reads "above N words" (at least N+1), "no shorter than N words" (at least N), "shorter than N words" (at most N-1) and "N words or longer" (at least N).
+- The words question shows "the AI read it as ..." only when the AI's number is a whole number above 0; a stray text value is no longer shown.
+
 ## [0.67.0] - 2026-12-05
 
 ### Added
