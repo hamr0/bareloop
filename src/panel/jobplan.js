@@ -180,7 +180,7 @@ export function planFromSpec(spec, ledger = null, o = {}) {
     // a refusal of ONE ~ rule (PART 1b, RF16) names the rule in the person's words, so the row reads as that rule's Not checked; a list row of another kind names its fact when it has one
     const ruleText = line && Number.isInteger(r.rule) ? lineRules(spec.jobLines.find((/** @type {any} */ l) => l?.n === r.line))[Number(r.rule) - 1] : (r.label ?? null);
     // a list row that is not a fact or a rule (a phrase, a count) is named by its words: the draft log's, else the text after the key's kind prefix
-    const named = line && !ruleText && r.fromList && r.key && r.kind !== 'stage' ? listRowName(r.kind, r.key, ledger?.find((x) => x.key === r.key)?.words, line.text) : null;
+    const named = line && !ruleText && r.fromList && r.key && r.kind !== 'stage' ? listRowName(r.kind, r.key, ledger?.find((x) => x.key === r.key)?.words) : null;
     const text = ruleText ? `"${ruleText}" — ${r.reason}` : (named ? `${named} — ${r.reason}` : r.reason);
     if (line) { line.refused.push(text); if (r.by) refusedBy[text] = r.by; }
   }
@@ -188,7 +188,7 @@ export function planFromSpec(spec, ledger = null, o = {}) {
   for (const r of Array.isArray(spec?.closeDecl?.list) ? spec.closeDecl.list : []) {
     if (!r || r.state !== 'dropped' || r.reason !== WEEK_ONLY_WORDS || typeof r.key !== 'string' || r.kind === 'rule') continue;
     const line = lines.find((l) => l.n === r.line);
-    if (line) line.refused.push(`${listRowName(r.kind, r.key, ledger?.find((x) => x.key === r.key)?.words, line.text)} — ${r.reason}`);
+    if (line) line.refused.push(`${listRowName(r.kind, r.key, ledger?.find((x) => x.key === r.key)?.words)} — ${r.reason}`);
   }
   const notCheckedBy = { ...refusedBy };
   // a shape field the person did not add (Suggested: not in the signed shape) is still on the signed list: it is told under Suggested, by its name (the spec holds no sentence for a field that was held out)

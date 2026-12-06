@@ -17,6 +17,9 @@ export const COUNT_NAME = refusalWords('card-count', 'name', {});
 /** a line's result count in plain words, the ONE spelling the card reads ("at least 1 item", "between 1 and 3 items", "exactly 3 items") @param {{min?: number, max?: number}} c */
 export const countWords = (c) => refusalWords('card-count', '', { min: c.min, max: c.max });
 
+/** the words of a result count row wherever a person reads it (the card, Not checked, the Audit's Checks fold, the Job tab); the `$count` row carries them as its words (M23 am2) @param {{min?: number, max?: number}} c */
+export const countRowWords = (c) => `${COUNT_NAME} ${countWords(c)}`;
+
 export { plainWords, OFFERED };
 
 /** the one tool the suggestion call uses */

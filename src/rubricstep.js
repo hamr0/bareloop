@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { refusalWords, claimCountText, OFFERED, plainWords, stageQuestionsByName, guardQuestionText, fenceQuestionText, fencePlace, dropRows, dropLine } from './refusalwords.js';
 import { decodeInputBytes } from './text.js';
 import { lineRules } from './jobline.js';
-import { jobLineCount, COUNT_NAME, countWords } from './checkpick.js';
 import { repoListingText } from './repocite.js';
 import { readFile, lstat } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
@@ -1032,17 +1031,16 @@ const DEFAULT_ROW_WORDS = Object.freeze({ cited: 'every claim quotes its input',
 
 /**
  * A check-list row named in the person's plain words: `phrase "### Fixed"`. The words are the draft log's; with none, the text after the key's kind prefix (`L1.phrase.### fixed`).
- * A `count` row with no words reads as the card says it (`result count at least 1 item`): its count is code's reading of the job line's own words (`lineText`, jobLineCount).
+ * A `count` row carries the card's words (`result count at least 1 item`, countRowWords, set when the block makes the row) and is named by them.
  * Never empty. Pure.
- * @param {unknown} kind @param {string} key @param {string[]|null|undefined} words @param {string|null} [lineText] the job line's text
+ * @param {unknown} kind @param {string} key @param {string[]|null|undefined} words
  * @returns {string}
  */
-export function listRowName(kind, key, words, lineText = null) {
+export function listRowName(kind, key, words) {
   const k = typeof kind === 'string' && kind ? kind : 'check';
   if (k === 'prose') return '';
   if (k === 'cited' || k === 'numbers' || k === 'note') return DEFAULT_ROW_WORDS[k];
-  const count = k === 'count' && !(Array.isArray(words) && words.length) && lineText !== null ? jobLineCount(lineText) : null;
-  if (count !== null) return `${COUNT_NAME} ${countWords(count)}`;
+  if (k === 'count' && Array.isArray(words) && words.length) return String(words[0]);
   const tail = key.replace(/^L\d+\.(?:[^.]*\.)?/, '').trim();
   const w = Array.isArray(words) && words.length ? words : [tail || key];
   return `${k} ${w.map((x) => `"${x}"`).join(', ')}`;
@@ -1065,7 +1063,7 @@ export function ruleNotCheckedItems(closeDecl, jobLines, ledger = null, o = {}) 
     // a list row that is not a fact or a rule is named by its words, as the Job tab names it (one owner: listRowName)
     // a `prose` row is said by its own reason alone ("line N: <the row's reason>")
     if (r.kind === 'prose' || (r.kind === 'stage' && !Number.isInteger(r.rule))) return { text: `line ${r.line}: ${r.reason}`, ...by };
-    if (!text && r.fromList && r.key) return { text: `line ${r.line}: ${listRowName(r.kind, r.key, ledger?.find((x) => x.key === r.key)?.words, (jobLines ?? []).find((/** @type {any} */ l) => isRec(l) && l.n === r.line)?.text ?? null)} — ${r.reason}`, ...by };
+    if (!text && r.fromList && r.key) return { text: `line ${r.line}: ${listRowName(r.kind, r.key, ledger?.find((x) => x.key === r.key)?.words)} — ${r.reason}`, ...by };
     return { text: refusalWords('rule-not-checked', 'rule', { line: r.line, text, rule: r.rule ?? r.kind, reason: r.reason }), ...by };
   });
 }

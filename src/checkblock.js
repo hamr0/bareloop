@@ -9,7 +9,7 @@
 import { globToPrefix } from './validate.js';
 import { refusalWords, withoutBuildPrefix, withoutNothingSigned, dropRows, dropSentence, lookWhyOf, escapeRe } from './refusalwords.js';
 import { countExact, countPhrase, checkFactWords, keptSetOf } from './factwords.js';
-import { isCountable, keepOrDrop, countCheck, jobLineCount, COUNT_NAME, countWords, obviousCheck, partOfPick, plainWords, sameRuleWords } from './checkpick.js';
+import { isCountable, keepOrDrop, countCheck, jobLineCount, countWords, countRowWords, obviousCheck, partOfPick, plainWords, sameRuleWords } from './checkpick.js';
 import { phraseInNoResult, asSeenOf } from './pagedry.js';
 import { boundInWords, rubricStepShapeReds, floorWords, stageKeyOf, guardKeyOf, FENCE_KEY, PROSE_WORDS, defaultCitedText, defaultNoteText, readLimit, holdsManyBounds, NEGATING_RE, WHY_OTHER_CURRENCY } from './rubricstep.js';
 import { validReading, canReadLimit } from './pagerules.js';
@@ -34,7 +34,7 @@ import { isRowChoice, norm } from './pickrecord.js';
  */
 
 /** the card's fixed words, one spelling (the renderer reads them; a test reads them too) */
-export const CARD_T = Object.freeze({ count: COUNT_NAME, cited: 'every claim is backed by a quote copied from', theInput: 'the input', numbers: 'every number in the text is in a checked quote of line', withWords: 'with the words' });
+export const CARD_T = Object.freeze({ cited: 'every claim is backed by a quote copied from', theInput: 'the input', numbers: 'every number in the text is in a checked quote of line', withWords: 'with the words' });
 
 export { countWords };
 
@@ -99,7 +99,7 @@ export function renderCard(rows) {
     if (r.kind === 'floor') body = floorWords(r.line, r.carriesText !== false, r.listLine === true);
     else if (r.kind === 'prose') body = PROSE_WORDS;
     else if (r.kind === 'rule') body = `"${r.text}"${r.pick && !sameRuleWords(r.text, plainWords(r.pick)) ? ` -> ${plainWords(r.pick)}` : ''}`;
-    else if (r.kind === 'count') body = `${CARD_T.count} ${countWords(r)}`;
+    else if (r.kind === 'count') body = countRowWords(r);
     else if (r.kind === 'cited') body = `${CARD_T.cited} "${r.source ?? CARD_T.theInput}"`;
     else if (r.kind === 'note') body = defaultNoteText(r.line);
     else if (r.kind === 'numbers') body = `${CARD_T.numbers} ${(r.after ?? []).join(', ')}`;
@@ -385,7 +385,7 @@ export class CheckBlock {
       if (this.repo === null) this.addRow({ key: `L${l.n}.$floor`, line: l.n, kind: 'floor', by: 'default', from: 'default', state: 'built', reason: null, text: "the file exists and its text is not empty (code's own floor)" });
       // the line's result count is CODE's reading of the line's own words (jobLineCount, the one owner); the AI's count is never used
       const count = this.repo === null ? jobLineCount(l.text) : null;
-      if (count !== null) this.addRow({ key: `L${l.n}.$count`, line: l.n, kind: 'count', by: 'default', from: 'default', ...count });
+      if (count !== null) this.addRow({ key: `L${l.n}.$count`, line: l.n, kind: 'count', by: 'default', from: 'default', ...count, words: [countRowWords(count)] });
     }
   }
 
