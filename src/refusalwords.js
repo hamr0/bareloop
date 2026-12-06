@@ -546,6 +546,7 @@ export const REFUSAL_WORDS = {
     if (lo !== undefined && hi !== undefined) return lo === hi ? `exactly ${items(lo)}` : `between ${lo} and ${items(hi)}`;
     return lo !== undefined ? `at least ${items(lo)}` : `at most ${items(Number(hi))}`;
   },
+  'card-count/name': () => 'result count',
   'card-schedule/not-signable': () => `The Schedule is not something this card can sign. ${NOTHING_SPENT}`,
   'card-schedule/has-schedule': (f) => `${hasScheduleWords(f.job)} ${NOTHING_SPENT}`,
   'card-schedule/cannot-start-on-ticket': () => 'This job cannot start on a new ticket.',
