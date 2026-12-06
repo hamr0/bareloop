@@ -17225,3 +17225,12 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Known limit, not fixed: a European column whose cells are ALL unclear (`1,250 / 2,500` meaning 1.25 and 2.5) reads as dot style (1250 + 2500), as before; no clear cell is no signal and code does not guess a country.
 - Open, found while building: bareguard's own `readCellNumber` (node_modules/bareguard/src/primitives/rubric-cells.js:44) reads dot style only, so a bareguard number check (compare, found, sum) over a decimal-comma column reads `12,50` as no number and `1.250` as 1.25 while our total reads 1250. Our total is code-computed from the rows the worker names, so it is right; a bareguard number condition on such a column is the open point. Not built; an ask to bareguard if hamr wants it.
 - Status: test-proven only (tests/csv-reader.test.js, tests/sheet-decimal.test.js); not seen in a live run.
+
+## F435 (2026-12-06) — an old run waiting for Accept can never leave Needs you
+
+- Seen live 2026-12-06: 4 green runs waiting for Accept were stuck in Needs you (mwrju22f review-repo, mwqun7h1 review-part2, mwqnkvx5 walk-branch, mwqnj87c walk-range; 21-22 Nov).
+- Accept and Pause refuse them with the old-run words (src/refusalwords.js 'old-run/other': the saved job fails today's checks; the check is in src/panel/runroutes.js handleDoor, validateJob).
+- "Remove from Needs you" is never offered on an Accept run (src/panel/server.js needsStateFor). So such a run only leaves by the 60-day age rule.
+- hamr chose to delete their 8 rows from ~/.config/bareloop/runs.jsonl by his own `!` line; backup runs.jsonl.bak-2026-12-06 (321 to 313 lines).
+- Option not built: offer Remove on an Accept run that today's checks refuse. It would change the 2026-10-15 ruling "Accept never removable"; hamr's call.
+- Status: logged, nothing built.
