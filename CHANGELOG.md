@@ -5,6 +5,11 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
+## [Unreleased]
+
+### Fixed
+- A money field whose currency sign the input never writes (the AI read "US dollars a month" as "$") is now checked by the unit the input writes after its numbers ("US dollars a month"), as a number with a quantity unit, instead of a plain number with the unit unchecked (F422 Gap A). The unit is the longest common start of the words after the numbers (at most 4 words), kept only as a start the person's own rule writes; no word list, no new AI call. Copied from fwdloop M23 am3 (v0.44.0, 121d5ed3).
+
 ## [0.67.1] - 2026-12-06
 
 ### Security

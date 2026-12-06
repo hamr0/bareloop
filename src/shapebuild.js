@@ -19,7 +19,7 @@ import { underNumbers, atMostNumbers, wordBoundNumbers } from './checkpick.js';
 import { SHAPE_KINDS, ENTRY_KINDS, GROUNDED_BOUNDS, UPPER_BOUNDS, COUNT_BOUNDS, RELATION_KINDS, COMPARE_OPS, COMPARE_KINDS, UNIQUE_MAX_FIELDS, WHEN_TRIGGER_KINDS, nameWhy, shapeNameRules } from './shapemenu.js';
 import { shapeItemCheck } from './shaperows.js';
 import { asList } from './facts.js';
-import { isWritten, pageDecimal, linesOf, CURRENCY_SYMBOLS } from './pagerules.js';
+import { isWritten, pageDecimal, linesOf, CURRENCY_SYMBOLS, ownPhraseOf } from './pagerules.js';
 import { refusalWords, escapeRe } from './refusalwords.js';
 
 /** @param {unknown} v @returns {v is Record<string, any>} */
@@ -127,6 +127,34 @@ function lawOfWords(kind, out, text) {
 }
 
 /**
+ * fwd M23 am3 (fwdloop v0.44.0 121d5ed3), rewritten for bareloop. M23 am3: the unit the input writes right after its numbers, as the job's own words take it (item C's `ownPhraseOf`). The words after each number ("US dollars a month") are read as written, at most 4 words;
+ * the unit is their longest common start (the rule's own words win when it writes one: "US dollars a" -> "US dollars a month"). No number followed by a word = none. No word list.
+ * @param {string} all the inputs @param {string} ruleText the person's own rule @returns {string[]} one unit, or none
+ */
+function unitAfterNumbers(all, ruleText) {
+  const lines = linesOf(all);
+  /** @type {string[][]} */ const trails = [];
+  for (const l of lines) {
+    for (const m of l.matchAll(/\d[\d.,]*\s+([^\d]*)/gu)) {
+      /** @type {string[]} */ const words = [];
+      for (const tok of m[1].split(/\s+/).filter((t) => t !== '').slice(0, 4)) {
+        const w = tok.replace(/[.,;:!?]+$/, '');
+        if (!/^\p{L}[\p{L}/]*$/u.test(w)) break;
+        words.push(w);
+        if (w !== tok) break;
+      }
+      if (words.length) trails.push(words);
+    }
+  }
+  if (trails.length === 0) return [];
+  const common = trails[0].filter((w, i) => trails.every((t) => t[i] === w));
+  const prefix = (/** @type {number} */ n) => common.slice(0, n).join(' ');
+  let n = common.length;
+  while (n > 0 && !isWritten(ruleText, prefix(n))) n -= 1; // only a start the rule itself writes stands as the unit
+  return n === 0 ? [] : [ownPhraseOf(prefix(n), ruleText, all, lines)];
+}
+
+/**
  * hamr 2026-12-01 (nothing is added): a money or number field keeps a currency or unit only when the input (or the person's own rule) writes it (the page money facts' own test, `isWritten`).
  * A currency SIGN written stays a money field. A unit or currency written in WORDS ("US dollars", "kWh/100 km") is a number with bareguard's `quantity: {unit}` (0.41, ruling #87): bareguard reads the number standing right before those exact words.
  * The decimal mark is CODE's pick (`pageDecimal`, the one reader the page money facts use), never the AI's. Nothing written: a number read from text. No `texts` = not known, left as it is.
@@ -162,7 +190,10 @@ function signsOnInput(kind, bounds, texts, ruleText) {
     if (decimal !== undefined) out.decimal = decimal;
     return { kind, bounds: out };
   }
-  return asQuantity([...cur, ...uni].slice(0, 1).map(String)); // words only: the first form the input writes
+  const words = [...cur, ...uni].slice(0, 1).map(String);
+  // fwd M23 am3: every sign the AI named is one the input does not write (none kept): the unit the input writes after its numbers stands in
+  const droppedSign = [...asList(currency), ...asList(unit)].some((x) => CURRENCY_SYMBOLS.includes(String(x)));
+  return asQuantity(words.length === 0 && droppedSign ? unitAfterNumbers(all, ruleText ?? '') : words); // words only: the first form the input writes
 }
 
 /**
