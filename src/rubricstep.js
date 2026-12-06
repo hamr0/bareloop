@@ -198,7 +198,7 @@ export function lineBriefs(closeDecl) {
           `  ${brief.answer}`,
           `  fields: ${JSON.stringify(brief.fields)}`,
           '  To name a row, use the row number the numbered view of the sheet shows for it (the second input file for the sheet): the header is row 1 and the first data row is row 2.',
-          ...(brief.math ? ['  Do not write a total or a count for the rows you name: code adds them up from the rows you name.'] : []),
+          ...(brief.math ? ['  Do not write a total or a count for the rows you name, and do not add up their amounts yourself: code adds them up from the rows you name, because amounts can be in different currencies or number styles and adding them by hand can mix them. Write only the rows and their values.'] : []),
         ].join('\n'),
       });
       continue;
