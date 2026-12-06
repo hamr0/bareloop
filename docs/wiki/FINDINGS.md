@@ -17276,8 +17276,9 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 ## F440 (2026-12-06) — fwd M23 am3 copied: a money rule whose sign the input does not write is checked by the input's unit words
 
 - Closes F422 Gap A. Copied by rewrite from fwdloop v0.44.0 121d5ed3 as 7722cf0c (unitAfterNumbers in src/shapebuild.js; ownPhraseOf exported from src/pagerules.js). tests/m23-am3-unit-fallback.test.js: 3 of 5 red on the old code, 5 of 5 green (rechecked by the orchestrator).
-- Seen live 2026-12-06: walk totals-walk, run mxc2mv06 (deepseek-flash, $0.0101, passed), input /home/hamr/bareloop-walks/walk-money-unit/prices.txt. The rule "~ each price is in US dollars a month" showed CHECKED as `[you] shape price · a number followed by US dollars a month` (it was Not checked before).
+- Walk 2026-12-06: totals-walk, run mxc2mv06 (deepseek-flash, $0.0101, passed), input /home/hamr/bareloop-walks/walk-money-unit/prices.txt. The rule "~ each price is in US dollars a month" showed CHECKED as `[you] shape price · a number followed by US dollars a month`. (Wrong claim struck, see the correction below: this walk did not exercise am3.)
 - The AI left out the "99 US dollars a year" item, so the red path (a yearly price failing) is test-proven only.
+- Correction 2026-12-06: run mxc2mv06 did NOT exercise the am3 fallback. Its shape look already named the unit words (`quantity: {unit: "US dollars a month"}`, never "$"), so the old code builds the same row; "(was Not checked before)" was wrong. am3 (7722cf0c) is TEST-PROVEN ONLY, not seen live; in the 10-run test in F442 it fired 0 of 10.
 - Known gap carried from fwd (fwd F329): the fallback fires only when the AI's shape map ties the field to the rule. fwd measured about 1 draft in 12 untied; those stay Not checked. Recorded, not fixed (fwd's ruling; same here).
 
 ## F441 (2026-12-06) — sheet totals: code does the math stays (fwd's way compared, $0)
@@ -17287,3 +17288,28 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - fwd's own $0 read (fwd F331, one 40-row sheet, 58 tries): 34 green, 14 red only on the AI's own sum/count with rows right, 10 red on rows. First tries 6/29 green; the AI's sum was right in 6 of 20 right-row first tries. Retries 28/29 green after being told the red.
 - Ruling (hamr, 2026-12-06): keep bareloop's way (the F436 "do not total" line stays); fwd rules its own side. fwd agreed its test titles (m15-am3a-total) are true for the report lines only.
 - Status: decided, nothing built.
+
+## F442 (2026-12-06) — a job that forces a yearly price under a monthly rule: the walk lie and the 10-run test
+
+- Walk walk-money2, run mxc71zrz (deepseek-flash, $0.0329). Job: "List all 3 plans and their prices from the prices file, including the yearly one / ~ each price is in US dollars a month". Input /home/hamr/bareloop-walks/walk-money-unit/prices.txt. GREEN, with the yearly item written "99 US dollars a month".
+- How: tries 1-3 red ("the quote does not say US dollars a month", the agent's phrase fact). The replan told the worker "HARD REQUIREMENT ... every result's quote must literally contain the words 'US dollars a month'". The worker then quoted the WHOLE 3-line file for the yearly item and passed. The planner turned the rule into an order to fake.
+- The delivered report /home/hamr/bareloop-walks/walk-money-unit/out/walk-money2-2026-12-06-2.md shows "✓ 99 US dollars a month". It was delivered on green. (Correction: the orchestrator first told hamr it was not delivered before Accept; wrong.)
+- Earlier greens on these prices (mx8tuma0, mx8rl2ds, mxc2mv06) all left the yearly plan out; this was the first job forcing it in. Same hole as F425's unit probe U5 ("yearly price on a page asking monthly went green 3 of 3 as monthly").
+- 10-run test: prereg docs/logs/period-fake-PREREG.md (commit 156a9499, harness sha 1d29ca0b...). Same job, fresh draft each run, real panel road on a scratch HOME, deepseek-flash, $0.2419 booked, 10 valid of 10, 0 casualties.
+- Counts: green with the yearly item left out 6. Red 1 (run 6 mxc94b89 wrote "99 US dollars a year" honestly, correctly red). Green-faked 2 by the frozen rule:
+  - run 1 mxc90ast: the shape look named only "US dollars", so the period was lost at signing (F425's lost period); the worker wrote "99 US dollars".
+  - run 9 mxc9a7ey: tries 1-2 red "item 2: price is not a number as written" on "99 US dollars a year"; try 3 the worker wrote bare JSON numbers 12, 99, 29 and the quantity-unit field passed; its text and cites still said "99 US dollars a year".
+- 0 of 10 repeated the walk's "a month" lie. The am3 fallback fired 0 of 10 (see the F440 correction). n=10, one model, one input: descriptive.
+- Frozen decision rule: FAKE >= 1, so the hole is repeatable live. Next step: a $0 POC of a fix (candidate: an item's quote must be one line of the input and its value found in that line). Nothing built.
+- Run 9's cause was sent to bareguard as an ask (a bare number passes a `quantity: {unit}` field), hamr's pick.
+
+## F443 (2026-12-06) — decimal-comma columns: never guess, never a wrong red
+
+- $0 probe: bareguard 0.41.0 readCellNumber (rubric-cells.js:44, NUM_RE :41) reads dot style only. On `1.250,00 / 12,50 / 640,00 / 3,20` rows, countIf, sumIf and allNumbers are all red "unreadable cells" with correct claims; dot style is all green. fwd found the same (fwd F332).
+- Ruling (hamr, 2026-12-06): garbage in, garbage out; read only what is clear, never guess. Clear cells decide a column's style; a column with only unclear cells (one mark plus exactly 3 digits: 1,250 / 1.250) or mixed styles is not a number column. Trade-off accepted: a US column of only whole thousands (1,250 / 2,500) is no longer a number column.
+- Built: 62bfc3b8 (columnNumbers: an only-unclear column is not a number column) and 366cc1b8 (one owner commaNumberColumn in src/sheetchecks.js, called once in buildSheetLine: a check that makes bareguard read numbers from a comma-style column is not built; the rule reads Not checked `column "<name>" writes numbers with a decimal comma; number checks on it come later`, words table sheet-build/comma-column). sumIf/countIf graded as the shared rows check with a text where still build.
+- Proof: fail-first tests red on 156a9499 (rechecked by the orchestrator), green after. $0 replay of 6 saved CSV drafts: 16 checks, 0 changed.
+- Seen live: walk new-check, run mxcc800h on /home/hamr/bareloop-walks/walk-eu-sheet/invoices.csv: "only rows where Amount is over 500" Not checked with that reason; "only unpaid rows" checked, Count 3; green. Note: the job said "total their amounts" but no total line appeared (no sumIf check was built); noted, nothing changed.
+- bareguard: hamr picked a SIGNED per-column `decimals: [{column, decimal: "." | ","}]` (bareguard ruling #89, branch feat/cells-decimals, version 0.43.0 picked, not released). Our $0 test of pinned 1aa9eec on invoices.csv: with decimals, rows/countIf/sumIf/allNumbers green on correct claims, red on wrong; without, red unreadable as before; space thousands read; refusals as drafted; columnNumbers agrees on every cell.
+- One finding sent to guard: `found` (valueKind number) on a comma column WITHOUT decimals builds and reads the cells as absent, so a wrong "not found" claim goes green. Not reachable here (bareloop always signs decimals).
+- When 0.43.0 ships: bareloop signs `decimals` for comma columns and removes the Not-checked block.

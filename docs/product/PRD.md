@@ -2518,7 +2518,7 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   - [x] Audit Rounds: plain action words from one table, header "File" (src/refusalwords.js, src/panel/server.js). Seen live 2026-12-03 (F429); phone width not checked.
   - [x] Runs list: an unchanged ended spine answered from the last call (src/panel/server.js `readSpineOnce`; byte-identical on a copy of the real list). Seen live 2026-12-03, hamr: "looks fine" (F429).
 - Known limits, look into later (hamr 2026-12-03; not scheduled, POC first if picked up):
-  - [x] Gap A: a "US dollars" rule on a page the shape look reads as "$" builds a plain number; the unit half is not checked while the row reads built (F422; retry-note design in PREREG-MONEY-3 M3b, not run). — fixed by copying fwd M23 am3 (7722cf0c); seen live run mxc2mv06 (F440); the untied 1-in-12 case stays Not checked (fwd F329).
+  - [x] Gap A: a "US dollars" rule on a page the shape look reads as "$" builds a plain number; the unit half is not checked while the row reads built (F422; retry-note design in PREREG-MONEY-3 M3b, not run). — fixed by copying fwd M23 am3 (7722cf0c); test-proven only; the fallback never fired live (F440 correction, F442); the untied 1-in-12 case stays Not checked (fwd F329).
   - [x] Lost period: fixed by the job's own unit words winning (ownPhraseOf) and one owner for the look-fact link; seen live on the shape and fact roads (F425, F431).
   - [ ] H5: a required text field still carries a `~` rule that writes no number (e.g. "each price is in US dollars"); not seen live (F425).
   - Left as is: the "money in a month or $" readback (F424) is odd wording only; the check is correct.
@@ -2541,6 +2541,10 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   16. [ ] The AI writes its own total despite the do-not-total line (F436, n=1): logged for hamr, nothing built.
   17. [x] jobLineCount linear time (F439, b9ad426e). Test-proven only.
   18. [x] Sheet totals: code does the math stays after comparing fwd's way (F441, hamr 2026-12-06).
+  19. [x] Decimal-comma columns: never guess (only-unclear column is not a number column), no number check bareguard cannot read (F443, 62bfc3b8, 366cc1b8). Seen live run mxcc800h.
+  20. [ ] When bareguard 0.43.0 ships: sign decimals per comma column and remove the Not-checked block (F443).
+  21. [ ] A forced yearly price under a monthly rule can go green faked (F442): $0 POC of "an item's quote is one line and holds its value" first; bareguard ask for a bare number under quantity.unit sent.
+  22. [ ] Result tab: an item row with no text field is named by its quote line (hamr's pick B, 2026-12-06); show the row names before building.
 - fwd v0.43.0 M22 am4 (Reuse When goes with the new job): no gap here, nothing copied — bareloop's Reuse is the New job card whose Schedule row is sent with the start (src/panel/index.html currentCard, src/panel/authorroutes.js cardScheduleOf). Checked 2026-12-05.
 
 Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" is correct for an old job. 9 = 6 job checks + 2 guards + the write fence (held counts as passed); the 8 Not checked rows are the drafter's own notes (closeDecl.notes) from a 2026-10-29 spec made before check lists (src/panel/jobplan.js:134). Old runs are not repaired for new rules.
