@@ -17247,7 +17247,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 
 ## F437 (2026-12-06) — a not-rule cannot be safely reworded as what to check
 
-- hamr ruled (2026-12-06) that a ~ rule with a not-word (NEGATING_RE, src/rubricstep.js:953) goes to the ask with an AI reword. The $0 archive read (426 panel sessions) found 17 not-rules, 10 of them repo-job rules, 8 non-repo; 1 refused as "says what is not needed" ("no nonstop").
+- hamr ruled (2026-12-06) that a ~ rule with a not-word (NEGATING_RE, src/rubricstep.js:953) goes to the ask with an AI reword. The $0 archive read (426 panel sessions) found 17 not-rules, 9 of them repo-job rules, 8 non-repo; 1 refused as "says what is not needed" ("no nonstop").
 - POC round 1 (docs/logs/negating-reword-poc-PREREG.md, commit f38d982d, deepseek-flash, 8 rules x 3): FAIL. KEEP 14/24, FLIP 4, MISS 6, $0.0036. The prompt banned not-words with no reason; 3 of 4 flips were the rule with its not-word deleted ("not a red-eye" -> "a red-eye", "departure not a red-eye" -> "departure is a red-eye", "no shorter than 40 words" -> "shorter than 40 words").
 - POC round 2 (docs/logs/negating-reword-poc-PREREG-r2.md, commit 70212f79): FAIL. FLIP 0, KEEP 7/24, MISS 17 (the reword kept "not", caught by the regex), $0.0036. The prompt stated the goal and had no word ban.
 - What it shows: with a word ban the AI reframes but sometimes flips the meaning; without one it stays safe but keeps "not". It reframes well only where the positive is plain (counts, "only once", "at least one stop"); "red-eye" has no positive without an invented time window. "after"/"before" in "ship date is after the order date" is a comparison, not a negation.
