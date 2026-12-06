@@ -17253,3 +17253,37 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - What it shows: with a word ban the AI reframes but sometimes flips the meaning; without one it stays safe but keeps "not". It reframes well only where the positive is plain (counts, "only once", "at least one stop"); "red-eye" has no positive without an invented time window. "after"/"before" in "ship date is after the order date" is a comparison, not a negation.
 - Ruling (hamr, 2026-12-06): parked. The old ruling stands: a not-rule stays Not checked, judged at Accept. Safer to show Not checked than force a reword. Instead the job box sample text says "~ rules say what to check, not what to avoid". No ask/reword code was built.
 - Results: .claude/scratch/neg-reword-poc/out-paid/results.md and out-paid-r2/results.md (scratch, not tracked).
+
+## F438 (2026-12-06) — the scheduler re-reads a job's schedule file several times per tick
+
+- fwd am1 check, $0. Probe on a scratch HOME with the real scheduler, door and starter, a clock job, fs reads counted: per tick per job, schedule.json is read 2 times when armed and not due, 6 times when it fires.
+- The ledger is stat-cached (src/triggerledger.js:26-36). The run list is read once per tick (busyMemo, src/panel/scheduler.js:149-161).
+- The reads: door.scan readSchedule (src/panel/schedules.js:717; readSchedule :132-137 has no cache); door.paused readSchedule (schedules.js:386, called from scheduler.js:175, :189, :191); fire() re-reads at :461 and paused() again at :476; the starter reads via door.readSchedule (src/panel/schedulestart.js:130).
+- paused() and due() each decide from their own read. The two differ only if another process (the CLI, a second panel) rewrites the file between them; the panel itself cannot interleave (no await before door.fire). Harm: low.
+- Same shape as fwd am1 (fwdloop v0.44.0 8bc2d94c). File and ticket triggers were read in code only, not counted.
+- Status: logged, nothing built (hamr 2026-12-06).
+
+## F439 (2026-12-06) — jobLineCount was quadratic on a long job line
+
+- fwd's branch review found it in its copy of our jobLineCount. Our $0 probe: "1.1.1.1." at 40k chars took 3.6 s, at 120k 35.6 s; "1,1,1,1," about 2x worse; spaced numbers, "between", number words and "$ 1 " were also super-linear.
+- Reach: a job line typed in the panel; no length cap except the 1 MiB request body (src/panel/server.js:122). A local self-stall only.
+- Causes: LINE_RANGE's multi-group number backtracking; the matchAll lookahead `(?![\w.,:/]*\w)` rescanning the run; `/[$€£]\s*$/` re-tested on a growing prefix per match.
+- Fix b9ad426e: a one-digit-group number in LINE_RANGE, lookahead `(?![.,:/]*\w)`, and a backward step to the last non-space char.
+- Old to new: "1.1.1.1." 40k 3705 to 2 ms; "1,1,1,1," 40k 2998 to 1 ms; "1 1 1 1 " 120k 4592 to 56 ms; "between 1 " 240k 4221 to 34 ms; "one two " 120k 2639 to 31 ms; "$ 1 " 120k 8221 to 11 ms; 1.2M chars of "1 " 422 ms.
+- Proof: tests/joblinecount-speed.test.js is red on the old code (5 of 6 fail, rechecked by the orchestrator) and green on the new. Fuzz old vs new: 1,500,210 strings 0 mismatches (builder) and a second run of 1,000,210 strings 0 mismatches (orchestrator).
+- Status: fixed, test-proven only, not seen live.
+
+## F440 (2026-12-06) — fwd M23 am3 copied: a money rule whose sign the input does not write is checked by the input's unit words
+
+- Closes F422 Gap A. Copied by rewrite from fwdloop v0.44.0 121d5ed3 as 7722cf0c (unitAfterNumbers in src/shapebuild.js; ownPhraseOf exported from src/pagerules.js). tests/m23-am3-unit-fallback.test.js: 3 of 5 red on the old code, 5 of 5 green (rechecked by the orchestrator).
+- Seen live 2026-12-06: walk totals-walk, run mxc2mv06 (deepseek-flash, $0.0101, passed), input /home/hamr/bareloop-walks/walk-money-unit/prices.txt. The rule "~ each price is in US dollars a month" showed CHECKED as `[you] shape price · a number followed by US dollars a month` (it was Not checked before).
+- The AI left out the "99 US dollars a year" item, so the red path (a yearly price failing) is test-proven only.
+- Known gap carried from fwd (fwd F329): the fallback fires only when the AI's shape map ties the field to the rule. fwd measured about 1 draft in 12 untied; those stay Not checked. Recorded, not fixed (fwd's ruling; same here).
+
+## F441 (2026-12-06) — sheet totals: code does the math stays (fwd's way compared, $0)
+
+- fwd offered its way: the worker writes its own count and total into boxes and bareguard's sumIf/countIf reds a difference (tolerance 0.005, bareguard rubric-cells.js:856); code also writes the Count/Total report lines.
+- Our evidence, same model deepseek-flash: F339 round 2 (AI totals, graded) expenses green 5/50, c_total wrong 45. F343 (code sums the named rows, $0 replay of the same files) 37/50, code's sum right 37/37 where the rows were right.
+- fwd's own $0 read (fwd F331, one 40-row sheet, 58 tries): 34 green, 14 red only on the AI's own sum/count with rows right, 10 red on rows. First tries 6/29 green; the AI's sum was right in 6 of 20 right-row first tries. Retries 28/29 green after being told the red.
+- Ruling (hamr, 2026-12-06): keep bareloop's way (the F436 "do not total" line stays); fwd rules its own side. fwd agreed its test titles (m15-am3a-total) are true for the report lines only.
+- Status: decided, nothing built.
