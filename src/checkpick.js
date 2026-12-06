@@ -11,6 +11,15 @@ import { KEPT_WORDS, norm } from './pickrecord.js';
 import { lineRules } from './jobline.js';
 import { refusalWords, plainWords, OFFERED } from './refusalwords.js';
 
+/** the card's name for a line's result count, one spelling (the card, the Job tab and every Not checked line read it) */
+export const COUNT_NAME = refusalWords('card-count', 'name', {});
+
+/** a line's result count in plain words, the ONE spelling the card reads ("at least 1 item", "between 1 and 3 items", "exactly 3 items") @param {{min?: number, max?: number}} c */
+export const countWords = (c) => refusalWords('card-count', '', { min: c.min, max: c.max });
+
+/** the words of a result count row wherever a person reads it (the card, Not checked, the Audit's Checks fold, the Job tab); the `$count` row carries them as its words (M23 am2) @param {{min?: number, max?: number}} c */
+export const countRowWords = (c) => `${COUNT_NAME} ${countWords(c)}`;
+
 export { plainWords, OFFERED };
 
 /** the one tool the suggestion call uses */
@@ -61,11 +70,11 @@ export function underNumbers(text) {
 /** the ONE table of words-direction phrases, each a row [side, rule, offset from N, phrases as word arrays]: a phrase right BEFORE "N words" ("under N words") or right AFTER it ("N words minimum"). Longer phrases come in earlier rows than the shorter ones they end with ("no more than" before "more than") */
 /** @type {['before'|'after', 'maxWords'|'minWords', number, string[][]][]} */
 const WORD_DIRECTION = [
-  ['before', 'maxWords', 0, [['no', 'more', 'than'], ['not', 'more', 'than'], ['not', 'over'], ['at', 'most'], ['up', 'to'], ['max'], ['maximum'], ['maximum', 'of']]],
-  ['before', 'minWords', 0, [['no', 'fewer', 'than'], ['no', 'less', 'than'], ['not', 'fewer', 'than'], ['not', 'less', 'than'], ['not', 'under'], ['not', 'below'], ['at', 'least'], ['min'], ['min', 'of'], ['minimum'], ['minimum', 'of']]],
-  ['before', 'maxWords', -1, [['under'], ['fewer', 'than'], ['less', 'than'], ['below']]],
-  ['before', 'minWords', 1, [['more', 'than'], ['over']]],
-  ['after', 'minWords', 0, [['minimum'], ['min'], ['at', 'least'], ['or', 'more'], ['or', 'above'], ['or', 'over']]],
+  ['before', 'maxWords', 0, [['no', 'more', 'than'], ['not', 'more', 'than'], ['not', 'over'], ['not', 'above'], ['not', 'longer', 'than'], ['no', 'longer', 'than'], ['at', 'most'], ['up', 'to'], ['max'], ['maximum'], ['maximum', 'of']]],
+  ['before', 'minWords', 0, [['no', 'fewer', 'than'], ['no', 'less', 'than'], ['no', 'shorter', 'than'], ['not', 'shorter', 'than'], ['not', 'fewer', 'than'], ['not', 'less', 'than'], ['not', 'under'], ['not', 'below'], ['at', 'least'], ['min'], ['min', 'of'], ['minimum'], ['minimum', 'of']]],
+  ['before', 'maxWords', -1, [['under'], ['fewer', 'than'], ['less', 'than'], ['shorter', 'than'], ['below']]],
+  ['before', 'minWords', 1, [['more', 'than'], ['over'], ['above']]],
+  ['after', 'minWords', 0, [['minimum'], ['min'], ['at', 'least'], ['or', 'more'], ['or', 'above'], ['or', 'over'], ['or', 'longer']]],
   ['after', 'maxWords', 0, [['maximum'], ['max'], ['at', 'most'], ['or', 'fewer'], ['or', 'less'], ['or', 'under']]],
 ];
 /** an after-phrase counts only when it ENDS its clause ("100 words or more." yes, "100 words or more sources" no) */
@@ -388,7 +397,7 @@ export function rowsFromAnswer(scoped, args) {
     const own = countCheck(s.text);
     // hamr 2026-12-05: a words rule the AI read the OTHER way is kept beside code's reading, so the person is told (the question counts toward the 3)
     const isWords = (/** @type {any} */ c) => c?.rule === 'minWords' || c?.rule === 'maxWords';
-    const aiOther = e !== undefined && isWords(e) && isWords(own) && wordsSaid(s.text) && e.rule !== own?.rule ? { rule: e.rule, value: e.value } : null;
+    const aiOther = e !== undefined && isWords(e) && isWords(own) && wordsSaid(s.text) && e.rule !== own?.rule && Number.isInteger(e.value) && e.value > 0 ? { rule: e.rule, value: e.value } : null;
     return { ...s, check: own, why: own ? null : res.why, ...(aiOther ? { aiOther } : {}) };
   });
 }

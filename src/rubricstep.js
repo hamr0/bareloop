@@ -198,7 +198,7 @@ export function lineBriefs(closeDecl) {
           `  ${brief.answer}`,
           `  fields: ${JSON.stringify(brief.fields)}`,
           '  To name a row, use the row number the numbered view of the sheet shows for it (the second input file for the sheet): the header is row 1 and the first data row is row 2.',
-          ...(brief.math ? ['  Do not write a total or a count for the rows you name: code adds them up from the rows you name.'] : []),
+          ...(brief.math ? ['  Do not write a total or a count for the rows you name, and do not add up their amounts yourself: code adds them up from the rows you name, because amounts can be in different currencies or number styles and adding them by hand can mix them. Write only the rows and their values.'] : []),
         ].join('\n'),
       });
       continue;
@@ -1031,6 +1031,7 @@ const DEFAULT_ROW_WORDS = Object.freeze({ cited: 'every claim quotes its input',
 
 /**
  * A check-list row named in the person's plain words: `phrase "### Fixed"`. The words are the draft log's; with none, the text after the key's kind prefix (`L1.phrase.### fixed`).
+ * A `count` row carries the card's words (`result count at least 1 item`, countRowWords, set when the block makes the row) and is named by them.
  * Never empty. Pure.
  * @param {unknown} kind @param {string} key @param {string[]|null|undefined} words
  * @returns {string}
@@ -1039,6 +1040,7 @@ export function listRowName(kind, key, words) {
   const k = typeof kind === 'string' && kind ? kind : 'check';
   if (k === 'prose') return '';
   if (k === 'cited' || k === 'numbers' || k === 'note') return DEFAULT_ROW_WORDS[k];
+  if (k === 'count' && Array.isArray(words) && words.length) return String(words[0]);
   const tail = key.replace(/^L\d+\.(?:[^.]*\.)?/, '').trim();
   const w = Array.isArray(words) && words.length ? words : [tail || key];
   return `${k} ${w.map((x) => `"${x}"`).join(', ')}`;

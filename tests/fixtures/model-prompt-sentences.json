@@ -336,7 +336,7 @@
 ["src/rubricstep.js","  \"file\" is the path of ONE file of the repo, written as the repo lists it (for example src/example.js), nothing else. \"quote\" is copied exactly, word for word, from that file (a few lines at most). Code checks every quote against the files you name.","prompt"],
 ["src/rubricstep.js","Job line ${} is a SHEET line. Write ${} as {\"text\": \"...\", \"claims\": {...}} - \"text\" is your answer to the line in your own words, \"claims\" holds one box for each name listed under \"fields\" below; no \"cites\".","prompt"],
 ["src/rubricstep.js","  To name a row, use the row number the numbered view of the sheet shows for it (the second input file for the sheet): the header is row 1 and the first data row is row 2.","prompt"],
-["src/rubricstep.js","  Do not write a total or a count for the rows you name: code adds them up from the rows you name.","prompt"],
+["src/rubricstep.js","  Do not write a total or a count for the rows you name, and do not add up their amounts yourself: code adds them up from the rows you name, because amounts can be in different currencies or number styles and adding them by hand can mix them. Write only the rows and their values.","prompt"],
 ["src/rubricstep.js","Job line ${} is a TEXT line. Write ${} as {\"text\": \"...\"}. Your words are free, but every number in the text must be copied exactly as it is written in a quote you wrote for job line ${} — use no other number.","prompt"],
 ["src/rubricstep.js","  - ${}, the same sheet with each line numbered by its sheet row: ${}","prompt"],
 ["src/rubricstep.js","The input files (label: file):\n${}","prompt"],

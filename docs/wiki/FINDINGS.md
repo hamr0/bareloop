@@ -17214,3 +17214,42 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Walk new-shape13 run-1 (run mxag6jb1, DeepSeek deepseek-flash, $0.0065 run + $0.0032 draft), green and Accepted: "30 words minimum" asked as "at least 30 words", "under 80 words" as "at most 79 words"; both checks passed live (answer ~62 words). "name each plan with its price" stayed Not checked (money-none: the rule names no amount; unchanged on this branch).
 - Also on this branch: b5346637 back-off ladder per key (test-proven only); fc6771f3 one bounded-cache helper (setBounded) for the spine and trigger-ledger caches (test-proven only).
 - Update 2026-12-05, walk new-shape14 (run mxam75x0): the words-direction table fix (cb491bb8, e6d9bc14) was seen live. Still test-proven only: the "AI read it the other way" words question (e70c5ddf), the back-off ladder per key (b5346637), `setBounded` (fc6771f3).
+
+## F434 (2026-12-05) — sheets: a decimal-comma column and a `;` separator
+
+- The mismatch found: column finding (src/sheetfind.js) and the sumIf total (src/sheetclaims.js) read `12,50` differently, so a column the person was asked about could not be totalled. fwdloop has the same pair (src/sheetfind.js:15 vs src/sheetclaims.js:64 there).
+- Interim fix b44877d4: one strict reader for both (plain numbers only), so `12,50` was neither offered nor totalled. That made a European column unusable, not right.
+- hamr's rulings 2026-12-05: (c) bareloop builds, fwd copies from our released tag; "A": build both parts (decimal style and the `;` separator).
+- Built (spec .claude/scratch/spec-sheet-decimal.md): 2b1d4f66 `parseCsv` reads the separator once from the header line (more `;` than `,` outside quotes means `;`, else `,`; no caller passes it); 1b76e35a one owner `columnNumbers` (src/sheetfind.js) decides comma or dot style per COLUMN from its cells and returns each cell's value or null, reusing `NUM_COMMA` (src/pagerules.js). `findColumn` and `sheetTotalLines` both call it; the total is written in the column's style (`20,50`, `1.239,50`). A column mixing comma and dot cells is not a number column (not offered, not computed). Pins in tests/sheet-find.test.js and tests/sheet-total-strict.test.js that said `12,50` is not a number were changed (the spec reverses them).
+- Premise source for `;`: general Excel/LibreOffice regional export behaviour, NOT a seen run.
+- Known limit, not fixed: a European column whose cells are ALL unclear (`1,250 / 2,500` meaning 1.25 and 2.5) reads as dot style (1250 + 2500), as before; no clear cell is no signal and code does not guess a country. The dot form is the same limit the other way: a column of only `1.250 / 2.500 / 3.000` reads as dot style 1.25, 2.5, 3 and totals 6.75, though the person may mean 6.750.
+- Open, found while building: bareguard's own `readCellNumber` (node_modules/bareguard/src/primitives/rubric-cells.js:44) reads dot style only, so a bareguard number check (compare, found, sum) over a decimal-comma column reads `12,50` as no number and `1.250` as 1.25 while our total reads 1250. Our total is code-computed from the rows the worker names, so it is right; a bareguard number condition on such a column is the open point. Not built; an ask to bareguard if hamr wants it.
+- Status: test-proven only (tests/csv-reader.test.js, tests/sheet-decimal.test.js); not seen in a live run.
+
+## F435 (2026-12-06) — an old run waiting for Accept can never leave Needs you
+
+- Seen live 2026-12-06: 4 green runs waiting for Accept were stuck in Needs you (mwrju22f review-repo, mwqun7h1 review-part2, mwqnkvx5 walk-branch, mwqnj87c walk-range; 21-22 Nov).
+- Accept and Pause refuse them with the old-run words (src/refusalwords.js 'old-run/other': the saved job fails today's checks; the check is in src/panel/runroutes.js handleDoor, validateJob).
+- "Remove from Needs you" is never offered on an Accept run (src/panel/server.js needsStateFor). So such a run only leaves by the 60-day age rule.
+- hamr chose to delete their 8 rows from ~/.config/bareloop/runs.jsonl by his own `!` line; backup runs.jsonl.bak-2026-12-06 (321 to 313 lines).
+- Option not built: offer Remove on an Accept run that today's checks refuse. It would change the 2026-10-15 ruling "Accept never removable"; hamr's call.
+- Status: logged, nothing built.
+
+## F436 (2026-12-06) — the AI adds up amounts itself, mixing $ and €, though it was told not to
+
+- Seen live: run mxbmgv1u (new-numbers5 run-1, deepseek-flash) on /home/hamr/bareloop-walks/walk-sign-sheet/orders.csv. The Amount column holds $10.00, €25.00, €10.00, $5.50.
+- Code's side is right: checks on rows 2, 4, 5; Count 3; "Total: not computed (row 2 has no number in the column "Amount")". Code refused to sum mixed signs.
+- The AI's answer, shown under "The AI's answer (not checked — you judge it at Accept)", wrote "10.00 + 10.00 + 5.50 = 25.50" and noted the currencies are mixed.
+- The worker prompt in the spine (u-mxbmgv1u.jsonl) carried "Do not write a total or a count for the rows you name: code adds them up from the rows you name." The worker ignored that line.
+- Harm: low. Code's total is the checked one; the AI's sum is labelled not checked and caveated. A person reading at Accept could still take 25.50.
+- n=1.
+- Status: logged, nothing built (hamr's call).
+
+## F437 (2026-12-06) — a not-rule cannot be safely reworded as what to check
+
+- hamr ruled (2026-12-06) that a ~ rule with a not-word (NEGATING_RE, src/rubricstep.js:953) goes to the ask with an AI reword. The $0 archive read (426 panel sessions) found 17 not-rules, 9 of them repo-job rules, 8 non-repo; 1 refused as "says what is not needed" ("no nonstop").
+- POC round 1 (docs/logs/negating-reword-poc-PREREG.md, commit f38d982d, deepseek-flash, 8 rules x 3): FAIL. KEEP 14/24, FLIP 4, MISS 6, $0.0036. The prompt banned not-words with no reason; 3 of 4 flips were the rule with its not-word deleted ("not a red-eye" -> "a red-eye", "departure not a red-eye" -> "departure is a red-eye", "no shorter than 40 words" -> "shorter than 40 words").
+- POC round 2 (docs/logs/negating-reword-poc-PREREG-r2.md, commit 70212f79): FAIL. FLIP 0, KEEP 7/24, MISS 17 (the reword kept "not", caught by the regex), $0.0036. The prompt stated the goal and had no word ban.
+- What it shows: with a word ban the AI reframes but sometimes flips the meaning; without one it stays safe but keeps "not". It reframes well only where the positive is plain (counts, "only once", "at least one stop"); "red-eye" has no positive without an invented time window. "after"/"before" in "ship date is after the order date" is a comparison, not a negation.
+- Ruling (hamr, 2026-12-06): parked. The old ruling stands: a not-rule stays Not checked, judged at Accept. Safer to show Not checked than force a reword. Instead the job box sample text says "~ rules say what to check, not what to avoid". No ask/reword code was built.
+- Results: .claude/scratch/neg-reword-poc/out-paid/results.md and out-paid-r2/results.md (scratch, not tracked).

@@ -119,7 +119,7 @@ test('REQUEST CONSTRUCTION at the provider boundary: the worker\'s real requests
   assert.ok(wire.includes('l1r1'), 'the claim name reached the provider');
   assert.ok(wire.includes('input/expenses.rows.txt'), 'the numbered-view input line reached the provider');
   assert.match(wire, /numbered by its sheet row/);
-  assert.ok(wire.includes('Do not write a total or a count for the rows you name'), 'this step has a sumIf/countIf, so the worker is told code adds them up');
+  assert.ok(wire.includes('do not add up their amounts yourself: code adds them up from the rows you name, because amounts can be in different currencies'), 'this step has a sumIf/countIf, so the worker is told code adds them up');
   for (const secret of ['sumIf', 'countIf', 'daysSince', 'noDuplicates', '\\"where\\"', '\\"cmp\\"', '\\"op\\"', 'Amount', 'dateFormats', 'asOf', 'l1a1', 'l1a2']) {
     assert.equal(wire.includes(secret), false, `the provider request carries "${secret}"`);
   }

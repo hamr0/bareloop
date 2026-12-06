@@ -128,3 +128,16 @@ test('runNpmCi: a failed `npm ci` never runs the rebuild', async () => {
   assert.equal(seen.length, 1);
   assert.deepEqual(seen[0].args, ['ci', '--ignore-scripts']);
 });
+
+test('nativePackagesOf: an aliased package is named by its installed folder, never its inner name; a folder name starting with "-" is never passed (it would read as an npm flag)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'npmalias-'));
+  const pkg = (/** @type {string} */ rel, /** @type {any} */ json) => {
+    const d = join(root, 'node_modules', rel); mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, 'package.json'), JSON.stringify(json));
+    writeFileSync(join(d, 'binding.gyp'), '');
+  };
+  pkg('foo', { name: 'bar' });
+  pkg('@al/inst', { name: '@other/inner' });
+  pkg('-evil', { name: '-evil' });
+  assert.deepEqual(nativePackagesOf(root), ['@al/inst', 'foo']);
+});

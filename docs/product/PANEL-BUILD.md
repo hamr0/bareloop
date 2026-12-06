@@ -1020,6 +1020,7 @@ Screen signed by hamr 2026-10-10: scratchpad mock `job-block-mock.html` (copied 
   - The job, deterministic: `Fix the failing date tests in src/date.js` / `~ don't edit any test file` / `Make npm test pass`
   - The job, rubric: `Write a one-page summary of docs/plan.md` / `~ PASS: every number is quoted from the file` / `~ FAIL: a number that is not in the file` / `Keep it under 300 words`
   - Inputs: `repo: /home/me/myrepo` / `spec: docs/spec.md`
+  - (2026-12-06: the job box sample text now reads as in src/panel/index.html JOB_PLACEHOLDERS, commit 1d4ad25e: `~` rules say what to check, not what to avoid — F437.)
 - **Locked on Reuse/Edit/Resume:** Job name, The job (same as Goal/Success/Guardrails/Judge are today). Open: Inputs, Destination, caps, model.
 
 **Drafting confirm card (the plan bubble).** Replaces the plain-text `#PLAN / #CHECKS / #NOT CHECKED` bubble with the SAME renderer as the Job tab (one renderer, two places):

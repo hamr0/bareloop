@@ -481,7 +481,7 @@ test('(iii) a step with no sum or count check has no report lines', async () => 
 });
 
 // the brief line about totals is conditional: only a step with a sumIf or countIf check is told not to write them
-const TOTALS_LINE = '  Do not write a total or a count for the rows you name: code adds them up from the rows you name.';
+const TOTALS_LINE = '  Do not write a total or a count for the rows you name, and do not add up their amounts yourself: code adds them up from the rows you name, because amounts can be in different currencies or number styles and adding them by hand can mix them. Write only the rows and their values.';
 test('worker brief: the "do not write totals" line is present ONLY when the step has a sumIf or countIf; without it the SHEET brief is byte-identical to the pre-ruling text', async () => {
   const noMath = lineBriefs({ stages: [stageOf(await part([EXP_CHECKS()[0]]))] })[0].text;
   const sumOnly = lineBriefs({ stages: [stageOf(await part([EXP_CHECKS()[0], EXP_CHECKS()[1]]))] })[0].text;

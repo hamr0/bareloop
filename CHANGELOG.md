@@ -5,6 +5,23 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
+## [0.67.1] - 2026-12-06
+
+### Security
+- The lock file moves the transitive `ws` (via barebrowse) from 8.22.0 to 8.23.1 (GHSA-37g9-w4hg-h9qr, memory exhaustion by unbounded automatic pong responses); `npm audit --omit=dev` is clean again. Copied from fwdloop v0.43.1. Lock file only; not shipped in the package.
+
+### Fixed
+- The worker's do-not-total line (sent only when a sum or count check exists) now gives its reason in plain words: code adds the rows up because amounts can be in different currencies or number styles, so the worker writes only the rows and their values (F436, run mxbmgv1u wrote its own total over a $/€ column).
+- A Not checked result-count row reads as the card says it (`line 1: result count at least 1 item — a result count needs a fact to count; this line has none`) on the Not checked list, the Job tab and the Audit, not `count "$count"`. Copied from fwdloop M23 am2 (afa09df9): the `$count` row is made with its words (`countRowWords`, src/checkpick.js) and every view names it from them; no recompute from the job line. Seen live (run mxbmc068).
+- Sheets: one number reader (`columnNumbers`, src/sheetfind.js) serves the column finder and the totals, so a column the person is asked about can always be totalled. A `;`-separated CSV is read as columns (the separator is read once from the header line: more `;` than `,` outside quotes). A column whose numbers use a decimal comma (`12,50`, `1.234,50`) is offered and totalled in its own style (`Total of rows 2, 3: 20,50`); the decimal mark is decided once per column, and a column mixing both styles is not offered and not totalled. Currency-signed cells such as `$1,234.50` or `€10`, `1,2,3`, `1e3`, `0x10` and `.5` are not numbers: they are not offered as a column and say "not computed" in a Total line, so a `$` / `€` column never sums. Seen live (run mxbisa3l).
+- The install step now rebuilds a native package by the folder it is installed in, so a package installed under another name (an alias) is rebuilt and no longer builds nothing; a folder name starting with "-" is never handed to npm.
+- The words table also reads "above N words" (at least N+1), "no shorter than N words" (at least N), "shorter than N words" (at most N-1) and "N words or longer" (at least N).
+- The words question shows "the AI read it as ..." only when the AI's number is a whole number above 0; a stray text value is no longer shown.
+- The words table reads "not shorter than N words" as at least N, "not above N words" as at most N, and "not longer than / no longer than N words" as at most N.
+
+### Changed
+- The job box sample text now shows `~` rules as what to check, not what to avoid (F437).
+
 ## [0.67.0] - 2026-12-05
 
 ### Added
