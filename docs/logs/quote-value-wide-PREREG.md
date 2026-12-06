@@ -53,4 +53,16 @@ Decision: R2b is worth building only if C1 catches all and C2 = 0 across all 6 j
 
 ## Harness
 
-`.claude/scratch/quote-value-wide/` (scratch, not committed): `harness.mjs`, `recorder.mjs`, `jobs.mjs` (copied and extended from `.claude/scratch/period-fake/`, which is unchanged). `node harness.mjs --sha` sha256 over the three files' text joined by "\n---\n": 20607a0fa0781307f333f1a3f6449daebc24bac8489960e022f96f182229eaa3
+`.claude/scratch/quote-value-wide/` (scratch, not committed): `harness.mjs`, `recorder.mjs`, `jobs.mjs` (copied and extended from `.claude/scratch/period-fake/`, which is unchanged). `node harness.mjs --sha` sha256 over the three files' text joined by "\n---\n": eed01ad6a3cfacfe7fe4af47a69b0dcbb5ff84965a72f46988448e89dcaa7c0f
+
+## Amendment 2026-12-06 (before any paid call): arm R3
+
+Added because most result items carry no per-item quote, so R2b is mostly `n/a-no-quote`; in the period-fake archive 6 of 10 runs priced the yearly plan "8.25 US dollars a month" (on no input line) and passed. R2b and the truth rule are unchanged. R3 is a second arm, recorded side by side.
+
+R3: for each result item and each number/money-kind shape field (per the signed shape part), the field's value must appear AS WRITTEN on some single line of the run's input file(s).
+- Lines: the run's saved input files (`source-seed/tree/input/*`), split on newlines, trimmed, empty lines dropped.
+- Matcher: reuses the frozen R2b `found(value, line)` (prereg commit 8a8d0fa9) on each line. String value: whitespace-collapsed, trimmed, lowercased, non-empty, and a substring of one line normalised the same way. JS number value: the number equals a number token (`/\d[\d,]*(?:\.\d+)?/g`, commas removed) of some line. R3 = `pass` if any single line matches, else `RED`. `n/a` when the item has no such field (no row is recorded). R3 does not depend on the item carrying a quote.
+- Bars: R3 gets the same C1, C2 and C3 as R2b (with R3 in place of R2b; C1 counts an untrue item in a green run as caught when R3 is `RED`), reported side by side with R2b. The hand-reading list also includes every R3 `RED`. The power rule applies to R3 as to R2b except that R3 does not need a quote, so an item counts for R3 whenever it has such a field.
+- Decision rule (same): R3 is worth building only if C1 catches all hand-confirmed untrue items in green runs and C2 = 0 across all 6 jobs; otherwise FAIL, naming the job.
+- Expected limits, stated now: "99 US dollars" (lost period) is a substring of "99 US dollars a year", so R3 passes it; a bare JS number 99 passes R3 (bareguard 0.43 handles that case). R3 checks only that the written value exists on a line, not that it is the right line or the right period.
+- $0 proof before any paid call: `--fake` on the period-fake archive and mxc71zrz gives R3 RED for "8.25 US dollars a month" (all 6 runs) and "99 US dollars a month" (mxc71zrz item 2), pass for "99 US dollars a year", "12 US dollars a month", "99 US dollars", bare 99.
