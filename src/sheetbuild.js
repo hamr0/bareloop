@@ -12,7 +12,7 @@
 // Adapted: fwd's `buildSheetChecks` rewrote a declaration's `close.sheet`; bareloop has no such declaration (the checks live in the stage S3 builds), so it takes the suggestions and the sheet lines and returns the
 // built result as data. fwd's `tableChecksFailingOnInput` read a declaration the same way; here it is `tableCheckFails` over one check.
 import { rubricVocabulary, claimSchema, groundedLiterals, createRubric, runTableChecks, tableSha } from 'bareguard';
-import { SHEET_RULES, sheetCheckColumns, sheetCheckReds, bareguardChecks } from './sheetchecks.js';
+import { SHEET_RULES, sheetCheckColumns, sheetCheckReds, bareguardChecks, commaNumberColumn } from './sheetchecks.js';
 import { isColumnChoiceRule } from './sheetoffer.js';
 import { wordsSaidOn } from './rubricstep.js';
 import { lineRules } from './jobline.js';
@@ -87,6 +87,8 @@ export async function buildSheetLine({ line, tables, suggestions }) {
     const probe = { id: 'probe', ...check, ...(f.rule === 'cells' ? { claim: 'probe' } : {}) };
     const cols = sheetCheckColumns(probe).filter((c) => !tables[role].header.includes(c));
     if (cols.length > 0) { refuse('columnAt', refusalWords('sheet-build', 'not-a-column', { column: cols[0], table: role })); continue; }
+    const comma = commaNumberColumn(probe, tables[role]);
+    if (comma !== null) { const why = refusalWords('sheet-build', 'comma-column', { column: comma }); refused.push({ helper: 'decimal', why }); for (const n of nums) if (!refusedFor.has(n)) refusedFor.set(n, why); continue; }
     const reds = sheetCheckReds([probe], line.n, tables);
     if (reds.length > 0) { refuse('checkTables', reds[0].replace(/^line \d+: /, '')); continue; }
     const miss = groundedLiterals(bareguardChecks([probe])[0], words).missing;

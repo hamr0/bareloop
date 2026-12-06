@@ -2017,6 +2017,7 @@ export const REFUSAL_WORDS = {
 
   // why a suggested sheet check is refused (src/sheetbuild.js) and why a suggested shape field or bound is refused (src/shapebuild.js); the Result tab's one item red (src/shaperesult.js)
   'sheet-build/suggestion-refused': (f) => `suggestion refused: ${f.helper}: ${f.why}`,
+  'sheet-build/comma-column': (f) => `column "${f.column}" writes numbers with a decimal comma; number checks on it come later`,
   'sheet-build/no-op': (f) => `no ${f.rule} check has an op named "${f.op}"`,
   'sheet-build/not-one-of-sheets': (f) => `"${f.table}" is not one of the line's sheets`,
   'sheet-build/bad-field': (f) => `field ${f.fields} is not a ${f.rule} field`,
