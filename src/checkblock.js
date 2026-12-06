@@ -9,7 +9,7 @@
 import { globToPrefix } from './validate.js';
 import { refusalWords, withoutBuildPrefix, withoutNothingSigned, dropRows, dropSentence, lookWhyOf, escapeRe } from './refusalwords.js';
 import { countExact, countPhrase, checkFactWords, keptSetOf } from './factwords.js';
-import { isCountable, keepOrDrop, countCheck, jobLineCount, obviousCheck, partOfPick, plainWords, sameRuleWords } from './checkpick.js';
+import { isCountable, keepOrDrop, countCheck, jobLineCount, COUNT_NAME, countWords, obviousCheck, partOfPick, plainWords, sameRuleWords } from './checkpick.js';
 import { phraseInNoResult, asSeenOf } from './pagedry.js';
 import { boundInWords, rubricStepShapeReds, floorWords, stageKeyOf, guardKeyOf, FENCE_KEY, PROSE_WORDS, defaultCitedText, defaultNoteText, readLimit, holdsManyBounds, NEGATING_RE, WHY_OTHER_CURRENCY } from './rubricstep.js';
 import { validReading, canReadLimit } from './pagerules.js';
@@ -34,10 +34,9 @@ import { isRowChoice, norm } from './pickrecord.js';
  */
 
 /** the card's fixed words, one spelling (the renderer reads them; a test reads them too) */
-export const CARD_T = Object.freeze({ count: 'result count', cited: 'every claim is backed by a quote copied from', theInput: 'the input', numbers: 'every number in the text is in a checked quote of line', withWords: 'with the words' });
+export const CARD_T = Object.freeze({ count: COUNT_NAME, cited: 'every claim is backed by a quote copied from', theInput: 'the input', numbers: 'every number in the text is in a checked quote of line', withWords: 'with the words' });
 
-/** a line's result count in plain words, the ONE spelling the card reads ("at least 1 item", "between 1 and 3 items", "exactly 3 items") @param {{min?: number, max?: number}} c */
-export const countWords = (c) => refusalWords('card-count', '', { min: c.min, max: c.max });
+export { countWords };
 
 /** the four row edits an AI reply may hold */
 export const EDIT_OPS = Object.freeze(['add', 'reading', 'pick', 'not-checkable', 'fence']);

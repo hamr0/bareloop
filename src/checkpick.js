@@ -11,6 +11,12 @@ import { KEPT_WORDS, norm } from './pickrecord.js';
 import { lineRules } from './jobline.js';
 import { refusalWords, plainWords, OFFERED } from './refusalwords.js';
 
+/** the card's name for a line's result count, one spelling (the card, the Job tab and every Not checked line read it) */
+export const COUNT_NAME = 'result count';
+
+/** a line's result count in plain words, the ONE spelling the card reads ("at least 1 item", "between 1 and 3 items", "exactly 3 items") @param {{min?: number, max?: number}} c */
+export const countWords = (c) => refusalWords('card-count', '', { min: c.min, max: c.max });
+
 export { plainWords, OFFERED };
 
 /** the one tool the suggestion call uses */
