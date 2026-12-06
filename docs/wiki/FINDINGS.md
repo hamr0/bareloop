@@ -17234,3 +17234,13 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - hamr chose to delete their 8 rows from ~/.config/bareloop/runs.jsonl by his own `!` line; backup runs.jsonl.bak-2026-12-06 (321 to 313 lines).
 - Option not built: offer Remove on an Accept run that today's checks refuse. It would change the 2026-10-15 ruling "Accept never removable"; hamr's call.
 - Status: logged, nothing built.
+
+## F436 (2026-12-06) — the AI adds up amounts itself, mixing $ and €, though it was told not to
+
+- Seen live: run mxbmgv1u (new-numbers5 run-1, deepseek-flash) on /home/hamr/bareloop-walks/walk-sign-sheet/orders.csv. The Amount column holds $10.00, €25.00, €10.00, $5.50.
+- Code's side is right: checks on rows 2, 4, 5; Count 3; "Total: not computed (row 2 has no number in the column "Amount")". Code refused to sum mixed signs.
+- The AI's answer, shown under "The AI's answer (not checked — you judge it at Accept)", wrote "10.00 + 10.00 + 5.50 = 25.50" and noted the currencies are mixed.
+- The worker prompt in the spine (u-mxbmgv1u.jsonl) carried "Do not write a total or a count for the rows you name: code adds them up from the rows you name." The worker ignored that line.
+- Harm: low. Code's total is the checked one; the AI's sum is labelled not checked and caveated. A person reading at Accept could still take 25.50.
+- n=1.
+- Status: logged, nothing built (hamr's call).
