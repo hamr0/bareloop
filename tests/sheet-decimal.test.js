@@ -27,9 +27,9 @@ test('12,50 / 8.50 (mixed): not offered, not computed', () => {
   assert.equal(offered(['12,50', '8.50']).kind, 'none');
   assert.match(totalOf(['12,50', '8.50']), /not computed \(row 2 /);
 });
-test('1,250 / 2,000 (unclear only): dot style as today, total 3,250', () => {
-  assert.equal(offered(['1,250', '2,000']).kind, 'ask');
-  assert.equal(totalOf(['1,250', '2,000']), 'Total of rows 2, 3: 3,250 (computed by code from the rows named)');
+test('1,250 / 2,000 (unclear only): not a number column (hamr 2026-12-06), not offered, not computed', () => {
+  assert.equal(offered(['1,250', '2,000']).kind, 'none');
+  assert.match(totalOf(['1,250', '2,000']), /not computed/);
 });
 test('1.250 / 12,50: comma style, total 1.262,50', () => {
   assert.equal(totalOf(['1.250', '12,50']), 'Total of rows 2, 3: 1.262,50 (computed by code from the rows named)');
@@ -62,4 +62,10 @@ test('a ;-separated European sheet: two columns, the total is 20,50', () => {
   const out = sheetTotalLines([{ rule: 'cells', op: 'sumIf', table: 't', column: 'Amount', claim: 'c' }], { c: { rows: [2, 3] } }, tables);
   assert.equal(out[0], 'Total of rows 2, 3: 20,50 (computed by code from the rows named)');
   assert.deepEqual(findColumn('Item;Amount\nTea;12,50\nMilk;8,00\n', 'Price'), { kind: 'ask', column: 'Amount', numbers: 2, rows: 2 });
+});
+
+test('hamr 2026-12-06: a column of only unclear numbers is not a number column; plain no-mark numbers stay dot; a clear cell decides', () => {
+  for (const cells of [['1,250', '2,500', '3,000'], ['1.250', '2.500']]) assert.deepEqual(find.columnNumbers(cells), { style: null, values: cells.map(() => null) }, cells.join(' '));
+  assert.deepEqual(find.columnNumbers(['640', '12', '3']), { style: 'dot', values: [640, 12, 3] });
+  assert.deepEqual(find.columnNumbers(['12,50', '1.250']), { style: 'comma', values: [12.5, 1250] });
 });
