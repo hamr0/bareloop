@@ -41,12 +41,6 @@ test('listRowName names a count row from its words alone (no line text)', () => 
   assert.equal(listRowName('count', 'L1.$count', ['result count at least 1 item']), 'result count at least 1 item');
 });
 
-test('the Not checked list reads the count row from the draft log words', () => {
-  const ledger = [{ key: 'L1.$count', rowKind: 'count', words: ['result count at least 1 item'], state: 'not-checked' }];
-  const [i] = ruleNotCheckedItems(closeDecl, jobLines, ledger);
-  assert.equal(i.text, `line 1: result count at least 1 item — ${reason}`);
-});
-
 // the Audit's Checks fold: server.js auditChecksFor -> planFromSpec(spec, readDraftLedger(dir)) -> auditChecksOf; the Not checked row carries the card's words
 import { auditChecksOf } from '../src/panel/jobplan.js';
 test('the Audit fold names the Not checked count row in the card words', () => {

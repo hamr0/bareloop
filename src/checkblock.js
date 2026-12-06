@@ -9,7 +9,7 @@
 import { globToPrefix } from './validate.js';
 import { refusalWords, withoutBuildPrefix, withoutNothingSigned, dropRows, dropSentence, lookWhyOf, escapeRe } from './refusalwords.js';
 import { countExact, countPhrase, checkFactWords, keptSetOf } from './factwords.js';
-import { isCountable, keepOrDrop, countCheck, jobLineCount, countWords, countRowWords, obviousCheck, partOfPick, plainWords, sameRuleWords } from './checkpick.js';
+import { isCountable, keepOrDrop, countCheck, jobLineCount, countRowWords, obviousCheck, partOfPick, plainWords, sameRuleWords } from './checkpick.js';
 import { phraseInNoResult, asSeenOf } from './pagedry.js';
 import { boundInWords, rubricStepShapeReds, floorWords, stageKeyOf, guardKeyOf, FENCE_KEY, PROSE_WORDS, defaultCitedText, defaultNoteText, readLimit, holdsManyBounds, NEGATING_RE, WHY_OTHER_CURRENCY } from './rubricstep.js';
 import { validReading, canReadLimit } from './pagerules.js';
@@ -35,8 +35,6 @@ import { isRowChoice, norm } from './pickrecord.js';
 
 /** the card's fixed words, one spelling (the renderer reads them; a test reads them too) */
 export const CARD_T = Object.freeze({ cited: 'every claim is backed by a quote copied from', theInput: 'the input', numbers: 'every number in the text is in a checked quote of line', withWords: 'with the words' });
-
-export { countWords };
 
 /** the four row edits an AI reply may hold */
 export const EDIT_OPS = Object.freeze(['add', 'reading', 'pick', 'not-checkable', 'fence']);

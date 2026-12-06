@@ -27,10 +27,10 @@ test('the lines of the real archived runs read as the POC hand-read them', () =>
 });
 
 test('the card says the count in plain words', () => {
-  assert.equal(CB.countWords({ min: 1 }), 'at least 1 item');
-  assert.equal(CB.countWords({ min: 1, max: 3 }), 'between 1 and 3 items');
-  assert.equal(CB.countWords({ min: 3, max: 3 }), 'exactly 3 items');
-  assert.equal(CB.countWords({ min: 3 }), 'at least 3 items');
+  assert.equal(CP.countWords({ min: 1 }), 'at least 1 item');
+  assert.equal(CP.countWords({ min: 1, max: 3 }), 'between 1 and 3 items');
+  assert.equal(CP.countWords({ min: 3, max: 3 }), 'exactly 3 items');
+  assert.equal(CP.countWords({ min: 3 }), 'at least 3 items');
 });
 
 // ---- a line with a fact part: the count is the fact part's `count` ----
