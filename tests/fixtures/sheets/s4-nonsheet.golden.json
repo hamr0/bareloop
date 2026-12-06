@@ -453,7 +453,9 @@
    {
     "state": "built",
     "reason": null,
-    "words": [],
+    "words": [
+     "result count at least 1 item"
+    ],
     "key": "L1.$count",
     "line": 1,
     "kind": "count",
@@ -963,7 +965,9 @@
    {
     "state": "built",
     "reason": null,
-    "words": [],
+    "words": [
+     "result count at least 1 item"
+    ],
     "key": "L1.$count",
     "line": 1,
     "kind": "count",
@@ -1440,7 +1444,9 @@
    {
     "state": "built",
     "reason": null,
-    "words": [],
+    "words": [
+     "result count at least 1 item"
+    ],
     "key": "L1.$count",
     "line": 1,
     "kind": "count",
