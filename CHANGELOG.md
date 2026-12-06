@@ -19,6 +19,9 @@ feature lands, **patch** = docs, fixes, scaffolding.
 - The words table also reads "above N words" (at least N+1), "no shorter than N words" (at least N), "shorter than N words" (at most N-1) and "N words or longer" (at least N).
 - The words question shows "the AI read it as ..." only when the AI's number is a whole number above 0; a stray text value is no longer shown.
 
+### Changed
+- The job box sample text now shows `~` rules as what to check, not what to avoid (F437).
+
 ## [0.67.0] - 2026-12-05
 
 ### Added

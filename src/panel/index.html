@@ -6594,8 +6594,8 @@
     }
     // the empty-box examples (grey placeholders that vanish on typing) change with the Check type radio
     var JOB_PLACEHOLDERS = {
-      deterministic: "Fix the failing date tests in src/date.js\n~ don't edit any test file\nMake npm test pass",
-      rubric: "Write a one-page summary of docs/plan.md\n~ every number is quoted from the file\nKeep it under 300 words",
+      deterministic: "Fix the failing date tests in src/date.js\n~ npm test passes\n(~ rules say what to check, not what to avoid)",
+      rubric: "Write a one-page summary of docs/plan.md\n~ every number is quoted from the file\n~ at most 300 words\n(~ rules say what to check, not what to avoid)",
     };
     var INPUTS_PLACEHOLDER = "repo: /home/me/myrepo\nspec: docs/spec.md";
     function setJobPlaceholders(v){
