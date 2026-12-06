@@ -2,7 +2,7 @@
 // "at most / no more than / up to / at least / no fewer than N" stay N. Both paths end the same: code's own reader (countCheck) and the AI suggestion's keep-or-drop. $0.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { countCheck, keepOrDrop, SUGGEST_SYSTEM, wordBoundNumbers } from '../src/checkpick.js';
+import { countCheck, keepOrDrop, rowsFromAnswer, SUGGEST_SYSTEM, wordBoundNumbers } from '../src/checkpick.js';
 
 const WORDS = [
   ['under', 'maxWords', 79], ['fewer than', 'maxWords', 79], ['below', 'maxWords', 79], ['less than', 'maxWords', 79],
@@ -117,3 +117,14 @@ test('"80 words or longer" reads minWords 80 (the after side, like "or more")', 
   assert.deepEqual(countCheck('80 words or longer'), { rule: 'minWords', value: 80 });
   assert.deepEqual(keepOrDrop('80 words or longer', { rule: 'minWords', value: 80 }), { kept: true, check: { rule: 'minWords', value: 80 } });
 });
+
+// hamr ruling 2026-12-06: "not longer than / no longer than N" say at most N. The number was N by the default anyway; what only the table changes is that code READ a direction (said), so an AI pick the other way is kept beside it as aiOther.
+for (const phrase of ['not longer than', 'no longer than']) {
+  test(`"${phrase} 100 words" reads maxWords 100 from the table: an AI minWords pick is kept as aiOther`, () => {
+    const text = `${phrase} 100 words`;
+    assert.deepEqual(countCheck(text), { rule: 'maxWords', value: 100 });
+    const [row] = rowsFromAnswer([{ line: 1, rule: 1, text }], { checks: [{ line: 1, guardrail: 1, rule: 'minWords', value: 100 }] });
+    assert.deepEqual(row.check, { rule: 'maxWords', value: 100 });
+    assert.deepEqual(row.aiOther, { rule: 'minWords', value: 100 });
+  });
+}

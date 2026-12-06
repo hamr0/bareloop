@@ -70,7 +70,7 @@ export function underNumbers(text) {
 /** the ONE table of words-direction phrases, each a row [side, rule, offset from N, phrases as word arrays]: a phrase right BEFORE "N words" ("under N words") or right AFTER it ("N words minimum"). Longer phrases come in earlier rows than the shorter ones they end with ("no more than" before "more than") */
 /** @type {['before'|'after', 'maxWords'|'minWords', number, string[][]][]} */
 const WORD_DIRECTION = [
-  ['before', 'maxWords', 0, [['no', 'more', 'than'], ['not', 'more', 'than'], ['not', 'over'], ['not', 'above'], ['at', 'most'], ['up', 'to'], ['max'], ['maximum'], ['maximum', 'of']]],
+  ['before', 'maxWords', 0, [['no', 'more', 'than'], ['not', 'more', 'than'], ['not', 'over'], ['not', 'above'], ['not', 'longer', 'than'], ['no', 'longer', 'than'], ['at', 'most'], ['up', 'to'], ['max'], ['maximum'], ['maximum', 'of']]],
   ['before', 'minWords', 0, [['no', 'fewer', 'than'], ['no', 'less', 'than'], ['no', 'shorter', 'than'], ['not', 'shorter', 'than'], ['not', 'fewer', 'than'], ['not', 'less', 'than'], ['not', 'under'], ['not', 'below'], ['at', 'least'], ['min'], ['min', 'of'], ['minimum'], ['minimum', 'of']]],
   ['before', 'maxWords', -1, [['under'], ['fewer', 'than'], ['less', 'than'], ['shorter', 'than'], ['below']]],
   ['before', 'minWords', 1, [['more', 'than'], ['over'], ['above']]],
