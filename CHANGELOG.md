@@ -7,6 +7,9 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ## [Unreleased]
 
+### Changed
+- Result tab and the .md report: a shape item with no text field is named by its quote line (`2 · Basic plan: 12 US dollars a month`, then `… (quote is 3 lines)` when the quote has more than one line), so a person sees which input line an item came from; a text field still names the row first, and an item with no quote stays a bare number.
+
 ### Fixed
 - Sheets: a check that would make bareguard read numbers from a column written with a decimal comma (`12,50`, `1.234,50`) is no longer built; bareguard 0.41 reads dot-style numbers only, so such a check went red with "unreadable cells" even on a right answer. Its `~` rule reads Not checked with `column "Amount" writes numbers with a decimal comma; number checks on it come later` (the op's own number column, a row-math column, or a `where` with a number comparison on it). Checks on other columns (a text Status) still build, and the report's own Count/Total lines are unchanged. Interim until bareguard ships a signed per-column decimal (`commaNumberColumn`, src/sheetchecks.js).
 - Sheets: a column whose numbers are only unclear (`1,250`, `1.250`: one mark then exactly three digits, no clear cell like `12,50` or `8.50`) is no longer read as dot style; it is not a number column (not offered, "not computed" in a Total line), same as a mixed column, because code never guesses which mark is the decimal (hamr 2026-12-06). A column of plain no-mark numbers stays dot style; a clear cell still decides for the unclear ones in its column.

@@ -2064,6 +2064,7 @@ export const REFUSAL_WORDS = {
   'shape-result/missing': (f) => `${f.at} is missing`,
   'shape-result/wrong-value': (f) => `${f.at} is ${f.shown}, but the job asks for ${f.wanted}`,
   'shape-result/not-what-asked': () => 'not what the job asks for',
+  'shape-result/quote-lines': (f) => `(quote is ${f.n} lines)`,
 
   // a provider call that dropped its connection (src/text.js callCasualty)
   'call-casualty/dropped': (f) => `the connection to the provider dropped (${f.message})`,
