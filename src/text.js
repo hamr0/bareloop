@@ -366,3 +366,33 @@ export function rateSourceFields(arg) {
 export function decodeInputBytes(bytes) {
   try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
 }
+
+/**
+ * 2026-12-07 (hamr's ruling): the ONE reader of "which numbers does this text write", for R3 (`shapeValueReds`) and T1b (`textNumberReds`). Returns one entry per number written: `alts` are the magnitudes it can be read as, `neg` is true when a minus sits directly before it.
+ * A minus (`-` or U+2212) counts only when not directly after a digit or letter ("2026-12-07" has none). Both "." and "," present: the last is the decimal mark. One mark kind repeated: thousands. One mark then 1-2 or 4+ digits: a decimal.
+ * One mark then exactly 3 digits is unclear (1.234, 1,234): both readings, thousands first, never a guess.
+ * @param {string} text @returns {{alts: number[], neg: boolean}[]}
+ */
+export function numberTokens(text) {
+  /** @type {{alts: number[], neg: boolean}[]} */
+  const out = [];
+  for (const m of String(text).matchAll(/(?:(?<![\d\p{L}])([-−]))?(\d[\d.,]*\d|\d)/gu)) {
+    const t = m[2];
+    const marks = t.match(/[.,]/g) ?? [];
+    /** @type {number[]} */
+    let alts;
+    if (marks.length === 0) alts = [Number(t)];
+    else if (new Set(marks).size > 1) {
+      const dec = marks[marks.length - 1]; const thou = dec === '.' ? ',' : '.';
+      alts = [Number(t.split(thou).join('').replace(dec, '.'))];
+    } else if (marks.length > 1) alts = [Number(t.replace(/[.,]/g, ''))];
+    else if (/^\d+[.,]\d{3}$/.test(t)) alts = [Number(t.replace(/[.,]/, '')), Number(t.replace(',', '.'))];
+    else alts = [Number(t.replace(',', '.'))];
+    alts = alts.filter((n) => Number.isFinite(n));
+    if (alts.length) out.push({ alts, neg: m[1] !== undefined });
+  }
+  return out;
+}
+
+/** every number value `text` can be read as (a signed one both with and without its minus) @param {string} text @returns {number[]} */
+export const numbersWritten = (text) => numberTokens(text).flatMap((k) => (k.neg ? k.alts.flatMap((n) => [-n, n]) : k.alts));

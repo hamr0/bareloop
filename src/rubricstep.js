@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { refusalWords, claimCountText, OFFERED, plainWords, stageQuestionsByName, guardQuestionText, fenceQuestionText, fencePlace, dropRows, dropLine } from './refusalwords.js';
-import { decodeInputBytes } from './text.js';
+import { decodeInputBytes, numberTokens, numbersWritten } from './text.js';
 import { lineRules } from './jobline.js';
 import { repoListingText } from './repocite.js';
 import { readFile, lstat } from 'node:fs/promises';
@@ -603,28 +603,16 @@ export function plainStepGap(step, why, g, params = null) {
 
 /**
  * T1b (docs/logs/text-rules-replay-PREREG.md round 2, the ONE owner of the numbers a step's `text` writes): every number in the answer's `text` must be a number written on some line of the run's input or in the job's own words (all numbered lines and their ~ rules).
- * Reading is the frozen one: with both "." and "," the last is the decimal mark; only commas: thousands when the grouping is clean (1,234), else a decimal comma when 1-2 digits follow (7,5); only dots: decimal. A number at the very start of a line, after optional white space and markdown `#`/`-`/`*` marks, directly followed by "." or ")" and white space is list numbering, not a number the text writes.
+ * Numbers are read by `numbersWritten` / `numberTokens` (src/text.js, the ONE reader; 2026-12-07: a sign counts, an unclear mark such as 1.234 has both readings). A number at the very start of a line, after optional white space and markdown `#`/`-`/`*` marks, directly followed by "." or ")" and white space is list numbering, not a number the text writes.
  * @param {unknown} text the answer's `text` (absent, empty or not a string: nothing to check) @param {string[]} inputTexts the decoded text of every file the run was given @param {string[]} jobTexts the job lines and their ~ rules @returns {number[]} the distinct values written in the text and in neither
  */
 export function textNumberReds(text, inputTexts, jobTexts) {
   if (typeof text !== 'string' || text.trim() === '') return [];
-  /** @param {string} t @returns {number[]} */
-  const readNums = (t) => {
-    /** @type {number[]} */
-    const out = [];
-    for (const tok of String(t).match(/\d[\d.,]*\d|\d/g) || []) {
-      let v = tok;
-      const lc = v.lastIndexOf(','); const ld = v.lastIndexOf('.');
-      if (lc >= 0 && ld >= 0) v = lc > ld ? v.replace(/\./g, '').replace(',', '.') : v.replace(/,/g, '');
-      else if (lc >= 0) v = /^\d{1,3}(,\d{3})+$/.test(v) ? v.replace(/,/g, '') : (/,\d{1,2}$/.test(v) ? v.replace(',', '.') : v.replace(/,/g, ''));
-      const n = Number(v);
-      if (Number.isFinite(n)) out.push(n);
-    }
-    return out;
-  };
-  const written = [...inputTexts, ...jobTexts].flatMap(readNums);
+  const written = [...inputTexts, ...jobTexts].flatMap(numbersWritten);
   const bare = text.split(/\r?\n/).map((l) => l.replace(/^(\s*(?:[#\-*]+\s*)*)\d+[.)]\s/, '$1 ')).join('\n');
-  return [...new Set(readNums(bare).filter((n) => !written.some((m) => Math.abs(m - n) < 1e-9)))];
+  // an answer number is red when none of its readings (an unclear mark has two) is written; a signed one needs its own sign written
+  const reds = numberTokens(bare).flatMap((k) => (k.alts.some((a) => written.some((m) => Math.abs(m - (k.neg ? -a : a)) < 1e-9)) ? [] : [k.neg ? -k.alts[0] : k.alts[0]]));
+  return [...new Set(reds)];
 }
 
 /** the job's own words the T1b check allows numbers from: each numbered line and its ~ rules @param {any} jobLines the signed spec's `jobLines` @returns {string[]} */

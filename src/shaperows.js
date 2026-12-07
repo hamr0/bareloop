@@ -10,6 +10,7 @@ import { lineRules } from './jobline.js';
 import { isAmountShape } from './facts.js';
 import { nameWhy, shapeNameRules, SHAPE_KINDS, RELATION_KINDS } from './shapemenu.js';
 import { SOURCE_DEFAULTS } from './sourcedefaults.js';
+import { numbersWritten } from './text.js';
 import { refusalWords } from './refusalwords.js';
 
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -161,7 +162,7 @@ export const amountFieldNames = (part) => (isRec(part) && Array.isArray(part.fie
 
 /**
  * R3 (docs/logs/quote-value-wide-PREREG.md, Amendment 2026-12-06, the ONE owner): for each item and each signed field of kind number or money, the value must be written as written on some SINGLE line of the run's input.
- * A text value is found when it (white space collapsed, trimmed, lower case, non-empty) is inside one line normalised the same way; a JS number is found when it equals a number token (commas removed) of one line.
+ * A text value is found when it (white space collapsed, trimmed, lower case, non-empty) is inside one line normalised the same way; a JS number is found when it equals a number `numbersWritten` (src/text.js, the ONE reader) reads on one line.
  * An absent or empty value is skipped (presence is bareguard's check). No input lines: nothing is checked. The red names the item and the field, never the value (`#<i>:<field>:not-in-input`, the shape gap's own form).
  * @param {any} part a signed `shape` part @param {unknown} results the answer's items @param {string[]} texts the run's input texts @returns {string[]}
  */
@@ -170,7 +171,7 @@ export function shapeValueReds(part, results, texts) {
   if (lines.length === 0 || !Array.isArray(results) || !isRec(part) || !Array.isArray(part.fields)) return [];
   const names = amountFieldNames(part);
   const normed = lines.map(r3Norm);
-  const numbers = lines.map((l) => (l.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((t) => Number(t.replace(/,/g, ''))));
+  const numbers = lines.map(numbersWritten);
   /** @type {string[]} */
   const reds = [];
   results.forEach((it, i) => {
@@ -178,7 +179,7 @@ export function shapeValueReds(part, results, texts) {
     for (const name of names) {
       const v = it[name];
       if (typeof v === 'number' ? false : typeof v !== 'string' || r3Norm(v) === '') continue;
-      const found = typeof v === 'number' ? numbers.some((ns) => ns.includes(v)) : normed.some((l) => l.includes(r3Norm(v)));
+      const found = typeof v === 'number' ? numbers.some((ns) => ns.some((n) => Math.abs(n - v) < 1e-9)) : normed.some((l) => l.includes(r3Norm(v)));
       if (!found) reds.push(`#${i}:${name}:not-in-input`);
     }
   });
