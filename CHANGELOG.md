@@ -5,6 +5,11 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
+## [Unreleased]
+
+### Fixed
+- A shape row's upper bound reads "not under N" / "no fewer than N" as not "under N" (`upper`, src/shaperows.js, now asks the one reader, `underNumbers`); copied from fwdloop M20 am8 1k, 21ab984a.
+
 ## [0.68.0] - 2026-12-07
 
 ### Added
