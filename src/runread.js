@@ -76,17 +76,20 @@ function redOf(spine) {
 }
 
 /**
- * M24 am5: the job line a red run failed on. The failing `check-passes` is named by the `check-run` record in its window (after the previous exit-eval, before this one,
- * taken in order among the check-passes results, as replay.js pairs them); that name is a rubric stage, and the stage serves one job line. `null` = no record names one.
+ * M24 am5: the job line a red run failed on. The failing `check-passes` is named by the `check-run` record that replay.js pairs with it (the ONE pairing: its attempt
+ * loop, window = after the step's previous exit-eval, before this one, in order among the check-passes results); that name is a rubric stage, and the stage serves
+ * one job line. `null` = no record names one.
  * @param {any[]} spine @param {any} spec @returns {number|null}
  */
 function redLineOf(spine, spec) {
   const { ev } = redOf(spine);
   if (!ev || typeof ev.seq !== 'number') return null;
-  const k = ev.results.filter((/** @type {any} */ x) => x && x.type === 'check-passes').findIndex((/** @type {any} */ x) => x.pass === false);
-  const lo = spine.findLast((r) => r && r.type === 'exit-eval' && typeof r.seq === 'number' && r.seq < ev.seq)?.seq ?? -1;
-  const names = spine.filter((r) => r && r.type === 'check-run' && typeof r.name === 'string' && typeof r.seq === 'number' && r.seq > lo && r.seq < ev.seq).sort((a, b) => a.seq - b.seq);
-  const stage = rubricStagesOf(spec).find((/** @type {any} */ s) => s.name === names[k]?.name);
+  let name = null;
+  try {
+    const attempt = (replayRun(spine).steps ?? []).flatMap((/** @type {any} */ s) => s.attemptWindows ?? []).find((/** @type {any} */ a) => a.endSeq === ev.seq);
+    name = attempt?.checks.filter((/** @type {any} */ c) => c.type === 'check-passes').find((/** @type {any} */ c) => !c.pass)?.name ?? null;
+  } catch { return null; }
+  const stage = rubricStagesOf(spec).find((/** @type {any} */ s) => s.name === name);
   return stage ? stage.params.step : null;
 }
 
