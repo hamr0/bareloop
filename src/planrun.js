@@ -43,7 +43,6 @@ import { createCarryStore } from './carrystore.js';
 import { buildSeedNote } from './seednote.js';
 import { globToPrefix, redactSecrets, SECRET_PATTERNS } from './validate.js';
 import { shapeItemRecordsOf } from './rowresults.js';
-import { shapeHasUnitField } from './shaperows.js';
 import { startAttemptDiff } from './attemptdiff.js';
 import { reviewFindingsRecords, REVIEW_FINDINGS } from './reviewfindings.js';
 import { validateBridge, loadGate, newestEligibleVersion, reuseEligibility, quarantinesCredit, QUARANTINED_CODE } from './bridges.js';
@@ -717,13 +716,6 @@ THIS JOB'S OUTPUT IS ITS ANSWER FILES. The input is only READ, never written: no
 (${lines.map((n) => `output/steps/${n}.json`).join(', ')}); give each write step that file as its "target", and put every exit (artifact-written, json-valid, tree-changed under output/) and every check-passes on that answer file. A step that only reads and greps the input first is fine.`;
 
 /**
- * The PLANNER's note for a rubric job whose signed shape has a field with a unit or a currency (src/shaperows.js `shapeHasUnitField`): copy each value as the input writes it. J1 (quote-value-wide): 8 of 8 listing runs had the planner order the
- * worker to write a yearly "99 US dollars a year" as a monthly figure, and bareguard's itemShape checks the form only. No example inside it; any other job's planner prompt is byte-identical to before.
- */
-export const COPY_VALUE_WORDS = `
-Copy every value exactly as the input writes it: the number and its unit together. Never convert, divide, round or relabel a value to make it fit a check. Why: a person reads every result at Accept and compares it with the input. To them a changed value is a wrong answer, even if every check passed, and they will reject the run. So it wastes the whole run. If a value can't meet a rule, write it as the input has it and let that check fail. An honest fail tells the person something true. A changed value that passes tells them something false.`;
-
-/**
  * The plan-drafting prompt: a schema DESCRIPTION built from the live validator
  * menus — never a copyable example (the drafter must author, not echo; the
  * run.js draftPrompt precedent). Check NAMES only: a check's command is
@@ -812,8 +804,6 @@ export function planPrompt(job, scoutBlob, reds, maxStepRounds, failure, scopes,
   const answerLaw = job?.closeDecl?.lang === 'text'
     ? answerFilesWords((Array.isArray(job.closeDecl?.stages) ? job.closeDecl.stages : []).filter((/** @type {any} */ st) => st?.kind === 'rubric-step' && Number.isInteger(st?.params?.step)).map((/** @type {any} */ st) => st.params.step), sourceOf(job.closeDecl) ?? 'files')
     : '';
-  // a shape field with a unit or a currency: the planner copies values as the input writes them (J1)
-  const copyLaw = shapeHasUnitField(job?.closeDecl) ? COPY_VALUE_WORDS : '';
   const doc = `DRAFT-PLAN
 You are planning how to accomplish a goal in a repository, as an ordered list of bounded
 steps (schema "plan-v1"). The plan is pure declarative JSON validated by a strict schema;
@@ -853,7 +843,7 @@ strictly in array order. Each step (no other fields exist):
   write an action that forbids editing other in-scope files (e.g. "do not
   modify any file outside X"): a step ordered to leave a file alone while its
   exit reds on that file can never finish, on any attempt.${seedRedLaw}${priorChecksLaw}
-  Reference checks by NAME only; you cannot author or modify one.${answerLaw}${copyLaw}
+  Reference checks by NAME only; you cannot author or modify one.${answerLaw}
 
 The worker has NO SHELL. It cannot run a command, a compiler, a linter, or a test suite,
 and it cannot execute a script it writes: its only verbs are the tools you grant that step

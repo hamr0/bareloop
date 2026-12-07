@@ -9,7 +9,6 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Changed
 - Result tab and the .md report: a shape item with no text field is named by its quote line (`2 · Basic plan: 12 US dollars a month`, then `… (quote is 3 lines)` when the quote has more than one line), so a person sees which input line an item came from; a text field still names the row first, and an item with no quote stays a bare number.
-- The planner of a rubric job whose signed shape has a field with a unit or a currency (a `quantity` unit, a money currency) is told to copy every value exactly as the input writes it and let a check fail rather than convert, divide or relabel a value (`COPY_VALUE_WORDS`, src/planrun.js). In 8 of 8 listing runs the planner ordered the worker to write a yearly "99 US dollars a year" as a monthly figure and the run went green. Any other job's planner prompt is byte-identical.
 - A shape job's number or money field must now be written as written on some single line of the run's input (R3, `shapeValueReds`, src/shaperows.js, run by the close in src/rubricstep.js): a value no input line holds (a yearly "99 US dollars a year" turned into "8.25 US dollars a month") is a red item, `item 2: "price" is not written on any line of the input`, on that field's own row, so the run is not green. bareguard's itemShape checked the form only. A repo or sheet job has no such input lines, so R3 does not run there; a missing or empty field is bareguard's check.
 
 ### Fixed
