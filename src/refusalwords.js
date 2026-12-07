@@ -1514,6 +1514,7 @@ export const REFUSAL_WORDS = {
   'shape-gap/unreadable': (f) => `${f.at}: ${f.field} in ${f.file} could not be read`,
   'shape-gap/not-a-list': (f) => `${f.at}: ${f.field} in ${f.file} is not a list (it is ${measuredWords(f.measured)}) — give a list of items`,
   'shape-gap/too-many': (f) => `${f.at}: ${f.field} lists too many items to check (${f.measured} against a limit of ${f.limit})`,
+  'shape-gap/too-many-entries': (f) => `${f.at}: ${f.field} holds too many list entries to check (${f.measured} against a limit of ${f.limit})`,
   'shape-gap/count-under': (f) => `${f.at}: ${f.field} lists ${f.measured} item(s), at least ${f.limit} are required`,
   'shape-gap/count-over': (f) => `${f.at}: ${f.field} lists ${f.measured} item(s), at most ${f.limit} are allowed`,
   'shape-gap/more-problems': (f) => `${f.at}: and ${f.more} more problem(s) in the items`,
@@ -2019,7 +2020,6 @@ export const REFUSAL_WORDS = {
 
   // why a suggested sheet check is refused (src/sheetbuild.js) and why a suggested shape field or bound is refused (src/shapebuild.js); the Result tab's one item red (src/shaperesult.js)
   'sheet-build/suggestion-refused': (f) => `suggestion refused: ${f.helper}: ${f.why}`,
-  'sheet-build/comma-column': (f) => `column "${f.column}" writes numbers with a decimal comma; number checks on it come later`,
   'sheet-build/no-op': (f) => `no ${f.rule} check has an op named "${f.op}"`,
   'sheet-build/not-one-of-sheets': (f) => `"${f.table}" is not one of the line's sheets`,
   'sheet-build/bad-field': (f) => `field ${f.fields} is not a ${f.rule} field`,

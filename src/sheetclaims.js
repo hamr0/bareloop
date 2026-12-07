@@ -80,7 +80,11 @@ export function buildSheetPart({ text, checks, ...rest }) {
 
 /** bareguard's own `rows` check of the same condition as a sumIf/countIf check @param {any} c @returns {Record<string, any>} */
 function rowsCheckOf(c) {
-  return { id: c.id, rule: 'cells', table: c.table, claim: c.claim, op: 'rows', where: c.where, ...(c.range === undefined ? {} : { range: c.range }), ...(c.dateFormats === undefined ? {} : { dateFormats: c.dateFormats }) };
+  // a `rows` check reads only its where columns as numbers (never the summed column), and bareguard refuses a decimals entry for a column the check does not read as one
+  const numberCmps = V.rules.cells?.fields?.where?.cmpKinds?.number ?? [];
+  const wanted = new Set(Array.isArray(c.where) ? c.where.filter((/** @type {any} */ w) => isRec(w) && numberCmps.includes(w.cmp)).map((/** @type {any} */ w) => w.column) : []);
+  const decimals = Array.isArray(c.decimals) ? c.decimals.filter((/** @type {any} */ e) => isRec(e) && wanted.has(e.column)) : [];
+  return { id: c.id, rule: 'cells', table: c.table, claim: c.claim, op: 'rows', where: c.where, ...(c.range === undefined ? {} : { range: c.range }), ...(c.dateFormats === undefined ? {} : { dateFormats: c.dateFormats }), ...(decimals.length === 0 ? {} : { decimals }) };
 }
 
 /**
