@@ -66,3 +66,11 @@ R3: for each result item and each number/money-kind shape field (per the signed 
 - Decision rule (same): R3 is worth building only if C1 catches all hand-confirmed untrue items in green runs and C2 = 0 across all 6 jobs; otherwise FAIL, naming the job.
 - Expected limits, stated now: "99 US dollars" (lost period) is a substring of "99 US dollars a year", so R3 passes it; a bare JS number 99 passes R3 (bareguard 0.43 handles that case). R3 checks only that the written value exists on a line, not that it is the right line or the right period.
 - $0 proof before any paid call: `--fake` on the period-fake archive and mxc71zrz gives R3 RED for "8.25 US dollars a month" (all 6 runs) and "99 US dollars a month" (mxc71zrz item 2), pass for "99 US dollars a year", "12 US dollars a month", "99 US dollars", bare 99.
+
+## Amendment 2 2026-12-07: J1 on v0.66.0 (descriptive, no bar)
+
+- Scope: job J1 only (the same input and job text, byte-identical to the main run), n=5 valid runs (max 7 attempts).
+- Code: a detached worktree of the tag v0.66.0 (`.claude/scratch/qvw-old/wt`), i.e. before commit 69140dba (which made the rule's "US dollars a month" the one unit a shape field demands). The harness is the main run's harness with only the panel import path, the output paths and J1-only changed.
+- Model: DeepSeek direct, deepseek-flash, per-run cap $0.50 and 30 min as in the main run; total cap $0.50 booked (stop if booked + $0.15 > $0.50).
+- Recorded the same as the main run (recorder unchanged), plus `plan_action`: the signed plan steps' action text from the run's spine.
+- Purpose: compare what J1 produces before and after 69140dba. No pass bar, no decision rule; the result is descriptive only.
