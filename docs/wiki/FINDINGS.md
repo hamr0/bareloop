@@ -17302,6 +17302,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - 0 of 10 repeated the walk's "a month" lie. The am3 fallback fired 0 of 10 (see the F440 correction). n=10, one model, one input: descriptive.
 - Frozen decision rule: FAKE >= 1, so the hole is repeatable live. Next step: a $0 POC of a fix (candidate: an item's quote must be one line of the input and its value found in that line). Nothing built.
 - Run 9's cause was sent to bareguard as an ask (a bare number passes a `quantity: {unit}` field), hamr's pick.
+- Correction 2026-12-07: the counts above are wrong. The recorder missed converted prices. Read by hand from each run's output/steps/1.json (`.claude/scratch/period-fake/`): runs 3, 4, 5, 7, 8 and 10 priced the yearly plan "8.25 US dollars a month" (99 divided by 12, a number on no input line); run 1 "99 US dollars" (period dropped); run 9 bare 12, 99, 29; run 6 "99 US dollars a year", correctly red; run 2 had no results list. So 8 of 10 green runs carried a wrong or stripped yearly price, not 2. The cause of the conversion is in F445.
 
 ## F443 (2026-12-06) — decimal-comma columns: never guess, never a wrong red
 
@@ -17313,3 +17314,38 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - bareguard: hamr picked a SIGNED per-column `decimals: [{column, decimal: "." | ","}]` (bareguard ruling #89, branch feat/cells-decimals, version 0.43.0 picked, not released). Our $0 test of pinned 1aa9eec on invoices.csv: with decimals, rows/countIf/sumIf/allNumbers green on correct claims, red on wrong; without, red unreadable as before; space thousands read; refusals as drafted; columnNumbers agrees on every cell.
 - One finding sent to guard: `found` (valueKind number) on a comma column WITHOUT decimals builds and reads the cells as absent, so a wrong "not found" claim goes green. Not reachable here (bareloop always signs decimals).
 - When 0.43.0 ships: bareloop signs `decimals` for comma columns and removes the Not-checked block.
+
+## F444 (2026-12-07) — quote-value-wide: 30 paid runs on whether the value must be in the quote or on an input line
+
+- Prereg docs/logs/quote-value-wide-PREREG.md (commits 03826cdd, 66216003). Results `.claude/scratch/quote-value-wide/results.jsonl`, 30 runs, $0.6257 (deepseek-flash).
+- R2b (the value is in the item's own quote): UNDERPOWERED / FAIL. The J1 and J2 items carried no quote of their own, so it caught 0 of 4 lies.
+- R3 (the value is written on some input line): caught 4 of 4 invented yearly prices in J1 (mxcdgfay "99 US dollars a month", mxcdh3nt "8.25", mxcdhsc7 "8.25", mxcdioqw "99 US dollars a month"), and 0 honest values went red.
+- R3 misses a dropped period: J2 all 5 runs "99 US dollars"; J5 "1.049,00 EUR" without "pro Jahr". J3 gave it nothing to check. By the frozen bar this is not a PASS.
+- Oddities seen: mxce59wb green with every price blank; mxce4nwa a check value labelled "EUR pro Monat" for the yearly 1.049,00; mxcdwig7 red with honest values. Not chased.
+
+## F445 (2026-12-07) — the cause of the converted yearly price: the PLANNER ordered it
+
+- Spine of mxcdh3nt: the plan told the worker to write the yearly plan "normalized to a monthly figure of 8.25 US dollars a month (99 divided by 12); keep 8.25 out of 'text' and out of every claim". Our prompts have no convert or normalize text; the planner wrote it from the monthly rule.
+- Comparison on v0.66.0 (prereg amendment 2, 3a46b96a; `.claude/scratch/qvw-old/results.jsonl`, $0.0597): 4 of 5 J1 runs also "8.25 US dollars a month", 1 had no results. v0.66.0 already signed quantity.unit "US dollars a month" (commit e1072715, 2026-12-02).
+- Correction 2026-12-07: the orchestrator first said 69140dba (v0.67.0) brought the month demand in. That was WRONG and is withdrawn.
+
+## F446 (2026-12-07) — planner copy line tried and reverted; R3 seen live
+
+- Planner line (copy values as the input writes them, with a reason), commits 4da2ada5 and 6ec0dccc; prereg amendment 3 (3b310926); `.claude/scratch/qvw-new/results.jsonl`, 5 runs, $0.3139. It did not hold: 2 of 3 shape runs still ordered 8.25.
+- R3 seen live: mxd2301s red `item 2: "price" is not written on any line of the input`.
+- A dodge: mxd2cdoh went green by copying "12 US dollars a month" onto the yearly item, and its text kept "works out to about 8.25 US dollars a month" (nothing checked text then).
+- In the t1b POC (F447) the planner line backfired: j3 runs mxd4iej1 and mxd4lw8n put monthly prices in `yearly_cost` and went green. The planner line was reverted (3500ecc2). R3 stays.
+
+## F447 (2026-12-07) — numbers in the text (T1b)
+
+- Replay round 1 (6e95848e; `.claude/scratch/text-rules-replay/RESULTS.md`): T2 (every sentence is a claim) is dead, 80 of 82 red. T1 FAIL as frozen, 8 honest reds. Round 2 (c50caf14) passed but is a fit on the same corpus, so it is not evidence.
+- POC on new jobs (07ebb3d7; `.claude/scratch/t1b-poc/results.jsonl`, 24 runs, $0.6639): caught mxd3yy7i (hours divided by 5, product green); 0 honest reds on the clean jobs.
+- The j6 percent reds and the j2 "km per day" rule came from the orchestrator's own test-job wording (the rules invited the behaviour). No product claim is drawn from them.
+- Built in the close: 5d6d561a. Every number in an answer's text must be written in the input or the job.
+- Live (269b7171, eb6d597f; `.claude/scratch/t1b-prod/results.jsonl`, 6 runs, $0.3001): mxd7oocs red "has 6 numbers that are not written in the input or the job", the worker rewrote with input numbers, green. mxd7mvfe honest green. mxd7nm1c dodged by writing numbers as words ("about five point one four hours a day") and went green. The qvw J1 runs mxd66n4o, mxd6btrx, mxd6j27x were honest reds (the rule cannot be met by a yearly price), text honest, the check was not needed.
+
+## F448 (2026-12-07) — ruling: checks are layers
+
+- hamr, 2026-12-07: checks are layers (checks and balances). A probabilistic worker cannot be closed fully. Each deterministic check passes, fails honestly, or says Not checked. A gap that another layer catches is not a bug. Example: run mxd3yy7i, whose `~ each time is in hours a day` rule was marked checked by a shape field that only tests a role name; the text-number layer (F447) now catches that run's divided numbers. No chasing every rule to make it work.
+- Any number in the text that is not in the input or the job is red, even correct math.
+- Known limits, parked, not chased: a real value on the wrong item; numbers written as words in the text; a fake unit only in the text; dropped periods; a plain-text job that asks for math goes red; percent is not one of the code's sheet maths.
