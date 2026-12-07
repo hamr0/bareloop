@@ -166,6 +166,38 @@ export const shapeHasUnitField = (closeDecl) => (Array.isArray(closeDecl?.stages
   return p !== null && p.fields.some((/** @type {any} */ f) => isRec(f) && shapeFieldHasUnit(f.spec));
 });
 
+/** a text as the R3 matcher reads a line: white space made one space, trimmed, lower case @param {string} s @returns {string} */
+const r3Norm = (s) => String(s).replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** the names of a shape part's amount fields (kind number or money, asked of `isAmountShape`) @param {any} part @returns {string[]} */
+export const amountFieldNames = (part) => (isRec(part) && Array.isArray(part.fields) ? part.fields.filter((/** @type {any} */ f) => isRec(f) && isRec(f.spec) && isAmountShape(f.spec.kind)).map((/** @type {any} */ f) => String(f.name)) : []);
+
+/**
+ * R3 (docs/logs/quote-value-wide-PREREG.md, Amendment 2026-12-06, the ONE owner): for each item and each signed field of kind number or money, the value must be written as written on some SINGLE line of the run's input.
+ * A text value is found when it (white space collapsed, trimmed, lower case, non-empty) is inside one line normalised the same way; a JS number is found when it equals a number token (commas removed) of one line.
+ * An absent or empty value is skipped (presence is bareguard's check). No input lines: nothing is checked. The red names the item and the field, never the value (`#<i>:<field>:not-in-input`, the shape gap's own form).
+ * @param {any} part a signed `shape` part @param {unknown} results the answer's items @param {string[]} texts the run's input texts @returns {string[]}
+ */
+export function shapeValueReds(part, results, texts) {
+  const lines = texts.flatMap((t) => String(t).split(/\r?\n/)).filter((l) => l.trim() !== '');
+  if (lines.length === 0 || !Array.isArray(results) || !isRec(part) || !Array.isArray(part.fields)) return [];
+  const names = amountFieldNames(part);
+  const normed = lines.map(r3Norm);
+  const numbers = lines.map((l) => (l.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((t) => Number(t.replace(/,/g, ''))));
+  /** @type {string[]} */
+  const reds = [];
+  results.forEach((it, i) => {
+    if (!isRec(it)) return;
+    for (const name of names) {
+      const v = it[name];
+      if (typeof v === 'number' ? false : typeof v !== 'string' || r3Norm(v) === '') continue;
+      const found = typeof v === 'number' ? numbers.some((ns) => ns.includes(v)) : normed.some((l) => l.includes(r3Norm(v)));
+      if (!found) reds.push(`#${i}:${name}:not-in-input`);
+    }
+  });
+  return reds;
+}
+
 /** the signed shape part of job line `n` in a close, or null @param {any} closeDecl @param {number} n */
 export function shapePartOfLine(closeDecl, n) {
   for (const st of Array.isArray(closeDecl?.stages) ? closeDecl.stages : []) {

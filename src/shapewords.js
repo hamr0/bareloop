@@ -90,6 +90,7 @@ export function plainShapeItem(item, part = null) {
     case 'bad-date': return refusalWords('shape-item', 'bad-date', { at, field });
     case 'bad-time': return refusalWords('shape-item', 'bad-time', { at, field });
     case 'bad-url': return refusalWords('shape-item', 'bad-url', { at, field });
+    case 'not-in-input': return refusalWords('shape-item', 'not-in-input', { at, field });
     default: return `${at}: ${field} ${r}`;
   }
 }

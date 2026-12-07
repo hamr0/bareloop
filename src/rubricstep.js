@@ -12,7 +12,7 @@ import { factPartOf, factShapeReds, factDecides, factClaims, factRows, plainFact
 import { sortedJson, sheetPartOf, sheetChecksOf, sheetRolesOfParams, sheetShapeReds, sheetBrief, sheetViewRel, gradedChecks } from './sheetclaims.js';
 import { sheetRowsOf } from './sheetrows.js';
 import { plainShapeGap, shapeGapCount } from './shapewords.js';
-import { shapeRowsOf, shapePartOf, shapePartOfLine, shapeShapeReds, shapeItemCheck, shapeFieldSentence, shapeExampleItem, shapeRelationText } from './shaperows.js';
+import { shapeRowsOf, shapePartOf, shapePartOfLine, shapeShapeReds, shapeItemCheck, shapeFieldSentence, shapeExampleItem, shapeRelationText, shapeValueReds } from './shaperows.js';
 
 // PART 1a (docs/product/ITEM33-BUILD.md, "Addendum 2026-10-12"): the rubric job on LOCAL FILES — what one job line leaves
 // behind and how it is told to the worker.
@@ -604,8 +604,9 @@ export function plainStepGap(step, why, g, params = null) {
 /**
  * Grade ONE step: build the rubric, run it over the step file's fields, and say what happened in the close's own terms.
  * Pure of the filesystem (the runner in src/kinds.js reads the files). `stopped` = the instrument failed (never a red).
- * @param {{params: {step: number, parts: any[]}, bytes: string|null, outputBytes: string|null, inputs: Record<string, string>,
+ * @param {{params: {step: number, parts: any[]}, bytes: string|null, outputBytes: string|null, inputs: Record<string, string>, inputTexts?: string[],
  *   factQuotes?: Record<number, string[]>, factMissing?: number[], tables?: Record<string, {header: string[], rows: any[]}>, extraReds?: string[]}} o
+ *   `inputTexts` (R3): the decoded text of every file the run was given (src/kinds.js), what a shape field's number or money value must be written in; none = the check does not run
  *   `extraReds`: code's own plain-words reds (src/repocite.js: an item's file that is no file of the repo, a named-files text over the cap), each counted as one red and listed with the tie's lines
  *   `tables` (S3) maps each sheet role a `sheet` part reads to bareguard's table of the run's FROZEN csv; `inputShas[role]` is the `tableSha` recorded at the run's start, and bareguard stops the check if the table no longer gives it
  *   `factQuotes` maps an earlier fact line's number to the quotes its (already checked) step file holds — what a prose step's numbers are tied to
@@ -617,7 +618,7 @@ export function plainStepGap(step, why, g, params = null) {
  *   rawGaps?: any[], extraGaps?: string[], evidence?: any[], evidenceTotal?: number}>} `evidence`/`evidenceTotal` are bareguard's `full.evidence` (what each `cited` check read), carried out
  *   for the report-only `rubric-evidence` spine record; no verdict, gap or count above is derived from them
  */
-export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes = {}, factMissing = [], tables = {}, extraReds = [] }, inputShas) {
+export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes = {}, factMissing = [], tables = {}, extraReds = [], inputTexts = [] }, inputShas) {
   let rubric;
   try { rubric = createRubric(buildStepSpec(params, inputShas)); } catch (e) {
     return { verdict: 'stopped', gapLines: [], fault: refusalWords('step-stop', 'rubric-not-built', { step: params.step, message: /** @type {Error} */ (e).message }), detail: {} };
@@ -641,6 +642,16 @@ export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes
   if (factPart && Array.isArray(factPart.facts) && factPart.facts.some((/** @type {any} */ f) => isRec(f) && (f.lang !== undefined || f.decimal !== undefined))) {
     const written = writtenSpans(factPart, r.full.evidence);
     if (written.some(Boolean)) r = await check(written);
+  }
+  // R3 (shapeValueReds, src/shaperows.js, the ONE owner): a number or money field's value must be written as written on some single line of the run's input. A red is one more `itemShape` item gap
+  // (`#<i>:<field>:not-in-input`), so every reader that words, counts or places a shape red reads it; no input text (a repo job, a sheet job) means no check.
+  if (shapePart && r.verdict !== 'stopped' && parsed.obj !== null && inputTexts.length > 0) {
+    const notThere = shapeValueReds(shapePart, parsed.obj.results, inputTexts);
+    if (notThere.length > 0) {
+      const id = `p${params.parts.indexOf(shapePart) + 1}-shape-input`;
+      const gap = { key: `${params.step}:${id}`, checkpoint: String(params.step), id, check: 'itemShape', field: 'results', kind: 'item-shape', items: notThere, itemsTotal: notThere.length };
+      r = { ...r, verdict: 'red', gaps: [...r.gaps, gap], full: { ...r.full, gaps: [...r.full.gaps, gap] } };
+    }
   }
   // PART 1b: a prose step's numbers are tied to the checked facts of earlier lines (bareguard's `numbersInQuote`: token match on the
   // numbers, not a canonical compare — a documented limit). Words are free; a number that no checked quote holds is a red.

@@ -57,6 +57,7 @@ const SHAPE_REASON_WORDS = Object.freeze({
   missing: 'is missing', 'wrong-type': 'is not the kind of value the job asks for', 'not-one-of': 'is not one of the allowed values', 'wrong-value': 'does not have the value the job asks for',
   under: 'is below the lowest value allowed', over: 'is above the highest value allowed', 'not-a-list': 'is not a list', unreadable: 'could not be read', duplicate: 'repeats an earlier entry',
   'bad-number': 'is not a number as written', 'bad-money': 'is not a money amount as written', 'bad-date': 'is not a date as written', 'bad-time': 'is not a time as written', 'bad-url': 'is not a web address as written',
+  'not-in-input': 'is not written on any line of the input',
 });
 /** the kind of value a not-a-list gap's measured value is, in a person's words (bareguard's `type:<kind>`); any other measured value is printed as it came */
 export const MEASURED_WORDS = Object.freeze({ 'type:string': 'plain text', 'type:number': 'a number', 'type:boolean': 'true or false', 'type:object': 'an object', 'type:null': 'empty' });
