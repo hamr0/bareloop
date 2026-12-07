@@ -82,3 +82,7 @@ R3: for each result item and each number/money-kind shape field (per the signed 
 - Model: DeepSeek direct, deepseek-flash, per-run cap $0.50 and 30 min as in the earlier runs; total booked cap $0.50 (stop if booked + $0.15 > $0.50). Harness: `.claude/scratch/qvw-new/` (copied from qvw-old; repo path, scratch home and Destination changed only).
 - Recorded as in Amendment 2 (recorder unchanged, with `plan_action`), plus the close's red words from the spine.
 - Purpose: does the planner still change the yearly value with the planner line on, and does R3 red the run if it does. No pass bar, no decision rule; descriptive only.
+
+## Amendment 2026-12-07 (hamr's ruling): the R3 number reading moved to numbersWritten
+
+R3 (`shapeValueReds`) now reads a JS number's line numbers with `numbersWritten` (src/text.js, shared with T1b): a minus counts, a decimal comma and a European thousands mark read, an unclear mark (1.234) has both readings. A product change; the frozen rounds are not re-scored.

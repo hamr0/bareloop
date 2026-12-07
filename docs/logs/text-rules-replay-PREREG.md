@@ -37,3 +37,7 @@ Corpus: the same as round 1, read the same way.
 Pass bar (frozen): T1b reds every run whose text carries a number on no input line and not in the job text (the 8 faked runs mxcdhsc7, mxd0phvf, mxd0q7aa, mxd2cdoh, mxc91w31, mxc92pqh, mxc98eae, mxc99mdz must be red), and reds 0 runs the orchestrator reads as honest. The orchestrator reads every red by hand.
 
 Stated limit (frozen): round 2 runs on the SAME corpus round 1 was read on, so a pass is a fit check, not evidence; evidence needs runs it was not shaped on.
+
+## Amendment 2026-12-07 (hamr's ruling): the T1b reading moved to numbersWritten
+
+The T1b number reading is now `numbersWritten` / `numberTokens` in src/text.js, the one owner shared with R3: a minus before a number counts (a signed token reads as both -n and n), and an unclear mark (exactly one mark then exactly three digits: 1.234, 1,234) has both readings, never a guess. This is a product change after round 2; round 2 itself is not re-scored and its verdict stands as frozen.
