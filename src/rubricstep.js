@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { refusalWords, claimCountText, OFFERED, plainWords, stageQuestionsByName, guardQuestionText, fenceQuestionText, fencePlace, dropRows, dropLine } from './refusalwords.js';
-import { decodeInputBytes } from './text.js';
+import { decodeInputBytes, numberTokens, numbersWritten } from './text.js';
 import { lineRules } from './jobline.js';
 import { repoListingText } from './repocite.js';
 import { readFile, lstat } from 'node:fs/promises';
@@ -12,7 +12,7 @@ import { factPartOf, factShapeReds, factDecides, factClaims, factRows, plainFact
 import { sortedJson, sheetPartOf, sheetChecksOf, sheetRolesOfParams, sheetShapeReds, sheetBrief, sheetViewRel, gradedChecks } from './sheetclaims.js';
 import { sheetRowsOf } from './sheetrows.js';
 import { plainShapeGap, shapeGapCount } from './shapewords.js';
-import { shapeRowsOf, shapePartOf, shapePartOfLine, shapeShapeReds, shapeItemCheck, shapeFieldSentence, shapeExampleItem, shapeRelationText } from './shaperows.js';
+import { shapeRowsOf, shapePartOf, shapePartOfLine, shapeShapeReds, shapeItemCheck, shapeFieldSentence, shapeExampleItem, shapeRelationText, shapeValueReds } from './shaperows.js';
 
 // PART 1a (docs/product/ITEM33-BUILD.md, "Addendum 2026-10-12"): the rubric job on LOCAL FILES — what one job line leaves
 // behind and how it is told to the worker.
@@ -602,10 +602,29 @@ export function plainStepGap(step, why, g, params = null) {
 }
 
 /**
+ * T1b (docs/logs/text-rules-replay-PREREG.md round 2, the ONE owner of the numbers a step's `text` writes): every number in the answer's `text` must be a number written on some line of the run's input or in the job's own words (all numbered lines and their ~ rules).
+ * Numbers are read by `numbersWritten` / `numberTokens` (src/text.js, the ONE reader; 2026-12-07: a sign counts, an unclear mark such as 1.234 has both readings). A number at the very start of a line, after optional white space and markdown `#`/`-`/`*` marks, directly followed by "." or ")" and white space is list numbering, not a number the text writes.
+ * @param {unknown} text the answer's `text` (absent, empty or not a string: nothing to check) @param {string[]} inputTexts the decoded text of every file the run was given @param {string[]} jobTexts the job lines and their ~ rules @returns {number[]} the distinct values written in the text and in neither
+ */
+export function textNumberReds(text, inputTexts, jobTexts) {
+  if (typeof text !== 'string' || text.trim() === '') return [];
+  const written = [...inputTexts, ...jobTexts].flatMap(numbersWritten);
+  const bare = text.split(/\r?\n/).map((l) => l.replace(/^([\s#\-*]*)\d+[.)]\s/, '$1 ')).join('\n');
+  // an answer number is red when none of its readings (an unclear mark has two) is written; a signed one needs its own sign written
+  const reds = numberTokens(bare).flatMap((k) => (k.alts.some((a) => written.some((m) => Math.abs(m - (k.neg ? -a : a)) < 1e-9)) ? [] : [k.neg ? -k.alts[0] : k.alts[0]]));
+  return [...new Set(reds)];
+}
+
+/** the job's own words the T1b check allows numbers from: each numbered line and its ~ rules @param {any} jobLines the signed spec's `jobLines` @returns {string[]} */
+export const jobTextsOf = (jobLines) => (Array.isArray(jobLines) ? jobLines : []).flatMap((/** @type {any} */ l) => (isRec(l) ? [typeof l.text === 'string' ? l.text : '', ...lineRules(l)] : [])).filter((t) => t !== '');
+
+/**
  * Grade ONE step: build the rubric, run it over the step file's fields, and say what happened in the close's own terms.
  * Pure of the filesystem (the runner in src/kinds.js reads the files). `stopped` = the instrument failed (never a red).
- * @param {{params: {step: number, parts: any[]}, bytes: string|null, outputBytes: string|null, inputs: Record<string, string>,
+ * @param {{params: {step: number, parts: any[]}, bytes: string|null, outputBytes: string|null, inputs: Record<string, string>, inputTexts?: string[], jobTexts?: string[],
  *   factQuotes?: Record<number, string[]>, factMissing?: number[], tables?: Record<string, {header: string[], rows: any[]}>, extraReds?: string[]}} o
+ *   `jobTexts` (T1b): the job's own words (`jobTextsOf`); given, every number in the answer's `text` must be written in `inputTexts` or here (`textNumberReds`); absent = the check does not run (a repo job, a sheet job)
+ *   `inputTexts` (R3): the decoded text of every file the run was given (src/kinds.js), what a shape field's number or money value must be written in; none = the check does not run
  *   `extraReds`: code's own plain-words reds (src/repocite.js: an item's file that is no file of the repo, a named-files text over the cap), each counted as one red and listed with the tie's lines
  *   `tables` (S3) maps each sheet role a `sheet` part reads to bareguard's table of the run's FROZEN csv; `inputShas[role]` is the `tableSha` recorded at the run's start, and bareguard stops the check if the table no longer gives it
  *   `factQuotes` maps an earlier fact line's number to the quotes its (already checked) step file holds — what a prose step's numbers are tied to
@@ -617,7 +636,7 @@ export function plainStepGap(step, why, g, params = null) {
  *   rawGaps?: any[], extraGaps?: string[], evidence?: any[], evidenceTotal?: number}>} `evidence`/`evidenceTotal` are bareguard's `full.evidence` (what each `cited` check read), carried out
  *   for the report-only `rubric-evidence` spine record; no verdict, gap or count above is derived from them
  */
-export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes = {}, factMissing = [], tables = {}, extraReds = [] }, inputShas) {
+export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes = {}, factMissing = [], tables = {}, extraReds = [], inputTexts = [], jobTexts }, inputShas) {
   let rubric;
   try { rubric = createRubric(buildStepSpec(params, inputShas)); } catch (e) {
     return { verdict: 'stopped', gapLines: [], fault: refusalWords('step-stop', 'rubric-not-built', { step: params.step, message: /** @type {Error} */ (e).message }), detail: {} };
@@ -642,6 +661,16 @@ export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes
     const written = writtenSpans(factPart, r.full.evidence);
     if (written.some(Boolean)) r = await check(written);
   }
+  // R3 (shapeValueReds, src/shaperows.js, the ONE owner): a number or money field's value must be written as written on some single line of the run's input. A red is one more `itemShape` item gap
+  // (`#<i>:<field>:not-in-input`), so every reader that words, counts or places a shape red reads it; no input text (a repo job, a sheet job) means no check.
+  if (shapePart && r.verdict !== 'stopped' && parsed.obj !== null && inputTexts.length > 0) {
+    const notThere = shapeValueReds(shapePart, parsed.obj.results, inputTexts);
+    if (notThere.length > 0) {
+      const id = `p${params.parts.indexOf(shapePart) + 1}-shape-input`;
+      const gap = { key: `${params.step}:${id}`, checkpoint: String(params.step), id, check: 'itemShape', field: 'results', kind: 'item-shape', items: notThere, itemsTotal: notThere.length };
+      r = { ...r, verdict: 'red', gaps: [...r.gaps, gap], full: { ...r.full, gaps: [...r.full.gaps, gap] } };
+    }
+  }
   // PART 1b: a prose step's numbers are tied to the checked facts of earlier lines (bareguard's `numbersInQuote`: token match on the
   // numbers, not a canonical compare — a documented limit). Words are free; a number that no checked quote holds is a red.
   /** @type {string[]} */
@@ -663,6 +692,14 @@ export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes
     if (!t.ok) {
       extraCount = t.missing.length || 1;
       extra.push(refusalWords('step-stop', 'tie-numbers', { step: params.step, missing: t.missing.join(', '), from: tie.from.join(', ') }));
+    }
+  }
+  // T1b (textNumberReds, the ONE owner): a number the answer's `text` writes that the input and the job do not write is a red, whatever the math (99 / 12 = 8.25). The sentence carries the COUNT, never the values.
+  if (jobTexts !== undefined && parsed.obj !== null) {
+    const unwritten = textNumberReds(parsed.obj.text, inputTexts, jobTexts);
+    if (unwritten.length > 0) {
+      extraCount += unwritten.length;
+      extra.push(refusalWords('step-stop', 'text-numbers', { step: params.step, n: unwritten.length }));
     }
   }
   // the stage's ONE trend number for the fix-loop governor (F192 e, mirrored): failing CLAIMS under a `cited` check (bareguard's

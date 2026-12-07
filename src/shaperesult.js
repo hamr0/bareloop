@@ -67,7 +67,9 @@ export function shapeResultModel({ part, results, reds = [], rules = [] }) {
     const mine = redsBy(i);
     const whole = mine.some((x) => itemFieldOf(x) === null && !String(x).includes(':unknown-field:'));
     const val = (/** @type {string} */ n) => (isRec(it) ? it[n] : undefined);
-    const title = first !== undefined && typeof val(first.name) === 'string' && String(val(first.name)).trim() !== '' ? ` · ${clip(String(val(first.name)).trim())}` : '';
+    const quoteLines = typeof val('quote') === 'string' ? String(val('quote')).split('\n').map((l) => l.trim()).filter((l) => l !== '') : [];
+    const title = first !== undefined && typeof val(first.name) === 'string' && String(val(first.name)).trim() !== '' ? ` · ${clip(String(val(first.name)).trim())}`
+      : quoteLines.length > 0 ? ` · ${clip(quoteLines[0])}${quoteLines.length > 1 ? ` … ${refusalWords('shape-result', 'quote-lines', { n: quoteLines.length })}` : ''}` : '';
     /** @type {Record<string, string>} */
     const why = {};
     for (const x of mine) { const nm = itemFieldOf(x); const f = fields.find((y) => y.name === nm) ?? null; const e = shapeViewRed(x, f, f ? val(f.name) : undefined, f ? said(f) : '', part); errors.push(e); if (f) why[f.name] = e.replace(`item ${i + 1}: ${f.name} `, ''); }

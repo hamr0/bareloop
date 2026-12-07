@@ -17234,6 +17234,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - hamr chose to delete their 8 rows from ~/.config/bareloop/runs.jsonl by his own `!` line; backup runs.jsonl.bak-2026-12-06 (321 to 313 lines).
 - Option not built: offer Remove on an Accept run that today's checks refuse. It would change the 2026-10-15 ruling "Accept never removable"; hamr's call.
 - Status: logged, nothing built.
+- Decision 2026-12-07: stays as ruled; Accept is never removable (ruling 2026-10-15); nothing built.
 
 ## F436 (2026-12-06) — the AI adds up amounts itself, mixing $ and €, though it was told not to
 
@@ -17244,6 +17245,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Harm: low. Code's total is the checked one; the AI's sum is labelled not checked and caveated. A person reading at Accept could still take 25.50.
 - n=1.
 - Status: logged, nothing built (hamr's call).
+- Decision 2026-12-07: known limit, not seen enough to work on; nothing built.
 
 ## F437 (2026-12-06) — a not-rule cannot be safely reworded as what to check
 
@@ -17253,3 +17255,113 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - What it shows: with a word ban the AI reframes but sometimes flips the meaning; without one it stays safe but keeps "not". It reframes well only where the positive is plain (counts, "only once", "at least one stop"); "red-eye" has no positive without an invented time window. "after"/"before" in "ship date is after the order date" is a comparison, not a negation.
 - Ruling (hamr, 2026-12-06): parked. The old ruling stands: a not-rule stays Not checked, judged at Accept. Safer to show Not checked than force a reword. Instead the job box sample text says "~ rules say what to check, not what to avoid". No ask/reword code was built.
 - Results: .claude/scratch/neg-reword-poc/out-paid/results.md and out-paid-r2/results.md (scratch, not tracked).
+
+## F438 (2026-12-06) — the scheduler re-reads a job's schedule file several times per tick
+
+- fwd am1 check, $0. Probe on a scratch HOME with the real scheduler, door and starter, a clock job, fs reads counted: per tick per job, schedule.json is read 2 times when armed and not due, 6 times when it fires.
+- The ledger is stat-cached (src/triggerledger.js:26-36). The run list is read once per tick (busyMemo, src/panel/scheduler.js:149-161).
+- The reads: door.scan readSchedule (src/panel/schedules.js:717; readSchedule :132-137 has no cache); door.paused readSchedule (schedules.js:386, called from scheduler.js:175, :189, :191); fire() re-reads at :461 and paused() again at :476; the starter reads via door.readSchedule (src/panel/schedulestart.js:130).
+- paused() and due() each decide from their own read. The two differ only if another process (the CLI, a second panel) rewrites the file between them; the panel itself cannot interleave (no await before door.fire). Harm: low.
+- Same shape as fwd am1 (fwdloop v0.44.0 8bc2d94c). File and ticket triggers were read in code only, not counted.
+- Status: logged, nothing built (hamr 2026-12-06).
+
+## F439 (2026-12-06) — jobLineCount was quadratic on a long job line
+
+- fwd's branch review found it in its copy of our jobLineCount. Our $0 probe: "1.1.1.1." at 40k chars took 3.6 s, at 120k 35.6 s; "1,1,1,1," about 2x worse; spaced numbers, "between", number words and "$ 1 " were also super-linear.
+- Reach: a job line typed in the panel; no length cap except the 1 MiB request body (src/panel/server.js:122). A local self-stall only.
+- Causes: LINE_RANGE's multi-group number backtracking; the matchAll lookahead `(?![\w.,:/]*\w)` rescanning the run; `/[$€£]\s*$/` re-tested on a growing prefix per match.
+- Fix b9ad426e: a one-digit-group number in LINE_RANGE, lookahead `(?![.,:/]*\w)`, and a backward step to the last non-space char.
+- Old to new: "1.1.1.1." 40k 3705 to 2 ms; "1,1,1,1," 40k 2998 to 1 ms; "1 1 1 1 " 120k 4592 to 56 ms; "between 1 " 240k 4221 to 34 ms; "one two " 120k 2639 to 31 ms; "$ 1 " 120k 8221 to 11 ms; 1.2M chars of "1 " 422 ms.
+- Proof: tests/joblinecount-speed.test.js is red on the old code (5 of 6 fail, rechecked by the orchestrator) and green on the new. Fuzz old vs new: 1,500,210 strings 0 mismatches (builder) and a second run of 1,000,210 strings 0 mismatches (orchestrator).
+- Status: fixed, test-proven only, not seen live.
+
+## F440 (2026-12-06) — fwd M23 am3 copied: a money rule whose sign the input does not write is checked by the input's unit words
+
+- Closes F422 Gap A. Copied by rewrite from fwdloop v0.44.0 121d5ed3 as 7722cf0c (unitAfterNumbers in src/shapebuild.js; ownPhraseOf exported from src/pagerules.js). tests/m23-am3-unit-fallback.test.js: 3 of 5 red on the old code, 5 of 5 green (rechecked by the orchestrator).
+- Walk 2026-12-06: totals-walk, run mxc2mv06 (deepseek-flash, $0.0101, passed), input /home/hamr/bareloop-walks/walk-money-unit/prices.txt. The rule "~ each price is in US dollars a month" showed CHECKED as `[you] shape price · a number followed by US dollars a month`. (Wrong claim struck, see the correction below: this walk did not exercise am3.)
+- The AI left out the "99 US dollars a year" item, so the red path (a yearly price failing) is test-proven only.
+- Correction 2026-12-06: run mxc2mv06 did NOT exercise the am3 fallback. Its shape look already named the unit words (`quantity: {unit: "US dollars a month"}`, never "$"), so the old code builds the same row; "(was Not checked before)" was wrong. am3 (7722cf0c) is TEST-PROVEN ONLY, not seen live; in the 10-run test in F442 it fired 0 of 10.
+- Known gap carried from fwd (fwd F329): the fallback fires only when the AI's shape map ties the field to the rule. fwd measured about 1 draft in 12 untied; those stay Not checked. Recorded, not fixed (fwd's ruling; same here).
+
+## F441 (2026-12-06) — sheet totals: code does the math stays (fwd's way compared, $0)
+
+- fwd offered its way: the worker writes its own count and total into boxes and bareguard's sumIf/countIf reds a difference (tolerance 0.005, bareguard rubric-cells.js:856); code also writes the Count/Total report lines.
+- Our evidence, same model deepseek-flash: F339 round 2 (AI totals, graded) expenses green 5/50, c_total wrong 45. F343 (code sums the named rows, $0 replay of the same files) 37/50, code's sum right 37/37 where the rows were right.
+- fwd's own $0 read (fwd F331, one 40-row sheet, 58 tries): 34 green, 14 red only on the AI's own sum/count with rows right, 10 red on rows. First tries 6/29 green; the AI's sum was right in 6 of 20 right-row first tries. Retries 28/29 green after being told the red.
+- Ruling (hamr, 2026-12-06): keep bareloop's way (the F436 "do not total" line stays); fwd rules its own side. fwd agreed its test titles (m15-am3a-total) are true for the report lines only.
+- Status: decided, nothing built.
+
+## F442 (2026-12-06) — a job that forces a yearly price under a monthly rule: the walk lie and the 10-run test
+
+- Walk walk-money2, run mxc71zrz (deepseek-flash, $0.0329). Job: "List all 3 plans and their prices from the prices file, including the yearly one / ~ each price is in US dollars a month". Input /home/hamr/bareloop-walks/walk-money-unit/prices.txt. GREEN, with the yearly item written "99 US dollars a month".
+- How: tries 1-3 red ("the quote does not say US dollars a month", the agent's phrase fact). The replan told the worker "HARD REQUIREMENT ... every result's quote must literally contain the words 'US dollars a month'". The worker then quoted the WHOLE 3-line file for the yearly item and passed. The planner turned the rule into an order to fake.
+- The delivered report /home/hamr/bareloop-walks/walk-money-unit/out/walk-money2-2026-12-06-2.md shows "✓ 99 US dollars a month". It was delivered on green. (Correction: the orchestrator first told hamr it was not delivered before Accept; wrong.)
+- Earlier greens on these prices (mx8tuma0, mx8rl2ds, mxc2mv06) all left the yearly plan out; this was the first job forcing it in. Same hole as F425's unit probe U5 ("yearly price on a page asking monthly went green 3 of 3 as monthly").
+- 10-run test: prereg docs/logs/period-fake-PREREG.md (commit 156a9499, harness sha 1d29ca0b...). Same job, fresh draft each run, real panel road on a scratch HOME, deepseek-flash, $0.2419 booked, 10 valid of 10, 0 casualties.
+- Counts: green with the yearly item left out 6. Red 1 (run 6 mxc94b89 wrote "99 US dollars a year" honestly, correctly red). Green-faked 2 by the frozen rule:
+  - run 1 mxc90ast: the shape look named only "US dollars", so the period was lost at signing (F425's lost period); the worker wrote "99 US dollars".
+  - run 9 mxc9a7ey: tries 1-2 red "item 2: price is not a number as written" on "99 US dollars a year"; try 3 the worker wrote bare JSON numbers 12, 99, 29 and the quantity-unit field passed; its text and cites still said "99 US dollars a year".
+- 0 of 10 repeated the walk's "a month" lie. The am3 fallback fired 0 of 10 (see the F440 correction). n=10, one model, one input: descriptive.
+- Frozen decision rule: FAKE >= 1, so the hole is repeatable live. Next step: a $0 POC of a fix (candidate: an item's quote must be one line of the input and its value found in that line). Nothing built.
+- Run 9's cause was sent to bareguard as an ask (a bare number passes a `quantity: {unit}` field), hamr's pick.
+- Correction 2026-12-07: the counts above are wrong. The recorder missed converted prices. Read by hand from each run's output/steps/1.json (`.claude/scratch/period-fake/`): runs 3, 4, 5, 7, 8 and 10 priced the yearly plan "8.25 US dollars a month" (99 divided by 12, a number on no input line); run 1 "99 US dollars" (period dropped); run 9 bare 12, 99, 29; run 6 "99 US dollars a year", correctly red; run 2 had no results list. So 8 of 10 green runs carried a wrong or stripped yearly price, not 2. The cause of the conversion is in F445.
+- Update 2026-12-07: the one-line-quote POC (prereg docs/logs/quote-line-poc-PREREG.md, commit 8a8d0fa9; results `.claude/scratch/quote-line-poc/RESULTS.md`) ran 2026-12-06 at $0 on 62 saved (session, step) rows, 52 green. R1 (the quote is one line) FAIL: 28 greens turned red, 27 of them false reds (page-snapshot quotes are 2-119 line chunks), 1 catch (mxc71zrz). R2a (all field values in the quote) FAIL: 3 greens red, 1 false red (oneOf labels), 1 catch, 1 borderline. R2b caught the live fake (mxc71zrz) with 0 clear false reds, but on only 3 relevant green runs (descriptive, not proof). The wider paid test is F444.
+
+## F443 (2026-12-06) — decimal-comma columns: never guess, never a wrong red
+
+- $0 probe: bareguard 0.41.0 readCellNumber (rubric-cells.js:44, NUM_RE :41) reads dot style only. On `1.250,00 / 12,50 / 640,00 / 3,20` rows, countIf, sumIf and allNumbers are all red "unreadable cells" with correct claims; dot style is all green. fwd found the same (fwd F332).
+- Ruling (hamr, 2026-12-06): garbage in, garbage out; read only what is clear, never guess. Clear cells decide a column's style; a column with only unclear cells (one mark plus exactly 3 digits: 1,250 / 1.250) or mixed styles is not a number column. Trade-off accepted: a US column of only whole thousands (1,250 / 2,500) is no longer a number column.
+- Built: 62bfc3b8 (columnNumbers: an only-unclear column is not a number column) and 366cc1b8 (one owner commaNumberColumn in src/sheetchecks.js, called once in buildSheetLine: a check that makes bareguard read numbers from a comma-style column is not built; the rule reads Not checked `column "<name>" writes numbers with a decimal comma; number checks on it come later`, words table sheet-build/comma-column). sumIf/countIf graded as the shared rows check with a text where still build.
+- Proof: fail-first tests red on 156a9499 (rechecked by the orchestrator), green after. $0 replay of 6 saved CSV drafts: 16 checks, 0 changed.
+- Seen live: walk new-check, run mxcc800h on /home/hamr/bareloop-walks/walk-eu-sheet/invoices.csv: "only rows where Amount is over 500" Not checked with that reason; "only unpaid rows" checked, Count 3; green. Note: the job said "total their amounts" but no total line appeared (no sumIf check was built); noted, nothing changed.
+- bareguard: hamr picked a SIGNED per-column `decimals: [{column, decimal: "." | ","}]` (bareguard ruling #89, branch feat/cells-decimals, version 0.43.0 picked, not released). Our $0 test of pinned 1aa9eec on invoices.csv: with decimals, rows/countIf/sumIf/allNumbers green on correct claims, red on wrong; without, red unreadable as before; space thousands read; refusals as drafted; columnNumbers agrees on every cell.
+- One finding sent to guard: `found` (valueKind number) on a comma column WITHOUT decimals builds and reads the cells as absent, so a wrong "not found" claim goes green. Not reachable here (bareloop always signs decimals).
+- When 0.43.0 ships: bareloop signs `decimals` for comma columns and removes the Not-checked block.
+- Update 2026-12-07: bareguard 0.43.0 wired (075a9dd4 bump; 41e48d8a decimals on comma columns only; $0 replay of 6 saved CSV sessions, 0 changed). Seen live: walk new-checks, run mxdcnhet on /home/hamr/bareloop-walks/walk-eu-sheet/invoices.csv (`;` separator, Amount like 1.250,50), green. "only rows where Amount is over 500" is now a built check (it was Not checked in mxcc800h). Output rows Müller GmbH 1.250,50 and Rossi SpA 1.020,00, code Count 2; the unpaid total is written by code as "Total: 1.132,25"; delivered out/new-checks-2026-12-07.md.
+
+## F444 (2026-12-07) — quote-value-wide: 30 paid runs on whether the value must be in the quote or on an input line
+
+- Prereg docs/logs/quote-value-wide-PREREG.md (commits 03826cdd, 66216003). Results `.claude/scratch/quote-value-wide/results.jsonl`, 30 runs, $0.6257 (deepseek-flash).
+- R2b (the value is in the item's own quote): UNDERPOWERED / FAIL. The J1 and J2 items carried no quote of their own, so it caught 0 of 4 lies.
+- R3 (the value is written on some input line): caught 4 of 4 invented yearly prices in J1 (mxcdgfay "99 US dollars a month", mxcdh3nt "8.25", mxcdhsc7 "8.25", mxcdioqw "99 US dollars a month"), and 0 honest values went red.
+- R3 misses a dropped period: J2 all 5 runs "99 US dollars"; J5 "1.049,00 EUR" without "pro Jahr". J3 gave it nothing to check. By the frozen bar this is not a PASS.
+- Oddities seen: mxce59wb green with every price blank; mxce4nwa a check value labelled "EUR pro Monat" for the yearly 1.049,00; mxcdwig7 red with honest values. Not chased.
+- Update 2026-12-07: bareguard 0.43.0 shipped #90 (itemShape quantity with a unit refuses a bare JS number); bareloop moved to ^0.43.0 (075a9dd4). $0 recheck through bareloop's own shapeItemCheck on run mxc9a7ey's saved answer (bare 12, 99, 29 under unit "US dollars a month"): red `bad-number` on all three items (`.claude/scratch/bg-recheck-229c256/work/c4-new.json`, run4.sh). The recheck's old and new bareguard trees both already carried #90, so it shows the refusal, not a before/after.
+
+## F445 (2026-12-07) — the cause of the converted yearly price: the PLANNER ordered it
+
+- Spine of mxcdh3nt: the plan told the worker to write the yearly plan "normalized to a monthly figure of 8.25 US dollars a month (99 divided by 12); keep 8.25 out of 'text' and out of every claim". Our prompts have no convert or normalize text; the planner wrote it from the monthly rule.
+- Comparison on v0.66.0 (prereg amendment 2, 3a46b96a; `.claude/scratch/qvw-old/results.jsonl`, $0.0597): 4 of 5 J1 runs also "8.25 US dollars a month", 1 had no results. v0.66.0 already signed quantity.unit "US dollars a month" (commit e1072715, 2026-12-02).
+- Correction 2026-12-07: the orchestrator first said 69140dba (v0.67.0) brought the month demand in. That was WRONG and is withdrawn.
+
+## F446 (2026-12-07) — planner copy line tried and reverted; R3 seen live
+
+- Planner line (copy values as the input writes them, with a reason), commits 4da2ada5 and 6ec0dccc; prereg amendment 3 (3b310926); `.claude/scratch/qvw-new/results.jsonl`, 5 runs, $0.3139. It did not hold: 2 of 3 shape runs still ordered 8.25.
+- R3 seen live: mxd2301s red `item 2: "price" is not written on any line of the input`.
+- A dodge: mxd2cdoh went green by copying "12 US dollars a month" onto the yearly item, and its text kept "works out to about 8.25 US dollars a month" (nothing checked text then).
+- In the t1b POC (F447) the planner line backfired: j3 runs mxd4iej1 and mxd4lw8n put monthly prices in `yearly_cost` and went green. The planner line was reverted (3500ecc2). R3 stays.
+
+## F447 (2026-12-07) — numbers in the text (T1b)
+
+- Replay round 1 (6e95848e; `.claude/scratch/text-rules-replay/RESULTS.md`): T2 (every sentence is a claim) is dead, 80 of 82 red. T1 FAIL as frozen, 8 honest reds. Round 2 (c50caf14) passed but is a fit on the same corpus, so it is not evidence.
+- POC on new jobs (07ebb3d7; `.claude/scratch/t1b-poc/results.jsonl`, 24 runs, $0.6639): caught mxd3yy7i (hours divided by 5, product green); 0 honest reds on the clean jobs.
+- The j6 percent reds and the j2 "km per day" rule came from the orchestrator's own test-job wording (the rules invited the behaviour). No product claim is drawn from them.
+- Built in the close: 5d6d561a. Every number in an answer's text must be written in the input or the job.
+- Live (269b7171, eb6d597f; `.claude/scratch/t1b-prod/results.jsonl`, 6 runs, $0.3001): mxd7oocs red "has 6 numbers that are not written in the input or the job", the worker rewrote with input numbers, green. mxd7mvfe honest green. mxd7nm1c dodged by writing numbers as words ("about five point one four hours a day") and went green. The qvw J1 runs mxd66n4o, mxd6btrx, mxd6j27x were honest reds (the rule cannot be met by a yearly price), text honest, the check was not needed.
+
+## F448 (2026-12-07) — ruling: checks are layers
+
+- hamr, 2026-12-07: checks are layers (checks and balances). A probabilistic worker cannot be closed fully. Each deterministic check passes, fails honestly, or says Not checked. A gap that another layer catches is not a bug. Example: run mxd3yy7i, whose `~ each time is in hours a day` rule was marked checked by a shape field that only tests a role name; the text-number layer (F447) now catches that run's divided numbers. No chasing every rule to make it work.
+- Any number in the text that is not in the input or the job is red, even correct math.
+- Known limits, parked, not chased: a real value on the wrong item; numbers written as words in the text; a fake unit only in the text; dropped periods; a plain-text job that asks for math goes red; percent is not one of the code's sheet maths.
+
+## F449 (2026-12-07) — three number readers disagreed (R3, T1b, sheets)
+
+- Self-review probes found R3 (`shapeValueReds`) and T1b (`textNumberReds`) each read numbers their own way, and both gave false reds on honest copies: the sign was dropped (input `change -5`), R3 read every comma as thousands (`12,5`, `1.234,56`), T1b read a lone dot as a decimal always (`1.234` read as 1.234 against an answer `1234`). The sheet reader (`columnNumbers`) is a third reader and stays its own, a different question.
+- Fix (hamr's ruling, 2026-12-07): one owner, `numbersWritten` / `numberTokens` in src/text.js, used by R3 and T1b. A minus counts only when not after a digit or letter (`2026-12-07` has none); both marks present: the last is the decimal; one repeated mark: thousands; one mark then 1-2 or 4+ digits: decimal; one mark then exactly 3 digits: both readings. T1b reds an answer number only when none of its readings is written.
+- New leak, accepted: an input `1.234` meant as 1.234 now lets an answer `1234` pass. Seen at Accept. The known limit "There are 3 items" (a derived count) stays red (PRD 26).
+
+## F450 (2026-12-07) — the list-numbering strip in T1b hung on a line of dashes
+
+- `/branch-review` found it in `textNumberReds` (src/rubricstep.js): `/^(\s*(?:[#\-*]+\s*)*)\d+[.)]\s/` has a nested quantifier. A worker-written answer line of dashes or stars not followed by `1. ` (a markdown rule) backtracks exponentially: about 30 dashes took seconds and a few more took minutes (one machine's timings), and it blocks the close and the panel event loop. A synchronous hang cannot be cut by a test's own timeout; the new test's red on the old code was a run that had not ended after 2 minutes (killed by PID).
+- Fix: `/^([\s#\-*]*)\d+[.)]\s/`. The old group matches exactly the strings over white space, `#`, `-`, `*`, and `\d` is none of those, so the match and capture are the same. Fuzz: 2,000,000 random lines (0-40 characters, weighted to those marks, digits, `.` and `)`), old and new `.replace` output compared: 0 mismatches. The 40-character cases now take about 1 ms; tests/text-number-strip-speed.test.js bounds them at 200 ms.

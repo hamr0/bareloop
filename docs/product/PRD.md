@@ -2518,7 +2518,7 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   - [x] Audit Rounds: plain action words from one table, header "File" (src/refusalwords.js, src/panel/server.js). Seen live 2026-12-03 (F429); phone width not checked.
   - [x] Runs list: an unchanged ended spine answered from the last call (src/panel/server.js `readSpineOnce`; byte-identical on a copy of the real list). Seen live 2026-12-03, hamr: "looks fine" (F429).
 - Known limits, look into later (hamr 2026-12-03; not scheduled, POC first if picked up):
-  - [ ] Gap A: a "US dollars" rule on a page the shape look reads as "$" builds a plain number; the unit half is not checked while the row reads built (F422; retry-note design in PREREG-MONEY-3 M3b, not run).
+  - [x] Gap A: a "US dollars" rule on a page the shape look reads as "$" builds a plain number; the unit half is not checked while the row reads built (F422; retry-note design in PREREG-MONEY-3 M3b, not run). — fixed by copying fwd M23 am3 (7722cf0c); test-proven only; the fallback never fired live (F440 correction, F442); the untied 1-in-12 case stays Not checked (fwd F329).
   - [x] Lost period: fixed by the job's own unit words winning (ownPhraseOf) and one owner for the look-fact link; seen live on the shape and fact roads (F425, F431).
   - [ ] H5: a required text field still carries a `~` rule that writes no number (e.g. "each price is in US dollars"); not seen live (F425).
   - Left as is: the "money in a month or $" readback (F424) is odd wording only; the check is correct.
@@ -2535,10 +2535,22 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   10. [x] Back-off ladder per key (b5346637; F433). Test-proven only.
   11. [x] One bounded-cache helper (`setBounded`, src/jsonlread.js) for the spine and trigger-ledger caches, so a re-read file no longer evicts another (fc6771f3; F433). Test-proven only.
   12. [x] European sheets: a `;` CSV reads as columns; a decimal-comma column is offered and totalled in its own style, a mixed column is not (F434). Seen live 2026-12-06: run mxbisa3l (new-number run-1, deepseek-flash) green, Count 3, Total 1.132,25 on a `;`-separated decimal-comma CSV. The Not-checked count-row words fix (48894d84, 9d133ad2) is test-proven only, not seen live.
-  13. [ ] When fwd v0.44.0 ships: compare its am2 `$count` Not-checked words (fwd src/refusalwords.js countRowWords, src/checkrows.js notCheckedName) with ours (48894d84, 9d133ad2); copy only a difference.
-  14. [ ] fwd am1 (one pass per scheduler tick, readSchedule/readSignedFlow once per job): $0 check whether our scheduler re-reads per job per tick; build nothing if not.
-  15. [ ] An old run waiting for Accept can never leave Needs you (F435): parked for hamr, nothing built.
-  16. [ ] The AI writes its own total despite the do-not-total line (F436, n=1): logged for hamr, nothing built.
+  13. [x] When fwd v0.44.0 ships: compare its am2 `$count` Not-checked words (fwd src/refusalwords.js countRowWords, src/checkrows.js notCheckedName) with ours (48894d84, 9d133ad2); compared with fwd v0.44.0: same, nothing copied.
+  14. [x] fwd am1 (one pass per scheduler tick, readSchedule/readSignedFlow once per job): $0 check whether our scheduler re-reads per job per tick; build nothing if not. — checked: same shape, low, nothing built (F438).
+  15. [x] An old run waiting for Accept can never leave Needs you (F435): decided: stays as ruled; Accept is never removable (ruling 2026-10-15); nothing built (F435).
+  16. [x] known limit, not seen enough to work on (hamr 2026-12-07); code's total is the checked one; nothing built (F436, F448). The AI writes its own total despite the do-not-total line (n=1).
+  17. [x] jobLineCount linear time (F439, b9ad426e). Test-proven only.
+  18. [x] Sheet totals: code does the math stays after comparing fwd's way (F441, hamr 2026-12-06).
+  19. [x] Decimal-comma columns: never guess (only-unclear column is not a number column), no number check bareguard cannot read (F443, 62bfc3b8, 366cc1b8). Seen live run mxcc800h.
+  20. [x] bareguard 0.43.0: decimals signed per comma column, Not-checked block removed (F443, 075a9dd4, 41e48d8a). Seen live (F443).
+  21. [x] covered: R3 value-on-an-input-line check (F444, F446), the text-number check (F447), bareguard 0.43 bare-number fix in use (F444 update); the one-line-quote POC failed (F442 update). A forced yearly price under a monthly rule could go green faked (F442).
+  22. [x] Result tab: an item row with no text field is named by its quote line (hamr's pick B, 2026-12-06): built (8fc5e08b), seen live (hamr's walk, 2026-12-06).
+  23. [x] R3: a shape number or money value must be written on an input line (F444, F446). Seen live.
+  24. [x] Text numbers (T1b): every number in an answer's text must be written in the input or the job (F447). Seen live.
+  25. [x] Planner copy line (copy values as the input writes them): tried and reverted, it did not hold and backfired in one POC (F446).
+  26. [x] known limits, not seen enough to work on (hamr 2026-12-07); not chased (F448). Known limits (hamr ruling, checks are layers, F448): a real value on the wrong item; numbers written as words in text; a fake unit only in text; dropped periods; a plain-text job asking for math goes red; percent is not one of code's sheet maths.
+  27. [x] Slow regexes made linear: the list-numbering strip in `textNumberReds` (a dash or star rule line hung the close, F450, ecee35c8) and `unitAfterNumbers` (a long digit line stalled drafting, 2529447b). Test-proven only.
+  28. [x] Result tab: the failure note sits in the box of the job line whose step failed, "Why it failed:" (fwd v0.45.0 M24 am5 items 1-2, 6e7aa161, 458c5778). Test-proven only; not seen live.
 - fwd v0.43.0 M22 am4 (Reuse When goes with the new job): no gap here, nothing copied — bareloop's Reuse is the New job card whose Schedule row is sent with the start (src/panel/index.html currentCard, src/panel/authorroutes.js cardScheduleOf). Checked 2026-12-05.
 
 Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" is correct for an old job. 9 = 6 job checks + 2 guards + the write fence (held counts as passed); the 8 Not checked rows are the drafter's own notes (closeDecl.notes) from a 2026-10-29 spec made before check lists (src/panel/jobplan.js:134). Old runs are not repaired for new rules.

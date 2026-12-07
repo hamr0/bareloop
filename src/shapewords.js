@@ -90,6 +90,7 @@ export function plainShapeItem(item, part = null) {
     case 'bad-date': return refusalWords('shape-item', 'bad-date', { at, field });
     case 'bad-time': return refusalWords('shape-item', 'bad-time', { at, field });
     case 'bad-url': return refusalWords('shape-item', 'bad-url', { at, field });
+    case 'not-in-input': return refusalWords('shape-item', 'not-in-input', { at, field });
     default: return `${at}: ${field} ${r}`;
   }
 }
@@ -106,6 +107,7 @@ export function plainShapeGap({ at, file, field = 'results' }, g, part = null) {
     case 'unreadable': return refusalWords('shape-gap', 'unreadable', { at, file, field: f });
     case 'not-a-list': return refusalWords('shape-gap', 'not-a-list', { at, file, field: f, measured: g.measured });
     case 'too-many': return refusalWords('shape-gap', 'too-many', { at, field: f, measured: g.measured, limit: g.limit });
+    case 'too-many-entries': return refusalWords('shape-gap', 'too-many-entries', { at, field: f, measured: g.measured, limit: g.limit });
     case 'count-under': return refusalWords('shape-gap', 'count-under', { at, field: f, measured: g.measured, limit: g.limit });
     case 'count-over': return refusalWords('shape-gap', 'count-over', { at, field: f, measured: g.measured, limit: g.limit });
     case 'item-shape': {

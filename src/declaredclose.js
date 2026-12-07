@@ -547,18 +547,19 @@ function translate(r, redact) {
  * @param {{timeoutMs?: number, cwd?: string, seedRef?: string,
  *   seedTrees?: any, gapCap?: number, maxBuffer?: number, baselineMode?: 'auto'|'worktree',
  *   humanRuling?: {decision: string, text?: string|null}|null,
- *   onRubricEvidence?: ((e: any) => void)|null, list?: any[]|null, source?: string|null, lang?: string|null,
+ *   onRubricEvidence?: ((e: any) => void)|null, list?: any[]|null, source?: string|null, lang?: string|null, jobTexts?: string[]|null,
  *   onTick?: ((t: {elapsedMs: number}) => void)|null, tickAfterMs?: number, tickEveryMs?: number, signal?: AbortSignal|null, cmdMemo?: Map<string, Promise<any>>,
  *   checkStore?: any, reuse?: Function}} [opts]
  *   `source` = the close's signed source (`closeDecl.source`, src/sourcedefaults.js): where a rubric step reads its input from
  *   `lang` = the close's language (`closeDecl.lang`): which failing-test lines a red count stage quotes (`failureLinesOf`)
+ *   `jobTexts` = the signed job's own words (`jobTextsOf`), what a rubric step's `text` numbers may come from besides the input
  *   `list` = the signed one check list (`closeDecl.list`): given, each stage entry records a RESULT PER ROW (`rows`, plus `unclaimed` words for a gap no row owns), report-only (Addendum 2026-11-14 (c) piece 4)
  * @returns {Promise<any>}
  */
 export async function runDeclaredStages(stages, redact = (s) => s, opts = {}) {
   const {
     timeoutMs, cwd, seedRef, seedTrees: shared, gapCap, maxBuffer, baselineMode, humanRuling = null,
-    onRubricEvidence = null, list = null, source = null, lang = null, onTick = null, tickAfterMs, tickEveryMs, signal = null, cmdMemo, checkStore, reuse,
+    onRubricEvidence = null, list = null, source = null, lang = null, jobTexts = null, onTick = null, tickAfterMs, tickEveryMs, signal = null, cmdMemo, checkStore, reuse,
   } = opts;
   if (!isNonEmptyString(cwd) || !isNonEmptyString(seedRef)) {
     // Refuse rather than guess. A declared close measures against a SEED; a
@@ -592,6 +593,8 @@ export async function runDeclaredStages(stages, redact = (s) => s, opts = {}) {
     onRubricEvidence,
     ...(Array.isArray(list) ? { list } : {}),
     ...(source ? { source } : {}),
+    // T1b: the job's own words (src/rubricstep.js `jobTextsOf`), numbers a rubric step's `text` may write besides the input's
+    ...(Array.isArray(jobTexts) ? { jobTexts } : {}),
     // what a RED count stage quotes of its command's own output (src/authoring.js `failureLinesOf`); it tells the worker, it decides nothing
     ...(typeof lang === 'string' ? { failureLines: (/** @type {string} */ out) => failureLinesOf(lang, out) } : {}),
     // REPORT-ONLY: the still-running note for a long check (src/kinds.js)

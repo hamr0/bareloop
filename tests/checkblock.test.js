@@ -63,7 +63,7 @@ test('POC bars over 10 committed real cases: every agreed checkable row built, n
   for (const c of CASES) {
     const b = replay(c);
     assert.deepEqual(barsBroken(b), [], c.id);
-    const cr = b.rows.filter((/** @type {any} */ r) => r.kind === 'count').map((/** @type {any} */ r) => ({ key: r.key, by: r.by, state: r.state }));
+    const cr = b.rows.filter((/** @type {any} */ r) => r.kind === 'count').map((/** @type {any} */ r) => ({ key: r.key, by: r.by, state: r.state, words: r.words }));
     if (cr.length) countRows[c.id] = cr;
     built += b.rows.filter((/** @type {any} */ r) => r.state === 'built' && r.kind !== 'floor').length;
     // the golden: the POC's own verdict per row (key, kind, by, state) for the same inputs, deltas and answers
@@ -72,8 +72,8 @@ test('POC bars over 10 committed real cases: every agreed checkable row built, n
     assert.deepEqual(b.rows.filter((/** @type {any} */ r) => r.kind !== 'count').map((/** @type {any} */ r) => ({ key: r.key, kind: r.kind, by: r.by, state: r.state })), c.golden.filter((/** @type {any} */ r) => r.kind !== 'count'), c.id);
   }
   assert.ok(built >= 10, `the bars are not vacuous: ${built} built rows`);
-  // the goldens leave count rows out; this pins code's own `$ [default]` count row on the three cases whose job line reads one (a dropped or mis-built count row fails here)
-  const one = [{ key: 'L1.$count', by: 'default', state: 'built' }];
+  // the goldens leave count rows out; this pins code's own `$ [default]` count row on the three cases whose job line reads one (a dropped or mis-built count row, or one without its words, fails here)
+  const one = [{ key: 'L1.$count', by: 'default', state: 'built', words: ['result count at least 1 item'] }];
   assert.deepEqual(countRows, { smwdhl8k5q8pn: one, smwdiy4k3bk0v: one, smwdoiysjmma3: one });
 });
 

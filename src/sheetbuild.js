@@ -12,7 +12,7 @@
 // Adapted: fwd's `buildSheetChecks` rewrote a declaration's `close.sheet`; bareloop has no such declaration (the checks live in the stage S3 builds), so it takes the suggestions and the sheet lines and returns the
 // built result as data. fwd's `tableChecksFailingOnInput` read a declaration the same way; here it is `tableCheckFails` over one check.
 import { rubricVocabulary, claimSchema, groundedLiterals, createRubric, runTableChecks, tableSha } from 'bareguard';
-import { SHEET_RULES, sheetCheckColumns, sheetCheckReds, bareguardChecks } from './sheetchecks.js';
+import { SHEET_RULES, sheetCheckColumns, sheetCheckReds, bareguardChecks, commaNumberColumns } from './sheetchecks.js';
 import { isColumnChoiceRule } from './sheetoffer.js';
 import { wordsSaidOn } from './rubricstep.js';
 import { lineRules } from './jobline.js';
@@ -80,10 +80,14 @@ export async function buildSheetLine({ line, tables, suggestions }) {
     const role = typeof f.table === 'string' ? f.table : roles.length === 1 ? roles[0] : null;
     if (role === null || !roles.includes(role)) { refuse('tables', refusalWords('sheet-build', 'not-one-of-sheets', { table: String(f.table) })); continue; }
     // `line` is the reply's own routing field (src/sheetoffer.js `sheetSuggestProp`), read by buildSheetChecks, never part of a check
-    const { line: _line, ...own } = f;
+    // `decimals` is code's alone: a model-supplied one is dropped, and exactly the comma columns the check reads as numbers are signed below
+    const { line: _line, decimals: _own, ...own } = f;
+    /** @type {Record<string, any>} */
     const check = { ...own, table: role };
     const bad = Object.keys(check).filter((k) => k !== 'rule' && !Object.hasOwn(V.rules[f.rule].fields, k));
     if (bad.length > 0) { refuse('schema', refusalWords('sheet-build', 'bad-field', { fields: bad.join(', '), rule: f.rule })); continue; }
+    const commaCols = commaNumberColumns(check, tables[role]);
+    if (commaCols.length > 0) check.decimals = commaCols.map((column) => ({ column, decimal: ',' }));
     const probe = { id: 'probe', ...check, ...(f.rule === 'cells' ? { claim: 'probe' } : {}) };
     const cols = sheetCheckColumns(probe).filter((c) => !tables[role].header.includes(c));
     if (cols.length > 0) { refuse('columnAt', refusalWords('sheet-build', 'not-a-column', { column: cols[0], table: role })); continue; }

@@ -11,6 +11,7 @@
 
 import { checkTables, tableSha, rubricVocabulary } from 'bareguard';
 import { refusalWords } from './refusalwords.js';
+import { columnNumbers } from './sheetfind.js';
 
 /** the bareguard rules a sheet check may use (`diff` is out of scope) */
 export const SHEET_RULES = Object.freeze(['cells', 'table']);
@@ -34,6 +35,37 @@ export function sheetCheckColumns(check) {
     const v = check[k];
     if (!at || v === undefined) continue;
     if (at === 'self') { if (typeof v === 'string') out.push(v); } else if (at === 'self.column') { if (isRec(v) && typeof v.column === 'string') out.push(v.column); } else if (Array.isArray(v)) for (const e of v) { if (at === 'each.column' ? isRec(e) && typeof e.column === 'string' : typeof e === 'string') out.push(at === 'each.column' ? e.column : e); }
+  }
+  return out;
+}
+
+/** the ops whose `column` bareguard reads as numbers (sumIf / countIf are graded as the rows check of their `where`: src/sheetclaims.js `gradedChecks`, so their own column is never read) */
+const NUMBER_COLUMN_OPS = Object.freeze(['sum', 'average', 'averageIf', 'median', 'min', 'max', 'percentOfTotal', 'groupTotals', 'topN', 'allNumbers']);
+/** the ops whose `column` is read as numbers only with valueKind 'number' */
+const KIND_COLUMN_OPS = Object.freeze(['found', 'lookup', 'uniqueCount']);
+
+/**
+ * THE ONE decision (hamr 2026-12-07, bareguard 0.43 signs a decimal style per column, ruling #89): every column a check makes bareguard read as numbers while the sheet writes it with a decimal comma
+ * (`columnNumbers(...).style === 'comma'`, src/sheetfind.js), once each, in reading order. The check is built with `decimals: [{column, decimal: ','}]` for exactly these columns and nothing for a dot column.
+ * Number columns: the op's own column (NUMBER_COLUMN_OPS; found / lookup / uniqueCount with valueKind number), a row-math a / b / result, a `rows` keyColumn with valueKind number, and a `where` column under a number cmp.
+ * @param {any} check @param {{header: string[], rows: {cells: string[]}[]}} table @returns {string[]}
+ */
+export function commaNumberColumns(check, table) {
+  if (!isRec(check) || !isRec(table)) return [];
+  /** @type {string[]} */
+  const read = [];
+  if (NUMBER_COLUMN_OPS.includes(check.op)) read.push(check.column);
+  if (KIND_COLUMN_OPS.includes(check.op) && check.valueKind === 'number') read.push(check.column);
+  if (check.op === 'band' && !check.asOf) read.push(check.column);
+  if (check.op === 'rows' && check.valueKind === 'number') read.push(check.keyColumn);
+  if (check.op === 'rowMath') read.push(check.a, check.b, check.result);
+  const numberCmps = V.rules[check.rule]?.fields?.where?.cmpKinds?.number ?? [];
+  if (Array.isArray(check.where)) for (const w of check.where) if (isRec(w) && numberCmps.includes(w.cmp)) read.push(w.column);
+  /** @type {string[]} */
+  const out = [];
+  for (const name of read) {
+    const at = typeof name === 'string' ? table.header.indexOf(name) : -1;
+    if (at !== -1 && !out.includes(name) && columnNumbers(table.rows.map((r) => String(r.cells[at] ?? ''))).style === 'comma') out.push(name);
   }
   return out;
 }

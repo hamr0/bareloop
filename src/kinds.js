@@ -74,6 +74,7 @@ import { globToPrefix, isNonEmptyString } from './validate.js';
 import { gradeStep, stepFileRel, STEP_MAX_BYTES, stepFileOf, citedLabels, sha256Of } from './rubricstep.js';
 import { readStageSheets } from './sheetrun.js';
 import { rowResultsOf } from './rowresults.js';
+import { shapePartOf, amountFieldNames } from './shaperows.js';
 
 /** the close's two judgment exits — a stage's verdict, in the shape the
  * hand-written closes already spoke (exit code is truth) */
@@ -234,7 +235,7 @@ export function mechanicalStages(stages) {
  *   gapCap?: number, maxBuffer?: number, seedTrees?: SeedTrees,
  *   humanRuling?: {decision: string, text?: string|null}|null,
  *   onRubricEvidence?: (e: {step: number, evidence: any[], evidenceTotal?: number}) => void,
- *   list?: any[]|null, source?: string, failureLines?: (out: string) => string[],
+ *   list?: any[]|null, source?: string, jobTexts?: string[], failureLines?: (out: string) => string[],
  *   onStage?: (row: {stage: string|null, kind: string|null, verdict: string, durationMs: number}) => void,
  *   onTick?: ((t: {elapsedMs: number}) => void)|null, tickAfterMs?: number, tickEveryMs?: number,
  *   signal?: AbortSignal|null, cmdMemo?: Map<string, Promise<any>>,
@@ -1517,7 +1518,24 @@ async function runRubricStep(stage, ctx) {
       return stop(refusalWords('rubric-run', 'facts-unreadable', { line: n, path: stepFileRel(n), message: /** @type {Error} */ (e).message }));
     }
   }
-  const graded = await gradeStep({ params: p, bytes: notRegular ? null : bytes, outputBytes: notRegular ? null : bytes, inputs, factQuotes, factMissing, ...(repoReds.length > 0 ? { extraReds: repoReds } : {}), ...(sheets.roles.length > 0 ? { tables: sheets.tables } : {}) }, inputShas);
+  // R3: a shape line with a number or money field reads the run's files (a cited one is already here; the rest are read from the frozen copy and held to the same recorded sha256). A repo source records none and a sheet is a table, so neither is read.
+  /** @type {string[]} */
+  const inputTexts = [];
+  const shapeP = shapePartOf(p);
+  // T1b: the answer's `text` numbers are checked against the same texts plus the job's own words (ctx.jobTexts); a sheet input (a recorded table, or a csv) and a repo are out
+  const sheetRun = recorded.some((/** @type {any} */ r) => r && (typeof r.tableSha === 'string' || /\.csv$/i.test(String(r.rel))));
+  const textCheck = !repoSource && !sheetRun && Array.isArray(ctx.jobTexts);
+  if (!repoSource && ((shapeP !== null && amountFieldNames(shapeP).length > 0) || textCheck)) {
+    for (const row of recorded) {
+      if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string' || typeof row.tableSha === 'string') continue;
+      if (typeof row.label === 'string' && Object.hasOwn(inputs, row.label)) { inputTexts.push(inputs[row.label]); continue; }
+      let buf;
+      try { buf = await readFile(join(ctx.workdir, row.rel)); } catch (e) { return stop(refusalWords('input', 'unreadable-in-run', { role: row.label, rel: row.rel, message: /** @type {Error} */ (e).message })); }
+      if (sha256Of(buf) !== row.sha256) return stop(refusalWords('input-changed', '', { label: row.label, rel: row.rel }));
+      inputTexts.push(decodeInputBytes(buf));
+    }
+  }
+  const graded = await gradeStep({ params: p, bytes: notRegular ? null : bytes, outputBytes: notRegular ? null : bytes, inputs, factQuotes, factMissing, ...(inputTexts.length > 0 ? { inputTexts } : {}), ...(textCheck ? { jobTexts: /** @type {string[]} */ (ctx.jobTexts) } : {}), ...(repoReds.length > 0 ? { extraReds: repoReds } : {}), ...(sheets.roles.length > 0 ? { tables: sheets.tables } : {}) }, inputShas);
   if (graded.verdict === 'stopped') return stop(refusalWords('rubric-run', 'stopped', { fault: graded.fault }), STOP_FAULTS.CRASHED);
   // REPORT-ONLY: what each cited check read, handed to the runner's seam (the spine's `rubric-evidence`); nothing below reads it
   if (graded.evidence && typeof ctx.onRubricEvidence === 'function') {

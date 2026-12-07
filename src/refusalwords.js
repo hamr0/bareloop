@@ -57,6 +57,7 @@ const SHAPE_REASON_WORDS = Object.freeze({
   missing: 'is missing', 'wrong-type': 'is not the kind of value the job asks for', 'not-one-of': 'is not one of the allowed values', 'wrong-value': 'does not have the value the job asks for',
   under: 'is below the lowest value allowed', over: 'is above the highest value allowed', 'not-a-list': 'is not a list', unreadable: 'could not be read', duplicate: 'repeats an earlier entry',
   'bad-number': 'is not a number as written', 'bad-money': 'is not a money amount as written', 'bad-date': 'is not a date as written', 'bad-time': 'is not a time as written', 'bad-url': 'is not a web address as written',
+  'not-in-input': 'is not written on any line of the input',
 });
 /** the kind of value a not-a-list gap's measured value is, in a person's words (bareguard's `type:<kind>`); any other measured value is printed as it came */
 export const MEASURED_WORDS = Object.freeze({ 'type:string': 'plain text', 'type:number': 'a number', 'type:boolean': 'true or false', 'type:object': 'an object', 'type:null': 'empty' });
@@ -1130,6 +1131,8 @@ export const REFUSAL_WORDS = {
   'panel-reply/no-such-file': () => 'this run saved no such file',
   'panel-reply/file-gone': () => 'the saved file is gone',
   'panel-reply/file-changed': () => 'the saved file changed after the run',
+  // M24 am5 item 2 (fwd v0.45.0): the head of a failed run's note on the Result tab (the page types none of it; the note's line is the check's own first gap)
+  'panel-reply/why-failed': () => 'Why it failed:',
   'panel-reply/judged-gone': () => 'the file is gone',
   'panel-reply/judged-changed': () => 'the file changed after the check',
   // why a run or an imported job cannot be reused
@@ -1246,6 +1249,7 @@ export const REFUSAL_WORDS = {
   // why a rubric step stopped before it could be graded (src/rubricstep.js gradeStep)
   'step-stop/rubric-not-built': (f) => `the rubric for job line ${f.step} could not be built: ${f.message}`,
   'step-stop/tie-not-there': (f) => `line ${f.n}'s answer is not there yet (${f.file}), so the numbers in line ${f.step}'s text cannot be tied to it`,
+  'step-stop/text-numbers': (f) => `line ${f.step}: "text" has ${f.n === 1 ? '1 number that is' : `${f.n} numbers that are`} not written in the input or the job — use only numbers the input or the job writes, as they write them`,
   'step-stop/tie-numbers': (f) => `line ${f.step}: "text" has number(s) ${f.missing} that no checked quote of line ${f.from} holds — use only numbers from those quotes, written as they write them`,
   'step-stop/claim-boxes': (f) => `line ${f.step}: answer the claim boxes - ${f.file} has no "claims" object; add one box for each name the brief for this line lists under "fields"`,
   'step-stop/sheet-moved': (f) => `input ${f.names} - the saved sheet no longer gives the table this run recorded at its start`,
@@ -1512,6 +1516,7 @@ export const REFUSAL_WORDS = {
   'shape-gap/unreadable': (f) => `${f.at}: ${f.field} in ${f.file} could not be read`,
   'shape-gap/not-a-list': (f) => `${f.at}: ${f.field} in ${f.file} is not a list (it is ${measuredWords(f.measured)}) — give a list of items`,
   'shape-gap/too-many': (f) => `${f.at}: ${f.field} lists too many items to check (${f.measured} against a limit of ${f.limit})`,
+  'shape-gap/too-many-entries': (f) => `${f.at}: ${f.field} holds too many list entries to check (${f.measured} against a limit of ${f.limit})`,
   'shape-gap/count-under': (f) => `${f.at}: ${f.field} lists ${f.measured} item(s), at least ${f.limit} are required`,
   'shape-gap/count-over': (f) => `${f.at}: ${f.field} lists ${f.measured} item(s), at most ${f.limit} are allowed`,
   'shape-gap/more-problems': (f) => `${f.at}: and ${f.more} more problem(s) in the items`,
@@ -2063,6 +2068,7 @@ export const REFUSAL_WORDS = {
   'shape-result/missing': (f) => `${f.at} is missing`,
   'shape-result/wrong-value': (f) => `${f.at} is ${f.shown}, but the job asks for ${f.wanted}`,
   'shape-result/not-what-asked': () => 'not what the job asks for',
+  'shape-result/quote-lines': (f) => `(quote is ${f.n} lines)`,
 
   // a provider call that dropped its connection (src/text.js callCasualty)
   'call-casualty/dropped': (f) => `the connection to the provider dropped (${f.message})`,

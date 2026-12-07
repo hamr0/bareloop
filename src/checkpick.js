@@ -327,9 +327,11 @@ export function countCheck(text) {
 }
 
 // ---- what count a job LINE says (hamr 2026-12-03: "List 3" = at least 1, no maximum; code reads it, never the AI) ----------------------------------------------------------
-const LINE_NUM = '\\d+(?:[:/.,]\\d+)*|one|two|three|four|five|six|seven|eight|nine|ten';
-/** a range ("3 to 5", "between 3 and 5") is no single count */
-const LINE_RANGE = new RegExp(`\\b(?:${LINE_NUM})\\s*(?:to|-|–|or)\\s*(?:${LINE_NUM})\\b|\\bbetween\\s+(?:${LINE_NUM})\\s+and\\s+(?:${LINE_NUM})\\b`, 'i');
+const NUM_WORDS = 'one|two|three|four|five|six|seven|eight|nine|ten';
+const LINE_NUM = `\\d+(?:[:/.,]\\d+)*|${NUM_WORDS}`;
+/** a range ("3 to 5", "between 3 and 5") is no single count. A range number is ONE digit group: "1.2-3" holds the range "2-3" from the group after the dot, and a group-run regex retried every group at every start (quadratic) */
+const RANGE_NUM = `\\d+|${NUM_WORDS}`;
+const LINE_RANGE = new RegExp(`\\b(?:${RANGE_NUM})\\s*(?:to|-|–|or)\\s*(?:${RANGE_NUM})\\b|\\bbetween\\s+(?:${RANGE_NUM})\\s+and\\s+(?:${RANGE_NUM})\\b`, 'i');
 /** what a number counts when it is not a result: money, a measure, a time span or a percent right after it */
 const NOT_RESULTS = /^(?:dollars?|usd|eur|euros?|pounds?|gbp|cents?|stars?|days?|nights?|hours?|minutes?|miles?|km|kg|words?|characters?|years?|months?|weeks?|am|pm|percent|%)(?![A-Za-z])/i;
 /** the plural-looking words a number word must NOT be followed by ("one this") */
@@ -348,22 +350,23 @@ const pluralFollows = (after) => { const m = /^\s+([A-Za-z]{3,})(?![A-Za-z])/.ex
 export function jobLineCount(text) {
   const line = String(text ?? '');
   if (LINE_RANGE.test(line)) return null;
-  /** @type {{n: number, before: string}[]} */
+  /** @type {{n: number, at: number}[]} */
   const found = [];
-  for (const m of line.matchAll(new RegExp(`(?<![\\w$€£.,:/-])(${LINE_NUM})(?![\\w.,:/]*\\w)`, 'gi'))) {
+  for (const m of line.matchAll(new RegExp(`(?<![\\w$€£.,:/-])(${LINE_NUM})(?![.,:/]*\\w)`, 'gi'))) {
     const at = m.index ?? 0;
-    const before = line.slice(0, at);
+    let back = at; // the last non-space char before the number: a money sign there makes it a price
+    while (back > 0 && /\s/.test(line[back - 1])) back--;
     const after = line.slice(at + m[1].length);
-    if (/[$€£]\s*$/.test(before) || /^-\s*[A-Za-z]/.test(after) || NOT_RESULTS.test(after.trimStart()) || /[:/.,]/.test(m[1])) continue;
+    if ((back > 0 && '$€£'.includes(line[back - 1])) || /^-\s*[A-Za-z]/.test(after) || NOT_RESULTS.test(after.trimStart()) || /[:/.,]/.test(m[1])) continue;
     const isDigits = /^\d+$/.test(m[1]);
     if (!isDigits && !pluralFollows(after)) continue;
     const n = isDigits ? Number(m[1]) : NUMBER_WORDS[m[1].toLowerCase()];
     if (n >= 1900 && n <= 2100) continue;
-    found.push({ n, before });
+    found.push({ n, at });
   }
   if (found.length !== 1 || found[0].n < 1) return null;
-  const { n, before } = found[0];
-  const q = LINE_QUALIFIER.exec(before)?.[1].toLowerCase().replace(/\s+/g, ' ');
+  const { n, at } = found[0];
+  const q = LINE_QUALIFIER.exec(line.slice(0, at))?.[1].toLowerCase().replace(/\s+/g, ' ');
   if (q === undefined) return { min: 1 };
   if (q === 'exactly' || q === 'precisely') return { min: n, max: n };
   const c = /** @type {any} */ (countCheck(`${q} ${n} items`));

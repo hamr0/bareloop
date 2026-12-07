@@ -43,6 +43,7 @@ test('the whole-field gaps: missing, not-a-list, count-under, count-over, too-ma
   assert.equal(words(gap({ kind: 'count-under', measured: 1, limit: 2, direction: 'at-least' })), 'line 2: "results" lists 1 item(s), at least 2 are required');
   assert.equal(words(gap({ kind: 'count-over', measured: 4, limit: 3, direction: 'at-most' })), 'line 2: "results" lists 4 item(s), at most 3 are allowed');
   assert.match(words(gap({ kind: 'too-many', measured: 100001, limit: 100000 })), /too many items to check \(100001 against a limit of 100000\)/);
+  assert.match(words(gap({ kind: 'too-many-entries', measured: 1000001, limit: 1000000 })), /holds too many list entries to check \(1000001 against a limit of 1000000\)/);
 });
 
 test('several item reds are one line each; a cut list says how many more', () => {
