@@ -609,7 +609,7 @@ export function plainStepGap(step, why, g, params = null) {
 export function textNumberReds(text, inputTexts, jobTexts) {
   if (typeof text !== 'string' || text.trim() === '') return [];
   const written = [...inputTexts, ...jobTexts].flatMap(numbersWritten);
-  const bare = text.split(/\r?\n/).map((l) => l.replace(/^(\s*(?:[#\-*]+\s*)*)\d+[.)]\s/, '$1 ')).join('\n');
+  const bare = text.split(/\r?\n/).map((l) => l.replace(/^([\s#\-*]*)\d+[.)]\s/, '$1 ')).join('\n');
   // an answer number is red when none of its readings (an unclear mark has two) is written; a signed one needs its own sign written
   const reds = numberTokens(bare).flatMap((k) => (k.alts.some((a) => written.some((m) => Math.abs(m - (k.neg ? -a : a)) < 1e-9)) ? [] : [k.neg ? -k.alts[0] : k.alts[0]]));
   return [...new Set(reds)];
