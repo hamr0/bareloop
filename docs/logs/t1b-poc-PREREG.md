@@ -105,3 +105,9 @@ A run with no red and no invented number is "clean".
 
 ## Stated limit (frozen)
 n=3 per job, 8 jobs, one model (deepseek-flash), thinking off. Descriptive only: no rate is claimed. A job whose 3 runs show no invented number tells nothing about C1 on that job. A failed bar is reported FAIL; a changed rule needs a new preregistered round, never a re-tune of this one.
+
+## Amendment (2026-12-07): product run of T1b red + planner line undone
+Frozen before any paid call of this amendment. The T1b rule is now in the product close (`textNumberReds`, src/rubricstep.js, commit 5d6d561a on fix/money-unit; planner line 4da2ada5 reverted in 3500ecc2). Full suite on 5d6d561a: exit 0, 7126 tests, 7124 pass, 0 fail, 2 skipped.
+- Jobs, unchanged, no new job: qvw-new J1 (`prices` = prices.txt, sha256 27c29bdf51f546f9601b6b7ae81721b9dd56563400c4de967beb79f2ac8d7924, job `List all 3 plans and their prices from the prices file, including the yearly one` / `~ each price is in US dollars a month`) and t1b-poc j1 (`hours`, `List each role and its hours from the hours file` / `~ each time is in hours a day`).
+- 3 runs each (max 4 attempts each), deepseek-flash, thinking off, the real panel road on a scratch HOME (harness copied to `.claude/scratch/t1b-prod/`, fresh empty out/ dirs), run cap $0.30, total cap $0.40 (stop if booked + $0.15 > $0.40). Descriptive only, n=3, no rate claimed.
+- Expected: any answer `text` number on no input line and not in the job text makes the run red with `line 1: "text" has N number(s) ... not written in the input or the job`; a text with only input numbers stays green. A run that shows no invented number tells nothing either way. A green run whose text carries a number on no input line and not in the job is a FAIL of the product check and is reported as one.
