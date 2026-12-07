@@ -153,6 +153,19 @@ export function buildShapePart({ text, fields, itemCount = null, countRules = []
 /** the shape part of a rubric-step stage's params, or null: picked by the line's signed CLASS, never by a key of the answer file @param {any} params @returns {any} */
 export const shapePartOf = (params) => (isRec(params) && Array.isArray(params.parts) ? params.parts.find((/** @type {any} */ p) => isRec(p) && p.class === 'shape' && Array.isArray(p.fields)) ?? null : null);
 
+/** does one signed field spec carry a unit or a currency: a number's `quantity` unit, a money field's `currency` or `unit` @param {any} spec @returns {boolean} */
+export function shapeFieldHasUnit(spec) {
+  if (!isRec(spec)) return false;
+  const has = (/** @type {unknown} */ v) => (Array.isArray(v) ? v.length > 0 : typeof v === 'string' && v.trim() !== '');
+  return spec.kind === 'number' ? isRec(spec.quantity) && has(spec.quantity.unit) : spec.kind === 'money' && (has(spec.currency) || has(spec.unit));
+}
+
+/** does any shape part of a signed close carry a field with a unit or a currency (the planner is told to copy values as written only then) @param {any} closeDecl @returns {boolean} */
+export const shapeHasUnitField = (closeDecl) => (Array.isArray(closeDecl?.stages) ? closeDecl.stages : []).some((/** @type {any} */ st) => {
+  const p = isRec(st) && isRec(st.params) ? shapePartOf(st.params) : null;
+  return p !== null && p.fields.some((/** @type {any} */ f) => isRec(f) && shapeFieldHasUnit(f.spec));
+});
+
 /** the signed shape part of job line `n` in a close, or null @param {any} closeDecl @param {number} n */
 export function shapePartOfLine(closeDecl, n) {
   for (const st of Array.isArray(closeDecl?.stages) ? closeDecl.stages : []) {
