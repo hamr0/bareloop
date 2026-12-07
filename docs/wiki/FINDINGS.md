@@ -17234,6 +17234,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - hamr chose to delete their 8 rows from ~/.config/bareloop/runs.jsonl by his own `!` line; backup runs.jsonl.bak-2026-12-06 (321 to 313 lines).
 - Option not built: offer Remove on an Accept run that today's checks refuse. It would change the 2026-10-15 ruling "Accept never removable"; hamr's call.
 - Status: logged, nothing built.
+- Decision 2026-12-07: stays as ruled; Accept is never removable (ruling 2026-10-15); nothing built.
 
 ## F436 (2026-12-06) — the AI adds up amounts itself, mixing $ and €, though it was told not to
 

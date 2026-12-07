@@ -2535,16 +2535,16 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   10. [x] Back-off ladder per key (b5346637; F433). Test-proven only.
   11. [x] One bounded-cache helper (`setBounded`, src/jsonlread.js) for the spine and trigger-ledger caches, so a re-read file no longer evicts another (fc6771f3; F433). Test-proven only.
   12. [x] European sheets: a `;` CSV reads as columns; a decimal-comma column is offered and totalled in its own style, a mixed column is not (F434). Seen live 2026-12-06: run mxbisa3l (new-number run-1, deepseek-flash) green, Count 3, Total 1.132,25 on a `;`-separated decimal-comma CSV. The Not-checked count-row words fix (48894d84, 9d133ad2) is test-proven only, not seen live.
-  13. [ ] When fwd v0.44.0 ships: compare its am2 `$count` Not-checked words (fwd src/refusalwords.js countRowWords, src/checkrows.js notCheckedName) with ours (48894d84, 9d133ad2); copy only a difference. fwd says am2 is our own words copied (no difference to take); not yet diffed here.
+  13. [x] When fwd v0.44.0 ships: compare its am2 `$count` Not-checked words (fwd src/refusalwords.js countRowWords, src/checkrows.js notCheckedName) with ours (48894d84, 9d133ad2); compared with fwd v0.44.0: same, nothing copied.
   14. [x] fwd am1 (one pass per scheduler tick, readSchedule/readSignedFlow once per job): $0 check whether our scheduler re-reads per job per tick; build nothing if not. — checked: same shape, low, nothing built (F438).
-  15. [ ] An old run waiting for Accept can never leave Needs you (F435): parked for hamr, nothing built.
+  15. [x] An old run waiting for Accept can never leave Needs you (F435): decided: stays as ruled; Accept is never removable (ruling 2026-10-15); nothing built (F435).
   16. [ ] The AI writes its own total despite the do-not-total line (F436, n=1): logged for hamr, nothing built.
   17. [x] jobLineCount linear time (F439, b9ad426e). Test-proven only.
   18. [x] Sheet totals: code does the math stays after comparing fwd's way (F441, hamr 2026-12-06).
   19. [x] Decimal-comma columns: never guess (only-unclear column is not a number column), no number check bareguard cannot read (F443, 62bfc3b8, 366cc1b8). Seen live run mxcc800h.
   20. [x] bareguard 0.43.0: decimals signed per comma column, Not-checked block removed (F443, 075a9dd4, 41e48d8a). Seen live (F443).
   21. [ ] A forced yearly price under a monthly rule can go green faked (F442): $0 POC of "an item's quote is one line and holds its value" first; bareguard ask for a bare number under quantity.unit sent.
-  22. [ ] Result tab: an item row with no text field is named by its quote line (hamr's pick B, 2026-12-06); show the row names before building.
+  22. [x] Result tab: an item row with no text field is named by its quote line (hamr's pick B, 2026-12-06): built (8fc5e08b), seen live (hamr's walk, 2026-12-06).
   23. [x] R3: a shape number or money value must be written on an input line (F444, F446). Seen live.
   24. [x] Text numbers (T1b): every number in an answer's text must be written in the input or the job (F447). Seen live.
   25. [x] Planner copy line (copy values as the input writes them): tried and reverted, it did not hold and backfired in one POC (F446).
