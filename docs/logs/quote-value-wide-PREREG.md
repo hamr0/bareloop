@@ -74,3 +74,11 @@ R3: for each result item and each number/money-kind shape field (per the signed 
 - Model: DeepSeek direct, deepseek-flash, per-run cap $0.50 and 30 min as in the main run; total cap $0.50 booked (stop if booked + $0.15 > $0.50).
 - Recorded the same as the main run (recorder unchanged), plus `plan_action`: the signed plan steps' action text from the run's spine.
 - Purpose: compare what J1 produces before and after 69140dba. No pass bar, no decision rule; the result is descriptive only.
+
+## Amendment 3 2026-12-07: J1 with planner line + R3 (descriptive, no bar)
+
+- Scope: job J1 only (the same job text and input, prices.txt sha256 27c29bdf51f546f9601b6b7ae81721b9dd56563400c4de967beb79f2ac8d7924, copied byte-identical), n=5 valid runs (max 7 attempts).
+- Code: the main checkout on branch fix/money-unit at commit 6ec0dccc, which holds the planner line (4da2ada5: the planner is told to copy every value as the input writes it, only when a shape field carries a unit or a currency) and R3 as a close check (6ec0dccc: a number or money value written on no input line is a red item).
+- Model: DeepSeek direct, deepseek-flash, per-run cap $0.50 and 30 min as in the earlier runs; total booked cap $0.50 (stop if booked + $0.15 > $0.50). Harness: `.claude/scratch/qvw-new/` (copied from qvw-old; repo path, scratch home and Destination changed only).
+- Recorded as in Amendment 2 (recorder unchanged, with `plan_action`), plus the close's red words from the spine.
+- Purpose: does the planner still change the yearly value with the planner line on, and does R3 red the run if it does. No pass bar, no decision rule; descriptive only.
