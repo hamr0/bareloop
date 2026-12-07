@@ -2542,7 +2542,7 @@ hamr 2026-11-26: "continue cleaning, no leftovers" — every open item here ride
   17. [x] jobLineCount linear time (F439, b9ad426e). Test-proven only.
   18. [x] Sheet totals: code does the math stays after comparing fwd's way (F441, hamr 2026-12-06).
   19. [x] Decimal-comma columns: never guess (only-unclear column is not a number column), no number check bareguard cannot read (F443, 62bfc3b8, 366cc1b8). Seen live run mxcc800h.
-  20. [ ] When bareguard 0.43.0 ships: sign decimals per comma column and remove the Not-checked block (F443).
+  20. [x] bareguard 0.43.0: decimals signed per comma column, Not-checked block removed (F443, 075a9dd4, 41e48d8a). Seen live (F443).
   21. [ ] A forced yearly price under a monthly rule can go green faked (F442): $0 POC of "an item's quote is one line and holds its value" first; bareguard ask for a bare number under quantity.unit sent.
   22. [ ] Result tab: an item row with no text field is named by its quote line (hamr's pick B, 2026-12-06); show the row names before building.
   23. [x] R3: a shape number or money value must be written on an input line (F444, F446). Seen live.

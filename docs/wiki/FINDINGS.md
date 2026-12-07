@@ -17314,6 +17314,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - bareguard: hamr picked a SIGNED per-column `decimals: [{column, decimal: "." | ","}]` (bareguard ruling #89, branch feat/cells-decimals, version 0.43.0 picked, not released). Our $0 test of pinned 1aa9eec on invoices.csv: with decimals, rows/countIf/sumIf/allNumbers green on correct claims, red on wrong; without, red unreadable as before; space thousands read; refusals as drafted; columnNumbers agrees on every cell.
 - One finding sent to guard: `found` (valueKind number) on a comma column WITHOUT decimals builds and reads the cells as absent, so a wrong "not found" claim goes green. Not reachable here (bareloop always signs decimals).
 - When 0.43.0 ships: bareloop signs `decimals` for comma columns and removes the Not-checked block.
+- Update 2026-12-07: bareguard 0.43.0 wired (075a9dd4 bump; 41e48d8a decimals on comma columns only; $0 replay of 6 saved CSV sessions, 0 changed). Seen live: walk new-checks, run mxdcnhet on /home/hamr/bareloop-walks/walk-eu-sheet/invoices.csv (`;` separator, Amount like 1.250,50), green. "only rows where Amount is over 500" is now a built check (it was Not checked in mxcc800h). Output rows Müller GmbH 1.250,50 and Rossi SpA 1.020,00, code Count 2; the unpaid total is written by code as "Total: 1.132,25"; delivered out/new-checks-2026-12-07.md.
 
 ## F444 (2026-12-07) — quote-value-wide: 30 paid runs on whether the value must be in the quote or on an input line
 
