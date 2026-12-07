@@ -235,7 +235,7 @@ export function mechanicalStages(stages) {
  *   gapCap?: number, maxBuffer?: number, seedTrees?: SeedTrees,
  *   humanRuling?: {decision: string, text?: string|null}|null,
  *   onRubricEvidence?: (e: {step: number, evidence: any[], evidenceTotal?: number}) => void,
- *   list?: any[]|null, source?: string, failureLines?: (out: string) => string[],
+ *   list?: any[]|null, source?: string, jobTexts?: string[], failureLines?: (out: string) => string[],
  *   onStage?: (row: {stage: string|null, kind: string|null, verdict: string, durationMs: number}) => void,
  *   onTick?: ((t: {elapsedMs: number}) => void)|null, tickAfterMs?: number, tickEveryMs?: number,
  *   signal?: AbortSignal|null, cmdMemo?: Map<string, Promise<any>>,
@@ -1522,7 +1522,10 @@ async function runRubricStep(stage, ctx) {
   /** @type {string[]} */
   const inputTexts = [];
   const shapeP = shapePartOf(p);
-  if (!repoSource && shapeP !== null && amountFieldNames(shapeP).length > 0) {
+  // T1b: the answer's `text` numbers are checked against the same texts plus the job's own words (ctx.jobTexts); a sheet input (a recorded table, or a csv) and a repo are out
+  const sheetRun = recorded.some((/** @type {any} */ r) => r && (typeof r.tableSha === 'string' || /\.csv$/i.test(String(r.rel))));
+  const textCheck = !repoSource && !sheetRun && Array.isArray(ctx.jobTexts);
+  if (!repoSource && ((shapeP !== null && amountFieldNames(shapeP).length > 0) || textCheck)) {
     for (const row of recorded) {
       if (!row || typeof row.rel !== 'string' || typeof row.sha256 !== 'string' || typeof row.tableSha === 'string') continue;
       if (typeof row.label === 'string' && Object.hasOwn(inputs, row.label)) { inputTexts.push(inputs[row.label]); continue; }
@@ -1532,7 +1535,7 @@ async function runRubricStep(stage, ctx) {
       inputTexts.push(decodeInputBytes(buf));
     }
   }
-  const graded = await gradeStep({ params: p, bytes: notRegular ? null : bytes, outputBytes: notRegular ? null : bytes, inputs, factQuotes, factMissing, ...(inputTexts.length > 0 ? { inputTexts } : {}), ...(repoReds.length > 0 ? { extraReds: repoReds } : {}), ...(sheets.roles.length > 0 ? { tables: sheets.tables } : {}) }, inputShas);
+  const graded = await gradeStep({ params: p, bytes: notRegular ? null : bytes, outputBytes: notRegular ? null : bytes, inputs, factQuotes, factMissing, ...(inputTexts.length > 0 ? { inputTexts } : {}), ...(textCheck ? { jobTexts: /** @type {string[]} */ (ctx.jobTexts) } : {}), ...(repoReds.length > 0 ? { extraReds: repoReds } : {}), ...(sheets.roles.length > 0 ? { tables: sheets.tables } : {}) }, inputShas);
   if (graded.verdict === 'stopped') return stop(refusalWords('rubric-run', 'stopped', { fault: graded.fault }), STOP_FAULTS.CRASHED);
   // REPORT-ONLY: what each cited check read, handed to the runner's seam (the spine's `rubric-evidence`); nothing below reads it
   if (graded.evidence && typeof ctx.onRubricEvidence === 'function') {

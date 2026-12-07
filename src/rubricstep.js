@@ -602,10 +602,40 @@ export function plainStepGap(step, why, g, params = null) {
 }
 
 /**
+ * T1b (docs/logs/text-rules-replay-PREREG.md round 2, the ONE owner of the numbers a step's `text` writes): every number in the answer's `text` must be a number written on some line of the run's input or in the job's own words (all numbered lines and their ~ rules).
+ * Reading is the frozen one: with both "." and "," the last is the decimal mark; only commas: thousands when the grouping is clean (1,234), else a decimal comma when 1-2 digits follow (7,5); only dots: decimal. A number at the very start of a line, after optional white space and markdown `#`/`-`/`*` marks, directly followed by "." or ")" and white space is list numbering, not a number the text writes.
+ * @param {unknown} text the answer's `text` (absent, empty or not a string: nothing to check) @param {string[]} inputTexts the decoded text of every file the run was given @param {string[]} jobTexts the job lines and their ~ rules @returns {number[]} the distinct values written in the text and in neither
+ */
+export function textNumberReds(text, inputTexts, jobTexts) {
+  if (typeof text !== 'string' || text.trim() === '') return [];
+  /** @param {string} t @returns {number[]} */
+  const readNums = (t) => {
+    /** @type {number[]} */
+    const out = [];
+    for (const tok of String(t).match(/\d[\d.,]*\d|\d/g) || []) {
+      let v = tok;
+      const lc = v.lastIndexOf(','); const ld = v.lastIndexOf('.');
+      if (lc >= 0 && ld >= 0) v = lc > ld ? v.replace(/\./g, '').replace(',', '.') : v.replace(/,/g, '');
+      else if (lc >= 0) v = /^\d{1,3}(,\d{3})+$/.test(v) ? v.replace(/,/g, '') : (/,\d{1,2}$/.test(v) ? v.replace(',', '.') : v.replace(/,/g, ''));
+      const n = Number(v);
+      if (Number.isFinite(n)) out.push(n);
+    }
+    return out;
+  };
+  const written = [...inputTexts, ...jobTexts].flatMap(readNums);
+  const bare = text.split(/\r?\n/).map((l) => l.replace(/^(\s*(?:[#\-*]+\s*)*)\d+[.)]\s/, '$1 ')).join('\n');
+  return [...new Set(readNums(bare).filter((n) => !written.some((m) => Math.abs(m - n) < 1e-9)))];
+}
+
+/** the job's own words the T1b check allows numbers from: each numbered line and its ~ rules @param {any} jobLines the signed spec's `jobLines` @returns {string[]} */
+export const jobTextsOf = (jobLines) => (Array.isArray(jobLines) ? jobLines : []).flatMap((/** @type {any} */ l) => (isRec(l) ? [typeof l.text === 'string' ? l.text : '', ...lineRules(l)] : [])).filter((t) => t !== '');
+
+/**
  * Grade ONE step: build the rubric, run it over the step file's fields, and say what happened in the close's own terms.
  * Pure of the filesystem (the runner in src/kinds.js reads the files). `stopped` = the instrument failed (never a red).
- * @param {{params: {step: number, parts: any[]}, bytes: string|null, outputBytes: string|null, inputs: Record<string, string>, inputTexts?: string[],
+ * @param {{params: {step: number, parts: any[]}, bytes: string|null, outputBytes: string|null, inputs: Record<string, string>, inputTexts?: string[], jobTexts?: string[],
  *   factQuotes?: Record<number, string[]>, factMissing?: number[], tables?: Record<string, {header: string[], rows: any[]}>, extraReds?: string[]}} o
+ *   `jobTexts` (T1b): the job's own words (`jobTextsOf`); given, every number in the answer's `text` must be written in `inputTexts` or here (`textNumberReds`); absent = the check does not run (a repo job, a sheet job)
  *   `inputTexts` (R3): the decoded text of every file the run was given (src/kinds.js), what a shape field's number or money value must be written in; none = the check does not run
  *   `extraReds`: code's own plain-words reds (src/repocite.js: an item's file that is no file of the repo, a named-files text over the cap), each counted as one red and listed with the tie's lines
  *   `tables` (S3) maps each sheet role a `sheet` part reads to bareguard's table of the run's FROZEN csv; `inputShas[role]` is the `tableSha` recorded at the run's start, and bareguard stops the check if the table no longer gives it
@@ -618,7 +648,7 @@ export function plainStepGap(step, why, g, params = null) {
  *   rawGaps?: any[], extraGaps?: string[], evidence?: any[], evidenceTotal?: number}>} `evidence`/`evidenceTotal` are bareguard's `full.evidence` (what each `cited` check read), carried out
  *   for the report-only `rubric-evidence` spine record; no verdict, gap or count above is derived from them
  */
-export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes = {}, factMissing = [], tables = {}, extraReds = [], inputTexts = [] }, inputShas) {
+export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes = {}, factMissing = [], tables = {}, extraReds = [], inputTexts = [], jobTexts }, inputShas) {
   let rubric;
   try { rubric = createRubric(buildStepSpec(params, inputShas)); } catch (e) {
     return { verdict: 'stopped', gapLines: [], fault: refusalWords('step-stop', 'rubric-not-built', { step: params.step, message: /** @type {Error} */ (e).message }), detail: {} };
@@ -674,6 +704,14 @@ export async function gradeStep({ params, bytes, outputBytes, inputs, factQuotes
     if (!t.ok) {
       extraCount = t.missing.length || 1;
       extra.push(refusalWords('step-stop', 'tie-numbers', { step: params.step, missing: t.missing.join(', '), from: tie.from.join(', ') }));
+    }
+  }
+  // T1b (textNumberReds, the ONE owner): a number the answer's `text` writes that the input and the job do not write is a red, whatever the math (99 / 12 = 8.25). The sentence carries the COUNT, never the values.
+  if (jobTexts !== undefined && parsed.obj !== null) {
+    const unwritten = textNumberReds(parsed.obj.text, inputTexts, jobTexts);
+    if (unwritten.length > 0) {
+      extraCount += unwritten.length;
+      extra.push(refusalWords('step-stop', 'text-numbers', { step: params.step, n: unwritten.length }));
     }
   }
   // the stage's ONE trend number for the fix-loop governor (F192 e, mirrored): failing CLAIMS under a `cited` check (bareguard's

@@ -51,7 +51,7 @@ import { workerThinkingMode, thinkingCallOptions } from './thinking.js';
 export { rateSourceFields };
 import { createClock, isWallTimeout } from './clock.js';
 import { isDeclaredClose, runDeclaredStages, validateCloseDecl, closeGrade, HUMAN_PAUSE, HITL_PAUSE, HITL_DECISION_RED } from './declaredclose.js';
-import { inputLabelsOf, outputJudgedRecords, STEP_DIR } from './rubricstep.js';
+import { inputLabelsOf, outputJudgedRecords, STEP_DIR, jobTextsOf } from './rubricstep.js';
 import {
   seedAtHead, seedListing, changedSet, GAP_TRIM_MARKER, GATE_AUDIT_FILE, ARBITER_BOOK_STORES,
   HUMAN_KIND, HUMAN_DECISIONS, normalizeHumanRuling, resolveHumanRuling,
@@ -1860,6 +1860,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
       list: Array.isArray(job.closeDecl?.list) ? job.closeDecl.list : null,
       // the close's SIGNED source (src/sourcedefaults.js): where a rubric step reads its input from
       source: job.closeDecl?.source ?? null,
+      // the job's own words: numbers a rubric step's `text` may write besides the input's (T1b, src/rubricstep.js)
+      jobTexts: jobTextsOf(job.jobLines),
       // the close's language: which failing-test lines a red count stage quotes of its command's own output (src/authoring.js)
       lang: job.closeDecl?.lang ?? null,
       // REPORT-ONLY: what a rubric-step stage's cited checks read (bareguard `full.evidence`), recorded as `rubric-evidence` for the Result

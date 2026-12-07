@@ -1247,6 +1247,7 @@ export const REFUSAL_WORDS = {
   // why a rubric step stopped before it could be graded (src/rubricstep.js gradeStep)
   'step-stop/rubric-not-built': (f) => `the rubric for job line ${f.step} could not be built: ${f.message}`,
   'step-stop/tie-not-there': (f) => `line ${f.n}'s answer is not there yet (${f.file}), so the numbers in line ${f.step}'s text cannot be tied to it`,
+  'step-stop/text-numbers': (f) => `line ${f.step}: "text" has ${f.n === 1 ? '1 number that is' : `${f.n} numbers that are`} not written in the input or the job — use only numbers the input or the job writes, as they write them`,
   'step-stop/tie-numbers': (f) => `line ${f.step}: "text" has number(s) ${f.missing} that no checked quote of line ${f.from} holds — use only numbers from those quotes, written as they write them`,
   'step-stop/claim-boxes': (f) => `line ${f.step}: answer the claim boxes - ${f.file} has no "claims" object; add one box for each name the brief for this line lists under "fields"`,
   'step-stop/sheet-moved': (f) => `input ${f.names} - the saved sheet no longer gives the table this run recorded at its start`,

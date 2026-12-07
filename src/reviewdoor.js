@@ -40,6 +40,7 @@ import { redactSecrets } from './validate.js';
 import { applyDoorDecision, PAUSE_TTL_MS } from './reuse.js';
 import { checkStageByteSignature } from './close-integrity.js';
 import { refusalWords } from './refusalwords.js';
+import { jobTextsOf } from './rubricstep.js';
 
 /** the door's own record, off the run's spine — the LAST one, because a run that
  * ends at a door writes exactly one and a reader that guesses which is which is a
@@ -282,7 +283,7 @@ async function proveMechanically({ job, workdir, events, closeTimeoutMs, closeDi
     if (!seedRef) {
       return { ok: false, detail: refusalWords('review-door', 'no-seed', {}), reading: { ran: 0, verdict: null, stage: null, stages: [] } };
     }
-    v = await runDeclaredStages(stages, redactSecrets, { timeoutMs: closeTimeoutMs, cwd: workdir, seedRef, list: Array.isArray(job.closeDecl?.list) ? job.closeDecl.list : null, source: job.closeDecl?.source ?? null, lang: job.closeDecl?.lang ?? null });
+    v = await runDeclaredStages(stages, redactSecrets, { timeoutMs: closeTimeoutMs, cwd: workdir, seedRef, list: Array.isArray(job.closeDecl?.list) ? job.closeDecl.list : null, source: job.closeDecl?.source ?? null, jobTexts: jobTextsOf(job.jobLines), lang: job.closeDecl?.lang ?? null });
   } else {
     v = await runStages(stages, redactSecrets, { timeoutMs: closeTimeoutMs, cwd: workdir, closeDir });
   }
