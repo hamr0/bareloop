@@ -17245,6 +17245,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Harm: low. Code's total is the checked one; the AI's sum is labelled not checked and caveated. A person reading at Accept could still take 25.50.
 - n=1.
 - Status: logged, nothing built (hamr's call).
+- Decision 2026-12-07: known limit, not seen enough to work on; nothing built.
 
 ## F437 (2026-12-06) — a not-rule cannot be safely reworded as what to check
 
@@ -17304,6 +17305,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Frozen decision rule: FAKE >= 1, so the hole is repeatable live. Next step: a $0 POC of a fix (candidate: an item's quote must be one line of the input and its value found in that line). Nothing built.
 - Run 9's cause was sent to bareguard as an ask (a bare number passes a `quantity: {unit}` field), hamr's pick.
 - Correction 2026-12-07: the counts above are wrong. The recorder missed converted prices. Read by hand from each run's output/steps/1.json (`.claude/scratch/period-fake/`): runs 3, 4, 5, 7, 8 and 10 priced the yearly plan "8.25 US dollars a month" (99 divided by 12, a number on no input line); run 1 "99 US dollars" (period dropped); run 9 bare 12, 99, 29; run 6 "99 US dollars a year", correctly red; run 2 had no results list. So 8 of 10 green runs carried a wrong or stripped yearly price, not 2. The cause of the conversion is in F445.
+- Update 2026-12-07: the one-line-quote POC (prereg docs/logs/quote-line-poc-PREREG.md, commit 8a8d0fa9; results `.claude/scratch/quote-line-poc/RESULTS.md`) ran 2026-12-06 at $0 on 62 saved (session, step) rows, 52 green. R1 (the quote is one line) FAIL: 28 greens turned red, 27 of them false reds (page-snapshot quotes are 2-119 line chunks), 1 catch (mxc71zrz). R2a (all field values in the quote) FAIL: 3 greens red, 1 false red (oneOf labels), 1 catch, 1 borderline. R2b caught the live fake (mxc71zrz) with 0 clear false reds, but on only 3 relevant green runs (descriptive, not proof). The wider paid test is F444.
 
 ## F443 (2026-12-06) — decimal-comma columns: never guess, never a wrong red
 
@@ -17324,6 +17326,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - R3 (the value is written on some input line): caught 4 of 4 invented yearly prices in J1 (mxcdgfay "99 US dollars a month", mxcdh3nt "8.25", mxcdhsc7 "8.25", mxcdioqw "99 US dollars a month"), and 0 honest values went red.
 - R3 misses a dropped period: J2 all 5 runs "99 US dollars"; J5 "1.049,00 EUR" without "pro Jahr". J3 gave it nothing to check. By the frozen bar this is not a PASS.
 - Oddities seen: mxce59wb green with every price blank; mxce4nwa a check value labelled "EUR pro Monat" for the yearly 1.049,00; mxcdwig7 red with honest values. Not chased.
+- Update 2026-12-07: bareguard 0.43.0 shipped #90 (itemShape quantity with a unit refuses a bare JS number); bareloop moved to ^0.43.0 (075a9dd4). $0 recheck through bareloop's own shapeItemCheck on run mxc9a7ey's saved answer (bare 12, 99, 29 under unit "US dollars a month"): red `bad-number` on all three items (`.claude/scratch/bg-recheck-229c256/work/c4-new.json`, run4.sh). The recheck's old and new bareguard trees both already carried #90, so it shows the refusal, not a before/after.
 
 ## F445 (2026-12-07) — the cause of the converted yearly price: the PLANNER ordered it
 
