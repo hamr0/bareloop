@@ -4505,7 +4505,7 @@
         r.cells.map(function(c, j){ return '<div data-testid="shape-field" data-result="' + (c.mark === "r" ? "failed" : "passed") + '"><span class="k">' + escapeXml(m.columns[j].name) + '</span><span class="g">' + tgMark(c.mark) + '</span><span class="v">' + escapeXml(c.text || "") + (c.why ? ' <span class="why">\u00B7 ' + escapeXml(c.why) + '</span>' : '') + '</span></div>'; }).join("") + '</div></details>';
     }).join("") + '</div>';
   }
-  function shapeResultCard(line, detail, many){
+  function shapeResultCard(line, detail, many, data){
     var m = line.shape;
     var runName = typeof detail.runNo === "number" ? "run-" + detail.runNo : String(detail.runid || "");
     var h = '<div class="job-card" data-testid="result-shape"><h4>Result' + (many ? " \u00B7 line " + escapeXml(String(line.n)) : "") + '</h4>';
@@ -4515,13 +4515,21 @@
       h += '<p class="tg-stats" data-testid="shape-stats"><b>' + escapeXml(String(detail.job || "")) + '</b> \u00B7 ' + escapeXml(runName) + ' \u00B7 <b>' + m.total + '</b> items \u00B7 <b>' + m.passed + '</b> passed \u00B7 <b>' + m.failed + '</b> failed</p>';
       h += shapeFoldHtml(m);
     }
-    return h + resultNotChecked("Not checked", line.notChecked, "result-line-notchecked", line.notCheckedBy) + '</div>';
+    return h + resultGapFor(line, data) + resultNotChecked("Not checked", line.notChecked, "result-line-notchecked", line.notCheckedBy) + '</div>';
+  }
+  // M24 am5 (fwd v0.45.0): a failed run's note sits inside the box of the line whose step failed (server: gap.forLine), after its checks; with no line named it sits under the boxes. The words are the server's (gap.head).
+  function resultGapNote(g){
+    return '<div class="rs-warn" data-testid="result-gap">' + escapeXml(g.head) + ' ' + escapeXml(g.line) + (g.moreText ? ' ' + escapeXml(g.moreText) : "") + '</div>';
+  }
+  function resultGapFor(line, data){
+    var g = data && data.gap;
+    return g && g.forLine === line.n ? resultGapNote(g) : "";
   }
   function resultLineCard(line, own, note, detail, data){
-    if(line.kind === "shape") return shapeResultCard(line, detail || {}, !!(data && (data.lines || []).length > 1));
+    if(line.kind === "shape") return shapeResultCard(line, detail || {}, !!(data && (data.lines || []).length > 1), data);
     return '<div class="job-card" data-testid="result-line"><h4>Line ' + escapeXml(String(line.n)) + '</h4>' + resultLineBox(line) +
       (own ? resultPageLink(line.page, note, "result-page-line") : "") +
-      (line.kind === "facts" ? resultFactsLine(line) : resultTextLine(line)) + resultCheckRowsHtml(line) +
+      (line.kind === "facts" ? resultFactsLine(line) : resultTextLine(line)) + resultCheckRowsHtml(line) + resultGapFor(line, data) +
       resultNotChecked("Not checked", line.notChecked, "result-line-notchecked", line.notCheckedBy) + '</div>';
   }
   // ---- the generic Result tab (R7b item 4): every ended non-rubric run. The server sends the facts and the words (`kind: "generic"`); the page only draws.
@@ -4855,9 +4863,7 @@
     } else {
       (data.lines || []).forEach(function(line){ h += resultLineCard(line, ownPages, data.pageNote, detail, data); });
     }
-    if(data.gap){
-      h += '<div class="rs-warn" data-testid="result-gap">The check said: ' + escapeXml(data.gap.line) + (data.gap.moreText ? ' ' + escapeXml(data.gap.moreText) : "") + '</div>';
-    }
+    if(data.gap && typeof data.gap.forLine !== "number") h += resultGapNote(data.gap);
     if((data.notChecked || []).length){
       h += '<div class="job-card"><h4>Not checked</h4>' + resultNotChecked("Not checked", data.notChecked, "result-notchecked", data.notCheckedBy) + '</div>';
     }

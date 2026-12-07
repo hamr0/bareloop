@@ -18,7 +18,7 @@ const src = (name) => {
 const ESC = 'function escapeXml(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}';
 const NONE = /var RESULT_NONE = "([^"]+)";/.exec(PAGE)[1];
 const STUBS = 'function glyphClass(g){ return String(g); } function buildOrderedBoxes(){ return []; } function buildStepMapHTML(){ return ""; } function gridGlyph(g){ return g; }';
-const names = ['tagWordOf', 'byTagOf', 'resultFileWords', 'resultField', 'resultLineBox', 'resultProofHtml', 'resultFactsLine', 'resultTextLine', 'resultNotChecked', 'resultPageLink', 'resultCheckRowsHtml', 'resultLineCard',
+const names = ['tagWordOf', 'byTagOf', 'resultFileWords', 'resultField', 'resultLineBox', 'resultProofHtml', 'resultFactsLine', 'resultTextLine', 'resultNotChecked', 'resultPageLink', 'resultCheckRowsHtml', 'resultGapNote', 'resultGapFor', 'resultLineCard',
   'resultDoorHtml', 'tgChecksLine', 'stageQuestionText', 'stageNumberText', 'stageTriedText', 'resultDiffHtml', 'resultJobCard', 'resultRanCard', 'resultFindingsCard', 'shapeResultCard', 'tgOpenHtml', 'rubricResultHtml'].filter((n) => PAGE.includes(`function ${n}(`));
 const fns = new Function(`${ESC}\n${STUBS}\nvar RESULT_NONE = ${JSON.stringify(NONE)};\n${names.map(src).join('\n')}\nreturn {${names.join(', ')}};`)();
 const payload = JSON.parse(readFileSync(join(HERE, 'fixtures', 'ticket-grid-rubric', 'mx5thfz9.result.json'), 'utf8'));

@@ -1325,6 +1325,7 @@ export const RESULT_DOOR_ASK = 'the checks passed; is this what you wanted?';
 /** the two sentences for a delivered file that is no longer what the run wrote (code-owned, one spelling) */
 export const RESULT_FILE_GONE = refusalWords('panel-reply', 'file-gone', {});
 export const RESULT_FILE_CHANGED = refusalWords('panel-reply', 'file-changed', {});
+const RESULT_WHY_HEAD = refusalWords('panel-reply', 'why-failed', {});
 /** the note for a plain .md saved under a new name because the name paired with its JSON was already taken (code-owned; the page types no words) @param {string} taken */
 export const RESULT_MD_RENAMED = (taken) => `saved under a new name because ${taken} was already taken`;
 /** the same two states for a red run's file, which is the last one the check read (not a delivered file) */
@@ -2001,7 +2002,8 @@ export function getRunResult(runid, /** @type {{ home?: string, sessionsRoot?: s
   if (!end || !isReusableGreen(end.outcome)) {
     const bad = c?.redCheck ?? null;
     const g = bad ? gapOneLine(bad.detail) : null;
-    gap = g ? { line: g.line, more: g.more, moreText: g.more > 0 ? `(+${g.more} more)` : null } : null;
+    // M24 am5: `forLine` = the job line whose step failed (one owner: runread.js redLine), only when that line has a box here; else null and the note stays under the boxes
+    gap = g ? { head: RESULT_WHY_HEAD, line: g.line, more: g.more, moreText: g.more > 0 ? `(+${g.more} more)` : null, forLine: lines.some((/** @type {any} */ l) => l.n === c?.redLine) ? c?.redLine : null } : null;
   }
   // the distinct web pages the results read, in line order: ONE = the page draws a single link at the top, 2+ = each line carries its own `page`
   const pages = [...new Set(lines.map((/** @type {any} */ l) => l.page).filter((/** @type {any} */ u) => typeof u === 'string'))];

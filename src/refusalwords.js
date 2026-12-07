@@ -1131,6 +1131,8 @@ export const REFUSAL_WORDS = {
   'panel-reply/no-such-file': () => 'this run saved no such file',
   'panel-reply/file-gone': () => 'the saved file is gone',
   'panel-reply/file-changed': () => 'the saved file changed after the run',
+  // M24 am5 item 2 (fwd v0.45.0): the head of a failed run's note on the Result tab (the page types none of it; the note's line is the check's own first gap)
+  'panel-reply/why-failed': () => 'Why it failed:',
   'panel-reply/judged-gone': () => 'the file is gone',
   'panel-reply/judged-changed': () => 'the file changed after the check',
   // why a run or an imported job cannot be reused

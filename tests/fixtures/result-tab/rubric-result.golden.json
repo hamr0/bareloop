@@ -175,6 +175,8 @@
   },
   "delivered": [],
   "gap": {
+   "head": "Why it failed:",
+   "forLine": 1,
    "line": "result 1: the quote is not found word for word in \"flights\"",
    "more": 2,
    "moreText": "(+2 more)"

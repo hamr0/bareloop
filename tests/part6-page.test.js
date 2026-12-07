@@ -19,7 +19,7 @@ const src = (name) => {
 };
 const ESC = 'function escapeXml(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}';
 const NONE = /var RESULT_NONE = "([^"]+)";/.exec(PAGE)[1];
-const names = ['tagWordOf', 'byTagOf', 'resultFileWords', 'resultField', 'resultLineBox', 'resultProofHtml', 'resultFactsLine', 'resultTextLine', 'resultNotChecked', 'resultCheckRowsHtml', 'resultLineCard', 'resultDoorHtml'];
+const names = ['tagWordOf', 'byTagOf', 'resultFileWords', 'resultField', 'resultLineBox', 'resultProofHtml', 'resultFactsLine', 'resultTextLine', 'resultNotChecked', 'resultCheckRowsHtml', 'resultGapNote', 'resultGapFor', 'resultLineCard', 'resultDoorHtml'];
 const fns = new Function(`${ESC}\nvar RESULT_NONE = ${JSON.stringify(NONE)};\n${names.map(src).join('\n')}\nreturn {${names.join(', ')}};`)();
 
 /** the real /result body of mve5y8fa, its delivered file placed in a scratch dir */
@@ -143,7 +143,7 @@ test('page behaviour: Rerun posts trimmed non-empty words to the rerun route onl
 });
 
 test('the Result functions never search a quote or draw a highlight', () => {
-  const all = ['resultFactsLine', 'resultTextLine', 'resultLineCard', 'resultLineBox', 'resultNotChecked', 'renderResult', 'rubricResultHtml', 'resultDoorHtml', 'wireResultDoor', 'syncResultTab'].map(src).join('\n');
+  const all = ['resultFactsLine', 'resultTextLine', 'resultGapNote', 'resultGapFor', 'resultLineCard', 'resultLineBox', 'resultNotChecked', 'renderResult', 'rubricResultHtml', 'resultDoorHtml', 'wireResultDoor', 'syncResultTab'].map(src).join('\n');
   assert.equal(/\.indexOf\(|\.includes\(|\.search\(|\.match\(|new RegExp|<mark|highlight/.test(all), false);
 });
 
@@ -154,7 +154,7 @@ test('red rows (fix 1): a judged file shows its note above bare rows (no ✓) an
   assert.equal(h.includes('✓'), false);
   assert.match(h, /result-row/);
   const f = src('rubricResultHtml');
-  assert.ok(f.indexOf('result-gap') > f.indexOf('resultLineCard(line,'), 'the gap words sit under the line cards');
+  assert.ok(f.indexOf('resultGapNote(data.gap)') > f.indexOf('resultLineCard(line,'), 'a gap no line owns sits under the line cards');
 });
 
 test('confirmed (fix 2): the rules list adds the server\'s note after a fact\'s own sentence', () => {
@@ -183,5 +183,5 @@ test('cards (signed look, variation B): Result, Line N, Your call, Saved — in 
   assert.equal([...PAGE.matchAll(/result-file-gone/g)].length, 1);
   assert.match(src('resultDoorHtml'), /id="result-door-card"/);
   assert.match(PAGE, /#result-door-card\{border-color:var\(--amber\);\}/);
-  assert.equal(/<table|audit-table-scroll/.test(['resultFactsLine', 'resultLineCard', 'renderResult', 'rubricResultHtml'].map(src).join('')), false);
+  assert.equal(/<table|audit-table-scroll/.test(['resultFactsLine', 'resultGapNote', 'resultGapFor', 'resultLineCard', 'renderResult', 'rubricResultHtml'].map(src).join('')), false);
 });

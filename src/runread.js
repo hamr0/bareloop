@@ -66,6 +66,30 @@ export function judgedFile(records, n, root) {
   return got.state === 'ok' ? got : { state: got.state, buf: null };
 }
 
+/**
+ * The LAST exit-eval holding a failing `check-passes` (a red run's first gap line, GAP-1: its `detail` words), and that failing result.
+ * @param {any[]} spine @returns {{ev: any|null, check: any|null}}
+ */
+function redOf(spine) {
+  const ev = spine.findLast((r) => r && r.type === 'exit-eval' && Array.isArray(r.results) && r.results.some((/** @type {any} */ x) => x && x.type === 'check-passes' && x.pass === false)) ?? null;
+  return { ev, check: ev ? ev.results.find((/** @type {any} */ x) => x && x.type === 'check-passes' && x.pass === false) : null };
+}
+
+/**
+ * M24 am5: the job line a red run failed on. The failing `check-passes` is named by the `check-run` record in its window (after the previous exit-eval, before this one,
+ * taken in order among the check-passes results, as replay.js pairs them); that name is a rubric stage, and the stage serves one job line. `null` = no record names one.
+ * @param {any[]} spine @param {any} spec @returns {number|null}
+ */
+function redLineOf(spine, spec) {
+  const { ev } = redOf(spine);
+  if (!ev || typeof ev.seq !== 'number') return null;
+  const k = ev.results.filter((/** @type {any} */ x) => x && x.type === 'check-passes').findIndex((/** @type {any} */ x) => x.pass === false);
+  const lo = spine.findLast((r) => r && r.type === 'exit-eval' && typeof r.seq === 'number' && r.seq < ev.seq)?.seq ?? -1;
+  const names = spine.filter((r) => r && r.type === 'check-run' && typeof r.name === 'string' && typeof r.seq === 'number' && r.seq > lo && r.seq < ev.seq).sort((a, b) => a.seq - b.seq);
+  const stage = rubricStagesOf(spec).find((/** @type {any} */ s) => s.name === names[k]?.name);
+  return stage ? stage.params.step : null;
+}
+
 // ── checksOf ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** @param {any} spec @returns {any[]} the signed close's rubric-step stages, in declared order */
@@ -175,7 +199,9 @@ export function checksOf(spine, runDir, opts = {}) {
     placeRules: placeRuleLines(spine),
     outcome: leg.outcome,
     /** the LAST failing `check-passes` a step's exit check recorded, anywhere in the run (a red run's first gap line, GAP-1: its `detail` words), or null */
-    redCheck: (() => { const ev = spine.findLast((r) => r && r.type === 'exit-eval' && Array.isArray(r.results) && r.results.some((/** @type {any} */ x) => x && x.type === 'check-passes' && x.pass === false)); return ev ? ev.results.find((/** @type {any} */ x) => x && x.type === 'check-passes' && x.pass === false) : null; })(),
+    redCheck: redOf(spine).check,
+    /** the job line whose step failed (the line's rubric stage named by the `check-run` just before the red exit-eval), or null when no saved record names one: the ONE place a red run's line is decided (M24 am5) */
+    redLine: redLineOf(spine, spec),
     /** a run the close never reached: the steps' own checks, as the replay parts of THIS leg's records (never the whole spine: an earlier leg's tries do not leak in). `null` when there is a close or none could be built */
     stepParts: () => { if (close) return null; try { return replayRun(legRecords).parts ?? null; } catch { return null; } },
     /** the file a check judged for job line `n`, read honestly (GAP-3) @param {number} n @param {string|null} root */
