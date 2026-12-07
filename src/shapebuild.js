@@ -135,7 +135,7 @@ function unitAfterNumbers(all, ruleText) {
   const lines = linesOf(all);
   /** @type {string[][]} */ const trails = [];
   for (const l of lines) {
-    for (const m of l.matchAll(/\d[\d.,]*\s+([^\d]*)/gu)) {
+    for (const m of l.matchAll(/(?<!\d[.,]*)\d[\d.,]*\s+([^\d]*)/gu)) { // a start is the FIRST digit of its number run (every later start in the run ends at the same place), so the run is scanned once
       /** @type {string[]} */ const words = [];
       for (const tok of m[1].split(/\s+/).filter((t) => t !== '').slice(0, 4)) {
         const w = tok.replace(/[.,;:!?]+$/, '');
