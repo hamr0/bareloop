@@ -370,7 +370,7 @@ export function decodeInputBytes(bytes) {
 /**
  * 2026-12-07 (hamr's ruling): the ONE reader of "which numbers does this text write", for R3 (`shapeValueReds`) and T1b (`textNumberReds`). Returns one entry per number written: `alts` are the magnitudes it can be read as, `neg` is true when a minus sits directly before it.
  * A minus (`-`, U+2212 or the en dash U+2013) counts only when not directly after a digit or letter ("2026-12-07" and "5–10" have none). A leading dot reads as 0.n (".5", "-.5"), only when no digit or letter sits directly before it ("v.5" is 5); a leading comma is not changed.
- * Both "." and "," present: the last is the decimal mark. One mark kind repeated: thousands only when every group after the first is exactly 3 digits ("1,234,567"); otherwise a list of separate numbers, each digit group on its own ("1,2,3" and "v1.2.3" are 1, 2, 3; "1,234,5" is 1, 234, 5). One mark then 1-2 or 4+ digits: a decimal.
+ * Both "." and "," present: the last is the decimal mark. One mark kind repeated: thousands only when every group after the first is exactly 3 digits ("1,234,567"); otherwise a list of separate numbers, each digit group on its own ("1,2,3" and "v1.2.3" are 1, 2, 3; "1,234,5" is 1, 234, 5). Indian grouping is also thousands: all commas, a first group of 1-2 digits, every middle group exactly 2 digits, the last exactly 3 ("1,00,000" is 100000, "12,34,567" is 1234567; "12,34,56" is a list, and dots are never Indian grouping). One mark then 1-2 or 4+ digits: a decimal.
  * One mark then exactly 3 digits is unclear (1.234, 1,234): both readings, thousands first, never a guess. "1e3" stays 1 and 3.
  * @param {string} text @returns {{alts: number[], neg: boolean}[]}
  */
@@ -388,7 +388,8 @@ export function numberTokens(text) {
       alts = [Number(t.split(thou).join('').replace(dec, '.'))];
     } else if (marks.length > 1) {
       const groups = t.split(/[.,]/);
-      if (groups.slice(1).every((g) => g.length === 3)) alts = [Number(groups.join(''))];
+      const indian = !marks.includes('.') && groups[0].length <= 2 && groups[groups.length - 1].length === 3 && groups.slice(1, -1).every((g) => g.length === 2);
+      if (groups.slice(1).every((g) => g.length === 3) || indian) alts = [Number(groups.join(''))];
       else { groups.forEach((g, i) => { if (g !== '') out.push({ alts: [Number(g)], neg: i === 0 && m[1] !== undefined }); }); continue; }
     } else if (/^\d+[.,]\d{3}$/.test(t)) alts = [Number(t.replace(/[.,]/, '')), Number(t.replace(',', '.'))];
     else alts = [Number(t.replace(',', '.'))];

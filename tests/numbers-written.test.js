@@ -71,3 +71,15 @@ test('numbersWritten: stays linear on adversarial text', () => {
     assert.ok(ms < 500, `${unit} took ${ms} ms`);
   }
 });
+
+test('numbersWritten: Indian grouping (all commas, 2-digit middle groups, last group 3) is one number', () => {
+  assert.deepEqual(nw('1,00,000'), [100000]);
+  assert.deepEqual(nw('12,34,567'), [1234567]);
+  assert.deepEqual(nw('1,23,45,678'), [12345678]);
+  assert.deepEqual(nw('1,234,567'), [1234567]);
+  assert.deepEqual(nw('12,34,56'), [12, 34, 56]);
+  assert.deepEqual(nw('1,2,3'), [1, 2, 3]);
+  assert.deepEqual(nw('1,234,5'), [1, 5, 234]);
+  assert.deepEqual(nw('123,45,678'), [45, 123, 678]);
+  assert.deepEqual(nw('1.00.000'), [0, 1]);
+});
