@@ -8,6 +8,7 @@ feature lands, **patch** = docs, fixes, scaffolding.
 ## [Unreleased]
 
 ### Fixed
+- A words bound "longer than N words" reads as at least N+1 words, like "more than" (WORD_DIRECTION, src/checkpick.js); "no longer than" and "not longer than" stay at most N.
 - The number reader (`numberTokens`, src/text.js) reads a repeated mark kind as thousands only when every group after the first is exactly 3 digits ("1,2,3" and "v1.2.3" are separate numbers), reads a leading dot (".5", "-.5") as 0.5, and counts an en dash as a minus by the same rule as "-".
 - A shape row's upper bound reads "not under N" / "no fewer than N" as not "under N" (`upper`, src/shaperows.js, now asks the one reader, `underNumbers`); copied from fwdloop M20 am8 1k, 21ab984a.
 

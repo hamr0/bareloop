@@ -6,7 +6,7 @@ import { countCheck, keepOrDrop, rowsFromAnswer, SUGGEST_SYSTEM, wordBoundNumber
 
 const WORDS = [
   ['under', 'maxWords', 79], ['fewer than', 'maxWords', 79], ['below', 'maxWords', 79], ['less than', 'maxWords', 79],
-  ['more than', 'minWords', 81], ['over', 'minWords', 81], ['above', 'minWords', 81],
+  ['more than', 'minWords', 81], ['over', 'minWords', 81], ['above', 'minWords', 81], ['longer than', 'minWords', 81], ['no longer than', 'maxWords', 80], ['not longer than', 'maxWords', 80],
   ['shorter than', 'maxWords', 79], ['no shorter than', 'minWords', 80], ['not shorter than', 'minWords', 80], ['not above', 'maxWords', 80],
   ['at most', 'maxWords', 80], ['no more than', 'maxWords', 80], ['up to', 'maxWords', 80], ['at least', 'minWords', 80], ['no fewer than', 'minWords', 80],
 ];
