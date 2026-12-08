@@ -83,3 +83,12 @@ test('numbersWritten: Indian grouping (all commas, 2-digit middle groups, last g
   assert.deepEqual(nw('123,45,678'), [45, 123, 678]);
   assert.deepEqual(nw('1.00.000'), [0, 1]);
 });
+
+test('numbersWritten: a leading dot does not fire after an ellipsis', () => {
+  assert.deepEqual(nw('wait...5 seconds'), [5]);
+  assert.deepEqual(nw('see…5'), [5]);
+  assert.deepEqual(nw('loading... .5'), [0.5]);
+  assert.deepEqual(nw('.5'), [0.5]);
+  assert.deepEqual(nw('-.5'), [-0.5, 0.5]);
+  assert.deepEqual(nw('costs 5.\n.5'), [0.5, 5]);
+});
