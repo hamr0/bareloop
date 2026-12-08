@@ -12,7 +12,7 @@ const code = (/** @type {string} */ rel) => readFileSync(join(ROOT, rel), 'utf8'
 
 test('the check-run / check-passes pairing is written once (replay.js); runread.js does not pair', () => {
   assert.equal((code('src/replay.js').match(/type === 'check-run'/g) || []).length, 1, 'replay.js pairs once');
-  assert.equal(/'check-run'/.test(code('src/runread.js')), false, 'runread.js names no check-run record: it asks replay');
+  assert.equal(/['"`]check-run['"`]/.test(code('src/runread.js')), false, 'runread.js names no check-run record: it asks replay');
 });
 
 test('redLine on the real red run mvdg1xo3 is job line 1', () => {

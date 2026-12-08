@@ -5,6 +5,15 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
+## [0.68.1] - 2026-12-08
+
+### Fixed
+- A words bound "longer than N words" reads as at least N+1 words, like "more than" (WORD_DIRECTION, src/checkpick.js); "no longer than" and "not longer than" stay at most N.
+- The number reader (`numberTokens`, src/text.js) reads a repeated mark kind as thousands only when every group after the first is exactly 3 digits ("1,2,3" and "v1.2.3" are separate numbers), reads a leading dot (".5", "-.5") as 0.5, and counts an en dash as a minus by the same rule as "-".
+- The number reader reads Indian digit grouping as one number ("1,00,000" is 100000, "12,34,567" is 1234567): all commas, a first group of 1-2 digits, middle groups of exactly 2, a last group of exactly 3; "12,34,56" stays a list.
+- The number reader's leading dot does not fire after another dot or an ellipsis ("wait...5" and "see…5" are 5, not 0.5).
+- A shape row's upper bound reads "not under N" / "no fewer than N" as not "under N" (`upper`, src/shaperows.js, now asks the one reader, `underNumbers`); copied from fwdloop M20 am8 1k, 21ab984a.
+
 ## [0.68.0] - 2026-12-07
 
 ### Added

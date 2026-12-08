@@ -375,7 +375,6 @@ const SENTENCE_EXEMPT = new Map([
   ["src/shaperows.js", "at most ${}", "check description"],
   ["src/shaperows.js", "the answer lists ${}", "check description"],
   ["src/shaperows.js", "every item's quote is found word for word in the repo file the item names", "check description"],
-  ["src/shaperows.js", "(?:under|fewer than|less than|below)\\s+${}\\b", "pattern"],
   ["src/shaperows.js", "at most ${}${}", "check description"],
   ["src/shaperows.js", "not empty", "check description"],
   ["src/shaperows.js", "at least ${} characters", "check description"],

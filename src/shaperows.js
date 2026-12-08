@@ -12,6 +12,7 @@ import { nameWhy, shapeNameRules, SHAPE_KINDS, RELATION_KINDS } from './shapemen
 import { SOURCE_DEFAULTS } from './sourcedefaults.js';
 import { numbersWritten } from './text.js';
 import { refusalWords } from './refusalwords.js';
+import { underNumbers } from './checkpick.js';
 
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -67,7 +68,7 @@ export const SHAPE_HEAD = SHAPE_HEAD_PARTS.join(' \u00B7 ');
 /** an upper bound `n` as the person's own form: "under N unit" when their words say under/fewer than/less than/below N+1 (so the signed N is "under N+1"), else "at most N unit" @param {number} n @param {string} unit @param {string} said */
 export function upper(n, unit, said) {
   const u = unit ? ` ${unit}` : '';
-  return new RegExp(`(?:under|fewer than|less than|below)\\s+${n + 1}\\b`, 'i').test(said) ? `under ${n + 1}${u}` : `at most ${n}${u}`;
+  return underNumbers(said).includes(n + 1) ? `under ${n + 1}${u}` : `at most ${n}${u}`;
 }
 
 /** one bound range as words: `at least 3`, `at most 10`, `over 3`, `under 10` @param {Record<string, any>} s @param {string} said @returns {string[]} */
