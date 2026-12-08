@@ -5,7 +5,7 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
-## [Unreleased]
+## [0.68.1] - 2026-12-08
 
 ### Fixed
 - A words bound "longer than N words" reads as at least N+1 words, like "more than" (WORD_DIRECTION, src/checkpick.js); "no longer than" and "not longer than" stay at most N.
