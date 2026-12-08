@@ -25,8 +25,10 @@ const names = ['tagWordOf', 'byTagOf', 'resultFileWords', 'resultField', 'result
 const fns = new Function(`${ESC}\nvar RESULT_NONE = ${JSON.stringify(NONE)};\n${names.map(src).join('\n')}\nreturn {${names.join(', ')}};`)();
 
 /** the real /result body of the red run mvdg1xo3; `mut` may change its spine text first */
-function redResult(mut = (t) => t) {
+function redResult(mut = (t) => t, mutSpec = (t) => t) {
   const w = makePart5World();
+  const specFile = join(w.out('mvdg1xo3'), 'resolved-spec.json');
+  writeFileSync(specFile, mutSpec(readFileSync(specFile, 'utf8')));
   const spine = w.spine('mvdg1xo3');
   writeFileSync(spine, mut(readFileSync(spine, 'utf8')));
   const old = new Date(Date.now() - 3 * 3600 * 1000);
@@ -77,4 +79,36 @@ test('page: a run with no gap draws no note', () => {
   const r = redResult();
   const h = fns.rubricResultHtml({ ...r, gap: null }, { parts: [] }, '');
   assert.equal(h.includes('result-gap'), false);
+});
+
+/** the spine with the red exit-eval's window (seq 170) rewritten: its own `check-run` records replaced by `names` in order, and its check-passes results by `passes` */
+const windowOf = (/** @type {string[]} */ names, /** @type {boolean[]} */ passes) => (/** @type {string} */ t) => {
+  const out = [];
+  for (const l of t.split('\n')) {
+    const r = l.trim() ? JSON.parse(l) : null;
+    if (r && r.type === 'check-run' && r.seq === 169) names.forEach((name, i) => out.push(JSON.stringify({ ...r, name, seq: 169 + (i + 1) / 10 })));
+    else if (r && r.type === 'exit-eval' && r.seq === 170) out.push(JSON.stringify({ ...r, results: [...passes.map((pass) => ({ type: 'check-passes', pass, detail: 'x' })), { type: 'tree-changed', pass: true, detail: 'y' }] }));
+    else out.push(l);
+  }
+  return out.join('\n');
+};
+/** the signed spec with a second rubric stage, for job line 2 */
+const twoLines = (/** @type {string} */ t) => {
+  const spec = JSON.parse(t);
+  const first = spec.closeDecl.stages.find((/** @type {any} */ s) => s.kind === 'rubric-step');
+  spec.closeDecl.stages.push({ ...first, name: 'line-2-other', params: { ...first.params, step: 2 } });
+  return JSON.stringify(spec);
+};
+
+test('server: several check-passes in one try: the FIRST failing one decides the line', () => {
+  const a = redResult(windowOf(['line-2-other', 'line-1-flight-facts', 'line-2-other'], [true, false, false]), twoLines);
+  assert.equal(a.gap.forLine, 1, 'line 2 passed, line 1 failed first');
+  const b = redResult(windowOf(['line-1-flight-facts', 'line-2-other', 'line-1-flight-facts'], [true, false, false]), twoLines);
+  assert.equal(b.gap.forLine, 2, 'line 1 passed, line 2 failed first');
+});
+
+test('server: a failing check that is not a rubric stage names no line (null: the note stays under the boxes)', () => {
+  const r = redResult(windowOf(['changed-from-seed'], [false]));
+  assert.equal(r.gap.forLine, null);
+  assert.equal(r.gap.head, 'Why it failed:');
 });
