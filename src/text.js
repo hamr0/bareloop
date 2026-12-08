@@ -388,7 +388,7 @@ export function numberTokens(text) {
       alts = [Number(t.split(thou).join('').replace(dec, '.'))];
     } else if (marks.length > 1) {
       const groups = t.split(/[.,]/);
-      const indian = !marks.includes('.') && groups[0].length <= 2 && groups[groups.length - 1].length === 3 && groups.slice(1, -1).every((g) => g.length === 2);
+      const indian = !t.includes('.') && groups[0].length <= 2 && groups[groups.length - 1].length === 3 && groups.slice(1, -1).every((g) => g.length === 2);
       if (groups.slice(1).every((g) => g.length === 3) || indian) alts = [Number(groups.join(''))];
       else { groups.forEach((g, i) => { if (g !== '') out.push({ alts: [Number(g)], neg: i === 0 && m[1] !== undefined }); }); continue; }
     } else if (/^\d+[.,]\d{3}$/.test(t)) alts = [Number(t.replace(/[.,]/, '')), Number(t.replace(',', '.'))];
