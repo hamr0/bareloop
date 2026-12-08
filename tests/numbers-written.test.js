@@ -39,3 +39,35 @@ test('numbersWritten: one mark then exactly 3 digits is unclear and yields both 
   assert.deepEqual(nw('1.234'), [1.234, 1234]);
   assert.deepEqual(nw('1,234'), [1.234, 1234]);
 });
+
+test('numbersWritten: one mark kind repeated is thousands only when every group after the first has exactly 3 digits, else separate numbers', () => {
+  assert.deepEqual(nw('1,2,3'), [1, 2, 3]);
+  assert.deepEqual(nw('v1.2.3'), [1, 2, 3]);
+  assert.deepEqual(nw('1,234,5'), [1, 5, 234]);
+  assert.deepEqual(nw('1.234.56'), [1, 56, 234]);
+  assert.deepEqual(nw('1,234,567,890'), [1234567890]);
+  assert.deepEqual(nw('12.345.678'), [12345678]);
+});
+
+test('numbersWritten: a leading dot reads as 0.n, only with no digit or letter directly before it', () => {
+  assert.deepEqual(nw('.5'), [0.5]);
+  assert.deepEqual(nw('a margin of .5 here'), [0.5]);
+  assert.deepEqual(nw('-.5'), [-0.5, 0.5]);
+  assert.deepEqual(nw('v.5'), [5]);
+  assert.deepEqual(nw('1.5'), [1.5]);
+  assert.deepEqual(nw(',5'), [5]);
+});
+
+test('numbersWritten: an en dash is a minus by the same rule', () => {
+  assert.deepEqual(nw('change –5'), [-5, 5]);
+  assert.deepEqual(nw('5–10'), [5, 10]);
+  assert.deepEqual(nw('abc–5'), [5]);
+});
+
+test('numbersWritten: stays linear on adversarial text', () => {
+  for (const unit of ['1,', '.5', '–', '1.', '1.2.3.', '–.5']) {
+    const t = unit.repeat(Math.ceil(200000 / unit.length));
+    const t0 = performance.now(); numbersWritten(t); const ms = performance.now() - t0;
+    assert.ok(ms < 500, `${unit} took ${ms} ms`);
+  }
+});
