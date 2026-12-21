@@ -11,13 +11,16 @@ import { request } from 'node:http';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makePart5World } from './part5-world.mjs';
-import { createPanelServer } from '../src/panel/server.js';
+import { createPanelServer, getAcceptContext, getRunDetail } from '../src/panel/server.js';
 import { planFromSpec } from '../src/panel/jobplan.js';
 import { factPartOf, factSentence } from '../src/facts.js';
 
 const FX = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'part5');
 const STEP = join(FX, 'mve5y8fa.step-1-2026-10-18.json');
 const STEP_SHA = 'b4edf688a9109205ec33d6a97c2e917da5b617821fe0ff96e7414e64a5f0b0b6';
+// mve5y8fa's last spine event; its Accept door lives 60 days from there, so every door decision here reads THIS clock, never today's
+const FIXTURE_END_MS = Date.parse('2026-10-18T18:33:32.290Z');
+const HOUR_MS = 3600 * 1000;
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 
 /** the part5 world with mve5y8fa's delivered file placed in the scratch dir and its destination-written record pointed there */
@@ -34,7 +37,7 @@ async function world() {
   writeFileSync(spine, text.replace(JSON.parse(rec).path, delivered));
   const old = new Date(Date.now() - 3 * 3600 * 1000);
   for (const id of ['mve5y8fa', 'mvdg1xo3']) utimesSync(w.spine(id), old, old);
-  const { port, close } = await createPanelServer({ port: 0, home: w.home, schedulerIntervalMs: 0 });
+  const { port, close } = await createPanelServer({ port: 0, home: w.home, schedulerIntervalMs: 0, scheduleNow: () => FIXTURE_END_MS + 3 * HOUR_MS });
   test.after(() => close());
   const base = `http://127.0.0.1:${port}`;
   const get = async (p) => { const r = await fetch(`${base}${p}`); const t = await r.text(); let body = t; try { body = JSON.parse(t); } catch { /* text */ } return { status: r.status, body, headers: r.headers, raw: t }; };
@@ -51,6 +54,17 @@ test('detail: the Result tab shows for a rubric run with a rubric-step stage (re
   const r = (await w.get('/api/runs/mvdg1xo3')).body;
   assert.equal(r.hasResult, true, 'a red rubric run has the tab too');
   assert.deepEqual(r.delivered, [], 'a red run delivered nothing');
+});
+
+test('the Accept door reads the clock it is handed: 3 hours after the run waits, 61 days after it has expired (run page and Accept check alike)', () => {
+  const w = makePart5World();
+  const old = new Date(Date.now() - 3 * HOUR_MS); // not live: the spine has been quiet for hours
+  utimesSync(w.spine('mve5y8fa'), old, old);
+  const at = (ms) => ({ home: w.home, now: () => FIXTURE_END_MS + ms });
+  assert.equal(getAcceptContext('mve5y8fa', at(3 * HOUR_MS)).waiting, true);
+  assert.equal(getAcceptContext('mve5y8fa', at(61 * 24 * HOUR_MS)).waiting, false, 'past the 60-day door');
+  assert.equal(getRunDetail('mve5y8fa', at(3 * HOUR_MS)).accept, true);
+  assert.equal(getRunDetail('mve5y8fa', at(61 * 24 * HOUR_MS)).accept, false, 'past the 60-day door');
 });
 
 test('detail: a non-rubric run that ENDED has the generic Result tab (R7b item 4); a rubric run whose close has no rubric-step stage too; neither carries the rubric payload', async () => {
