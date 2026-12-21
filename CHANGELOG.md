@@ -5,6 +5,11 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
+## [Unreleased]
+
+### Fixed
+- Every Accept-door check (the run page's Accept, the Accept route's waiting check, the schedule card's waiting run) reads the panel's one injectable clock (`scheduleNow`), not only the real clock; with none handed it is still the real clock.
+
 ## [0.68.1] - 2026-12-08
 
 ### Fixed
