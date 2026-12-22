@@ -121,29 +121,33 @@ export async function readStageSheets({ workdir, recorded, params }) {
 /**
  * The report lines of a green run, by delivered file: for each rubric-step stage whose sheet part holds a sumIf or countIf, code's own line(s) computed from the frozen table and the rows the worker named
  * (`sheetTotalLines`), keyed by the step file's path under `output/` (`steps/<n>.json`). The worker's own number is never read. A stage with no such check, or no step file, has no entry. Reads only; writes nothing.
- * @param {{workdir: string, closeDecl: any}} o @returns {Promise<{ok: true, byRel: Record<string, string[]>}|{ok: false, error: string}>}
+ * `rows` is the data row count of every sheet a sheet check reads (the report's "checked on all N rows").
+ * @param {{workdir: string, closeDecl: any}} o @returns {Promise<{ok: true, byRel: Record<string, string[]>, rows: Record<string, number>}|{ok: false, error: string}>}
  */
 export async function sheetReportLines({ workdir, closeDecl }) {
   /** @type {Record<string, string[]>} */
   const byRel = {};
+  /** @type {Record<string, number>} */
+  const rows = {};
   const stages = (Array.isArray(closeDecl?.stages) ? closeDecl.stages : []).filter((/** @type {any} */ st) => isRec(st) && st.kind === 'rubric-step' && isRec(st.params)
-    && sheetChecksOf(st.params).some((c) => ROW_MATH_OPS.includes(c.op)));
-  if (stages.length === 0) return { ok: true, byRel };
+    && sheetChecksOf(st.params).length > 0);
+  if (stages.length === 0) return { ok: true, byRel, rows };
   /** @type {any} */
   let manifest;
   try { manifest = JSON.parse(await readFile(join(dirname(workdir), 'source.json'), 'utf8')); } catch (e) { return { ok: false, error: refusalWords('source-record', 'unreadable', { message: /** @type {Error} */ (e).message }) }; }
   const recorded = Array.isArray(manifest?.inputs) ? manifest.inputs : [];
   for (const st of stages) {
     const step = st.params.step;
+    const sheets = await readStageSheets({ workdir, recorded, params: st.params });
+    if (!sheets.ok) return { ok: false, error: sheets.why };
+    for (const [role, table] of Object.entries(sheets.tables)) rows[role] = table.rows.length;
     /** @type {any} */
     let obj;
     try { obj = JSON.parse(await readFile(join(workdir, stepFileRel(step)), 'utf8')); } catch { continue; }
-    const sheets = await readStageSheets({ workdir, recorded, params: st.params });
-    if (!sheets.ok) return { ok: false, error: sheets.why };
     const lines = sheetTotalLines(sheetChecksOf(st.params), isRec(obj) ? obj.claims : null, sheets.tables);
     if (lines.length > 0) byRel[stepFileRel(step).replace(/^output\//, '')] = lines;
   }
-  return { ok: true, byRel };
+  return { ok: true, byRel, rows };
 }
 
 /**

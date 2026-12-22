@@ -78,7 +78,7 @@ import { coldReset, moveStaleGateAudit } from './u-patient.js';
 import { appendRun, appendLegStart, appendRunEvent, isLiveRunner, readRunList, runNumbers } from './runlist.js';
 // P5-R — a resumed run is the SAME run: one id, one spine file, a `leg-resume` marker inside. `legsOf` is the
 // one owner of where a leg starts and ends; every reader below asks it.
-import { legsOf, firstJobStart, latestStartedLeg, parseSpineText, LEG_RESUME, watchdogNotePath, stopFilePath, currentLegView } from './legs.js';
+import { legsOf, firstJobStart, latestStartedLeg, parseSpineText, LEG_RESUME, watchdogNotePath, stopFilePath, currentLegView, finalCloseOf } from './legs.js';
 import { keysForDoor } from './keysfile.js';
 import { claimRun, monthlyRefusalText, legSpend, chainSpend } from './monthly.js';
 import { ConfigError } from './config.js';
@@ -2406,13 +2406,20 @@ async function execute(ctx) {
     // S3 (iii): the delivered report carries code's own total and count at the END of the step file's text: a green only (this is the place `copyOut` runs), the DELIVERED copy only, the graded tree file untouched
     /** @type {((rel: string, buf: Buffer) => Buffer)|undefined} */
     let amend;
+    /** @type {Record<string, number>} */
+    let sheetRows = {};
     try {
       const rep = await sheetReportLines({ workdir: wd, closeDecl: spec.closeDecl });
       if (!rep.ok) out(refusalWords('sheet-totals', 'not-added', { error: rep.error }));
-      else if (Object.keys(rep.byRel).length > 0) amend = deliveredAmender(rep.byRel);
+      else {
+        sheetRows = rep.rows;
+        if (Object.keys(rep.byRel).length > 0) amend = deliveredAmender(rep.byRel);
+      }
     } catch (e) { out(refusalWords('sheet-totals', 'not-added', { error: /** @type {Error} */ (e)?.message ?? String(e) })); }
     const runNo = runNoOfThisRun();
-    const co = await copyOut({ tree: wd, into, destination: frontDoor.destination, ...(amend ? { amend } : {}), report: { name: spec.job, render: deliveredReporter({ closeDecl: spec.closeDecl, jobLines: spec.jobLines, job: spec.job, runNo }) } });
+    // the row keys this run's own final close passed (fwdloop M25 am1d: a file check with no passed record is not listed)
+    const passed = new Set(/** @type {any} */ (finalCloseOf(events))?.stages?.flatMap((/** @type {any} */ s) => s.rows ?? []).filter((/** @type {any} */ x) => x.result === 'passed').map((/** @type {any} */ x) => String(x.key)) ?? []);
+    const co = await copyOut({ tree: wd, into, destination: frontDoor.destination, ...(amend ? { amend } : {}), report: { name: spec.job, render: deliveredReporter({ closeDecl: spec.closeDecl, jobLines: spec.jobLines, job: spec.job, runNo, passed, sheetRows }) } });
     if (co.stop === null) {
       // `f.path`, never `frontDoor.destination` — each file lands under its
       // OWN dated name (M2b fix 4: `profile-2026-09-12.md`, `-2` the same

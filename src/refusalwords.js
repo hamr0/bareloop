@@ -2032,6 +2032,8 @@ export const REFUSAL_WORDS = {
   'sheet-build/unclear-numbers': (f) => `The ${f.column} column has numbers like "${f.cell}" that could mean 1250 or 1.25, so code can't check it as numbers. Write them without the mark (1250) or with decimals (1,250.00 or 1.250,00), then draft again.`,
   // fwdloop M25 am1b: a file check your rule holds already fails on the draft's sheet (`rows` are the sheet's own numbers, header = row 1); with no row (a row count names none) it keeps bareguard's words
   'sheet-rule/rows-break': (f) => `${f.rows.length === 1 ? 'Row' : 'Rows'} ${listWords(f.rows, 'and')} ${f.rows.length === 1 ? 'breaks' : 'break'} your rule "${f.rule}" (line ${f.line}). Fix ${f.rows.length === 1 ? 'row' : 'rows'} ${listWords(f.rows, 'and')} in the sheet and draft again.`,
+  // fwdloop M25 am1d: the written report's line for a passed file check that holds your rule
+  'sheet-rule/checked-all': (f) => `${f.rule}: checked on all ${f.rows} rows \u2713`,
   'sheet-rule/fails': (f) => `line ${f.line}: your rule "${f.rule}" is a file check, and it already fails on the sheet "${f.table}" (${f.what}). Fix the sheet and draft again.`,
   'shape-build/bound-whole': (f) => `${f.key} must be a whole number, 0 or more`,
   'shape-build/bound-number': (f) => `${f.key} must be a number`,
