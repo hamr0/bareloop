@@ -1275,7 +1275,7 @@ function scheduleDetailFor(job, rows, nos, opts) {
     let waitingRunNo = null;
     if (newest && existsSync(newest.spine) && door.readSchedule(job) && !runIsAlive(newest)) {
       const records = readSpine(newest.spine, 'view').records;
-      if (doorWaiting(records, opts.now ? { now: opts.now } : {})) waitingRunNo = nos.get(newest.runid) ?? null;
+      if (doorWaiting(records, { now: opts.now })) waitingRunNo = nos.get(newest.runid) ?? null;
     }
     return door.view(job, { waitingRunNo });
   } catch { return null; }
@@ -1303,7 +1303,7 @@ export function getAcceptContext(runid, opts = {}) {
   if (!existsSync(row.spine)) return { row, live: runIsAlive(row), waiting: false, specPath: null, specHash: null };
   const records = readSpine(row.spine, 'view').records;
   const signed = signedSpecForRun(row, records);
-  return { row, live: runIsAlive(row), waiting: doorWaiting(records, opts.now ? { now: opts.now } : {}), specPath: signed ? signed.specPath : null, specHash: signed ? signed.specHash : null };
+  return { row, live: runIsAlive(row), waiting: doorWaiting(records, { now: opts.now }), specPath: signed ? signed.specPath : null, specHash: signed ? signed.specHash : null };
 }
 
 // ── PRD v1.107 Part 6: the Result tab (rubric jobs only) ─────────────────────────────────────────────────────────────────────────────
@@ -2455,7 +2455,7 @@ function getRunDetailBody(runid, opts) {
     // PLACE RULES: what the run start read for each place-rule check (plain lines from code), or null when the run has none; the Audit page's placement of it is not built yet
     placeRules: checksRead ? checksRead.placeRules : null,
     // T Part 8: is this run waiting for the person's Accept? The SAME answer fills the runs list's Needs-you tag (`doorWaiting`, one owner)
-    accept: !runIsAlive(row) && doorWaiting(rawSpineRecords, opts.now ? { now: opts.now } : {}),
+    accept: !runIsAlive(row) && doorWaiting(rawSpineRecords, { now: opts.now }),
     // PRD v1.107 Part 6: the Result tab shows for a rubric run whose signed close has a rubric-step stage, never otherwise; `delivered` is the
     // files the run's own `destination-written` records name (the Result tab's downloads index into this list, never a path from a request)
     hasResult: resultKindOf(row, rawSpineRecords, specForParts) !== null,
@@ -4578,7 +4578,7 @@ export function handleRequest(req, res, opts) {
       send(200, result);
       return;
     }
-    const result = getRunDetail(runid, { home: opts.home, schedules: opts.schedules, ...(opts.now ? { now: opts.now } : {}) });
+    const result = getRunDetail(runid, { home: opts.home, schedules: opts.schedules, now: opts.now });
     if (!result) { sendText(res, 404, refusalWords('panel-reply', 'no-such-run', {})); return; }
     send(200, result);
     return;
@@ -4616,7 +4616,7 @@ export function panelUrl(boundPort) {
  *   sessionsRoot?: string, spawnFn?: (...a: any[]) => any, bareloopBin?: string,
  *   fetchImpl?: typeof fetch, settleMs?: number, userHome?: string,
  *   openFolderSpawn?: (cmd: string, args: string[], o: object) => any, platform?: string, mcpHome?: string, packageJsonPath?: string,
- *   scheduleNow?: () => number, sessionDeps?: Record<string, any>, schedulerIntervalMs?: number, acceptWaitMs?: number }} [opts] `scheduleNow`, `sessionDeps` and `schedulerIntervalMs` are TEST SEAMS (the schedule clock; createSession's stubs; the scheduler's timer, 0 = none)
+ *   scheduleNow?: () => number, sessionDeps?: Record<string, any>, schedulerIntervalMs?: number, acceptWaitMs?: number }} [opts] `scheduleNow`, `sessionDeps` and `schedulerIntervalMs` are TEST SEAMS (`scheduleNow` is the panel's one clock: the scheduler, the schedule card, the run page and the Accept door's expiry; `sessionDeps` is createSession's stubs; `schedulerIntervalMs` is the scheduler's timer, 0 = none)
  * @returns {Promise<{ server: import('node:http').Server, port: number, token: string, schedules: ReturnType<typeof createScheduleDoor>, scheduler: ReturnType<typeof createScheduler>, close: () => Promise<void> }>}
  */
 export function createPanelServer(opts = {}) {
@@ -4652,7 +4652,7 @@ export function createPanelServer(opts = {}) {
       try {
         handleRequest(req, res, {
           home, sessionsRoot: opts.sessionsRoot, port: boundPort, token, authorRoutes, settingsRoutes, runRoutes, importRoutes, version, startedAt, packageJsonPath: opts.packageJsonPath, schedules: schedulesRef,
-          ...(opts.scheduleNow ? { now: opts.scheduleNow } : {}), // the door's one clock: the run page's Accept check reads it too
+          now: opts.scheduleNow, // the door's one clock: the run page's Accept check reads it too
         });
       } catch (e) {
         sendText(res, 500, refusalWords('panel-reply', 'internal', { message: /** @type {Error} */ (e).message }));
@@ -4727,7 +4727,7 @@ export function createPanelServer(opts = {}) {
         settleMs: opts.settleMs,
         getResumeContext: (runid) => getResumeContext(runid, { home }),
         getStopContext: (runid) => getStopContext(runid, { home }),
-        getAcceptContext: (runid) => getAcceptContext(runid, { home, ...(opts.scheduleNow ? { now: opts.scheduleNow } : {}) }),
+        getAcceptContext: (runid) => getAcceptContext(runid, { home, now: opts.scheduleNow }),
         stageQuestionsOfSpec,
         getNeedsContext: (runid) => getNeedsContext(runid, { home }),
         ...(opts.acceptWaitMs !== undefined ? { acceptWaitMs: opts.acceptWaitMs } : {}),
