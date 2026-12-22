@@ -14,6 +14,7 @@ import { makePart5World } from './part5-world.mjs';
 import { createPanelServer, getAcceptContext, getRunDetail } from '../src/panel/server.js';
 import { planFromSpec } from '../src/panel/jobplan.js';
 import { factPartOf, factSentence } from '../src/facts.js';
+import { refusalWords } from '../src/refusalwords.js';
 
 const FX = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'part5');
 const STEP = join(FX, 'mve5y8fa.step-1-2026-10-18.json');
@@ -24,7 +25,7 @@ const HOUR_MS = 3600 * 1000;
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 
 /** the part5 world with mve5y8fa's delivered file placed in the scratch dir and its destination-written record pointed there */
-async function world() {
+async function world(clockMs = FIXTURE_END_MS + 3 * HOUR_MS) {
   const w = makePart5World();
   const delivered = join(dirname(w.out('mve5y8fa')), 'delivered', 'steps', '1-2026-10-18.json');
   mkdirSync(dirname(delivered), { recursive: true });
@@ -37,11 +38,11 @@ async function world() {
   writeFileSync(spine, text.replace(JSON.parse(rec).path, delivered));
   const old = new Date(Date.now() - 3 * 3600 * 1000);
   for (const id of ['mve5y8fa', 'mvdg1xo3']) utimesSync(w.spine(id), old, old);
-  const { port, close } = await createPanelServer({ port: 0, home: w.home, schedulerIntervalMs: 0, scheduleNow: () => FIXTURE_END_MS + 3 * HOUR_MS });
+  const { port, close, token } = await createPanelServer({ port: 0, home: w.home, schedulerIntervalMs: 0, scheduleNow: () => clockMs });
   test.after(() => close());
   const base = `http://127.0.0.1:${port}`;
   const get = async (p) => { const r = await fetch(`${base}${p}`); const t = await r.text(); let body = t; try { body = JSON.parse(t); } catch { /* text */ } return { status: r.status, body, headers: r.headers, raw: t }; };
-  return { ...w, delivered, port, base, get };
+  return { ...w, delivered, port, token, base, get };
 }
 
 test('detail: the Result tab shows for a rubric run with a rubric-step stage (red and green alike), and carries the delivered list from the run\'s own record', async () => {
@@ -65,6 +66,27 @@ test('the Accept door reads the clock it is handed: 3 hours after the run waits,
   assert.equal(getAcceptContext('mve5y8fa', at(61 * 24 * HOUR_MS)).waiting, false, 'past the 60-day door');
   assert.equal(getRunDetail('mve5y8fa', at(3 * HOUR_MS)).accept, true);
   assert.equal(getRunDetail('mve5y8fa', at(61 * 24 * HOUR_MS)).accept, false, 'past the 60-day door');
+});
+
+test('the panel\'s one clock reaches every Accept reader: run page, runs list, job grid and the needs-remove route agree, 3 hours after and 61 days after', async () => {
+  for (const [ms, waiting] of [[3 * HOUR_MS, true], [61 * 24 * HOUR_MS, false]]) {
+    const w = await world(FIXTURE_END_MS + ms);
+    // the job grid is for Tickets jobs: RE-SHAPE the real job-start so it read a ticket
+    const spine = w.spine('mve5y8fa');
+    writeFileSync(spine, readFileSync(spine, 'utf8').replace('"type":"job-start"', '"type":"job-start","ticket":{"number":7,"title":"a ticket"}'));
+    const old = new Date(Date.now() - 3 * HOUR_MS); // rewritten just now: age it again, or the run reads as still live
+    utimesSync(spine, old, old);
+    const when = `${ms / HOUR_MS}h after`;
+    assert.equal((await w.get('/api/runs/mve5y8fa')).body.accept, waiting, `run page, ${when}`);
+    const listed = (await w.get('/api/runs')).body.runs.find((r) => r.runid === 'mve5y8fa');
+    assert.equal(listed.needs, waiting ? 'Accept' : null, `runs list, ${when}`);
+    const grid = (await w.get('/api/runs/mve5y8fa/grid')).body;
+    const row = grid.groups.flatMap((g) => g.rows).find((r) => r.runId === 'mve5y8fa');
+    assert.equal(row.needs, waiting ? 'Accept' : null, `job grid, ${when}`);
+    const removed = await fetch(`${w.base}/api/runs/mve5y8fa/needs-remove`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-bareloop-token': w.token }, body: '{}' });
+    assert.equal(removed.status, 409);
+    assert.equal((await removed.json()).error, refusalWords('run-route', waiting ? 'waiting-accept' : 'not-in-needs', {}), `needs-remove route, ${when}`);
+  }
 });
 
 test('detail: a non-rubric run that ENDED has the generic Result tab (R7b item 4); a rubric run whose close has no rubric-step stage too; neither carries the rubric payload', async () => {

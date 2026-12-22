@@ -4513,7 +4513,7 @@ export function handleRequest(req, res, opts) {
     return;
   }
 
-  if (pathname === '/api/runs') { send(200, runsListPayload({ home: opts.home, schedules: opts.schedules })); return; }
+  if (pathname === '/api/runs') { send(200, runsListPayload({ home: opts.home, schedules: opts.schedules, now: opts.now })); return; }
 
   const runMatch = /^\/api\/runs\/([^/]+)(\/(audit|job|rounds|result|download|grid))?$/.exec(pathname);
   if (runMatch) {
@@ -4544,7 +4544,7 @@ export function handleRequest(req, res, opts) {
       return;
     }
     if (sub === 'grid') {
-      const result = getJobGrid(runid, { home: opts.home, schedules: opts.schedules });
+      const result = getJobGrid(runid, { home: opts.home, schedules: opts.schedules, now: opts.now });
       if (!result) { sendText(res, 404, refusalWords('panel-reply', 'not-tickets-job', {})); return; }
       send(200, result);
       return;
@@ -4729,7 +4729,7 @@ export function createPanelServer(opts = {}) {
         getStopContext: (runid) => getStopContext(runid, { home }),
         getAcceptContext: (runid) => getAcceptContext(runid, { home, now: opts.scheduleNow }),
         stageQuestionsOfSpec,
-        getNeedsContext: (runid) => getNeedsContext(runid, { home }),
+        getNeedsContext: (runid) => getNeedsContext(runid, { home, now: opts.scheduleNow }),
         ...(opts.acceptWaitMs !== undefined ? { acceptWaitMs: opts.acceptWaitMs } : {}),
       });
       importRoutes = createImportRoutes({
