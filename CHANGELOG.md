@@ -7,6 +7,9 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ## [Unreleased]
 
+### Changed
+- bareguard `^0.44.0` (was `^0.43.0`; the range does not cover 0.44): a `rowCount` claim with no column and the `noEmptyRows` table check. Stored sheet checks grade and hash identically on 0.43 and 0.44.
+
 ### Fixed
 - Every Accept-door check (the run page's Accept, the Accept route's waiting check, the schedule card's waiting run, the runs list's and job grid's Needs-you tag, the Remove-from-Needs-you route) reads the panel's one injectable clock (`scheduleNow`), not only the real clock; with none handed it is still the real clock.
 - The .md report keeps the rows on a job line's code-computed bullets when the line has two or more of one kind (`- Count of rows 2, 3: 2`, `reportBullet`, src/resultmd.js), so they can be told apart; a kind that appears once still reads `- Count: 2`.
