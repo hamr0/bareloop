@@ -203,6 +203,22 @@ export function sheetCheckReds(checks, line, tables) {
   return reds;
 }
 
+/** @param {unknown[]} items bareguard's row items (the number before any `:`) @returns {number[]} the sheet's row numbers, once each, sorted; [] when any is no number */
+const rowNumbers = (items) => {
+  const nums = items.map((i) => Number.parseInt(String(i), 10));
+  return nums.every(Number.isInteger) ? [...new Set(nums)].sort((a, b) => a - b) : [];
+};
+
+/**
+ * The ONE owner of the words of a sheet gap bareguard has no sentence for (fwdloop M25 am1f: an `empty-rows` gap reads bareloop's sentence, from its typed row items). Null for every other gap: it keeps its own words.
+ * @param {any} gap @returns {string|null}
+ */
+export function sheetGapWords(gap) {
+  if (gap?.kind !== 'empty-rows' || !Array.isArray(gap.items)) return null;
+  const rows = rowNumbers(gap.items);
+  return rows.length > 0 ? refusalWords('sheet-rule', 'empty-rows', { rows }) : null;
+}
+
 /**
  * The ONE place a `table` check is run on a sheet outside the close: the draft's sheet (M10b am5, fwdloop M25 am1b). A table check judges the sheet itself, so bareguard's `runTableChecks` (the run's own
  * evaluation path) can run it at $0, no model, no answer. Only a `red` verdict counts: a sheet bareguard cannot read as a table, or a rubric it refuses, is `null` here (`sheetCheckReds` has said so).
@@ -222,7 +238,6 @@ export function tableCheckFailsOnInput(check, tables) {
   if (row?.verdict !== 'red') return null;
   const gaps = Array.isArray(row.gaps) ? row.gaps : [];
   const named = gaps.length > 0 && gaps.every((/** @type {any} */ g) => Array.isArray(g.items) && g.items.length > 0);
-  const nums = named ? gaps.flatMap((/** @type {any} */ g) => g.items.map((/** @type {unknown} */ i) => Number.parseInt(String(i), 10))) : [];
-  const said = renderGaps(gaps);
-  return { what: said.startsWith(`${check.id}: `) ? said.slice(check.id.length + 2) : said, rows: nums.every(Number.isInteger) ? [...new Set(/** @type {number[]} */ (nums))].sort((a, b) => a - b) : [] };
+  const said = gaps.map(sheetGapWords).find((w) => w !== null) ?? renderGaps(gaps);
+  return { what: said.startsWith(`${check.id}: `) ? said.slice(check.id.length + 2) : said, rows: named ? rowNumbers(gaps.flatMap((/** @type {any} */ g) => g.items)) : [] };
 }

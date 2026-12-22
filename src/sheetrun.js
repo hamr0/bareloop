@@ -88,7 +88,7 @@ async function sheetsOfInputs({ into, roles, atRunStart }) {
     const body = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
     const headerLine = body.split('\n').findIndex((l) => l.replace(/\r$/, '') !== '') + 1;
     const view = sheetViewRel(row.rel);
-    made.set(role, { tableSha: sha, view, viewText: sheetNumberedView(text, [headerLine, ...table.rows.map((r) => r.rowNumber)]) });
+    made.set(role, { tableSha: sha, view, viewText: sheetNumberedView(text, [headerLine, ...parsed.rows.map((r) => r.rowNumber)]) });
   }
   return { ok: true, manifest, tree, made };
 }

@@ -11,6 +11,7 @@ import { GUARD_DESCRIPTIONS } from './guarddescriptions.js';
 import { factPartOf, factShapeReds, factDecides, factClaims, factRows, plainFactItem, factBrief, writtenSpans } from './facts.js';
 import { sortedJson, sheetPartOf, sheetChecksOf, sheetRolesOfParams, sheetShapeReds, sheetBrief, sheetViewRel, gradedChecks } from './sheetclaims.js';
 import { sheetRowsOf } from './sheetrows.js';
+import { sheetGapWords } from './sheetchecks.js';
 import { plainShapeGap, shapeGapCount } from './shapewords.js';
 import { shapeRowsOf, shapePartOf, shapePartOfLine, shapeShapeReds, shapeItemCheck, shapeFieldSentence, shapeExampleItem, shapeRelationText, shapeValueReds } from './shaperows.js';
 
@@ -598,7 +599,7 @@ export function plainStepGap(step, why, g, params = null) {
     if (g.kind === 'unsupported') return refusalWords('step-gap', 'cites-unsupported', { at, measured: g.measured, limit: g.limit, label, items: (g.items ?? []).join(', ') });
     return refusalWords('step-gap', 'cites-cannot-be-checked', { at, label, kind: g.kind });
   }
-  return `${at}: ${renderGaps([g])}`;
+  return `${at}: ${sheetGapWords(g) ?? renderGaps([g])}`;
 }
 
 /**

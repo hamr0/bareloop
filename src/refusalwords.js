@@ -2034,6 +2034,8 @@ export const REFUSAL_WORDS = {
   'sheet-rule/rows-break': (f) => `${f.rows.length === 1 ? 'Row' : 'Rows'} ${listWords(f.rows, 'and')} ${f.rows.length === 1 ? 'breaks' : 'break'} your rule "${f.rule}" (line ${f.line}). Fix ${f.rows.length === 1 ? 'row' : 'rows'} ${listWords(f.rows, 'and')} in the sheet and draft again.`,
   // fwdloop M25 am1d: the written report's line for a passed file check that holds your rule
   'sheet-rule/checked-all': (f) => `${f.rule}: checked on all ${f.rows} rows \u2713`,
+  // fwdloop M25 am1f: an empty row (bareguard `noEmptyRows`, which has no sentence of its own); the same words at draft and run
+  'sheet-rule/empty-rows': (f) => `${f.rows.length === 1 ? 'Row' : 'Rows'} ${listWords(f.rows, 'and')} of the sheet ${f.rows.length === 1 ? 'is' : 'are'} empty, and a sheet holds one table. Delete the empty row, or put the second table on its own sheet.`,
   'sheet-rule/fails': (f) => `line ${f.line}: your rule "${f.rule}" is a file check, and it already fails on the sheet "${f.table}" (${f.what}). Fix the sheet and draft again.`,
   'shape-build/bound-whole': (f) => `${f.key} must be a whole number, 0 or more`,
   'shape-build/bound-number': (f) => `${f.key} must be a number`,
