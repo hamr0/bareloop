@@ -2627,3 +2627,8 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 - [x] Per-item money labels ("Basic plan: $12", "Pro plan: $29") are checked with no label; the labels stay signed as `itemLabels`, any other label-less link is Not checked (src/pagerules.js, src/checkblock.js). Test-proven only, not seen live.
 - [x] A rubric ticket run's opened grid row draws its result with the Result tab's own function (`rubricResultHtml`). Screenshot by the orchestrator.
 - [ ] OPEN: hamr's phone-width check of the Result tab name column.
+
+### Sheet checks copied from fwdloop M25 am1 to am1g (2026-12-23)
+
+- [x] hamr 2026-12-23 "copy all from fwd and test": file checks are the person's `[you]` rows, code's `[default]` count-of-rows and no-empty-rows checks, a failing rule check stops the draft, unclear numbers refused, the report line, a blank line is an empty row, the $0 looks at draft and run start. ITEM33-BUILD "Addendum 2026-12-23", F451.
+  - state 2026-12-23: built; test-proven only, not seen live.

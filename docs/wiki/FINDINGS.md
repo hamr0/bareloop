@@ -17365,3 +17365,11 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 
 - `/branch-review` found it in `textNumberReds` (src/rubricstep.js): `/^(\s*(?:[#\-*]+\s*)*)\d+[.)]\s/` has a nested quantifier. A worker-written answer line of dashes or stars not followed by `1. ` (a markdown rule) backtracks exponentially: about 30 dashes took seconds and a few more took minutes (one machine's timings), and it blocks the close and the panel event loop. A synchronous hang cannot be cut by a test's own timeout; the new test's red on the old code was a run that had not ended after 2 minutes (killed by PID).
 - Fix: `/^([\s#\-*]*)\d+[.)]\s/`. The old group matches exactly the strings over white space, `#`, `-`, `*`, and `\d` is none of those, so the match and capture are the same. Fuzz: 2,000,000 random lines (0-40 characters, weighted to those marks, digits, `.` and `)`), old and new `.replace` output compared: 0 mismatches. The 40-character cases now take about 1 ms; tests/text-number-strip-speed.test.js bounds them at 200 ms.
+
+## F451 (2026-12-23) — fwd M25 am1 to am1g copy: the $0 POC, and what it left open
+
+- Step 0 POC before any src edit (real bareguard 0.44.0 in a scratch folder, no model): P1 `rowCount` claim on `Id,Name / ,x / 2,y` green on 2, red on 1: PASS. P2 `noEmptyRows` red with row 3 on a `,` row and on an inserted blank row, green on a clean sheet: PASS. P3 `rowMath` one wrong Total red naming row 3 only, right sheet green, dot and comma-decimal: PASS. P4 the sheet checks of the 3 saved signed specs under tests/fixtures (28 check-on-table pairs): verdict, gaps, tableSha and rubric identical on 0.43.0 and 0.44.0: PASS. P4's corpus is small: 3 specs.
+- First P3 run was 4 FAIL from the harness, not bareguard: it copied the vocabulary example's `fn: "add"` onto an Amount times Qty sheet. Bars unchanged, `fn: "mul"`, rerun.
+- bareguard has no sentence for `empty-rows` (`renderGaps` returns the raw tuple): bareloop words it (`sheetGapWords`, src/sheetchecks.js).
+- Seen reading, not fixed: `sheetCheckSentence` has no sentence for `rowMath`, so a row-math rule reads `row math — table rowMath`; it did on `[agent]` rows before, and it is now on `[you]` rows. An `[agent]` table `rowCount` and code's `[default]` count both start `row count`.
+

@@ -6865,3 +6865,28 @@ hamr 2026-12-03 picked all four ("2") from fwdloop's RELEASED tag v0.42.0. Copie
 - COPY 4 (cache). Runs list speed (fwd a1b5711a, baa653ff, 686d862a): ours keeps each ended spine's replay and raw records keyed by the spine's size and mtime (`readSpineOnce`, src/panel/server.js); everything that depends on the clock, a live process, other files or the removals list is still worked out per call. Not fwd's listStops (flows, history files): bareloop has one file per run. Byte-identical payload on a copy of the real list (call 1, call 2, after appending to one spine). Test: tests/runs-list-cache.test.js.
 - ALREADY HAVE: per-leg folds and divider; step totals and goal naming; own drafting on redraft; MCP refusal under Draft.
 - NOT APPLICABLE: no-sideways-scroll layout; F301 double full stop; readFileInside; the learnings row; one Not-checked writer (our authorflow filter already hides the duplicate).
+
+## Addendum 2026-12-23: fwd M25 am1 to am1g copy (sheet checks)
+
+hamr 2026-12-23: "copy all from fwd and test". Source: fwdloop tag v0.47.0 (its M25 am1 to am1g). bareguard `^0.44.0`. POC and findings: F451.
+
+Contract:
+- A `table` (file) check whose `covers` names a `~` rule is that rule's `[you]` row, placed like a cells check. One no free rule names is `[agent]`. A line of file checks only is no longer refused.
+- Code's own checks, `row: 'default'`, cover no rule, have no Drop: `l<line>d2` `noEmptyRows` whenever a sheet check stands; `l<line>d1` a `rowCount` claim, only while a file check stands and no cells check does (asked after Drop / Add back). fwd's intermediate column count was never built.
+- A rule-held file check that fails on the draft's sheet stops the draft, naming line, rule and rows; an `[agent]` one is refused.
+- A check reading an unclear-number column as numbers is refused with fwd's sentence. One list of number-read columns (`numberReadColumns`).
+- The `.md` report lists each passed rule-held file check: `- <rules>: checked on all N rows ✓`; no passed row in the run's final close = not listed.
+- A blank line between rows or right after the header is an empty row. Quoted-cell line breaks, blank lines before the header and trailing ones are not.
+- A run on a sheet with an empty row does not start ($0, the sentence alone) when the signed plan carries `noEmptyRows`.
+
+bareloop differs from fwdloop on purpose:
+- The draft-time empty-row look is at the START of drafting, before any model call (`authorCloseForJob`), on every CSV input. fwd spends its AI rounds first.
+- The run-time look is in `freezeSheets` (the "run did not start" path), so there is no red try and nothing folds into learnings.
+- The worker's row-numbered view is built from the parsed rows, so its bytes are unchanged and no prompt carries the blank rows' bookkeeping.
+
+Known limits, not built:
+- Code's two checks read the sheet of the line's first check only; on a line reading two sheets the second is looked at at draft time, not at run start.
+- A plan signed before, on a sheet with a blank line between rows, now grades a table with that row in it (spec and check hashes unchanged); a run frozen before on such a sheet stops on resume.
+
+Status: all of it is test-proven only; nothing was run with a model or walked on the panel.
+
