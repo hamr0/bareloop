@@ -88,6 +88,8 @@ const listWords = (list, last, each = String) => {
   const xs = list.map(each);
   return xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs[xs.length - 1]}`;
 };
+/** @param {unknown} rows a sheet's row numbers @returns {{one: boolean, list: string}} one row or more, and `3`, `3 and 5`, `3, 5 and 7` */
+const rowsSaid = (rows) => { const xs = [rows].flat(); return { one: xs.length === 1, list: listWords(xs, 'and') }; };
 /** a close script that no longer hashes to what was signed (said by the run's start, and by the shell when it checks before a close runs) */
 const CLOSE_TAMPERED = "A close script's bytes no longer match its signed sha256 — it would run something other than what was approved";
 /** the words every claim-count check names its source with ("at least 2 claim(s) are listed under "in""), said once: the gap line and the card's signed check text read the same words */
@@ -2031,11 +2033,11 @@ export const REFUSAL_WORDS = {
   // fwdloop M25 am1c: a check reads a column as numbers and its cells do not say which mark is the decimal (or mix both)
   'sheet-build/unclear-numbers': (f) => `The ${f.column} column has numbers like "${f.cell}" that could mean 1250 or 1.25, so code can't check it as numbers. Write them without the mark (1250) or with decimals (1,250.00 or 1.250,00), then draft again.`,
   // fwdloop M25 am1b: a file check your rule holds already fails on the draft's sheet (`rows` are the sheet's own numbers, header = row 1); with no row (a row count names none) it keeps bareguard's words
-  'sheet-rule/rows-break': (f) => `${f.rows.length === 1 ? 'Row' : 'Rows'} ${listWords(f.rows, 'and')} ${f.rows.length === 1 ? 'breaks' : 'break'} your rule "${f.rule}" (line ${f.line}). Fix ${f.rows.length === 1 ? 'row' : 'rows'} ${listWords(f.rows, 'and')} in the sheet and draft again.`,
+  'sheet-rule/rows-break': (f) => { const r = rowsSaid(f.rows); return `${r.one ? 'Row' : 'Rows'} ${r.list} ${r.one ? 'breaks' : 'break'} your rule "${f.rule}" (line ${f.line}). Fix ${r.one ? 'row' : 'rows'} ${r.list} in the sheet and draft again.`; },
   // fwdloop M25 am1d: the written report's line for a passed file check that holds your rule
   'sheet-rule/checked-all': (f) => `${f.rule}: checked on all ${f.rows} rows \u2713`,
   // fwdloop M25 am1f: an empty row (bareguard `noEmptyRows`, which has no sentence of its own); the same words at draft and run
-  'sheet-rule/empty-rows': (f) => `${f.rows.length === 1 ? 'Row' : 'Rows'} ${listWords(f.rows, 'and')} of the sheet ${f.rows.length === 1 ? 'is' : 'are'} empty, and a sheet holds one table. Delete the empty row, or put the second table on its own sheet.`,
+  'sheet-rule/empty-rows': (f) => { const r = rowsSaid(f.rows); return `${r.one ? 'Row' : 'Rows'} ${r.list} of the sheet ${r.one ? 'is' : 'are'} empty, and a sheet holds one table. Delete the empty row, or put the second table on its own sheet.`; },
   'sheet-rule/fails': (f) => `line ${f.line}: your rule "${f.rule}" is a file check, and it already fails on the sheet "${f.table}" (${f.what}). Fix the sheet and draft again.`,
   'shape-build/bound-whole': (f) => `${f.key} must be a whole number, 0 or more`,
   'shape-build/bound-number': (f) => `${f.key} must be a number`,
