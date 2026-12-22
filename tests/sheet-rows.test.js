@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CheckBlock, REASON } from '../src/checkblock.js';
-import { buildSheetChecks, NO_VALUE_WHY, NO_CHECK_FITS_WHY } from '../src/sheetbuild.js';
+import { buildSheetChecks, NO_VALUE_WHY } from '../src/sheetbuild.js';
 import { parseCsv, sheetTable } from '../src/csv.js';
 import { cardOfClose, listMatchesClose, checksOfClose } from '../src/rubricstep.js';
 import { lineRules } from '../src/jobline.js';
@@ -24,7 +24,8 @@ const W500 = [{ column: 'Amount', cmp: 'gt', value: 500 }];
 const OVER = { line: 2, rule: 'cells', table: 'Aging', claim: 'over', op: 'rows', where: W500, covers: [2] };
 const SECOND = { line: 2, rule: 'cells', table: 'Aging', claim: 'second', op: 'rows', where: [{ column: 'Amount', cmp: 'lte', value: 500 }], covers: [1, 2] };
 const NODUP = { line: 2, rule: 'table', table: 'Aging', op: 'noDuplicates', column: 'Invoice #', covers: [] };
-const ROWCOUNT = { line: 2, rule: 'table', table: 'Aging', op: 'rowCount', n: 8, covers: [1] };
+const ROWCOUNT = { line: 2, rule: 'table', table: 'Aging', op: 'rowCount', n: 8, covers: [] };
+const ROWCOUNT1 = { ...ROWCOUNT, covers: [1] };
 const COUNT = { line: 2, rule: 'cells', table: 'Aging', claim: 'c', op: 'countIf', where: W500, covers: [] };
 
 /** a block over the aging sheet with the sheet checks built from `suggestions` (the real builder) */
@@ -42,21 +43,21 @@ const closeOf = (/** @type {CheckBlock} */ b) => { const v = b.closeView(); retu
 const cardOf = (/** @type {CheckBlock} */ b) => cardOfClose({ closeDecl: closeOf(b), jobLines: LINES });
 const sheetPart = (/** @type {CheckBlock} */ b) => closeOf(b).stages.flatMap((/** @type {any} */ s) => s.params?.parts ?? []).find((/** @type {any} */ p) => p.class === 'sheet');
 
-test('every (line, rule) shows once: a built rule on its [you] row, a rule only a table check named Not checked once, and no rule has two rows', async () => {
-  const { b } = await sheetBlock([ROWCOUNT, OVER, NODUP, COUNT]);
+test('every (line, rule) shows once: a built rule on its [you] row, a rule a table check names on its [you] row too (fwdloop M25 am1), and no rule has two rows', async () => {
+  const { b } = await sheetBlock([ROWCOUNT1, OVER, NODUP, COUNT]);
   const card = cardOf(b);
   for (const rule of GUARD) {
     const shown = card.checkItems.filter((c) => c.text.includes(`"${rule}"`)).length + card.notChecked.filter((t) => t.includes(`"${rule}"`)).length;
     assert.equal(shown, 1, `${rule}: ${JSON.stringify({ items: card.checkItems.map((c) => c.text), nc: card.notChecked })}`);
   }
   const you = card.checkItems.filter((c) => c.by === 'you');
-  assert.deepEqual(you.map((c) => c.key), ['L2.~2']);
-  assert.ok(you[0].text.includes('covers "flag amounts over 500"'));
+  assert.deepEqual(you.map((c) => c.key).sort(), ['L2.~1', 'L2.~2']);
+  assert.ok(you.find((c) => c.key === 'L2.~2').text.includes('covers "flag amounts over 500"'));
   assert.equal(b.rows.filter((r) => r.kind === 'rule' && r.line === 2).length, 2, 'one rule row per ~ rule, never a second');
   assert.equal(listMatchesClose(closeOf(b)).ok, true, JSON.stringify(listMatchesClose(closeOf(b))));
 });
 
-test('tags: the AI\'s other checks are their own [agent] rows (a table check never sits on a rule\'s row), code\'s defaults are [default]', async () => {
+test('tags: the AI\'s other checks are their own [agent] rows (a table check no rule names is [agent]), code\'s defaults are [default]', async () => {
   const { b } = await sheetBlock([ROWCOUNT, OVER, NODUP, COUNT]);
   const items = cardOf(b).checkItems.filter((c) => c.fromLine[0] === 2);
   const agent = items.filter((c) => c.by === 'agent');
@@ -122,13 +123,12 @@ test('a rule an [agent] row shows is shown once; dropping that row leaves the ru
   assert.equal(cardOf(b).notChecked.some((t) => t.includes(`"${GUARD[0]}"`)), false);
 });
 
-test('the two am7 sentences, each exact: a table check was picked but cannot check the rule; no check picked; a refusal keeps its own reason', async () => {
-  assert.equal(NO_CHECK_FITS_WHY, 'A check was picked, but it cannot check this rule, so you judge it at Accept.');
+test('the no-pick sentence, exact: a rule no check names; a rule a table check names is built; a refusal keeps its own reason', async () => {
   assert.equal(NO_VALUE_WHY, 'No check was picked for it, so you judge it at Accept.');
   assert.equal(REASON.noPick, NO_VALUE_WHY);
-  const { b } = await sheetBlock([ROWCOUNT]);
+  const { b } = await sheetBlock([ROWCOUNT1]);
   const nc = cardOf(b).notChecked;
-  assert.ok(nc.includes(`line 2: "${GUARD[0]}" — ${NO_CHECK_FITS_WHY}`), JSON.stringify(nc));
+  assert.equal(nc.some((t) => t.includes(`"${GUARD[0]}"`)), false, JSON.stringify(nc));
   assert.ok(nc.includes(`line 2: "${GUARD[1]}" — ${NO_VALUE_WHY}`), JSON.stringify(nc));
   const refused = await sheetBlock([{ ...OVER, where: [{ column: 'Price', cmp: 'gt', value: 500 }] }]);
   assert.ok(cardOf(refused.b).notChecked.some((t) => t.startsWith(`line 2: "${GUARD[1]}" — suggestion refused: columnAt: `)));

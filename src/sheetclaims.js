@@ -9,7 +9,7 @@
 //         are the thing graded; `sheetTotalLines` computes the sum and the count from the frozen table and the rows named, and src/sheetrun.js `writeSheetTotals` delivers that line.
 // Throws away: a check with no claim (a `table` check judges the sheet itself) adds no box; two checks with the same claim name share one box; the worker's own sum or count is never read.
 import { rubricVocabulary } from 'bareguard';
-import { bareguardChecks, SHEET_RULES, MAX_SHEET_CHECKS, sheetNoClaimReds } from './sheetchecks.js';
+import { bareguardChecks, SHEET_RULES, MAX_SHEET_CHECKS } from './sheetchecks.js';
 import { refusalWords } from './refusalwords.js';
 import { columnNumbers } from './sheetfind.js';
 
@@ -147,10 +147,10 @@ export function sheetBrief(checks) {
 /**
  * The SHAPE of a `sheet` part, pushed as reds in the form `rubricStepShapeReds` uses (the same helper builds, at drafting, nothing the person never saw: `buildSheetChecks` already refused what bareguard refuses).
  * What it checks: a list of 1..MAX_SHEET_CHECKS objects; each a bareguard rule of the sheet set, with a distinct id, a table (the input label), only fields bareguard's vocabulary knows for that rule (plus bareloop's
- * `id`, `rule`, `covers`, `row`); a `cells` check names a claim, and the claim is no box type and no step-file key (hamr (i)); a stage whose checks are all table checks has nothing to answer.
- * @param {any} part @param {number} step the job line @param {string} w the path of the part @param {(code: string, path: string, detail: string) => void} red
+ * `id`, `rule`, `covers`, `row`); a `cells` check names a claim, and the claim is no box type and no step-file key (hamr (i)).
+ * @param {any} part @param {string} w the path of the part @param {(code: string, path: string, detail: string) => void} red
  */
-export function sheetShapeReds(part, step, w, red) {
+export function sheetShapeReds(part, w, red) {
   const cs = part.checks;
   if (!Array.isArray(cs) || cs.length === 0 || cs.length > MAX_SHEET_CHECKS) { red('invalid-value', `${w}.checks`, `a list of 1 to ${MAX_SHEET_CHECKS} sheet checks (bareguard cells or table checks)`); return; }
   const ids = new Set();
@@ -173,7 +173,6 @@ export function sheetShapeReds(part, step, w, red) {
       }
     }
   });
-  for (const s of sheetNoClaimReds(cs.filter(isRec), step)) red('invalid-value', `${w}.checks`, s);
 }
 
 // ── the numbered view (ii) ───────────────────────────────────────────────────────────────────────────────────────────

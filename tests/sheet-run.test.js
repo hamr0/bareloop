@@ -300,10 +300,9 @@ test('aging: days and bands boxes (daysSince + band) and a table check grade gre
 });
 
 // ---- stage shape (the validator) ----
-test('stage shape: a table-only sheet part is red (it judges the sheet itself and leaves the step nothing to answer)', async () => {
-  const bad = { text: 't', class: 'sheet', checks: [{ id: 'l1a1', rule: 'table', table: 'aging', op: 'noDuplicates', column: 'Invoice #' }] };
-  const reds = rubricStepShapeReds({ step: 1, parts: [bad] }, 'stages[0].params');
-  assert.ok(reds.some((r) => /table check/.test(r.detail) && /nothing to answer/.test(r.detail)), JSON.stringify(reds));
+test('stage shape: a table-only sheet part is legal (fwdloop M25 am1: a step with only file checks runs)', async () => {
+  const only = { text: 't', class: 'sheet', checks: [{ id: 'l1a1', rule: 'table', table: 'aging', op: 'noDuplicates', column: 'Invoice #' }] };
+  assert.deepEqual(rubricStepShapeReds({ step: 1, parts: [only] }, 'stages[0].params'), []);
 });
 
 test('(i) a claim named like a box type (rows, value, days, bands) is a stage-shape red; "ageDays" is fine', async () => {

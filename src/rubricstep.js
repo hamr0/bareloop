@@ -350,7 +350,7 @@ export function rubricStepShapeReds(p, at) {
     for (const k of ['fields', 'relations', 'minItems', 'maxItems']) if (Object.hasOwn(part, k) && part.class !== 'shape') red('invalid-value', `${w}.${k}`, 'only a shape part carries the fields and the item count of a list of items');
     if (part.class === 'shape') { shapeShapeReds(part, w, (c, path, d) => red(c, path, d), p.parts.find((/** @type {any} */ x) => isRec(x) && x.class === 'fact') ?? null); return; }
     if (part.class === 'fact') { factShapeReds(part, w, (c, path, d) => red(c, path, d)); return; }
-    if (part.class === 'sheet') { sheetShapeReds(part, Number.isInteger(p.step) ? p.step : 0, w, (c, path, d) => red(c, path, d)); return; }
+    if (part.class === 'sheet') { sheetShapeReds(part, w, (c, path, d) => red(c, path, d)); return; }
     if (part.class === 'guard') {
       if (!nameList(part.domains)) red('invalid-value', `${w}.domains`, 'a non-empty array of web domains the rule is about');
       return;

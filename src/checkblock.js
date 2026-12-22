@@ -596,7 +596,7 @@ export class CheckBlock {
 
   /**
    * S4: a `~` rule of a sheet line. The sheet checks code built decide it, and nothing else does (ONE owner: a rule has never two rows): built = this rule's own `[you]` row carries the check; an `[agent]` row that shows it carries it
-   * (and a Drop of that row leaves the rule Not checked); a table check only named it, a refusal, or nothing picked = Not checked with that plain reason. Before the AI's turn has answered, nothing is picked yet.
+   * (and a Drop of that row leaves the rule Not checked); a refusal or nothing picked = Not checked with that plain reason. Before the AI's turn has answered, nothing is picked yet.
    * @param {Row} r
    */
   matchSheetRule(r) {

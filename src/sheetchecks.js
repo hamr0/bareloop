@@ -4,7 +4,6 @@
 //   - `sheetCheckReds`     the $0 test: bareguard's `checkTables` judges the checks over the drafting copy's tables; each problem comes back as a red naming the job line;
 //   - `sheetCheckSentence` the plain words of one check, written from its typed fields (never from model text);
 //   - `bareguardChecks`    the code-only fields (`covers`, `row`) cleaned off on the way into bareguard;
-//   - `sheetNoClaimReds`   a stage-shape red for S3: a stage whose checks are ALL table checks has nothing to answer.
 // Not copied (docs/product/ITEM33-BUILD.md S2): `sheetCoversReds` and `sheetCheckWordReds` (the build refuses the same things itself with `groundedLiterals`: src/sheetbuild.js) and `sheetCheckRows` (S4 shows the rows).
 // Throws away: nothing is stored here; the sentence leaves out fields that do not change what the check says (id, claim, range, tolerance, valueKind).
 // Third outcomes, each named, never silently fine: a sheet bareguard cannot read as a table (`tableSha` null: a row with another cell count than the header, a repeated header), a name with no drafting copy, a refusal by `createRubric`.
@@ -167,13 +166,4 @@ export function sheetCheckReds(checks, line, tables) {
     reds.push(refusalWords('sheet-check', 'refused', { at, id: typeof refused.id === 'string' ? refused.id : undefined, message: msg }));
   }
   return reds;
-}
-
-/**
- * A stage whose sheet checks are ALL `table` checks has nothing to answer (a table check judges the sheet itself and carries no claim), so the
- * step would be asked for nothing. Refused at $0, naming the line. @param {any[]} checks @param {number} line @returns {string[]}
- */
-export function sheetNoClaimReds(checks, line) {
-  if (checks.length === 0 || !checks.every((c) => isRec(c) && c.rule === 'table')) return [];
-  return [refusalWords('sheet-check', 'no-claim', { line })];
 }

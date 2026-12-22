@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { checkSchema, rubricVocabulary } from 'bareguard';
 import { parseCsv, sheetTable } from '../src/csv.js';
 import * as sheetchecks from '../src/sheetchecks.js';
-import { sheetCheckColumns, sheetCheckSentence, sheetCheckReds, sheetNoClaimReds, bareguardChecks, SHEET_RULES, MAX_SHEET_CHECKS } from '../src/sheetchecks.js';
+import { sheetCheckColumns, sheetCheckSentence, sheetCheckReds, bareguardChecks, SHEET_RULES, MAX_SHEET_CHECKS } from '../src/sheetchecks.js';
 import * as sheetoffer from '../src/sheetoffer.js';
 import { sheetChecksProp, sheetSuggestProp, sheetOfferRules, sheetOpsBrief, isColumnChoiceRule, columnChoiceParts, agreedColumnWords, WHERE_CMPS } from '../src/sheetoffer.js';
 import { columnRuleWords, ruleWithColumn } from '../src/sheetlook.js';
@@ -81,13 +81,6 @@ test('code-only fields (covers, row) are cleaned on the way into bareguard, the 
   const [clean] = bareguardChecks([c]);
   assert.equal('covers' in clean || 'row' in clean, false);
   assert.deepEqual(bareguardChecks([CHECKS()[0]]), [CHECKS()[0]]);
-});
-
-test('sheetNoClaimReds: a step whose checks are ALL table checks has nothing to answer, naming the line (a stage-shape red for S3)', () => {
-  const all = [{ rule: 'table', op: 'noDuplicates' }, { rule: 'table', op: 'rowCount' }];
-  assert.match(sheetNoClaimReds(all, 4)[0], /line 4: every sheet check on this step is a table check/);
-  assert.deepEqual(sheetNoClaimReds([...all, { rule: 'cells' }], 4), []);
-  assert.deepEqual(sheetNoClaimReds([], 4), []);
 });
 
 test('the helpers are imported from bareguard and bareloop keeps no copy of their logic', () => {

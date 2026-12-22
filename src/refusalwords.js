@@ -1963,7 +1963,6 @@ export const REFUSAL_WORDS = {
 
   // why a ~ rule of a sheet line stays Not checked and why a sheet suggestion is refused (src/sheetbuild.js)
   'sheet-build/no-check': () => 'No check was picked for it, so you judge it at Accept.',
-  'sheet-build/no-check-fits': () => 'A check was picked, but it cannot check this rule, so you judge it at Accept.',
   'sheet-build/line-not-sheet': (f) => `line ${f.line} is not a sheet line`,
 
   // why the install of a copied repo's packages stopped (src/npminstall.js runStep)
@@ -2078,7 +2077,6 @@ export const REFUSAL_WORDS = {
   'sheet-check/no-table': (f) => `${f.at} the sheet check reads "${f.table}", which has no saved copy to test against`,
   'sheet-check/unreadable-table': (f) => `${f.at} bareguard cannot read "${f.table}" as a table (a row with more or fewer cells than the header, or a repeated column name); fix the sheet`,
   'sheet-check/refused': (f) => `${f.at} bareguard refuses the sheet check${f.id === undefined ? '' : ` '${f.id}'`}: ${f.message}`,
-  'sheet-check/no-claim': (f) => `line ${f.line}: every sheet check on this step is a table check, which judges the sheet itself and leaves the step nothing to answer. Pair it with at least one cells check that has a claim (for example rows, countIf, sumIf or band).`,
   // a secret-shaped value in a spec (src/validate.js sweepSecretLiterals)
   'secret-literal/in-spec': () => 'secrets load from the environment; an append-only record that captures a key captures it forever',
 

@@ -16,7 +16,7 @@ export const SHEET_OP_NAMES = Object.freeze({
   sum: 'sum', sumIf: 'sum', average: 'average', averageIf: 'average', median: 'median', min: 'min', max: 'max',
   found: 'found', lookup: 'lookup', rows: 'rows', topN: 'top', duplicates: 'duplicates', groupTotals: 'group totals', percentOfTotal: 'percent of total',
   band: 'bucket', daysBetween: 'days between', daysSince: 'date', earliest: 'earliest date', latest: 'latest date',
-  allNumbers: 'all numbers', allDates: 'all dates', noEmpty: 'no empty', noDuplicates: 'no duplicate', rowCount: 'row count', rowMath: 'row math',
+  allNumbers: 'all numbers', allDates: 'all dates', noEmpty: 'no empty', noDuplicates: 'no duplicate', rowCount: 'row count', rowMath: 'row math', noEmptyRows: 'no empty rows',
 });
 
 /** the ops of bareguard's cells and table rules, once each @returns {string[]} */
@@ -105,7 +105,7 @@ export function sheetRowsOf(closeDecl, jobLines = null) {
       const nums = Array.isArray(c.covers) ? c.covers.filter((/** @type {unknown} */ x) => Number.isInteger(x) && /** @type {number} */ (x) >= 1) : [];
       const said = [...new Set(/** @type {number[]} */ (nums))].sort((a, b) => a - b).map((x) => rules[x - 1] ?? `rule ${x}`);
       const text = sheetPlainText(sheetCheckName(c), sheetCheckSentence(c), coversWords(said));
-      const mine = c.row !== 'agent' && c.rule !== 'table' && nums.length > 0;
+      const mine = c.row !== 'agent' && nums.length > 0;
       out.push(mine
         ? { line: n, key: `L${n}.~${Math.min(...nums)}`, by: 'you', text, id: String(c.id), rule: Math.min(...nums) }
         : { line: n, key: sheetRowKey(n, String(c.id)), by: 'agent', text, id: String(c.id) });

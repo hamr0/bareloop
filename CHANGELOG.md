@@ -7,6 +7,9 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ## [Unreleased]
 
+### Added
+- A file (`table`) sheet check that covers one of your `~` rules is now that rule's `[you]` row, checked by code on the input sheet (fwdloop M25 am1); a file check no rule names stays `[agent]`. A line whose sheet checks are all file checks is no longer refused. The sentence "A check was picked, but it cannot check this rule" is gone.
+
 ### Changed
 - bareguard `^0.44.0` (was `^0.43.0`; the range does not cover 0.44): a `rowCount` claim with no column and the `noEmptyRows` table check. Stored sheet checks grade and hash identically on 0.43 and 0.44.
 

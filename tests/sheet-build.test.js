@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseCsv, sheetTable } from '../src/csv.js';
-import { buildSheetLine, buildSheetChecks, toSuggestion, NO_VALUE_WHY, NO_CHECK_FITS_WHY } from '../src/sheetbuild.js';
+import { buildSheetLine, buildSheetChecks, toSuggestion, NO_VALUE_WHY } from '../src/sheetbuild.js';
 import { columnRuleWords } from '../src/sheetlook.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -27,7 +27,7 @@ test('DONE WHEN: four suggestions on aging.csv build four checks with code ids',
   const r = await build([ROWCOUNT, OVER, NODUP, { ...COUNT, covers: [] }]);
   assert.equal(r.checks.length, 4);
   assert.equal(r.refused.length, 0);
-  assert.deepEqual(r.checks.map((c) => c.id), ['l2r2', 'l2a1', 'l2a2', 'l2a3'], 'the cells check on rule 2 is its rule row; the others are [agent] rows, answer checks first, then in the order sent');
+  assert.deepEqual(r.checks.map((c) => c.id), ['l2r2', 'l2r1', 'l2a1', 'l2a2'], 'the cells check on rule 2 and the table check on rule 1 are rule rows; the others are [agent] rows, answer checks first, then in the order sent');
   assert.deepEqual(r.checks.filter((c) => c.rule === 'cells').map((c) => c.claim), ['l2r2', 'l2a1'], 'the claim is the id');
 });
 
@@ -98,18 +98,16 @@ test('am3: a rule row never holds two checks, no rule is on two rule rows, built
   for (const a of r.ruleRows) assert.equal('row' in a.check, false);
 });
 
-test('am7: a table check is never a rule row: an [agent] row that covers no rule, and the rule it named is Not checked with the cannot-check-this-rule sentence (S4); a rule nobody named reads no-pick', async () => {
+test('am1 (fwdloop M25): a table check is the rule row of the rule its covers names; a rule nobody named reads no-pick', async () => {
   const r = await build([ROWCOUNT]);
-  assert.deepEqual(r.ruleRows, []);
-  assert.deepEqual(r.agentRows.map((x) => [x.check.rule, x.check.row, x.check.covers]), [['table', 'agent', []]]);
-  assert.deepEqual(r.rows.map((x) => [x.rule, x.state]), [[1, 'not-checked'], [2, 'not-checked']]);
-  assert.equal(r.rows[0].reason, NO_CHECK_FITS_WHY, 'S4: a check was picked, but it cannot check this rule');
+  assert.deepEqual(r.ruleRows.map((x) => [x.check.rule, x.check.id, x.check.covers]), [['table', 'l2r1', [1]]]);
+  assert.deepEqual(r.agentRows, []);
+  assert.deepEqual(r.rows.map((x) => [x.rule, x.state]), [[1, 'built'], [2, 'not-checked']]);
   assert.equal(r.rows[1].reason, NO_VALUE_WHY, 'no check named it');
-  assert.equal(NO_CHECK_FITS_WHY, 'A check was picked, but it cannot check this rule, so you judge it at Accept.');
   assert.equal(NO_VALUE_WHY, 'No check was picked for it, so you judge it at Accept.', 'hamr\'s ruling: judged at Accept, not at an Ask');
   const both = await build([ROWCOUNT, OVER]);
-  assert.deepEqual(both.ruleRows.map((x) => [x.check.rule, x.check.covers]), [['cells', [2]]]);
-  assert.deepEqual(both.rows.map((x) => x.state), ['not-checked', 'built']);
+  assert.deepEqual(both.ruleRows.map((x) => [x.check.rule, x.check.covers]), [['cells', [2]], ['table', [1]]]);
+  assert.deepEqual(both.rows.map((x) => x.state), ['built', 'built']);
 });
 
 test('am7(c): a rule whose check was refused keeps the refusal as its reason, never the no-pick sentence', async () => {

@@ -66,10 +66,10 @@ test('a CSV job: the turn shows the sheet block and the sheet, offers sheetCheck
 test('the reply\'s sheetChecks go to buildSheetChecks: four suggestions build four checks with code ids on the draft result, none of them in the declaration', async () => {
   const { r } = await sheetTurn([{ edits: [], sheetChecks: [ROWCOUNT, OVER, NODUP, COUNT] }]);
   assert.equal(r.ok, true, JSON.stringify(r.reds));
-  assert.deepEqual(r.sheetBuilt.checks.map((/** @type {any} */ c) => c.id), ['l2r2', 'l2a1', 'l2a2', 'l2a3']);
+  assert.deepEqual(r.sheetBuilt.checks.map((/** @type {any} */ c) => c.id), ['l2r2', 'l2r1', 'l2a1', 'l2a2']);
   // S4: the declaration is assembled from the rows; the checks code built ride it as the line's sheet part (never as the AI wrote them)
   const part = r.declaration.stages.flatMap((/** @type {any} */ s) => s.params?.parts ?? []).find((/** @type {any} */ p) => p.class === 'sheet');
-  assert.deepEqual(part.checks.map((/** @type {any} */ c) => c.id), ['l2r2', 'l2a1', 'l2a2', 'l2a3']);
+  assert.deepEqual(part.checks.map((/** @type {any} */ c) => c.id), ['l2r2', 'l2r1', 'l2a1', 'l2a2']);
   assert.equal(Object.hasOwn(r.declaration, 'sheetChecks'), false);
 });
 

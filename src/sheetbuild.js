@@ -2,9 +2,9 @@
 // sends in the row-edit reply's `sheetChecks` is read here only as a typed SUGGESTION (bareguard's rule fields plus the `covers` numbers); code refuses or builds every one on bareguard's shapes and writes the check itself.
 //   refusals (each by bareguard, in this order): the vocabulary (rule, op), the line's sheets, the schema (a field of the rule), `columnAt` (a column of the sheet's header), `checkTables` (and its problems),
 //   `groundedLiterals` (a number or date in the person's own words), `claimSchema` (an answer box), and for a `table` check `runTableChecks` on the sheet frozen at draft time.
-//   placement: every suggestion that passes all of them is BUILT. A cells (answer) check is placed before a table check, then in the order sent. A cells check is a RULE ROW's check when none of the rules it
-//   covers is held by an earlier rule row, else (or when it covers no rule) its own `[agent]` row. A `table` check reads only the input sheet, so it is never a rule row: it is always its own `[agent]` row and covers
-//   no rule (a rule only a table check named is Not checked). Nothing is hidden; nothing sits beside a rule's row.
+//   placement: every suggestion that passes all of them is BUILT. A cells (answer) check is placed before a table check, then in the order sent. A check is a RULE ROW's check when none of the rules it
+//   covers is held by an earlier rule row, else (or when it covers no rule) its own `[agent]` row. A `table` (file) check is placed by the same rule (fwdloop M25 am1): the `~` rule it covers is checked by code on
+//   the input sheet and is the person's `[you]` row. A `table` check that covers no free rule is its own `[agent]` row covering nothing. Nothing is hidden; nothing sits beside a rule's row.
 // One writer per field: `id`, `claim`, `covers` and `table` (when absent and the line reads one sheet) are assigned here. A rule row's id is `l<line>r<rules>`, an agent row's `l<line>a<k>`; the claim is the id.
 // What this throws away: a suggestion's `id`, `claim`, `text` (and its `covers`: an agent row's is only the rule no rule row holds); a refused suggestion's check (only its reason is kept, on the rules it named).
 // Third outcomes, named: a suggestion that is not an object, names no rule or op bareguard has, a table it cannot read, a column that is no header, a line that is no sheet line: refused with that helper's words, and
@@ -26,9 +26,6 @@ export const SUGGESTION_DROPPED = Object.freeze(['id', 'claim', 'text', 'covers'
 
 /** why a `~` rule no check holds is Not checked, when no suggestion named it (hamr 2026-11-17: judged at Accept, not at an Ask) */
 export const NO_VALUE_WHY = refusalWords('sheet-build', 'no-check', {});
-
-/** why a `~` rule that only a `table` check named is Not checked: a check was picked, but a table check judges the sheet itself and never a rule (hamr 2026-11-17: judged at Accept, not "no sheet check covers it") */
-export const NO_CHECK_FITS_WHY = refusalWords('sheet-build', 'no-check-fits', {});
 
 /**
  * @param {any} ai a suggestion as the AI sent it @returns {{covers: number[], fields: Record<string, any>}}
@@ -105,15 +102,12 @@ export async function buildSheetLine({ line, tables, suggestions }) {
   const held = new Map();
   /** @type {Map<number, string>} */
   const coveredByAgent = new Map();
-  /** the rules a built `table` check named: it holds none of them (it judges the sheet, never a rule), so each reads the "cannot check this rule" sentence unless another check holds it */
-  const namedByTable = new Set();
   /** @type {Placed[]} */
   const ruleRows = [];
   /** @type {Placed[]} */
   const agentRows = [];
   for (const b of order) {
-    const asRule = b.fields.rule !== 'table' && b.nums.length > 0 && b.nums.every((n) => !held.has(n) && !coveredByAgent.has(n));
-    if (b.fields.rule === 'table') for (const n of b.nums) namedByTable.add(n);
+    const asRule = b.nums.length > 0 && b.nums.every((n) => !held.has(n) && !coveredByAgent.has(n));
     const id = asRule ? `l${line.n}r${b.nums.join('_')}` : `l${line.n}a${agentRows.length + 1}`;
     // an [agent] row shows only a rule no rule row holds and no earlier [agent] row shows (never shown nowhere, never two rows); `row: 'agent'` is the tag's own typed field
     const shown = asRule ? b.nums : b.fields.rule === 'table' ? [] : b.nums.filter((n) => !held.has(n) && !coveredByAgent.has(n));
@@ -126,7 +120,7 @@ export async function buildSheetLine({ line, tables, suggestions }) {
     if (isColumnChoiceRule(text)) return { rule: n, text, state: 'column', reason: null, id: null };
     if (held.has(n)) return { rule: n, text, state: 'built', reason: null, id: /** @type {string} */ (held.get(n)) };
     if (coveredByAgent.has(n)) return { rule: n, text, state: 'agent-row', reason: null, id: /** @type {string} */ (coveredByAgent.get(n)) };
-    return { rule: n, text, state: 'not-checked', reason: refusedFor.get(n) ?? (namedByTable.has(n) ? NO_CHECK_FITS_WHY : NO_VALUE_WHY), id: null };
+    return { rule: n, text, state: 'not-checked', reason: refusedFor.get(n) ?? NO_VALUE_WHY, id: null };
   });
   return { rows, ruleRows, agentRows, checks: [...ruleRows, ...agentRows].map((p) => p.check), refused };
 }
