@@ -2074,6 +2074,8 @@ export const REFUSAL_WORDS = {
 
   // what a sheet check says when it is read or refused (src/sheetchecks.js)
   'sheet-check/unreadable': () => 'a check that is not readable',
+  'sheet-check/row-count': () => 'count of rows',
+  'sheet-check/no-empty-rows': () => 'no empty rows',
   'sheet-check/no-table': (f) => `${f.at} the sheet check reads "${f.table}", which has no saved copy to test against`,
   'sheet-check/unreadable-table': (f) => `${f.at} bareguard cannot read "${f.table}" as a table (a row with more or fewer cells than the header, or a repeated column name); fix the sheet`,
   'sheet-check/refused': (f) => `${f.at} bareguard refuses the sheet check${f.id === undefined ? '' : ` '${f.id}'`}: ${f.message}`,

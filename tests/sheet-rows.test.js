@@ -66,7 +66,7 @@ test('tags: the AI\'s other checks are their own [agent] rows (a table check no 
   assert.ok(agent.every((c) => !c.text.includes(' covers ')), 'a table check covers no rule; the count covers none');
   assert.ok(items.some((c) => c.by === 'default' && c.key === 'L2.$sheet'), 'the [default] row of a sheet line');
   const signed = closeOf(b).list.filter((r) => r.line === 2 && r.kind === 'sheet');
-  assert.deepEqual(signed.map((r) => [r.by, r.state]).sort(), [['agent', 'built'], ['agent', 'built'], ['agent', 'built'], ['default', 'built']]);
+  assert.deepEqual(signed.map((r) => [r.by, r.state]).sort(), [['agent', 'built'], ['agent', 'built'], ['agent', 'built'], ['default', 'built'], ['default', 'built']]);
   assert.ok(signed.every((r) => r.from === (r.by === 'agent' ? 'agent' : 'default')));
 });
 
@@ -198,7 +198,7 @@ test('checksOfClose and the signed list agree: the card is read from the signed 
   const close = closeOf(b);
   const items = checksOfClose(close, LINES).filter((c) => c.line === 2);
   const sheetItems = items.filter((c) => c.key !== undefined && /^L2\.(sheet\.|~|\$sheet)/.test(c.key));
-  assert.equal(sheetItems.length, 5, JSON.stringify(items.map((c) => [c.by, c.key])));
+  assert.equal(sheetItems.length, 6, JSON.stringify(items.map((c) => [c.by, c.key])));
   assert.ok(items.some((c) => c.key === 'L2.$floor'), 'the floor is still there');
 });
 

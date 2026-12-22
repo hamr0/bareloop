@@ -18,6 +18,8 @@ const COUNT = { rule: 'cells', table: 'aging', claim: 'c', op: 'countIf', where:
 const NODUP = { id: 'nodup', rule: 'table', table: 'aging', op: 'noDuplicates', column: 'Invoice #' };
 const ROWCOUNT = { rule: 'table', table: 'aging', op: 'rowCount', n: 8, covers: [1] };
 const OVER = { rule: 'cells', table: 'aging', claim: 'over', op: 'rows', where: [{ column: 'Amount', cmp: 'gt', value: 500 }], covers: [2] };
+/** the checks built from the AI's suggestions: code's own `[default]` checks left out (tests/sheet-default-checks.test.js owns them) */
+const ai = (/** @type {any[]} */ cs) => cs.filter((c) => c.row !== 'default');
 const build = (/** @type {any[]} */ suggestions, tables = TABLES) => buildSheetLine({ line: LINE, tables, suggestions });
 const LINE1 = { n: 2, text: 'Put each invoice in its overdue bucket as of 2026-10-11', rule: 'every invoice appears exactly once; flag amounts over 500', rules: ['every invoice appears exactly once', 'flag amounts over 500'] };
 const build1 = (/** @type {any[]} */ suggestions, tables = TABLES) => buildSheetLine({ line: LINE1, tables, suggestions });
@@ -25,10 +27,10 @@ const build1 = (/** @type {any[]} */ suggestions, tables = TABLES) => buildSheet
 // DONE WHEN (spec S2): on aging.csv a scripted reply of 4 suggestions builds 4 checks with code ids; each forced bad suggestion is refused with a reason naming the helper.
 test('DONE WHEN: four suggestions on aging.csv build four checks with code ids', async () => {
   const r = await build([ROWCOUNT, OVER, NODUP, { ...COUNT, covers: [] }]);
-  assert.equal(r.checks.length, 4);
+  assert.equal(ai(r.checks).length, 4);
   assert.equal(r.refused.length, 0);
-  assert.deepEqual(r.checks.map((c) => c.id), ['l2r2', 'l2r1', 'l2a1', 'l2a2'], 'the cells check on rule 2 and the table check on rule 1 are rule rows; the others are [agent] rows, answer checks first, then in the order sent');
-  assert.deepEqual(r.checks.filter((c) => c.rule === 'cells').map((c) => c.claim), ['l2r2', 'l2a1'], 'the claim is the id');
+  assert.deepEqual(ai(r.checks).map((c) => c.id), ['l2r2', 'l2r1', 'l2a1', 'l2a2'], 'the cells check on rule 2 and the table check on rule 1 are rule rows; the others are [agent] rows, answer checks first, then in the order sent');
+  assert.deepEqual(ai(r.checks).filter((c) => c.rule === 'cells').map((c) => c.claim), ['l2r2', 'l2a1'], 'the claim is the id');
 });
 
 test('each forced bad suggestion is refused with a reason naming the helper; its rule is Not checked with that reason', async () => {
@@ -55,7 +57,7 @@ test('a number not in the person\'s words is refused (F194), a date not in their
   assert.match(r.refused[0].why, /number 9999 .* is not in your words/);
   const d = await build1([{ ...ROWS, where: [{ column: 'Due date', cmp: 'after', value: '2026-02-02' }], dateFormats: [{ column: 'Due date', format: 'YYYY-MM-DD' }], covers: [2] }]);
   assert.match(d.refused[0].why, /date "2026-02-02" .* is not in your words/);
-  assert.equal((await build1([{ ...ROWS, covers: [2] }])).checks.length, 1, '500 is the person\'s own');
+  assert.equal(ai((await build1([{ ...ROWS, covers: [2] }])).checks).length, 1, '500 is the person\'s own');
 });
 
 test('a non-header column is refused for the column of a table check too, and a table check already failing on the sheet is refused at build', async () => {
@@ -69,7 +71,7 @@ test('a non-header column is refused for the column of a table check too, and a 
 
 test('the AI writes no sheet check: its id, claim and text are dropped; the build holds only what code named', async () => {
   const r = await build1([{ ...ROWS, id: 'AI-NAME', claim: 'AI-CLAIM', text: 'AI wrote this', covers: [2] }]);
-  assert.deepEqual(r.checks.map((c) => [c.id, c.claim, c.text]), [['l2r2', 'l2r2', undefined]]);
+  assert.deepEqual(ai(r.checks).map((c) => [c.id, c.claim, c.text]), [['l2r2', 'l2r2', undefined]]);
   assert.deepEqual(toSuggestion({ id: 'a', claim: 'b', text: 'c', covers: [1], op: 'rows' }), { covers: [1], fields: { op: 'rows' } });
   assert.deepEqual(toSuggestion('not an object'), { covers: [], fields: {} });
 });
@@ -93,7 +95,7 @@ test('am3: a rule row never holds two checks, no rule is on two rule rows, built
   assert.equal(new Set(held).size, held.length);
   assert.equal(r.ruleRows.length + r.agentRows.length, sug.length - r.refused.length);
   assert.equal(new Set(r.checks.map((c) => c.id)).size, r.checks.length);
-  assert.ok(r.checks.every((c) => /^l2[ra]/.test(c.id)));
+  assert.ok(ai(r.checks).every((c) => /^l2[ra]/.test(c.id)));
   for (const a of r.agentRows) assert.equal(a.check.row, 'agent');
   for (const a of r.ruleRows) assert.equal('row' in a.check, false);
 });
@@ -127,7 +129,7 @@ test('an agreed-column rule is not a rule to cover: it is state "column", and a 
   const line = { n: 2, text: 'List every invoice over 500 by its price', rule: columnRuleWords('price', 'Amount'), rules: [columnRuleWords('price', 'Amount')] };
   const r = await buildSheetLine({ line, tables: TABLES, suggestions: [{ ...ROWS, covers: [1] }] });
   assert.equal(r.rows[0].state, 'column');
-  assert.deepEqual(r.checks.map((c) => [c.id, c.covers]), [['l2a1', []]]);
+  assert.deepEqual(ai(r.checks).map((c) => [c.id, c.covers]), [['l2a1', []]]);
 });
 
 test('reds name rows and counts, never cell text: a failing table check\'s refusal carries no cell', async () => {
@@ -139,7 +141,7 @@ test('reds name rows and counts, never cell text: a failing table check\'s refus
 test('buildSheetChecks: suggestions are grouped by their job line, every sheet line gets a result, a line that is no sheet line is a refusal', async () => {
   const lines = [LINE1, { n: 5, text: 'Sum it', rule: 'total over 500', rules: ['total over 500'] }];
   const out = await buildSheetChecks({ lines, tables: TABLES, suggestions: [{ ...ROWS, line: 2, covers: [2] }, { ...COUNT, line: 5, where: [{ column: 'Amount', cmp: 'gt', value: 500 }], covers: [1] }, { ...ROWS, line: 9, covers: [] }, 'junk'] });
-  assert.deepEqual(out.checks.map((c) => c.id), ['l2r2', 'l5r1']);
+  assert.deepEqual(ai(out.checks).map((c) => c.id), ['l2r2', 'l5r1']);
   assert.deepEqual(Object.keys(out.built), ['2', '5']);
   assert.deepEqual(out.refused.map((x) => [x.line, x.helper]), [[9, 'line'], [null, 'schema']]);
   assert.equal(out.refused[0].why, 'line 9 is not a sheet line');

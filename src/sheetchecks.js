@@ -114,7 +114,9 @@ export function sheetCheckSentence(check) {
     case 'noEmpty': return `no empty ${col}`;
     case 'allNumbers': return `every ${col} is a number`;
     case 'allDates': return `every ${col} is a date`;
-    case 'rowCount': return `the sheet has ${check.n} rows`;
+    // bareguard 0.44.0's cells `rowCount` is a claim (no n); the table `rowCount` keeps its words
+    case 'rowCount': return check.rule === 'cells' ? refusalWords('sheet-check', 'row-count', {}) : `the sheet has ${check.n} rows`;
+    case 'noEmptyRows': return refusalWords('sheet-check', 'no-empty-rows', {});
     default: return `${check.rule} ${check.op}${col ? ` on ${col}` : ''}${whereWords(check)}`;
   }
 }
@@ -122,7 +124,7 @@ export function sheetCheckSentence(check) {
 /**
  * A built check may carry bareloop's own `covers` (the numbers of the job line's `~` rules it verifies).
  * bareguard does not know it, so the checks are cleaned HERE, the ONE place, on the way into bareguard (`createRubric` at sign time and at run time).
- * `row` (bareloop's own typed tag of a check code made an `[agent]` row) is cleaned here too.
+ * `row` (bareloop's own typed tag of a check code made an `[agent]` row, or of code's own `[default]` check) is cleaned here too.
  * @param {any[]} checks @returns {any[]} a copy without `covers` and `row`
  */
 export function bareguardChecks(checks) {

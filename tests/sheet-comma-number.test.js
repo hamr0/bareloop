@@ -52,7 +52,7 @@ test('a rule over a text Status column builds with NO decimals', async () => {
 test('sumIf / countIf: a text where adds no decimals; a number where on the comma column carries them, and the graded rows check carries them only for the where', async () => {
   const sum = (/** @type {any[]} */ where) => ({ rule: 'cells', table: 't', claim: 's', op: 'sumIf', column: 'Amount', where, covers: [1] });
   const ok = await buildSheetLine({ line: line('total of unpaid rows'), tables, suggestions: [sum([{ column: 'Status', cmp: 'equals', value: 'unpaid' }])] });
-  assert.equal(ok.checks.length, 1);
+  assert.equal(ok.checks.filter((c) => c.row !== 'default').length, 1);
   assert.equal('decimals' in ok.checks[0], false);
   const num = await buildSheetLine({ line: line('total of rows over 500'), tables, suggestions: [sum([{ column: 'Amount', cmp: 'gt', value: 500 }])] });
   assert.equal(num.rows[0].state, 'built');
@@ -75,7 +75,7 @@ test('the owner: which columns bareguard reads as numbers and the sheet writes w
 test('a dot-style number column is untouched: the check is byte-identical (no decimals field, same signed hash as the check without the field)', async () => {
   const dot = { t: sheetTable(parseCsv('Item,Amount\nTea,12.50\nMilk,640.00\n')) };
   const r = await buildSheetLine({ line: line('only rows where Amount is over 500'), tables: dot, suggestions: [rows([{ column: 'Amount', cmp: 'gt', value: 500 }])] });
-  assert.equal(r.checks.length, 1);
+  assert.equal(r.checks.filter((c) => c.row !== 'default').length, 1);
   assert.equal('decimals' in r.checks[0], false);
   const spec = (/** @type {any} */ c) => createRubric({ schema: 1, goal: 'g', inputs: [{ name: 't', sha256: /** @type {string} */ (tableSha(dot.t)) }], checkpoints: { s: { gating: true, checks: bareguardChecks([c]) } }, maxReds: 3 });
   assert.equal(rubricSha(spec(r.checks[0])), rubricSha(spec({ ...rows([{ column: 'Amount', cmp: 'gt', value: 500 }]), id: r.checks[0].id, claim: r.checks[0].claim })));

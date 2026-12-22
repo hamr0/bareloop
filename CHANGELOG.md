@@ -8,6 +8,7 @@ feature lands, **patch** = docs, fixes, scaffolding.
 ## [Unreleased]
 
 ### Added
+- Code adds two `[default]` sheet checks with no Drop (fwdloop M25 am1a + am1e): `no empty rows` on every line that has a sheet check, and `count of rows`, the answer of a line whose only checks are file checks.
 - A file (`table`) sheet check that covers one of your `~` rules is now that rule's `[you]` row, checked by code on the input sheet (fwdloop M25 am1); a file check no rule names stays `[agent]`. A line whose sheet checks are all file checks is no longer refused. The sentence "A check was picked, but it cannot check this rule" is gone.
 
 ### Changed

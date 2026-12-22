@@ -55,8 +55,11 @@ export function tableCheckFails(check, tables) {
 /**
  * @typedef {{check: any, covers: number[]}} Placed
  * @typedef {{rule: number, text: string, state: 'built'|'column'|'agent-row'|'not-checked', reason: string|null, id: string|null}} RuleState
+ * Code's own `$` `[default]` checks of a line (fwdloop M25 am1a + am1e), `row: 'default'`, covering no rule, never droppable: `l<line>d1`, the row count the worker answers (bareguard `rowCount` claim, no column), and
+ * `l<line>d2`, `noEmptyRows`. `defaultRows` always carries both; `checks` carries `d1` only while a file check stands and no cells check does (a step with no answer would otherwise be asked for nothing).
+ * The check block asks again after Drop / Add (src/checkblock.js `buildSheetPartOf`), through {@link defaultChecksFor}.
  * @param {{line: {n: number, text?: string, rules?: string[], rule?: string}, tables: Record<string, {header: string[], rows: any[]}>, suggestions: any[]}} o
- * @returns {Promise<{rows: RuleState[], ruleRows: Placed[], agentRows: Placed[], checks: any[], refused: {helper: string, why: string}[]}>}
+ * @returns {Promise<{rows: RuleState[], ruleRows: Placed[], agentRows: Placed[], defaultRows: Placed[], checks: any[], refused: {helper: string, why: string}[]}>}
  */
 export async function buildSheetLine({ line, tables, suggestions }) {
   const rules = lineRules(line);
@@ -122,7 +125,23 @@ export async function buildSheetLine({ line, tables, suggestions }) {
     if (coveredByAgent.has(n)) return { rule: n, text, state: 'agent-row', reason: null, id: /** @type {string} */ (coveredByAgent.get(n)) };
     return { rule: n, text, state: 'not-checked', reason: refusedFor.get(n) ?? NO_VALUE_WHY, id: null };
   });
-  return { rows, ruleRows, agentRows, checks: [...ruleRows, ...agentRows].map((p) => p.check), refused };
+  const own = [...ruleRows, ...agentRows].map((p) => p.check);
+  /** @type {Placed[]} */
+  const defaultRows = own.length === 0 ? [] : [
+    { check: { id: `l${line.n}d1`, rule: 'cells', table: own[0].table, claim: `l${line.n}d1`, op: 'rowCount', covers: [], row: 'default' }, covers: [] },
+    { check: { id: `l${line.n}d2`, rule: 'table', table: own[0].table, op: 'noEmptyRows', covers: [], row: 'default' }, covers: [] },
+  ];
+  return { rows, ruleRows, agentRows, defaultRows, checks: [...own, ...defaultChecksFor(defaultRows, own)], refused };
+}
+
+/**
+ * Which of code's own checks stand beside `checks` (the one rule of am1e): none with no check; the row count only while no cells check stands; `no empty rows` always.
+ * @param {Placed[]} defaultRows @param {any[]} checks the rule and agent checks that stand @returns {any[]}
+ */
+export function defaultChecksFor(defaultRows, checks) {
+  if (checks.length === 0) return [];
+  const answered = checks.some((c) => c.rule === 'cells');
+  return defaultRows.map((p) => p.check).filter((c) => c.rule !== 'cells' || !answered);
 }
 
 /**

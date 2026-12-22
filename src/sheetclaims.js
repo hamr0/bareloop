@@ -152,7 +152,8 @@ export function sheetBrief(checks) {
  */
 export function sheetShapeReds(part, w, red) {
   const cs = part.checks;
-  if (!Array.isArray(cs) || cs.length === 0 || cs.length > MAX_SHEET_CHECKS) { red('invalid-value', `${w}.checks`, `a list of 1 to ${MAX_SHEET_CHECKS} sheet checks (bareguard cells or table checks)`); return; }
+  // the cap is on the AI's checks: code's own `[default]` checks ride on top of it
+  if (!Array.isArray(cs) || cs.length === 0 || cs.filter((/** @type {any} */ c) => c?.row !== 'default').length > MAX_SHEET_CHECKS) { red('invalid-value', `${w}.checks`, `a list of 1 to ${MAX_SHEET_CHECKS} sheet checks (bareguard cells or table checks)`); return; }
   const ids = new Set();
   cs.forEach((/** @type {any} */ c, /** @type {number} */ i) => {
     const cw = `${w}.checks[${i}]`;
@@ -165,7 +166,7 @@ export function sheetShapeReds(part, w, red) {
     const allowed = new Set([...Object.keys(V.rules[c.rule]?.fields ?? {}), 'id', 'rule', 'covers', 'row']);
     for (const k of Object.keys(c)) if (!allowed.has(k)) red('invalid-value', `${cw}.${k}`, refusalWords('not-a-field', '', { field: k, what: `${c.rule} check`, fields: '' }));
     if (Object.hasOwn(c, 'covers') && !(Array.isArray(c.covers) && c.covers.every((/** @type {unknown} */ x) => Number.isInteger(x) && /** @type {number} */ (x) >= 1))) red('invalid-value', `${cw}.covers`, 'the numbers of the ~ rules the check carries out (integers, 1 or more)');
-    if (Object.hasOwn(c, 'row') && c.row !== 'agent') red('invalid-value', `${cw}.row`, '"agent" (the tag of a check code made its own row) or absent');
+    if (Object.hasOwn(c, 'row') && c.row !== 'agent' && c.row !== 'default') red('invalid-value', `${cw}.row`, '"agent" (the tag of a check code made its own row), "default" (code\'s own check) or absent');
     if (c.rule === 'cells') {
       if (!nonEmpty(c.claim)) red('missing-field', `${cw}.claim`, 'the name of the answer box this check reads (a non-empty string)');
       else if (BOX_TYPES.includes(c.claim) || RESERVED_CLAIMS.includes(c.claim)) {
