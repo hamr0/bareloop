@@ -67,8 +67,10 @@ test('numbersWritten: an en dash is a minus by the same rule', () => {
 test('numbersWritten: stays linear on adversarial text', () => {
   for (const unit of ['1,', '.5', '–', '1.', '1.2.3.', '–.5']) {
     const t = unit.repeat(Math.ceil(200000 / unit.length));
-    const t0 = performance.now(); numbersWritten(t); const ms = performance.now() - t0;
-    assert.ok(ms < 500, `${unit} took ${ms} ms`);
+    const time = () => { const t0 = performance.now(); numbersWritten(t); return performance.now() - t0; };
+    const ms = Math.min(time(), time(), time()); // best of 3, so one busy moment does not red it
+    // measured 2026-12-22: linear 13-70 ms quiet, up to 390 ms at load ~30 (518 ms once in a full suite); deliberate quadratic versions 2.1 s, 19 s and 30 s
+    assert.ok(ms < 1500, `${unit} took ${ms} ms`);
   }
 });
 
