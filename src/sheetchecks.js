@@ -8,7 +8,9 @@
 // Throws away: nothing is stored here; the sentence leaves out fields that do not change what the check says (id, claim, range, tolerance, valueKind).
 // Third outcomes, each named, never silently fine: a sheet bareguard cannot read as a table (`tableSha` null: a row with another cell count than the header, a repeated header), a name with no drafting copy, a refusal by `createRubric`.
 
-import { checkTables, tableSha, rubricVocabulary } from 'bareguard';
+import {
+  checkTables, tableSha, rubricVocabulary, createRubric, runTableChecks, renderGaps,
+} from 'bareguard';
 import { refusalWords } from './refusalwords.js';
 import { columnNumbers } from './sheetfind.js';
 
@@ -52,6 +54,22 @@ const KIND_COLUMN_OPS = Object.freeze(['found', 'lookup', 'uniqueCount']);
 export function commaNumberColumns(check, table) {
   if (!isRec(check) || !isRec(table)) return [];
   /** @type {string[]} */
+  const out = [];
+  for (const name of numberReadColumns(check)) {
+    const at = table.header.indexOf(name);
+    if (at !== -1 && !out.includes(name) && columnNumbers(table.rows.map((r) => String(r.cells[at] ?? ''))).style === 'comma') out.push(name);
+  }
+  return out;
+}
+
+/**
+ * The ONE list of the columns a check makes bareguard read as numbers, in reading order: the op's own column (NUMBER_COLUMN_OPS; found / lookup / uniqueCount with valueKind number), a row-math a / b / result,
+ * a `rows` keyColumn with valueKind number, and a `where` column under a number cmp. A name the check carries, not checked against a header.
+ * @param {any} check @returns {string[]}
+ */
+export function numberReadColumns(check) {
+  if (!isRec(check)) return [];
+  /** @type {string[]} */
   const read = [];
   if (NUMBER_COLUMN_OPS.includes(check.op)) read.push(check.column);
   if (KIND_COLUMN_OPS.includes(check.op) && check.valueKind === 'number') read.push(check.column);
@@ -60,13 +78,28 @@ export function commaNumberColumns(check, table) {
   if (check.op === 'rowMath') read.push(check.a, check.b, check.result);
   const numberCmps = V.rules[check.rule]?.fields?.where?.cmpKinds?.number ?? [];
   if (Array.isArray(check.where)) for (const w of check.where) if (isRec(w) && numberCmps.includes(w.cmp)) read.push(w.column);
-  /** @type {string[]} */
-  const out = [];
-  for (const name of read) {
-    const at = typeof name === 'string' ? table.header.indexOf(name) : -1;
-    if (at !== -1 && !out.includes(name) && columnNumbers(table.rows.map((r) => String(r.cells[at] ?? ''))).style === 'comma') out.push(name);
+  return read.filter((name) => typeof name === 'string');
+}
+
+/**
+ * fwdloop M25 am1c: the first column a check reads as numbers that `columnNumbers` (the one reader) says is no number column (only unclear cells like `1,250`, or both styles mixed), with the first cell that is not
+ * clear. A column that is null only because clear cells of both styles meet has no unclear cell: the first cell whose style differs from the first clear cell's is named.
+ * @param {any} check @param {{header: string[], rows: {cells: string[]}[]}} table @returns {{column: string, cell: string}|null}
+ */
+export function unclearNumberColumn(check, table) {
+  if (!isRec(table)) return null;
+  for (const name of numberReadColumns(check)) {
+    const at = table.header.indexOf(name);
+    if (at === -1) continue;
+    const cells = table.rows.map((r) => String(r.cells[at] ?? '').trim());
+    if (columnNumbers(cells).style !== null) continue;
+    const unclear = cells.find((c) => columnNumbers([c]).style === null);
+    if (unclear !== undefined) return { column: name, cell: unclear };
+    const clear = cells.filter((c) => columnNumbers([c]).values[0] !== null);
+    const first = clear.length > 0 ? columnNumbers([clear[0]]).style : null;
+    return { column: name, cell: clear.find((c) => columnNumbers([c]).style !== first) ?? clear[0] ?? '' };
   }
-  return out;
+  return null;
 }
 
 const CMP_WORDS = Object.freeze({
@@ -168,4 +201,28 @@ export function sheetCheckReds(checks, line, tables) {
     reds.push(refusalWords('sheet-check', 'refused', { at, id: typeof refused.id === 'string' ? refused.id : undefined, message: msg }));
   }
   return reds;
+}
+
+/**
+ * The ONE place a `table` check is run on a sheet outside the close: the draft's sheet (M10b am5, fwdloop M25 am1b). A table check judges the sheet itself, so bareguard's `runTableChecks` (the run's own
+ * evaluation path) can run it at $0, no model, no answer. Only a `red` verdict counts: a sheet bareguard cannot read as a table, or a rubric it refuses, is `null` here (`sheetCheckReds` has said so).
+ * `rows` are the failing rows' sheet numbers, sorted, from the gaps' typed `items`; none when a gap names no row (a row count). `what` is bareguard's words without the check's id.
+ * @param {any} check a table check with an id @param {Record<string, {header: string[], rows: any[]}>} tables @returns {{what: string, rows: number[]}|null}
+ */
+export function tableCheckFailsOnInput(check, tables) {
+  if (!isRec(check) || check.rule !== 'table' || typeof check.table !== 'string' || !isRec(tables[check.table])) return null;
+  const sha = tableSha(tables[check.table]);
+  if (sha === null) return null;
+  /** @type {any} */
+  let row;
+  try {
+    const rubric = createRubric({ schema: 1, goal: 'sheet', inputs: [{ name: check.table, sha256: sha }], checkpoints: { sheet: { gating: true, checks: bareguardChecks([check]) } }, maxReds: 3 });
+    row = runTableChecks(rubric, 'sheet', { [check.table]: tables[check.table] }).find((r) => r.id === check.id);
+  } catch { return null; }
+  if (row?.verdict !== 'red') return null;
+  const gaps = Array.isArray(row.gaps) ? row.gaps : [];
+  const named = gaps.length > 0 && gaps.every((/** @type {any} */ g) => Array.isArray(g.items) && g.items.length > 0);
+  const nums = named ? gaps.flatMap((/** @type {any} */ g) => g.items.map((/** @type {unknown} */ i) => Number.parseInt(String(i), 10))) : [];
+  const said = renderGaps(gaps);
+  return { what: said.startsWith(`${check.id}: `) ? said.slice(check.id.length + 2) : said, rows: nums.every(Number.isInteger) ? [...new Set(/** @type {number[]} */ (nums))].sort((a, b) => a - b) : [] };
 }

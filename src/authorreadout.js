@@ -487,6 +487,11 @@ export function draftStopText({ stop, reds = null, refusal = null, spend = null,
     const detail = (Array.isArray(reds) ? reds : []).find((r) => r?.code === 'destination-stop')?.detail;
     if (detail) return `${redactSecrets(String(detail))}\n${spentWords(spent)}`;
   }
+  // a sheet that already breaks your rule (or holds an empty row): the code's own sentences are the whole message
+  if (stop === 'sheet-rule-fails') {
+    const said = (Array.isArray(reds) ? reds : []).filter((r) => r?.code === 'sheet-rule-fails').map((r) => redactSecrets(String(r.detail)));
+    if (said.length > 0) return `${said.join('\n')}\n${spentWords(spent)}`;
+  }
   const heads = STOP_HEADS;
   const redList = Array.isArray(reds) ? reds : [];
   // F217: the first look at the repo failing (a dropped connection, a timeout) arrives as a `precheck` stop with a

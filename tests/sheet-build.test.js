@@ -41,7 +41,6 @@ test('each forced bad suggestion is refused with a reason naming the helper; its
     [{ ...ROWS, bogusField: 1, covers: [2] }, 'schema', TABLES],
     [{ ...ROWS, where: [{ column: 'Price', cmp: 'gt', value: 500 }], covers: [2] }, 'columnAt', TABLES],
     [{ ...ROWS, where: [{ column: 'Amount', cmp: 'gt', value: 777 }], covers: [2] }, 'groundedLiterals', TABLES],
-    [{ rule: 'table', table: 'aging', op: 'noDuplicates', column: 'Customer', covers: [2] }, 'runTableChecks', dup],
   ]);
   for (const [s, helper, tables] of cases) {
     const r = await build1([s], tables);
@@ -64,7 +63,7 @@ test('a non-header column is refused for the column of a table check too, and a 
   const c = await build1([{ ...NODUP, column: 'Invoice', covers: [] }]);
   assert.equal(c.refused[0].helper, 'columnAt');
   const dup = { aging: sheetTable(parseCsv(readFileSync(join(HERE, 'fixtures', 'sheets', 'aging-dup.csv'), 'utf8'))) };
-  const f = await build1([{ ...NODUP, covers: [1] }], dup);
+  const f = await build1([{ ...NODUP, covers: [] }], dup);
   assert.deepEqual(f.refused, [{ helper: 'runTableChecks', why: 'the table check already fails on the sheet' }]);
   assert.equal(f.checks.length, 0);
 });
@@ -113,7 +112,7 @@ test('am1 (fwdloop M25): a table check is the rule row of the rule its covers na
 });
 
 test('am7(c): a rule whose check was refused keeps the refusal as its reason, never the no-pick sentence', async () => {
-  const r = await build([{ ...ROWCOUNT, n: 99 }, OVER]);
+  const r = await build([{ ...ROWCOUNT, bogusField: 1 }, OVER]);
   assert.ok(String(r.rows[0].reason).includes('suggestion refused: '), String(r.rows[0].reason));
   assert.equal(String(r.rows[0].reason).includes(NO_VALUE_WHY), false);
 });

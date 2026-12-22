@@ -8,6 +8,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 ## [Unreleased]
 
 ### Added
+- A file check your `~` rule holds that already fails on the sheet you drafted with stops the draft and names the rows (fwdloop M25 am1b): `Row 3 breaks your rule "..." (line 1). Fix row 3 in the sheet and draft again.` It is never moved to Not checked. A file check no rule names is refused as before.
+- A check that reads a column of unclear numbers (`1,250`, or both styles mixed) as numbers is refused at draft in plain words (fwdloop M25 am1c).
 - Code adds two `[default]` sheet checks with no Drop (fwdloop M25 am1a + am1e): `no empty rows` on every line that has a sheet check, and `count of rows`, the answer of a line whose only checks are file checks.
 - A file (`table`) sheet check that covers one of your `~` rules is now that rule's `[you]` row, checked by code on the input sheet (fwdloop M25 am1); a file check no rule names stays `[agent]`. A line whose sheet checks are all file checks is no longer refused. The sentence "A check was picked, but it cannot check this rule" is gone.
 
