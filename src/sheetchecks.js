@@ -220,6 +220,14 @@ export function sheetGapWords(gap) {
 }
 
 /**
+ * The empty-row look (fwdloop M25 am1f / am1g), at $0 before any model call: each `noEmptyRows` check on its sheet, the person's sentences once each.
+ * @param {string[]} roles the sheets to look at @param {Record<string, {header: string[], rows: any[]}>} tables by input label @returns {string[]}
+ */
+export function emptyRowSentences(roles, tables) {
+  return [...new Set(roles.flatMap((table) => tableCheckFailsOnInput({ id: 'empty', rule: 'table', table, op: 'noEmptyRows' }, tables)?.what ?? []))];
+}
+
+/**
  * The ONE place a `table` check is run on a sheet outside the close: the draft's sheet (M10b am5, fwdloop M25 am1b). A table check judges the sheet itself, so bareguard's `runTableChecks` (the run's own
  * evaluation path) can run it at $0, no model, no answer. Only a `red` verdict counts: a sheet bareguard cannot read as a table, or a rubric it refuses, is `null` here (`sheetCheckReds` has said so).
  * `rows` are the failing rows' sheet numbers, sorted, from the gaps' typed `items`; none when a gap names no row (a row count). `what` is bareguard's words without the check's id.

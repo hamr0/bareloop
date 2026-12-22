@@ -17,6 +17,7 @@ import { readSourceManifest, commitFrozenFiles } from './source.js';
 import { sheetRolesOf, sheetRolesOfParams, sheetChecksOf, sheetViewRel, sheetNumberedView, sheetTotalLines, ROW_MATH_OPS } from './sheetclaims.js';
 import { sha256Of, stepFileRel } from './rubricstep.js';
 import { refusalWords } from './refusalwords.js';
+import { emptyRowSentences } from './sheetchecks.js';
 
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const SHA_RE = /^[0-9a-f]{64}$/;
@@ -33,6 +34,10 @@ export async function freezeSheets({ into, closeDecl }) {
   const got = await sheetsOfInputs({ into, roles, atRunStart: true });
   if (!got.ok) return got;
   const { manifest, tree, made } = got;
+  // fwdloop M25 am1g: a sheet the signed plan checks for `noEmptyRows` that holds an empty row stops the run here, before any provider call, with that sentence alone. A plan signed without the check runs as before.
+  const looked = [...new Set((closeDecl?.stages ?? []).flatMap((/** @type {any} */ st) => (isRec(st) && st.kind === 'rubric-step' ? sheetChecksOf(st.params) : [])).filter((/** @type {any} */ c) => c.rule === 'table' && c.op === 'noEmptyRows').map((/** @type {any} */ c) => String(c.table)))];
+  const empty = emptyRowSentences(looked, Object.fromEntries([...made].map(([role, v]) => [role, v.table])));
+  if (empty.length > 0) return { ok: false, error: empty.join(' ') };
   for (const v of made.values()) await writeFile(join(tree, v.view), v.viewText);
   const commit = await commitFrozenFiles(tree, 'bareloop: run start - the numbered view of each sheet');
   if (!commit.ok) return { ok: false, error: refusalWords('sheet-run', 'commit-failed', { error: commit.error }) };
@@ -61,7 +66,7 @@ export async function recordSheetShas({ into, closeDecl }) {
  * The frozen copy of each sheet role, read as bareguard's table: its `tableSha` (the fingerprint of the table, from the CSV only) and the text of its numbered view. The ONE reader of "which sheets, and are they tables" for the run start and the draft.
  * Every refusal ends with the owner's "the run did not start" sentence when `atRunStart` (the run start), and with nothing at the draft.
  * @param {{into: string, roles: string[], atRunStart: boolean}} o
- * @returns {Promise<{ok: true, manifest: any, tree: string, made: Map<string, {tableSha: string, view: string, viewText: string}>}|{ok: false, error: string}>}
+ * @returns {Promise<{ok: true, manifest: any, tree: string, made: Map<string, {tableSha: string, table: any, view: string, viewText: string}>}|{ok: false, error: string}>}
  */
 async function sheetsOfInputs({ into, roles, atRunStart }) {
   const tail = atRunStart ? ` ${refusalWords('sheet-run', 'not-started', {})}` : '';
@@ -71,7 +76,7 @@ async function sheetsOfInputs({ into, roles, atRunStart }) {
   if (!read.present || !read.manifest) return refuse(refusalWords('sheet-run', 'no-record', {}));
   const manifest = read.manifest;
   const tree = join(resolve(into), 'tree');
-  /** @type {Map<string, {tableSha: string, view: string, viewText: string}>} */
+  /** @type {Map<string, {tableSha: string, table: any, view: string, viewText: string}>} */
   const made = new Map();
   for (const role of roles) {
     const row = Array.isArray(manifest.inputs) ? manifest.inputs.find((/** @type {any} */ r) => r && r.label === role) : undefined;
@@ -88,7 +93,7 @@ async function sheetsOfInputs({ into, roles, atRunStart }) {
     const body = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
     const headerLine = body.split('\n').findIndex((l) => l.replace(/\r$/, '') !== '') + 1;
     const view = sheetViewRel(row.rel);
-    made.set(role, { tableSha: sha, view, viewText: sheetNumberedView(text, [headerLine, ...parsed.rows.map((r) => r.rowNumber)]) });
+    made.set(role, { tableSha: sha, table, view, viewText: sheetNumberedView(text, [headerLine, ...parsed.rows.map((r) => r.rowNumber)]) });
   }
   return { ok: true, manifest, tree, made };
 }

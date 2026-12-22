@@ -119,6 +119,8 @@ import { runShapeLook } from './shapelook.js';
 import { runLook } from './sheetlook.js';
 import { buildShapes } from './shapebuild.js';
 import { isSheetInput } from './inputlook.js';
+import { sheetTable, parseCsv } from './csv.js';
+import { emptyRowSentences } from './sheetchecks.js';
 import { sheetLineNumbers } from './sheetrows.js';
 import { CheckBlock, REASON } from './checkblock.js';
 import { defaultsOf } from './sourcedefaults.js';
@@ -613,6 +615,15 @@ export async function authorCloseForJob({
   // form). `null` travels EXPLICITLY rather than being left off — unbounded is a
   // stated operator choice, and an absent field read as falsy is the same state
   // arrived at by accident.
+  // fwdloop M25 am1f, bareloop's way (hamr: a broken input is refused at the START of drafting): every CSV input is looked at for an empty row before any model call
+  const csvLabels = (Array.isArray(inputs) ? inputs : []).filter((i) => isSheetInput(i)).map((i) => i.label);
+  if (lang === RUBRIC_LANG && csvLabels.length > 0) {
+    const read = await readFrozenInputs(workdir, csvLabels, source);
+    const empty = read.ok ? emptyRowSentences(csvLabels, Object.fromEntries(csvLabels.map((label) => [label, sheetTable(parseCsv(read.texts[label] ?? ''))]))) : [];
+    if (empty.length > 0) {
+      return { ...base, interview, verdictType: picked, seedRef: seed, reds: empty.map((detail) => ({ code: 'sheet-rule-fails', path: 'inputs', detail })), stop: 'sheet-rule-fails', cost: null };
+    }
+  }
   /** @type {any} */
   let survey = scout;
   /** the frozen input texts the list's word proof reads (a rubric job with a look) @type {Record<string, string>|null} */

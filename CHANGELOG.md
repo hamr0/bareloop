@@ -8,6 +8,7 @@ feature lands, **patch** = docs, fixes, scaffolding.
 ## [Unreleased]
 
 ### Added
+- A sheet with an empty row stops at $0 (fwdloop M25 am1f + am1g): drafting looks at every CSV input at its start, before any model call; a run whose signed plan carries `no empty rows` looks at its frozen copy at its start and does not start, with that sentence alone. A plan signed before runs as before.
 - A blank line between a sheet's rows (or right after the header) is an empty row (fwdloop M25 am1e + am1f): `Row 3 of the sheet is empty, and a sheet holds one table. Delete the empty row, or put the second table on its own sheet.` A line break inside a quoted cell, a blank line before the header and trailing blank lines are not. A run frozen before this on a sheet with a blank line stops with "the saved sheet no longer gives the table this run recorded at its start".
 - The `.md` report lists each passed file check that holds a `~` rule: `- <your rule>: checked on all N rows ✓` (fwdloop M25 am1d). `[agent]` file checks are not listed.
 - A file check your `~` rule holds that already fails on the sheet you drafted with stops the draft and names the rows (fwdloop M25 am1b): `Row 3 breaks your rule "..." (line 1). Fix row 3 in the sheet and draft again.` It is never moved to Not checked. A file check no rule names is refused as before.
