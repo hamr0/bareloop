@@ -9,6 +9,7 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Fixed
 - Every Accept-door check (the run page's Accept, the Accept route's waiting check, the schedule card's waiting run) reads the panel's one injectable clock (`scheduleNow`), not only the real clock; with none handed it is still the real clock.
+- The .md report keeps the rows on a job line's code-computed bullets when the line has two or more of one kind (`- Count of rows 2, 3: 2`, `reportBullet`, src/resultmd.js), so they can be told apart; a kind that appears once still reads `- Count: 2`.
 
 ## [0.68.1] - 2026-12-08
 
