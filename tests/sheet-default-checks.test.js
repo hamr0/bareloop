@@ -6,7 +6,8 @@ import { CheckBlock } from '../src/checkblock.js';
 import { parseCsv, sheetTable } from '../src/csv.js';
 import { buildSheetLine, buildSheetChecks } from '../src/sheetbuild.js';
 import { sheetCheckSentence, MAX_SHEET_CHECKS } from '../src/sheetchecks.js';
-import { gradeStep, cardOfClose, listMatchesClose, rubricStepShapeReds } from '../src/rubricstep.js';
+import { gradeStep, cardOfClose, listMatchesClose, rubricStepShapeReds, checksOfClose } from '../src/rubricstep.js';
+import { sheetFoundLine } from '../src/sheetrows.js';
 import { tableSha } from 'bareguard';
 
 const CSV = 'Item,Amount,Qty,Total\nA,2,3,6\nB,4,5,20\n';
@@ -106,4 +107,17 @@ test('a file-only step: the right count is green, a wrong count red, an empty an
   const bad = await grade({ text: 'done', claims: { l1d1: { value: 2 } } }, CSV.replace('6\n', '7\n'));
   assert.equal(bad.verdict, 'red');
   assert.match(bad.gapLines.join('\n'), /2/);
+});
+
+test('views: the signed rows read [you] or [default] with plain words, and no red or found line carries raw code or "undefined"', async () => {
+  const b = await block([MATH]);
+  const items = checksOfClose(closeOf(b), LINES).filter((c) => c.line === 1);
+  assert.deepEqual(items.filter((c) => /^L1\.(~|sheet\.)/.test(String(c.key))).map((c) => [c.by, c.key]), [['you', 'L1.~1'], ['default', 'L1.sheet.l1d1'], ['default', 'L1.sheet.l1d2']]);
+  assert.equal(/undefined|noEmptyRows|rowCount/.test(JSON.stringify(items)), false, JSON.stringify(items));
+  assert.equal(sheetFoundLine(D1, { l1d1: { value: 2 } }), 'row count checked \u2014 2');
+  assert.equal(sheetFoundLine(D2, {}), 'no empty rows checked');
+  const table = sheetTable(parseCsv(CSV.replace('6\n', '7\n')));
+  const bytes = JSON.stringify({ text: 'x', claims: { l1d1: { value: 9 } } });
+  const g = await gradeStep({ params: stepOf(b), bytes, outputBytes: bytes, inputs: {}, tables: { sales: table } }, { sales: String(tableSha(table)) });
+  assert.equal(/undefined|\["|row-math-mismatch|value-mismatch/.test(g.gapLines.join('\n')), false, g.gapLines.join('\n'));
 });
