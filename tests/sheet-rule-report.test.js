@@ -129,3 +129,10 @@ test('the renderer: both filters, one row alone, one row with a where, and no fi
   assert.deepEqual(await line(onePaid, { where: PAID, range: { from: 2, to: 2 } }), [`- ${onePaid}: checked only on row 2 where Status is "paid" ✓`]);
   assert.deepEqual(await line(RULE, {}), [`- ${RULE}: checked on all 2 rows ✓`]);
 });
+
+test('a ranged sum says its rows on the card row the person signs (F456, the cells ops)', async () => {
+  const rule = 'report the sum of Amount for rows 2 to 3';
+  const sum = { line: 1, rule: 'cells', table: 'sales', op: 'sum', column: 'Amount', range: { from: 2, to: 3 }, covers: [1] };
+  const closeDecl = await closeFor([sum], SPEC0.closeDecl, 'Item,Amount\nA,1\nB,2\nC,3\n', oneRule(rule));
+  assert.equal(sheetRowsOf(closeDecl, oneRule(rule))[0].text, `sum — sum of Amount from row 2 to row 3 — covers "${rule}"`);
+});

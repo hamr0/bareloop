@@ -48,7 +48,7 @@ test('the ops that had no sentence now read from their typed fields', () => {
   says({ op: 'percentOfTotal', column: 'Amount', where: paid, range: { from: 2, to: 9 } }, 'percent of the Amount total from row 2 to row 9 that is in rows where Status is "paid"');
 });
 
-test('the answer words add what the card leaves out: band limits, a row range, the date cell, blank rows, the date form', () => {
+test('the answer words add what the card leaves out: band limits, the date cell, blank rows, the date form', () => {
   const bands = [{ name: 'Current', lte: 0 }, { name: '1-30', gte: 1, lte: 30 }, { name: 'late', gt: 30, lt: 90 }, { name: 'very late', gte: 90 }, { name: 'ahead', lt: -5 }];
   const band = cell({ op: 'band', column: 'Due', asOf: '2026-10-31', dateFormats: iso, bands });
   assert.equal(sheetCheckSentence(band), 'band on Due as of 2026-10-31: Current, 1-30, late, very late, ahead');
@@ -59,7 +59,7 @@ test('the answer words add what the card leaves out: band limits, a row range, t
   assert.equal(sheetCheckSentence(one), 'days since a date cell as of 2026-10-31');
   assert.equal(answer(one), 'days since the Due on row 5 as of 2026-10-31');
   const ranged = cell({ op: 'sum', column: 'Total', range: { from: 2, to: 9 } });
-  assert.equal(sheetCheckSentence(ranged), 'sum of Total');
+  assert.equal(sheetCheckSentence(ranged), 'sum of Total from row 2 to row 9');
   assert.equal(answer(ranged), 'sum of Total from row 2 to row 9');
   assert.equal(answer(cell({ op: 'max', column: 'Total', range: { from: 2, to: 9 } })), 'the largest Total from row 2 to row 9', 'a sentence that says its range once');
   assert.equal(answer(cell({ op: 'earliest', column: 'Due', dateFormats: iso })), 'the earliest Due, written as the sheet writes it');
@@ -103,7 +103,7 @@ test('band with asOf: the worker is told the numbers are days to asOf, and that 
   assert.equal(await verdict(check, csv, { bands: { 2: 'soon', 3: 'other' } }), 'green');
   assert.equal(await verdict(check, csv, { bands: { 2: 'other', 3: 'soon' } }), 'red');
   const scoped = { ...check, range: { from: 2, to: 9 }, where: paid, allowEmpty: true };
-  assert.equal(answer(scoped), 'band on Due as of 2026-10-31: soon (0 to 30), other (under 0) where Status is "paid" from row 2 to row 9 (the numbers are days from Due to 2026-10-31, below 0 when Due is later) (rows with a blank Due are left out)');
+  assert.equal(answer(scoped), 'band on Due as of 2026-10-31: soon (0 to 30), other (under 0) from row 2 to row 9 where Status is "paid" (the numbers are days from Due to 2026-10-31, below 0 when Due is later) (rows with a blank Due are left out)');
   const plain = cell({ op: 'band', column: 'Amount', bands: [{ name: 'big', gt: 5 }] });
   assert.equal(answer(plain), 'band on Amount: big (over 5)', 'no asOf, nothing added');
 });
