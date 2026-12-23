@@ -132,12 +132,15 @@ export function sheetClaims(checks) {
 /**
  * What the step is told about its answer: the name and the shape of each box, with the worked example's values. Never the check. `math` says a sum or count check is on the step, so the brief adds the one
  * sentence that the worker names rows and code adds up (said only when it is true).
- * @param {any[]} checks @returns {{answer: string, fields: Record<string, Record<string, any>>, math: boolean}}
+ * `boxes` says what a box holds where its name alone cannot: today only code's own row count (`cells` `rowCount`), whose box nothing else in the goal explains (live run mxzh3gp7: the planner guessed it). It says
+ * WHAT to count and in which sheet, as a job line would; it is not the check's answer: no number is written, and the close counts the frozen sheet itself.
+ * @param {any[]} checks @returns {{answer: string, fields: Record<string, Record<string, any>>, boxes: string[], math: boolean}}
  */
 export function sheetBrief(checks) {
   return {
     answer: 'Answer with one field for each name in "fields", in the shape shown for it. Give the values themselves, worked out from the input - never a cell reference and never a formula. The values shown only illustrate the shape; use the real ones from the input and the job line.',
     fields: Object.fromEntries(sheetClaims(checks).map(({ claim, example }) => [claim, example])),
+    boxes: gradedChecks(Array.isArray(checks) ? checks : []).filter((c) => c.rule === 'cells' && c.op === 'rowCount').map((c) => `${c.claim}: how many data rows the sheet "${c.table}" has, not counting the header.`),
     math: (Array.isArray(checks) ? checks : []).some((c) => isRec(c) && ROW_MATH_OPS.includes(c.op)),
   };
 }

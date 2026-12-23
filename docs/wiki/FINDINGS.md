@@ -17373,3 +17373,10 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - bareguard has no sentence for `empty-rows` (`renderGaps` returns the raw tuple): bareloop words it (`sheetGapWords`, src/sheetchecks.js).
 - Seen reading: `sheetCheckSentence` had no sentence for `rowMath` (`row math — table rowMath`), and an `[agent]` table `rowCount` and code's `[default]` count both started `row count`. Both reworded on hamr's approval the same day: a row-math sentence, and `AI's row count` for code's claim.
 
+## F452 (2026-12-23) — the row-count box had no meaning in the goal (run mxzh3gp7)
+
+- Live, deepseek-flash, a clean 4-row sheet, rule "on each row, Total is Qty times Price". The goal showed `fields: {"l1d1":{"value":3}}` and nothing about `l1d1`. The planner guessed "the Total of row 5", wrote value 8 into the plan, the worker copied it, and the close red it. The sheet and the rule were right.
+- Caught by the close (never green). Found by one real run; missed by 7,200 green tests, which all scripted the worker's claim.
+- Fix: the brief says what the box holds, from the check's typed op (`sheetBrief().boxes`). Test-proven; not yet rerun live.
+- Same class, read in source, not fixed: every other cells claim box reaches the goal as a name and an example shape only (`sheetBrief`), so an `[agent]` count, sum or average has nothing that says what it holds.
+

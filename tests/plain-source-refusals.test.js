@@ -283,6 +283,7 @@ const SENTENCE_EXEMPT = new Map([
   ["src/checklist.js", "The job:", "model prompt"],
 
   ["src/sheetclaims.js", "Answer with one field for each name in \"fields\", in the shape shown for it. Give the values themselves, worked out from the input - never a cell reference and never a formula. The values shown only illustrate the shape; use the real ones from the input and the job line.", "model prompt"],
+  ["src/sheetclaims.js", "${}: how many data rows the sheet \"${}\" has, not counting the header.", "model prompt"],
   ["src/sheetclaims.js", "(continues row ${}): ${}", "label"],
   ["src/sheetclaims.js", "no rows", "label"],
   ["src/sheetclaims.js", "Count of ${}: ${} (computed by code from the rows named)", "label"],

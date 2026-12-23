@@ -6891,3 +6891,4 @@ Known limits, not built:
 
 Status: all of it is test-proven only; nothing was run with a model or walked on the panel.
 
+Fix after the first paid walk (run mxzh3gp7, 2026-12-23): nothing in the goal said what `l1d1` holds, so the planner guessed (8 on a 4-row sheet). The brief now adds `l1d1: how many data rows the sheet "sales" has, not counting the header.` under `fields`, only on a step that grades a cells `rowCount` (`sheetBrief().boxes`); every other goal keeps its bytes. It says what to count, not the answer; the sheet is always named.
