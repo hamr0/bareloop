@@ -4121,7 +4121,7 @@ one is.
 **The seed holds every frozen file, and that is CHECKED, not hoped.** `git add` runs with
 `-f`, so a `.gitignore` inside the source cannot drop files from the seed (a file present on
 disk but absent from the seed would read to a close as the worker having written it); then
-the seed is read back with `git ls-tree -r --name-only HEAD` and diffed against the manifest's
+the seed is read back with `git ls-tree -r -z --name-only HEAD` (`-z`, so a non-ASCII name is the file's own, F455) and diffed against the manifest's
 own file list by name. A shortfall refuses `source-seed-incomplete`.
 
 **Every frozen file's content is scanned for a known secret shape before anything is

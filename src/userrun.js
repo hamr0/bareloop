@@ -905,7 +905,7 @@ async function execute(ctx) {
       const raw = redactSecrets(run(['diff', '--unified=1', SEED, ...pathspec]));
       const all = raw.split('\n').filter((l, i, a) => !(l === '' && i === a.length - 1));
       const lines = all.slice(0, DIFF_LINE_CAP);
-      const others = run(['ls-files', '--others', '--exclude-standard']).split('\n').map((s) => s.trim()).filter(Boolean);
+      const others = run(['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean); // -z: the same raw names as `paths` (src/kinds.js `changedSet`)
       const untracked = paths.length ? others.filter((f) => paths.includes(f)) : others;
       return { lines, truncated: Math.max(0, all.length - lines.length), untracked, unavailable: null };
     } catch (e) {

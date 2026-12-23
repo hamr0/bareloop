@@ -836,9 +836,9 @@ export async function prepareSource({ source, into, destination, worktree, fetch
   // emptiness check would miss partial omission (memory: a completeness guard
   // built on an emptiness check misses exactly this), so the two sets are
   // diffed, both ways, by name.
-  const listed = await git(treeDir, ['ls-tree', '-r', '--name-only', 'HEAD']);
+  const listed = await git(treeDir, ['ls-tree', '-r', '--name-only', '-z', 'HEAD']); // -z: git C-quotes a non-ASCII name or a quote in newline output
   if (!listed.ok) return refuse('source-git-failed', 'list-copy', { dir: treeDir, details: listed.err });
-  const inSeed = new Set(listed.out.split('\n').map((l) => l.trim()).filter(Boolean));
+  const inSeed = new Set(listed.out.split('\0').filter(Boolean));
   const missing = fileMeta.map((f) => treeRel(f.path)).filter((p) => !inSeed.has(p));
   if (missing.length) {
     return refuse('source-seed-incomplete', { count: missing.length, list: missing.join(', ') });

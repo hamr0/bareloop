@@ -17408,4 +17408,13 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Fix: run start looks at every sheet the plan's checks read (`freezeSheets`); a plan signed before stops at $0 with the same sentence. `found` reads `whether a <Column> cell is exactly "SARL"` (card and goal); the goal alone adds the days direction and `(blank cells are not counted)`.
 - The sentence did not say which sheet, so two sheets with an empty row on the same line read the same and one was dropped by the de-dupe. It now names the sheet (`Two tables detected in the sheet "feb": row 3 is empty. ...`); `sheetGapWords` takes the check's `table`, at drafting, run start and the close gap.
 - Proven by tests only (`tests/sheet-empty-rows.test.js`, `tests/sheet-empty-look.test.js`, `tests/sheet-brief-boxes.test.js`).
-- Seen while testing, not fixed: an input file whose name has a non-ASCII letter or a `"` (`é.csv`) is refused as not copied into the private copy (`proveRubricInputs`).
+- Seen while testing: an input file whose name has a non-ASCII letter or a `"` (`é.csv`) was refused as not copied into the private copy. Fixed, with a worse defect of the same cause: F455.
+
+## F455 (2026-12-23) — a quoted git name: the no-suppressions guard read green over `é.js`
+
+- Cause, proven at $0 with real git: newline output C-quotes a name with a non-ASCII letter (default `core.quotepath`), and a `"`, `\` or control character even with quotepath off (`"input/\303\251.csv"`). Code compared that string with the real name. NOT seen in a live run.
+- Changed set (`changedSet`, src/kinds.js), probed before the fix: `pattern-absent-in-diff` over `.js` read GREEN with `eslint-disable` added to `café/é.js` (the quoted name ends in `"`, so it was never scanned); `files-changed` allowing `café/` read RED; `.smoke/é.log` was counted as work, not excluded.
+- Same cause: the seed read-back refused such an input (src/source.js); the review/pause diff view dropped such a new file once the set was truthful (src/userrun.js).
+- Fix: `-z` and split on NUL at all four reads; names are not trimmed or normalised. A test fails on any git call in src/ or bin/ that lists names without `-z`, save two that only read emptiness.
+- Seen, not fixed: `git()` (src/shell.js) joins stderr after stdout, so a git warning (with `core.autocrlf`, "LF will be replaced by CRLF") is read as one more changed path, before and after this fix; a `diff` header still prints the quoted name (display only).
+- Proven by tests only (`tests/git-names.test.js`).

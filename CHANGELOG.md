@@ -21,6 +21,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 - bareguard `^0.44.0` (was `^0.43.0`; the range does not cover 0.44): a `rowCount` claim with no column and the `noEmptyRows` table check. Stored sheet checks grade and hash identically on 0.43 and 0.44.
 
 ### Fixed
+- **A guard read green over a file with a non-ASCII name (F455).** git C-quotes such a name (`"caf\303\251/\303\251.js"`) in newline output, so the run's changed set held names of no file: `no-suppressions` never scanned it, `changed files inside the fence` read it as outside (a false red), and an arbiter book with such a name counted as the worker's writing. The changed set is now read with `-z`.
+- An input whose file name has a non-ASCII letter, a `"` or a `\` is taken (was refused: "did not make it into bareloop's private copy"), and the review and pause screens' diff lists such a new file under its real name.
 - A run looks for an empty row on every sheet its checks read, not only the sheets with a `no empty rows` check (self-review 2026-12-23, F454): a blank line in a second sheet, or under a plan signed before, passed run start and was red at the close after spend.
 - The empty-row stop names the sheet (the input's label), also when there is one sheet: `Two tables detected in the sheet "feb": row 3 is empty. ...`, at drafting, at run start and in the close gap. With two such sheets each gets its own sentence (they read the same before and only one was shown).
 - A `found` sheet check reads `whether a Customer cell is exactly "SARL"` (was `whether "SARL" is in Customer`, though the whole cell is compared). The goal now also says that a band with `asOf` counts days from the column to that date (below 0 when the column is later), and that a `count` skips blank cells.
