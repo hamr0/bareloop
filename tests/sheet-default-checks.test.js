@@ -46,7 +46,7 @@ test('the card and the signed list show both as [default], in plain words, never
   const card = cardOf(b);
   const mine = card.checkItems.filter((c) => /^L1\.sheet\./.test(String(c.key)));
   assert.deepEqual(mine.map((c) => [c.key, c.by]), [['L1.sheet.l1d1', 'default'], ['L1.sheet.l1d2', 'default']]);
-  assert.match(mine[0].text, /count of rows/);
+  assert.equal(mine[0].text, "AI's row count \u2014 count of rows");
   assert.match(mine[1].text, /no empty rows/);
   assert.equal(/undefined|noEmptyRows|rowCount/.test(JSON.stringify(card.checkItems)), false, JSON.stringify(card.checkItems));
   assert.equal(card.checkItems.find((c) => c.key === 'L1.~1')?.by, 'you');
@@ -113,8 +113,9 @@ test('views: the signed rows read [you] or [default] with plain words, and no re
   const b = await block([MATH]);
   const items = checksOfClose(closeOf(b), LINES).filter((c) => c.line === 1);
   assert.deepEqual(items.filter((c) => /^L1\.(~|sheet\.)/.test(String(c.key))).map((c) => [c.by, c.key]), [['you', 'L1.~1'], ['default', 'L1.sheet.l1d1'], ['default', 'L1.sheet.l1d2']]);
-  assert.equal(/undefined|noEmptyRows|rowCount/.test(JSON.stringify(items)), false, JSON.stringify(items));
-  assert.equal(sheetFoundLine(D1, { l1d1: { value: 2 } }), 'row count checked \u2014 2');
+  assert.equal(/undefined|noEmptyRows|rowCount|rowMath/.test(JSON.stringify(items)), false, JSON.stringify(items));
+  assert.match(items.find((c) => c.key === 'L1.~1')?.text ?? '', /Total is Amount times Qty on every row/);
+  assert.equal(sheetFoundLine(D1, { l1d1: { value: 2 } }), 'AI\'s row count checked \u2014 2');
   assert.equal(sheetFoundLine(D2, {}), 'no empty rows checked');
   const table = sheetTable(parseCsv(CSV.replace('6\n', '7\n')));
   const bytes = JSON.stringify({ text: 'x', claims: { l1d1: { value: 9 } } });

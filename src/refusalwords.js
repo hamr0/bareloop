@@ -2037,7 +2037,7 @@ export const REFUSAL_WORDS = {
   // fwdloop M25 am1d: the written report's line for a passed file check that holds your rule
   'sheet-rule/checked-all': (f) => `${f.rule}: checked on all ${f.rows} rows \u2713`,
   // fwdloop M25 am1f: an empty row (bareguard `noEmptyRows`, which has no sentence of its own); the same words at draft and run
-  'sheet-rule/empty-rows': (f) => { const r = rowsSaid(f.rows); return `${r.one ? 'Row' : 'Rows'} ${r.list} of the sheet ${r.one ? 'is' : 'are'} empty, and a sheet holds one table. Delete the empty row, or put the second table on its own sheet.`; },
+  'sheet-rule/empty-rows': (f) => { const r = rowsSaid(f.rows); return r.one ? `Two tables detected: row ${r.list} is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.` : `More than one table detected: rows ${r.list} are empty. A sheet holds one table. Delete the empty rows, or put each table on its own sheet.`; },
   'sheet-rule/fails': (f) => `line ${f.line}: your rule "${f.rule}" is a file check, and it already fails on the sheet "${f.table}" (${f.what}). Fix the sheet and draft again.`,
   'shape-build/bound-whole': (f) => `${f.key} must be a whole number, 0 or more`,
   'shape-build/bound-number': (f) => `${f.key} must be a number`,
@@ -2086,7 +2086,15 @@ export const REFUSAL_WORDS = {
   // what a sheet check says when it is read or refused (src/sheetchecks.js)
   'sheet-check/unreadable': () => 'a check that is not readable',
   'sheet-check/row-count': () => 'count of rows',
+  // the short name of code's own row count: a number the AI answers, beside the table `rowCount` named `row count`
+  'sheet-check/ai-row-count': () => "AI's row count",
   'sheet-check/no-empty-rows': () => 'no empty rows',
+  // a row-math check, from its typed fields only: a signed row range, `where`, tolerance and allowEmpty (a blank operand, never a blank result, reads as 0) are all said
+  'sheet-check/row-math': (f) => {
+    const range = f.from === undefined ? '' : ` from row ${f.from} to row ${f.to}`;
+    const notes = [...(f.tolerance === undefined ? [] : [`within ${f.tolerance}`]), ...(f.blank === undefined ? [] : [`a blank ${listWords(f.blank, 'or')} counts as 0`])];
+    return `${f.result} is ${f.a} ${f.op} ${f.b} on every row${range}${f.where}${notes.length ? ` (${notes.join('; ')})` : ''}`;
+  },
   'sheet-check/no-table': (f) => `${f.at} the sheet check reads "${f.table}", which has no saved copy to test against`,
   'sheet-check/unreadable-table': (f) => `${f.at} bareguard cannot read "${f.table}" as a table (a row with more or fewer cells than the header, or a repeated column name); fix the sheet`,
   'sheet-check/refused': (f) => `${f.at} bareguard refuses the sheet check${f.id === undefined ? '' : ` '${f.id}'`}: ${f.message}`,

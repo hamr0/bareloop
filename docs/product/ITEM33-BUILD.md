@@ -6872,10 +6872,11 @@ hamr 2026-12-23: "copy all from fwd and test". Source: fwdloop tag v0.47.0 (its 
 
 Contract:
 - A `table` (file) check whose `covers` names a `~` rule is that rule's `[you]` row, placed like a cells check. One no free rule names is `[agent]`. A line of file checks only is no longer refused.
-- Code's own checks, `row: 'default'`, cover no rule, have no Drop: `l<line>d2` `noEmptyRows` whenever a sheet check stands; `l<line>d1` a `rowCount` claim, only while a file check stands and no cells check does (asked after Drop / Add back). fwd's intermediate column count was never built.
+- Code's own checks, `row: 'default'`, cover no rule, have no Drop: `l<line>d2` `noEmptyRows` whenever a sheet check stands; `l<line>d1` a `rowCount` claim, named `AI's row count`, only while a file check stands and no cells check does (asked after Drop / Add back). fwd's intermediate column count was never built.
 - A rule-held file check that fails on the draft's sheet stops the draft, naming line, rule and rows; an `[agent]` one is refused.
 - A check reading an unclear-number column as numbers is refused with fwd's sentence. One list of number-read columns (`numberReadColumns`).
 - The `.md` report lists each passed rule-held file check: `- <rules>: checked on all N rows ✓`; no passed row in the run's final close = not listed.
+- hamr's wording (2026-12-23, words only, sent to fwd to match): the empty-row sentence is `Two tables detected: row 3 is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.` (several: `More than one table detected: rows 3 and 5 are empty. A sheet holds one table. Delete the empty rows, or put each table on its own sheet.`). A row-math check reads from its typed fields, `Total is Qty times Price on every row` (`plus`, `minus`, `times`, `divided by`, `as a percent of`; a constant, a `where`, a row range, a signed tolerance and `allowEmpty` are said too).
 - A blank line between rows or right after the header is an empty row. Quoted-cell line breaks, blank lines before the header and trailing ones are not.
 - A run on a sheet with an empty row does not start ($0, the sentence alone) when the signed plan carries `noEmptyRows`.
 

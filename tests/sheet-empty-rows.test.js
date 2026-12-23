@@ -24,7 +24,7 @@ const tbl = (/** @type {string} */ s) => sheetTable(parseCsv(s));
 const shape = (/** @type {string} */ s) => tbl(s).rows.map((r) => [r.rowNumber, r.cells.join('|')]);
 const NONE = { id: 'e', rule: 'table', table: 's', op: 'noEmptyRows' };
 const words = (/** @type {string} */ s) => tableCheckFailsOnInput(NONE, { s: tbl(s) })?.what ?? null;
-const ONE = 'Row 3 of the sheet is empty, and a sheet holds one table. Delete the empty row, or put the second table on its own sheet.';
+const ONE = 'Two tables detected: row 3 is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.';
 
 test('a blank line between rows is an all-blank row at its own number; no other row number moves', () => {
   assert.deepEqual(shape('Id,Name\n1,x\n\n2,y\n'), [[2, '1|x'], [3, '|'], [4, '2|y']]);
@@ -41,8 +41,8 @@ test('a line break in a quoted cell, a blank line before the header and trailing
 test('the empty-row sentence, one row and several, for a ,, row and a blank line alike', () => {
   assert.equal(words('Id,Name\n1,x\n\n2,y\n'), ONE);
   assert.equal(words('Id,Name\n1,x\n,\n2,y\n'), ONE);
-  assert.equal(words('Id,Name\n1,x\n\n2,y\n\n3,z\n'), 'Rows 3 and 5 of the sheet are empty, and a sheet holds one table. Delete the empty row, or put the second table on its own sheet.');
-  assert.equal(words('Id,Name\n1,x\n\n2,y\n\n3,z\n,\n4,w\n'), 'Rows 3, 5 and 7 of the sheet are empty, and a sheet holds one table. Delete the empty row, or put the second table on its own sheet.');
+  assert.equal(words('Id,Name\n1,x\n\n2,y\n\n3,z\n'), 'More than one table detected: rows 3 and 5 are empty. A sheet holds one table. Delete the empty rows, or put each table on its own sheet.');
+  assert.equal(words('Id,Name\n1,x\n\n2,y\n\n3,z\n,\n4,w\n'), 'More than one table detected: rows 3, 5 and 7 are empty. A sheet holds one table. Delete the empty rows, or put each table on its own sheet.');
   assert.equal(words('Id,Name\n1,x\n2,y\n'), null);
 });
 

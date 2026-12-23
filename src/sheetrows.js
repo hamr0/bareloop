@@ -5,6 +5,7 @@
 // Not copied from fwd (S4): `sheetChoice` / `droppedSheetOf` / `withSheetRows` (they edited fwd's declaration; bareloop's Drop and Add are `CheckBlock.rowChoice`), `askSheetCard` / `claimLines` (the Ask is skipped, S5).
 import { rubricVocabulary } from 'bareguard';
 import { sheetCheckSentence } from './sheetchecks.js';
+import { refusalWords } from './refusalwords.js';
 import { isSheetInput } from './inputlook.js';
 import { lineRules } from './jobline.js';
 
@@ -25,9 +26,10 @@ export function vocabularyOps() {
   return [...new Set(['cells', 'table'].flatMap((r) => Object.keys(V.rules[r].ops)))];
 }
 
-/** @param {any} check a bareguard cells / table check @returns {string} the short name: `rows`, `count`, `sum`, `no duplicate Invoice #` ... */
+/** @param {any} check a bareguard cells / table check @returns {string} the short name: `rows`, `count`, `sum`, `no duplicate Invoice #` ...; the cells `rowCount` (a number the AI answers) reads `AI's row count` */
 export function sheetCheckName(check) {
   if (!isRec(check)) return 'a check';
+  if (check.rule === 'cells' && check.op === 'rowCount') return refusalWords('sheet-check', 'ai-row-count', {});
   const base = Object.hasOwn(SHEET_OP_NAMES, check.op) ? /** @type {Record<string, string>} */ (SHEET_OP_NAMES)[check.op] : String(check.op);
   return (check.op === 'noDuplicates' || check.op === 'noEmpty') && typeof check.column === 'string' ? `${base} ${check.column}` : base;
 }

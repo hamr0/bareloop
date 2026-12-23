@@ -22,7 +22,7 @@ const SPEC0 = JSON.parse(readFileSync(join(HERE, 'fixtures', 'part5', 'mve5y8fa.
 after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'sheet-look-empty-')); made.push(d); return d; };
 const GAP = 'Item,Amount\nA,2\n\nB,4\n';
-const SENTENCE = 'Row 3 of the sheet is empty, and a sheet holds one table. Delete the empty row, or put the second table on its own sheet.';
+const SENTENCE = 'Two tables detected: row 3 is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.';
 
 async function prove(/** @type {string} */ csv, /** @type {string} */ into, /** @type {string|undefined} */ destination) {
   const file = join(tmp(), 'sales.csv');

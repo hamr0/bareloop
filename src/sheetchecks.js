@@ -124,6 +124,19 @@ const whereWords = (check) => (Array.isArray(check.where) && check.where.length 
 /** @param {any} b one band @returns {string} */
 const bandName = (b) => (isRec(b) ? String(b.name) : '?');
 
+/** bareguard's row-math functions in words (`pct`: a as a percent of b); a test fails when bareguard gains one this table does not name */
+const ROW_MATH_WORDS = Object.freeze({ add: 'plus', sub: 'minus', mul: 'times', div: 'divided by', pct: 'as a percent of' });
+
+/** @param {any} check a row-math check with a known `fn` @returns {string} `Total is Qty times Price on every row` */
+function rowMathWords(check) {
+  const b = isRec(check.b) ? check.b.const : check.b;
+  const range = isRec(check.range) ? check.range : {};
+  return refusalWords('sheet-check', 'row-math', {
+    result: check.result, a: check.a, op: /** @type {Record<string, string>} */ (ROW_MATH_WORDS)[check.fn], b, from: range.from, to: range.to, where: whereWords(check), tolerance: check.tolerance,
+    blank: check.allowEmpty === true ? [check.a, ...(isRec(check.b) ? [] : [check.b])] : undefined,
+  });
+}
+
 /**
  * The plain words of ONE sheet check, written from its typed fields (never from model text). The ONE function; the plan card, the readout and the Checked
  * list all call it. An op with no sentence of its own reads `<rule> <op> on <column>` plus its conditions, so a check can never be shown as nothing.
@@ -147,11 +160,13 @@ export function sheetCheckSentence(check) {
     case 'noEmpty': return `no empty ${col}`;
     case 'allNumbers': return `every ${col} is a number`;
     case 'allDates': return `every ${col} is a date`;
+    case 'rowMath': if (Object.hasOwn(ROW_MATH_WORDS, check.fn)) return rowMathWords(check); break;
     // bareguard 0.44.0's cells `rowCount` is a claim (no n); the table `rowCount` keeps its words
     case 'rowCount': return check.rule === 'cells' ? refusalWords('sheet-check', 'row-count', {}) : `the sheet has ${check.n} rows`;
     case 'noEmptyRows': return refusalWords('sheet-check', 'no-empty-rows', {});
-    default: return `${check.rule} ${check.op}${col ? ` on ${col}` : ''}${whereWords(check)}`;
+    default: break;
   }
+  return `${check.rule} ${check.op}${col ? ` on ${col}` : ''}${whereWords(check)}`;
 }
 
 /**
