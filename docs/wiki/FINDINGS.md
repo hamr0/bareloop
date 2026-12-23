@@ -17379,4 +17379,22 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Caught by the close (never green). Found by one real run; missed by 7,200 green tests, which all scripted the worker's claim.
 - Fix: the brief says what the box holds, from the check's typed op (`sheetBrief().boxes`). Test-proven; not yet rerun live.
 - Same class, read in source, not fixed: every other cells claim box reaches the goal as a name and an example shape only (`sheetBrief`), so an `[agent]` count, sum or average has nothing that says what it holds.
+- 2026-12-23, later: the "same class" above is closed by F453, and the row-count fix was seen live (run mxzhsh1z, green).
 
+## F453 (2026-12-23) — every sheet answer box now says what it holds (run mxcc800h)
+
+- Live, run mxcc800h: box `l1r2` checked only "unpaid" ("over 500" was Not checked); the worker answered unpaid AND over 500, was red, and the fix bent a right text to match. The goal showed the box's name and example shape only.
+- POC, pre-registered (`.claude/scratch/boxwords/PREREG.md`, `AMENDMENT-1.md`, `score2.out`), deepseek-flash, the same signed spec and input per arm, only the goal's added lines differ. First answer right:
+
+| job | OFF | ON |
+|---|---|---|
+| J1 (the mxcc800h spec) | 0/4 | 4/4 |
+| J2 (two rows boxes) | 0/4 | 2/4 |
+| J3 (`[agent]` average and max) | 0/4 (green 0/4) | 4/4 |
+| J4 (control, green before) | 4/4 | 3/4 |
+
+- Caveats. The bar (ON at least 10 of 12 on J1-J3) was met exactly. The 3 ON first answers that missed (J2 twice, J4 once) were a format or box-name slip with the right rows. J1's delivered text was wrong in 3 of 4 in BOTH arms, so this does not fix that. $0.7539 booked in all; round one booked $0.5471 against a $0.50 limit.
+- The shipped words are not byte for byte the POC's where the op had no sentence: J3's ON arm read `cells max on Total` (the old fallback), the product says `the largest Total`. The product wording for those ops is test-proven only.
+- Built: `sheetBrief().boxes` gives one line per claim of every graded `cells` check, in `sheetCheckSentence`'s words; every `cells` op has a sentence (a test fails when bareguard gains one without). The goal also says what the plan card leaves out: band limits, a row range, the date cell, blank rows left out, a date written as the sheet writes it. No answer, op name or raw check field is in it. The older rule "the step is told the box, never the check" is retired.
+- $0 no-regression (`.claude/scratch/boxwords/regress.mjs`): 155 non-sheet goals byte-identical; of 12 sheet goals 7 gained 9 box lines and nothing else, 5 are byte-identical; 36 saved checks read the same sentence.
+- Not covered: the words do not name the sheet (only the row-count line does), so a step reading two sheets could be unclear. Not seen live.

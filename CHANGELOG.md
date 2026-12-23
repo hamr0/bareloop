@@ -21,6 +21,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 - bareguard `^0.44.0` (was `^0.43.0`; the range does not cover 0.44): a `rowCount` claim with no column and the `noEmptyRows` table check. Stored sheet checks grade and hash identically on 0.43 and 0.44.
 
 ### Fixed
+- Every sheet answer box now has one line in the goal saying what it holds (`l1r2: rows where Status is "unpaid"`, `l1a2: the largest Total`), not only code's row count (live run mxcc800h: the worker answered more than the box checked, was red, and bent a right text).
+- Sheet checks that read as a code (`cells max on Total`) read as words on the plan card, readout and Result: blank-cell count, median, smallest, largest, found, lookup, top N, different values, repeated values, group totals, percent of total, days between, earliest, latest.
 - The drafting log's `plain` line for a sheet stop is the same sentence the screen shows, no longer "a check that has no plain wording yet".
 - The goal now says what code's row-count box holds, `l1d1: how many data rows the sheet "sales" has, not counting the header.`, only on a step that grades one (live run mxzh3gp7: the planner guessed the box and wrote 8 for a 4-row sheet; the close red it).
 - Every Accept-door check (the run page's Accept, the Accept route's waiting check, the schedule card's waiting run, the runs list's and job grid's Needs-you tag, the Remove-from-Needs-you route) reads the panel's one injectable clock (`scheduleNow`), not only the real clock; with none handed it is still the real clock.

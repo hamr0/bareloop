@@ -6893,3 +6893,5 @@ Status: all of it is test-proven only; nothing was run with a model or walked on
 
 Fix after the first paid walk (run mxzh3gp7, 2026-12-23): nothing in the goal said what `l1d1` holds, so the planner guessed (8 on a 4-row sheet). The brief now adds `l1d1: how many data rows the sheet "sales" has, not counting the header.` under `fields`, only on a step that grades a cells `rowCount` (`sheetBrief().boxes`); every other goal keeps its bytes. It says what to count, not the answer; the sheet is always named.
 The drafting log words a `sheet-rule-fails` red with its own sentence (`PLAIN_TABLE`, src/authorreadout.js).
+
+Box words, 2026-12-23 (run mxcc800h, F453; POC `.claude/scratch/boxwords`): `sheetBrief().boxes` now has one line `<claim>: <words>` for EVERY graded cells check, in `sheetCheckSentence`'s words (`{answer: true}` adds band limits, a row range, the date cell, blank rows, the date form). This retires S3's "the step is told the box, not the check": the step is told what the box holds, never the check's raw fields or the answer. Non-sheet goals keep their bytes. Test-proven; the POC ran the earlier sentences.
