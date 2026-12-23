@@ -17416,5 +17416,6 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Changed set (`changedSet`, src/kinds.js), probed before the fix: `pattern-absent-in-diff` over `.js` read GREEN with `eslint-disable` added to `café/é.js` (the quoted name ends in `"`, so it was never scanned); `files-changed` allowing `café/` read RED; `.smoke/é.log` was counted as work, not excluded.
 - Same cause: the seed read-back refused such an input (src/source.js); the review/pause diff view dropped such a new file once the set was truthful (src/userrun.js).
 - Fix: `-z` and split on NUL at all four reads; names are not trimmed or normalised. A test fails on any git call in src/ or bin/ that lists names without `-z`, save two that only read emptiness.
-- Seen, not fixed: `git()` (src/shell.js) joins stderr after stdout, so a git warning (with `core.autocrlf`, "LF will be replaced by CRLF") is read as one more changed path, before and after this fix; a `diff` header still prints the quoted name (display only).
+- Also fixed, later the same day: `git()` (src/shell.js) joined stderr after stdout, so a git warning (with `core.autocrlf`, "LF will be replaced by CRLF") was read as one more changed path. On exit 0 `git()` now answers with stdout alone (`sh()` hands it over as `stdout`; its `out` still joins both); a refusal keeps both. `tests/git-streams.test.js`.
+- Seen, not fixed: a `diff` header still prints the quoted name (display only).
 - Proven by tests only (`tests/git-names.test.js`).
