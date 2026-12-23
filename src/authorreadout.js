@@ -330,6 +330,8 @@ const PLAIN_TABLE = [
   // Part 1b live fix B3: the rubric-step reds are whole sentences already (src/rubricstep.js); a shape red on its parameters is worded here
   { kind: 'rubric-red', when: (r) => r.code.startsWith('rubric-'), say: (r) => fullText(r.detail) },
   { kind: 'rubric-shape', when: isRubricShape, say: (r) => rubricShapeSentence(r) },
+  // a sheet that already breaks your rule, or holds an empty row: the red is the person's own sentence (src/refusalwords.js), so the drafting log says it as the screen does
+  { kind: 'sheet-rule-fails', when: (r) => r.code === 'sheet-rule-fails', say: (r) => fullText(r.detail) },
 ];
 
 /**

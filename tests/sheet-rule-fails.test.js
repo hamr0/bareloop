@@ -11,7 +11,7 @@ import { RUBRIC_LANG } from '../src/authoring.js';
 import { ROW_EDIT_TOOL } from '../src/rowedit.js';
 import { parseCsv, sheetTable } from '../src/csv.js';
 import { buildSheetLine } from '../src/sheetbuild.js';
-import { draftStopText } from '../src/authorreadout.js';
+import { draftStopText, redsRecord } from '../src/authorreadout.js';
 import { reply } from './helpers.js';
 
 /** @type {string[]} */ const made = [];
@@ -96,4 +96,12 @@ test('am1c: a check that reads a column of unclear numbers is refused in the sen
   const mixed = await buildSheetLine({ line, tables: { sales: tbl('Item;Amount\nA;12,50\nB;8.50\n') }, suggestions: [over] });
   assert.deepEqual(mixed.checks, []);
   assert.equal(mixed.rows[0].reason, UNCLEAR('8.50'));
+});
+
+test('the drafting log words a sheet stop with the person\'s own sentence, never "no plain wording yet"', () => {
+  for (const signing of [false, true]) {
+    const [rec] = redsRecord([{ code: 'sheet-rule-fails', path: 'inputs', detail: SENTENCE }], { signing });
+    assert.equal(rec.plain, SENTENCE, `signing ${signing}`);
+    assert.equal(rec.kind, 'sheet-rule-fails');
+  }
 });
