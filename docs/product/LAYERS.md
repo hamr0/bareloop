@@ -5,6 +5,7 @@
 > Updated 2026-11-15: the one check list (`~` you, `!` agent, `$` default) for rubric and repo jobs; the fit check and calibration are gone (see "One list, one flow").
 > Updated 2026-11-23: shape jobs, review-the-code jobs (by whole repo, git `range:` or `branch:`), the one Destination record, and how a repo's own checks are run (one 30-minute limit, once per pass, shared across signing, precheck and resume).
 > Updated 2026-11-30: memory in three kinds.
+> Updated 2026-12-23: what a green means, and what it does not.
 > The PRD is the contract; this is the map. Status diaries live in the PRD and `docs/wiki/FINDINGS.md`, not here.
 
 ---
@@ -318,6 +319,21 @@ gap between legs is not counted as time.
 
 The review door at the end of a green run (accept, rerun, pause) never changes the verdict.
 `hitl` (a human as the verdict) was retired 2026-08-17.
+
+### What a green means, and what it does not
+
+A green means **every check you signed passed**. Code decided, and the checks and caps sat outside the agent's plan.
+
+It is a test, not a proof. A test tries some cases: 5, 10 and -3 pass, and nobody tried 7. A proof covers every case, but someone has to write it, in a language or tool built for proofs (Rattle is one). bareloop works on ordinary repos, pages and sheets, so it tests.
+
+| it does not mean | why |
+|---|---|
+| the code has no bugs | a code job is only as good as its tests |
+| the Not checked lines are right | code could not prove them; you judge them at Accept |
+| every quote fits its claim | code checks the quote is really in the source; a real quote can still be the wrong one |
+
+- **What you trust:** your own tests and rules, and your own machine. bareloop is not a sandbox; the worker runs with your permissions.
+- **Known holes:** the close runs your tests, and your tests run code the worker wrote (F273, parked). The money cap is checked between AI calls, so it can go over by one call.
 
 ---
 
