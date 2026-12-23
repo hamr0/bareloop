@@ -108,7 +108,7 @@ test('a worker that names the wrong rows does not go green: no delivery', async 
   assert.equal(existsSync(join(r.dest, 'steps')), false, 'nothing delivered on a red');
 });
 
-test('REQUEST CONSTRUCTION at the provider boundary: the worker\'s real requests (system + every message the provider received) carry each box\'s example, the claim name and the rows.txt input line, and NOTHING of any check (no op, condition, bound, column, or claim-check text)', async (t) => {
+test('REQUEST CONSTRUCTION at the provider boundary: the worker\'s real requests (system + every message the provider received) carry each box\'s example, the claim name, one plain line for what the box holds and the rows.txt input line; never an op name, a raw check field or the computed answer', async (t) => {
   const r = await run(t, OVER);
   assert.match(r.out, /outcome\s+green/);
   const { rubricVocabulary } = await import('bareguard');
@@ -120,10 +120,15 @@ test('REQUEST CONSTRUCTION at the provider boundary: the worker\'s real requests
   assert.ok(wire.includes('input/expenses.rows.txt'), 'the numbered-view input line reached the provider');
   assert.match(wire, /numbered by its sheet row/);
   assert.ok(wire.includes('do not add up their amounts yourself: code adds them up from the rows you name, because amounts can be in different currencies'), 'this step has a sumIf/countIf, so the worker is told code adds them up');
+  const box = 'l1r1: rows where Amount > 500';
+  assert.ok(wire.includes(box), 'what the box holds reached the provider (F453)');
+  // the box line is the only place a column or a bound of the check may show
+  const rest = wire.replaceAll(box, '');
   for (const secret of ['sumIf', 'countIf', 'daysSince', 'noDuplicates', '\\"where\\"', '\\"cmp\\"', '\\"op\\"', 'Amount', 'dateFormats', 'asOf', 'l1a1', 'l1a2']) {
-    assert.equal(wire.includes(secret), false, `the provider request carries "${secret}"`);
+    assert.equal(rest.includes(secret), false, `the provider request carries "${secret}"`);
   }
-  assert.equal(/\b500\b/.test(wire), false, 'the bound 500 is not in the request');
+  assert.equal(/\b500\b/.test(rest), false, 'the bound 500 is only in the box line');
+  for (const answer of [JSON.stringify(OVER), OVER.join(', '), String(OVER_SUM)]) assert.equal(wire.includes(answer), false, `the provider request carries the answer ${answer}`);
 });
 
 test('REQUEST CAPTURE: with no sumIf/countIf check the provider request does NOT carry the "do not write totals" line (the line is conditional)', async (t) => {

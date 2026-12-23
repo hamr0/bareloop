@@ -189,7 +189,7 @@ export function lineBriefs(closeDecl) {
       });
       continue;
     }
-    // S3: a SHEET line. The worker is told the BOX of each claim (bareguard's own worked example) and where to read row numbers, never the check: no op, condition, bound or column.
+    // S3: a SHEET line. The worker is told the BOX of each claim (bareguard's own worked example), what each box holds in plain words and where to read row numbers, never the check's own fields or the answer.
     if (sheetPartOf(st.params)) {
       const brief = sheetBrief(sheetChecksOf(st.params));
       out.push({

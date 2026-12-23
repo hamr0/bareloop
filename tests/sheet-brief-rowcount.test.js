@@ -28,14 +28,14 @@ test('each row-count box names its own sheet', () => {
   assert.ok(text.includes('  l1d9: how many data rows the sheet "returns" has, not counting the header.'));
 });
 
-test('a step with no graded row count keeps its brief byte for byte: a sum, a file-only check set, an old table row count', () => {
+test('a step with no graded row count says nothing about a row count: a sum gets its own line, a file-only check set and an old table row count keep their brief byte for byte', () => {
   const before = [
     'Job line 1 is a SHEET line. Write output/steps/1.json as {"text": "...", "claims": {...}} - "text" is your answer to the line in your own words, "claims" holds one box for each name listed under "fields" below; no "cites".',
     '  Answer with one field for each name in "fields", in the shape shown for it. Give the values themselves, worked out from the input - never a cell reference and never a formula. The values shown only illustrate the shape; use the real ones from the input and the job line.',
   ];
   const tail = '  To name a row, use the row number the numbered view of the sheet shows for it (the second input file for the sheet): the header is row 1 and the first data row is row 2.';
   const sum = brief([SUM, D2]).split('\n');
-  assert.deepEqual([sum.slice(0, 2), sum[2].startsWith('  fields: {"l1a1":'), sum.slice(3)], [before, true, [tail]]);
+  assert.deepEqual([sum.slice(0, 2), sum[2].startsWith('  fields: {"l1a1":'), sum.slice(3)], [before, true, ['  l1a1: sum of Total', tail]]);
   for (const checks of [[MATH, D2], [{ id: 'l1a2', rule: 'table', table: 'sales', op: 'rowCount', n: 4, covers: [], row: 'agent' }]]) {
     assert.deepEqual(brief(checks).split('\n'), [...before, '  fields: {}', tail]);
   }

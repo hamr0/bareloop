@@ -337,8 +337,8 @@ test('drafting rule: a sheet part naming an input the job does not have is a red
   assert.ok(reds.some((r) => r.code === 'rubric-part-source' && /"nowhere"/.test(r.detail) && /"expenses"/.test(r.detail)), JSON.stringify(reds));
 });
 
-// ---- the worker's brief: the box, never the check ----
-test('request construction: the worker brief carries each box\'s worked example and the claim names, and NOTHING of the checks (no op, condition, bound or column)', async () => {
+// ---- the worker's brief: the box and what it holds, never the check's own fields ----
+test('request construction: the worker brief carries each box\'s worked example, the claim names and a plain line for what each box holds; never an op name, a raw check field or a computed answer', async () => {
   const dir = tmp();
   const checks = [
     ...EXP_CHECKS(),
@@ -361,11 +361,14 @@ test('request construction: the worker brief carries each box\'s worked example 
   // the sum and count claims are the SAME rows box as the rows check (one condition): one field, not three
   assert.equal(goal.includes('"l1a1"'), false);
   assert.equal(goal.includes('"l1a2"'), false);
-  for (const secret of ['sumIf', 'countIf', 'daysSince', 'noDuplicates', 'where', 'cmp', '500', 'Amount', 'Tax', 'asOf', '2026-10-11', 'dateFormats', 'YYYY-MM-DD', 'gt', 'lte', 'tolerance', 'op']) {
-    // the person's own line words and the example values of bareguard are the only text; a check's own field never appears
-    const hit = secret === '500' || secret === 'op' ? new RegExp(`\\b${secret}\\b`).test(goal.replace(/\{"rows":\[2,3\]\}/g, '')) : goal.includes(secret);
-    assert.equal(hit, false, `the worker brief carries "${secret}"`);
+  // one plain line per box, in the words of the one owner (F453)
+  assert.ok(goal.includes('\n  l1r1: rows where Amount > 500\n  ageDays: days since Date as of 2026-10-11\n'), goal);
+  for (const secret of ['sumIf', 'countIf', 'daysSince', 'noDuplicates', 'rowCount', 'cmp', '"where"', '"column"', '"op"', '"value":500', 'l1a3', 'l1a4', 'Tax', 'asOf', 'dateFormats', 'YYYY-MM-DD', 'tolerance']) {
+    assert.equal(goal.includes(secret), false, `the worker brief carries "${secret}"`);
   }
+  for (const code of ['op', 'gt', 'lte']) assert.doesNotMatch(goal, new RegExp(`\\b${code}\\b`), `the worker brief carries "${code}"`);
+  // no computed answer: neither the rows the check selects, their sum nor the ages
+  for (const answer of [JSON.stringify(OVER), OVER.join(', '), String(OVER_SUM), fmt2(OVER_SUM)]) assert.equal(goal.includes(answer), false, `the worker brief carries the answer ${answer}`);
   const sheetLine = lineBriefs(closeDecl).find((b) => b.line === 1);
   assert.ok(sheetLine && /SHEET line/.test(sheetLine.text) && /"claims"/.test(sheetLine.text) && /no "cites"/.test(sheetLine.text));
 });
@@ -481,7 +484,7 @@ test('(iii) a step with no sum or count check has no report lines', async () => 
 
 // the brief line about totals is conditional: only a step with a sumIf or countIf check is told not to write them
 const TOTALS_LINE = '  Do not write a total or a count for the rows you name, and do not add up their amounts yourself: code adds them up from the rows you name, because amounts can be in different currencies or number styles and adding them by hand can mix them. Write only the rows and their values.';
-test('worker brief: the "do not write totals" line is present ONLY when the step has a sumIf or countIf; without it the SHEET brief is byte-identical to the pre-ruling text', async () => {
+test('worker brief: the "do not write totals" line is present ONLY when the step has a sumIf or countIf; without it the SHEET brief is the pre-ruling text plus the box\'s own line (F453)', async () => {
   const noMath = lineBriefs({ stages: [stageOf(await part([EXP_CHECKS()[0]]))] })[0].text;
   const sumOnly = lineBriefs({ stages: [stageOf(await part([EXP_CHECKS()[0], EXP_CHECKS()[1]]))] })[0].text;
   const countOnly = lineBriefs({ stages: [stageOf(await part([EXP_CHECKS()[0], EXP_CHECKS()[2]]))] })[0].text;
@@ -493,6 +496,7 @@ test('worker brief: the "do not write totals" line is present ONLY when the step
     'Job line 1 is a SHEET line. Write output/steps/1.json as {"text": "...", "claims": {...}} - "text" is your answer to the line in your own words, "claims" holds one box for each name listed under "fields" below; no "cites".',
     '  Answer with one field for each name in "fields", in the shape shown for it. Give the values themselves, worked out from the input - never a cell reference and never a formula. The values shown only illustrate the shape; use the real ones from the input and the job line.',
     `  fields: ${fields}`,
+    '  l1r1: rows where Amount > 500',
     '  To name a row, use the row number the numbered view of the sheet shows for it (the second input file for the sheet): the header is row 1 and the first data row is row 2.',
   ].join('\n'));
   assert.equal(sumOnly, `${noMath}\n${TOTALS_LINE}`);
