@@ -483,11 +483,13 @@ test('close timeout: "did not finish judging" is its own verdict, distinct from 
 // SIGTERM as the only lever there is no second deadline, so the promise stays
 // pending FOREVER and the whole run hangs on the out-of-process watchdog. The
 // deadline must be able to end the child it cannot persuade.
-const IGNORES_SIGTERM = ['node', '-e', 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000)'];
-// The deadline is 1500ms deliberately, NOT the 300ms the tests above use: node's
-// own startup is ~350ms here, and a signal that lands before the child has armed
-// its trap is killed by the DEFAULT action — the test then passes without ever
-// exercising the trap (measured: 300ms → dead by SIGTERM, 600ms+ → trap holds).
+// A shell and `exec`, not node: the trap must be armed before the deadline, and node's
+// own startup took longer than 1500ms on a loaded machine, so SIGTERM killed the child
+// before it could refuse. An ignored signal stays ignored across `exec`, and there is
+// one process, so SIGKILL on it closes the pipes.
+const IGNORES_SIGTERM = ['sh', '-c', "trap '' TERM; exec sleep 40"];
+// The deadline is 1500ms deliberately, NOT the 300ms the tests above use: a signal that
+// lands before the child has armed its trap is killed by the DEFAULT action.
 const TRAP_DEADLINE_MS = 1500;
 
 test('close timeout on a SIGTERM-trapping close still RESOLVES — SIGKILL follows the grace, the promise is never left pending', { timeout: 30_000 }, async () => {

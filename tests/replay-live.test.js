@@ -37,7 +37,8 @@ function run(args, home) {
   return { child, done };
 }
 
-async function until(fn, ms = 5000) {
+// the limit only guards against a hang: the child alone took 2.7 s to list its row at load 37
+async function until(fn, ms = 60_000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const v = fn();
