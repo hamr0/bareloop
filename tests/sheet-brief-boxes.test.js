@@ -31,8 +31,8 @@ test('the ops that had no sentence now read from their typed fields', () => {
   says({ op: 'median', column: 'Amount' }, 'the median of Amount');
   says({ op: 'min', column: 'Amount' }, 'the smallest Amount');
   says({ op: 'max', column: 'Total', where: paid }, 'the largest Total where Status is "paid"');
-  says({ op: 'found', column: 'Id', needle: 'a2' }, 'whether a Id cell is exactly "a2"');
-  says({ op: 'found', column: 'Amount', needle: '600', valueKind: 'number' }, 'whether a Amount cell is exactly 600');
+  says({ op: 'found', column: 'Id', needle: 'a2' }, 'whether any Id cell is exactly "a2"');
+  says({ op: 'found', column: 'Amount', needle: '600', valueKind: 'number' }, 'whether any Amount cell is exactly 600');
   says({ op: 'lookup', column: 'Amount', keyColumn: 'Id', keyValue: 'a1', valueKind: 'number' }, 'Amount on the row where Id is "a1"');
   says({ op: 'topN', column: 'Total', n: 3 }, 'rows with the 3 largest Total');
   says({ op: 'topN', column: 'Total', n: 1, order: 'asc' }, 'row with the smallest Total');
@@ -110,7 +110,7 @@ test('band with asOf: the worker is told the numbers are days to asOf, and that 
 
 test('found: the worker is told a whole cell must match, and bareguard grades exactly that', async () => {
   const check = cell({ op: 'found', column: 'Customer', needle: 'SARL' });
-  for (const s of [sheetCheckSentence(check), answer(check)]) assert.equal(s, 'whether a Customer cell is exactly "SARL"');
+  for (const s of [sheetCheckSentence(check), answer(check)]) assert.equal(s, 'whether any Customer cell is exactly "SARL"');
   const part = 'Id,Customer\na,Dupont SARL\n';
   assert.equal(await verdict(check, part, { value: false }), 'green');
   assert.equal(await verdict(check, part, { value: true }), 'red');

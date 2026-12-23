@@ -522,7 +522,7 @@ export async function addedLines(workdir, seedRef, rel, { untracked = false } = 
     if (buf.includes(0)) return { stop: null, lines: [], note: refusalWords('close-scan', 'binary', { rel }) };
     return { stop: null, lines: buf.toString('utf8').split('\n').map((text, i) => ({ n: i + 1, text })), note: null };
   }
-  const d = await git(workdir, ['diff', '-U0', '--no-color', seedRef, '--', rel]);
+  const d = await git(workdir, ['diff', '-U0', '--no-color', seedRef, '--', `:(literal)${rel}`]);
   // `ok` IS `code === 0` (see `git`), and a spawn fault comes back `code: null`,
   // so a second `code !== 0` clause was a tautology reading as a live guard.
   if (!d.ok) return { stop: refusalWords('instrument', 'file-diff-failed', { rel, err: d.err }), fault: d.fault };

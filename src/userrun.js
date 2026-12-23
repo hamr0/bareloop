@@ -897,8 +897,8 @@ async function execute(ctx) {
   const readDiff = (paths) => {
     const run = (/** @type {string[]} */ a) => gitSync(wd, a, { maxBuffer: 16 * 1024 * 1024, timeoutMs: null });
     try {
-      // after `--`, so a path that starts with a dash is a PATH and never a flag
-      const pathspec = paths.length ? ['--', ...paths] : [];
+      // after `--`, so a path that starts with a dash is a PATH and never a flag; `:(literal)`, so one that starts with `:` is a name and never pathspec syntax
+      const pathspec = paths.length ? ['--', ...paths.map((/** @type {string} */ p) => `:(literal)${p}`)] : [];
       // secrets are scrubbed through the ONE inventory (src/validate.js), never a
       // second spelling: a token sitting in a patient's diff must not be echoed onto
       // a terminal or into whatever log is capturing it.

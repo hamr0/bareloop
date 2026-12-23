@@ -1417,7 +1417,7 @@ export async function proveInputFiles(inputs, opts = {}) {
     try { real = await realpath(abs); } catch { return bad(refuse('inputs-check', 'not-in-repo', { line: n, value })); }
     if (outside(real)) return bad(refuse('inputs-check', 'outside-repo', { line: n }));
     const rel = relative(rootReal, abs).split(sep).join('/');
-    const tracked = await git(root, ['ls-files', '-z', '--', rel === '' ? '.' : rel]);
+    const tracked = await git(root, ['ls-files', '-z', '--', `:(literal)${rel === '' ? '.' : rel}`]);
     if (!tracked.ok || tracked.out.split('\0').filter(Boolean).length === 0) {
       return bad(refuse('inputs-check', 'untracked', { line: n, value }));
     }

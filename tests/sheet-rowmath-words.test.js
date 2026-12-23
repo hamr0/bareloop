@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rubricVocabulary } from 'bareguard';
-import { sheetCheckSentence } from '../src/sheetchecks.js';
+import { sheetCheckSentence, fileRuleSentence } from '../src/sheetchecks.js';
 import { sheetCheckName } from '../src/sheetrows.js';
 
 const math = (/** @type {Record<string, unknown>} */ more = {}) => ({ rule: 'table', table: 's', op: 'rowMath', fn: 'mul', a: 'Qty', b: 'Price', result: 'Total', ...more });
@@ -82,7 +82,7 @@ const CELL_OPS = /** @type {[string, Record<string, unknown>, string, string, st
   ['median', { column: 'Price', where: PAID }, 'the median of Price', W, ''],
   ['min', { column: 'Price', where: PAID }, 'the smallest Price', W, ''],
   ['max', { column: 'Price', where: PAID }, 'the largest Price', W, ''],
-  ['found', { column: 'Item', needle: 'a' }, 'whether a Item cell is exactly "a"', '', ''],
+  ['found', { column: 'Item', needle: 'a' }, 'whether any Item cell is exactly "a"', '', ''],
   ['lookup', { column: 'Day', keyColumn: 'Item', keyValue: 'a', valueKind: 'date', dateFormats: ISO }, 'Day on the row where Item is "a"', '', ', written as the sheet writes it'],
   ['rows', { where: PAID }, 'rows', W, ''],
   ['topN', { column: 'Price', n: 2, where: PAID }, 'rows with the 2 largest Price', W, ''],
@@ -118,4 +118,56 @@ test('a check with no sentence of its own still says its range and its where', (
   const range = { from: 2, to: 3 };
   assert.equal(sheetCheckSentence({ rule: 'cells', op: 'nosuch', column: 'Price', range, where: PAID }), `cells nosuch on Price${R}${W}`);
   assert.equal(sheetCheckSentence(math({ fn: 'nosuch', range })), `table rowMath${R}`);
+});
+
+// self-review 2026-12-23 (F457): a check that passes blank cells says so on the card, in the worker's ask and on the report line. One owner of the words (src/sheetchecks.js).
+const ALLOWS_BLANK = /** @type {[string, string, Record<string, unknown>][]} */ ([
+  ['cells', 'band', { claim: 'c', column: 'Due', asOf: '2026-10-31', dateFormats: ISO, bands: [{ name: 'big', gt: 5 }] }],
+  ['cells', 'daysSince', { claim: 'c', column: 'Due', asOf: '2026-10-31', dateFormats: ISO }],
+  ['table', 'allNumbers', { column: 'Amount' }],
+  ['table', 'allDates', { column: 'Day', dateFormats: ISO }],
+  ['table', 'rowMath', { fn: 'mul', a: 'Qty', b: 'Price', result: 'Total' }],
+]);
+
+test('every op bareguard lets carry allowEmpty says it on the card and the report line: a new one fails here', () => {
+  const rules = /** @type {any} */ (rubricVocabulary).rules;
+  const takes = ['cells', 'table'].flatMap((rule) => Object.entries(rules[rule].ops).filter(([, d]) => /** @type {any} */ (d).allows.includes('allowEmpty')).map(([op]) => `${rule} ${op}`));
+  assert.deepEqual(takes.sort(), ALLOWS_BLANK.map(([rule, op]) => `${rule} ${op}`).sort());
+  for (const [rule, op, fields] of ALLOWS_BLANK) {
+    const off = { rule, table: 's', op, ...fields };
+    const on = { ...off, allowEmpty: true };
+    assert.notEqual(sheetCheckSentence(on), sheetCheckSentence(off), `${op}: card`);
+    assert.equal(sheetCheckSentence({ ...off, allowEmpty: false }), sheetCheckSentence(off), op);
+    assert.equal(sheetCheckSentence({ ...off, allowEmpty: false }, { answer: true }), sheetCheckSentence(off, { answer: true }), op);
+    if (rule === 'table') assert.notEqual(fileRuleSentence(on, 'r', 3), fileRuleSentence(off, 'r', 3), `${op}: report`);
+    for (const s of [sheetCheckSentence(on), sheetCheckSentence(on, { answer: true })]) assert.equal(s.split('blank Due').length + s.split('are allowed').length + s.split('counts as 0').length, 4, `${op} says it once: ${s}`);
+  }
+});
+
+test('the blank words of a number and a date column, on the card, in the ask and on the report line', () => {
+  for (const [op, column, noun] of /** @type {[string, string, string][]} */ ([['allNumbers', 'Amount', 'number'], ['allDates', 'Amount', 'date']])) {
+    const check = { rule: 'table', table: 's', op, column, allowEmpty: true };
+    const ranged = { ...check, range: { from: 2, to: 9 } };
+    for (const opts of [{}, { answer: true }]) {
+      assert.equal(sheetCheckSentence(check, opts), `every Amount is a ${noun} (blank cells are allowed)`);
+      assert.equal(sheetCheckSentence(ranged, opts), `every Amount is a ${noun} from row 2 to row 9 (blank cells are allowed)`);
+    }
+    assert.equal(fileRuleSentence(check, 'r', 3), 'r: checked on all 3 rows (blank cells are allowed) ✓');
+    assert.equal(fileRuleSentence(ranged, 'r', 3), 'r: checked only on rows 2 to 9 (blank cells are allowed) ✓');
+  }
+});
+
+test('the report line of a row math check says which blanks count as 0, after its where', () => {
+  assert.equal(fileRuleSentence(math({ allowEmpty: true }), 'r', 3), 'r: checked on all 3 rows (a blank Qty or Price counts as 0) ✓');
+  assert.equal(fileRuleSentence(math({ allowEmpty: true, b: { const: 2 }, where: PAID }), 'r', 3), 'r: checked only on rows where Status is "paid" (a blank Qty counts as 0) ✓');
+  assert.equal(fileRuleSentence(math(), 'r', 3), 'r: checked on all 3 rows ✓');
+  assert.equal(fileRuleSentence(math({ allowEmpty: false }), 'r', 3), 'r: checked on all 3 rows ✓');
+});
+
+test('band and daysSince say the blank rows on the card too, once, and the ask reads byte for byte as before', () => {
+  const band = { rule: 'cells', table: 's', claim: 'c', op: 'band', column: 'Due', asOf: '2026-10-31', dateFormats: ISO, bands: [{ name: 'soon', gte: 0, lte: 30 }], allowEmpty: true };
+  assert.equal(sheetCheckSentence(band), 'band on Due as of 2026-10-31: soon (rows with a blank Due are left out)');
+  assert.equal(sheetCheckSentence(band, { answer: true }), 'band on Due as of 2026-10-31: soon (0 to 30) (the numbers are days from Due to 2026-10-31, below 0 when Due is later) (rows with a blank Due are left out)');
+  const days = { rule: 'cells', table: 's', claim: 'c', op: 'daysSince', column: 'Due', asOf: '2026-10-31', dateFormats: ISO, allowEmpty: true };
+  for (const opts of [{}, { answer: true }]) assert.equal(sheetCheckSentence(days, opts), 'days since Due as of 2026-10-31 (rows with a blank Due are left out)');
 });

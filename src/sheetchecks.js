@@ -127,13 +127,33 @@ const bandName = (b) => (isRec(b) ? String(b.name) : '?');
 /** bareguard's row-math functions in words (`pct`: a as a percent of b); a test fails when bareguard gains one this table does not name */
 const ROW_MATH_WORDS = Object.freeze({ add: 'plus', sub: 'minus', mul: 'times', div: 'divided by', pct: 'as a percent of' });
 
+/**
+ * THE ONE owner of what a check with `allowEmpty` does with a blank cell, read by the plan card, the worker's ask and the report line; "" for a check that does not allow blanks. bareguard gives `allowEmpty` to these
+ * ops only (a test fails when it gains another). @param {any} check @returns {string} the phrase, without brackets
+ */
+function blankCellWords(check) {
+  if (check.allowEmpty !== true) return '';
+  switch (check.op) {
+    case 'allNumbers':
+    case 'allDates': return refusalWords('sheet-check', 'blank-allowed', {});
+    // a blank operand reads as 0 (never a blank result); a constant `b` has no cell
+    case 'rowMath': return refusalWords('sheet-check', 'blank-zero', { columns: [check.a, ...(isRec(check.b) ? [] : [check.b])] });
+    case 'band':
+    case 'daysSince': return refusalWords('sheet-check', 'blank-left-out', { column: typeof check.column === 'string' ? check.column : '' });
+    default: return '';
+  }
+}
+
+/** @param {string} words @returns {string} ` (words)`, or "" */
+const bracketed = (words) => (words === '' ? '' : ` (${words})`);
+
 /** @param {any} check a row-math check with a known `fn` @returns {string} `Total is Qty times Price on every row` */
 function rowMathWords(check) {
   const b = isRec(check.b) ? check.b.const : check.b;
   const range = isRec(check.range) ? check.range : {};
   return refusalWords('sheet-check', 'row-math', {
     result: check.result, a: check.a, op: /** @type {Record<string, string>} */ (ROW_MATH_WORDS)[check.fn], b, from: range.from, to: range.to, where: whereWords(check), tolerance: check.tolerance,
-    blank: check.allowEmpty === true ? [check.a, ...(isRec(check.b) ? [] : [check.b])] : undefined,
+    blank: blankCellWords(check),
   });
 }
 
@@ -191,14 +211,15 @@ function opWords(check, answer) {
  */
 export function fileRuleSentence(check, rule, rows) {
   const where = whereWords(check);
-  if (!isRec(check.range) && where === '') return refusalWords('sheet-rule', 'checked-all', { rule, rows });
-  return refusalWords('sheet-rule', 'checked-only', { rule, from: check.range?.from, to: check.range?.to, where });
+  const blank = bracketed(blankCellWords(check));
+  if (!isRec(check.range) && where === '') return refusalWords('sheet-rule', 'checked-all', { rule, rows, blank });
+  return refusalWords('sheet-rule', 'checked-only', { rule, from: check.range?.from, to: check.range?.to, where, blank });
 }
 
 /**
  * The plain words of ONE sheet check, written from its typed fields (never from model text). The ONE function; the plan card, the readout, the Checked
- * list and the worker's goal (src/sheetclaims.js `sheetBrief`) all call it. A row range and a `where` are always said, to every reader. `answer` is the goal's ask: what a worker needs to know what to answer, so it also says each band's limits, the date cell,
- * which way a band's days count, the blank rows a check skips, the blank cells a count leaves out and that a date is written as the sheet writes it. An op with no sentence of its own reads `<rule> <op> on <column>` plus its row range and conditions, so a check can never be shown as nothing.
+ * list and the worker's goal (src/sheetclaims.js `sheetBrief`) all call it. A row range and a `where` are always said, to every reader, and so is what an `allowEmpty` check does with a blank cell ({@link blankCellWords}). `answer` is the goal's ask: what a worker needs to know what to answer, so it also says each band's limits, the date cell,
+ * which way a band's days count, the blank cells a count leaves out and that a date is written as the sheet writes it. An op with no sentence of its own reads `<rule> <op> on <column>` plus its row range and conditions, so a check can never be shown as nothing.
  * @param {any} check a bareguard cells / table check object @param {{answer?: boolean}} [opts] @returns {string}
  */
 export function sheetCheckSentence(check, opts) {
@@ -207,10 +228,11 @@ export function sheetCheckSentence(check, opts) {
   const col = typeof check.column === 'string' ? check.column : '';
   const words = opWords(check, answer);
   if (words === '') return `${check.rule} ${check.op}${col ? ` on ${col}` : ''}${rangeWords(check)}${whereWords(check)}`;
-  if (!answer) return words;
+  // row math says its blanks inside its own notes (`rowMathWords`); every other check says them once, here
+  const blank = check.op === 'rowMath' ? '' : bracketed(blankCellWords(check));
+  if (!answer) return `${words}${blank}`;
   const days = check.op === 'band' && typeof check.asOf === 'string' ? refusalWords('sheet-check', 'band-days', { column: col, asOf: check.asOf }) : '';
   const counted = check.op === 'count' ? refusalWords('sheet-check', 'blank-not-counted', {}) : '';
-  const blank = check.allowEmpty === true && (check.op === 'band' || check.op === 'daysSince') ? refusalWords('sheet-check', 'blank-left-out', { column: col }) : '';
   const date = check.op === 'earliest' || check.op === 'latest' || (check.op === 'lookup' && check.valueKind === 'date') ? refusalWords('sheet-check', 'date-as-written', {}) : '';
   return `${words}${days}${counted}${blank}${date}`;
 }

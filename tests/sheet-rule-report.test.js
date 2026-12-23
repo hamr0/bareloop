@@ -136,3 +136,10 @@ test('a ranged sum says its rows on the card row the person signs (F456, the cel
   const closeDecl = await closeFor([sum], SPEC0.closeDecl, 'Item,Amount\nA,1\nB,2\nC,3\n', oneRule(rule));
   assert.equal(sheetRowsOf(closeDecl, oneRule(rule))[0].text, `sum — sum of Amount from row 2 to row 3 — covers "${rule}"`);
 });
+
+test('the real runner: a column with a blank cell passes `every Amount is a number` only with allowEmpty, and the report says blank cells are allowed', async (t) => {
+  const rule = 'every Amount is a number';
+  const { closeDecl, md } = await deliver(t, 'Item,Amount\nA,1\nB,\nC,3\n', oneRule(rule), [{ line: 1, rule: 'table', table: 'sales', op: 'allNumbers', column: 'Amount', allowEmpty: true, covers: [1] }], 3);
+  assert.ok(md.includes(`\n- ${rule}: checked on all 3 rows (blank cells are allowed) ✓\n`), md);
+  assert.equal(sheetRowsOf(closeDecl, oneRule(rule))[0].text, `all numbers — every Amount is a number (blank cells are allowed) — covers "${rule}"`);
+});

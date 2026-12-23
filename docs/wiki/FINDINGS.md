@@ -17405,7 +17405,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Found by the self-review of fix/part6-clock, by $0 probe (real bareguard, no model). NOT seen in a live run.
 - Run start looked for an empty row only on sheets the plan had a `noEmptyRows` check for, built on the line's first sheet only. A blank line in a second sheet, or under a plan signed before the check existed, passed run start; the blank row is in bareguard's table and not in the numbered view the worker reads, so a check can red at the close, after spend.
 - `found` said `whether "SARL" is in Customer`; bareguard matches the whole cell, so with `Dupont SARL` the natural yes was red. `count` did not say blank cells are skipped. An `asOf` band did not say its numbers are `asOf` minus the date.
-- Fix: run start looks at every sheet the plan's checks read (`freezeSheets`); a plan signed before stops at $0 with the same sentence. `found` reads `whether a <Column> cell is exactly "SARL"` (card and goal); the goal alone adds the days direction and `(blank cells are not counted)`.
+- Fix: run start looks at every sheet the plan's checks read (`freezeSheets`); a plan signed before stops at $0 with the same sentence. A resume and Accept do not repeat this look: a resume pays for tries and a replan and ends `step-red`, Accept is refused (`door-accept-red`). `found` reads `whether any <Column> cell is exactly "SARL"` (card and goal); the goal alone adds the days direction and `(blank cells are not counted)`.
 - The sentence did not say which sheet, so two sheets with an empty row on the same line read the same and one was dropped by the de-dupe. It now names the sheet (`Two tables detected in the sheet "feb": row 3 is empty. ...`); `sheetGapWords` takes the check's `table`, at drafting, run start and the close gap.
 - Proven by tests only (`tests/sheet-empty-rows.test.js`, `tests/sheet-empty-look.test.js`, `tests/sheet-brief-boxes.test.js`).
 - Seen while testing: an input file whose name has a non-ASCII letter or a `"` (`é.csv`) was refused as not copied into the private copy. Fixed, with a worse defect of the same cause: F455.
@@ -17419,6 +17419,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Also fixed, later the same day: `git()` (src/shell.js) joined stderr after stdout, so a git warning (with `core.autocrlf`, "LF will be replaced by CRLF") was read as one more changed path. On exit 0 `git()` now answers with stdout alone (`sh()` hands it over as `stdout`; its `out` still joins both); a refusal keeps both. `tests/git-streams.test.js`.
 - Seen, not fixed: a `diff` header still prints the quoted name (display only).
 - Proven by tests only (`tests/git-names.test.js`).
+- 2026-12-23, later: a name starting with `:` was read as pathspec syntax. Probed with real git, fixed with `:(literal)`: the guard's `git diff` (green over `:colon.js`), the review door's diff (the change left out) and the repo-input `ls-files` (tracked `:colon.txt` refused; untracked `a*.txt` or `:ab.txt` passed as tracked). Not fixed: `git check-ignore` in `treeIdentity` (src/kinds.js) misreads such a symlink target and refuses `:(literal)`. NOT seen in a live run; proven by tests only.
 
 ## F456 (2026-12-23) — a filtered file check read as covering every row
 
@@ -17429,3 +17430,13 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Fix: `fileRuleSentence` (src/sheetchecks.js) says `checked only on rows ...` with no count when there is a filter (words in src/refusalwords.js); every table op's sentence says its range. A check with no filter reads byte for byte as before.
 - Proven by tests only (`tests/sheet-rule-report.test.js`, `tests/sheet-rowmath-words.test.js`).
 - 2026-12-23, later: the `cells` ops had the same hole and are fixed too. `rows`, the counts, sums, averages, `band`, `daysSince` and `rowCount` said their range only in the worker's ask, so a ranged `sum` read `sum of Price` on the card. Now `opWords` says range then where for every op, once. Found by reading, NOT seen live, proven by tests only; 0 of the 21 distinct sheet checks in the saved signed plans on this machine has a range. bareguard 0.44.0: every `cells` op but `daysBetween` takes a range; `count`, `sum`, `average` and `rowCount` take no `where`; a single-cell `daysSince` refuses both.
+- 2026-12-23, seen live, for the range on a row math check and on a sum only (corrects "NOT seen in a live run" for that part): hamr's own walk, run my0nwxjl (job m27-walk, deepseek-flash, fresh draft, branch at 2538e9d7, sheet `walk-one-table/wrong-total.csv`, whose row 3 breaks the rule on purpose). The card said `Total is Qty times Price on every row from row 4 to row 5` and `sum of Total from row 4 to row 5`; green on the first check; the report said `Sum of Total from row 4 to row 5: 15` and `checked only on rows 4 to 5 ✓`. $0.01218524 (runs-list settled row, drafting included); job-end `spentUsd` $0.00848724. Still NOT seen live: the `where` form, and the range on the other ops.
+
+
+## F457 (2026-12-23) — a check that passes blank cells read as if every cell was checked
+
+- Found by self-review at $0 with real bareguard. NOT seen going wrong in a live run.
+- `allNumbers` / `allDates` with `allowEmpty` pass a column with blank cells; the card, the worker's ask and the report said `every Amount is a number` and `checked on all 3 rows ✓`. The same gap, smaller: a row-math report line did not say a blank counts as 0, and a `band` / `daysSince` card did not say blank rows are left out (only the ask did).
+- One saved signed plan on this machine has such a check.
+- Fix: one owner of the blank-cell words (`blankCellWords`, src/sheetchecks.js), read by the card, the ask and the report. A check without `allowEmpty` reads byte for byte as before. A test fails when bareguard gives `allowEmpty` to another op.
+- Proven by tests only (`tests/sheet-rowmath-words.test.js`, `tests/sheet-rule-report.test.js`).
