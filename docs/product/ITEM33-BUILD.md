@@ -6895,3 +6895,4 @@ Fix after the first paid walk (run mxzh3gp7, 2026-12-23): nothing in the goal sa
 The drafting log words a `sheet-rule-fails` red with its own sentence (`PLAIN_TABLE`, src/authorreadout.js).
 
 Box words, 2026-12-23 (run mxcc800h, F453; POC `.claude/scratch/boxwords`): `sheetBrief().boxes` now has one line `<claim>: <words>` for EVERY graded cells check, in `sheetCheckSentence`'s words (`{answer: true}` adds band limits, a row range, the date cell, blank rows, the date form). This retires S3's "the step is told the box, not the check": the step is told what the box holds, never the check's raw fields or the answer. Non-sheet goals keep their bytes. Test-proven; the POC ran the earlier sentences.
+2026-12-23, later: seen live in run mxzofpzz for `the largest Total` and `average of Price` (operator-driven, not a hamr walk; F453); the other sentences are still test-proven only.
