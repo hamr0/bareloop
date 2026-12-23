@@ -13,6 +13,8 @@ import { runStage, EXIT_RED, EXIT_GREEN, EXIT_STOP } from '../src/kinds.js';
 import { proveRubricInputs } from '../src/source.js';
 import { stepFileRel, rubricStepShapeReds, checkRubricParts, rubricGoal, lineBriefs, gradeStep, buildStepSpec, flattenStep, stepFileContract } from '../src/rubricstep.js';
 import { jobSpecHash } from '../src/job.js';
+import { parseCsv } from '../src/csv.js';
+import { sheetNumberedView } from '../src/sheetclaims.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SHEETS = join(HERE, 'fixtures', 'sheets');
@@ -121,16 +123,10 @@ test('the numbered view: input/expenses.rows.txt is one line per CSV line, "row 
 });
 
 test('the numbered view keeps the real row number across a blank line, and a line break inside a quoted cell is a continuation, not a row', async () => {
-  const dir = tmp();
-  const f = join(dir, 'gaps.csv');
-  writeFileSync(f, 'Date,Description,Amount,Tax\n2026-09-01,a,600,1\n\n2026-09-02,"two\nlines",700,2\n2026-09-03,c,10,3\n');
-  const into = join(dir, 'seed');
-  const r = await proveRubricInputs({ inputs: [{ n: 1, label: 'expenses', value: f }], into });
-  assert.equal(r.ok, true);
-  if (!r.ok) throw new Error('unreachable');
-  const fz = await (await sheetrun()).freezeSheets({ into, closeDecl: { stages: [stageOf(await part(EXP_CHECKS()))] } });
-  assert.equal(fz.ok, true, JSON.stringify(fz));
-  const lines = readFileSync(join(r.prep.tree, 'input', 'gaps.rows.txt'), 'utf8').split('\n');
+  const body = '2026-09-02,"two\nlines",700,2\n2026-09-03,c,10,3\n';
+  // a blank line stops a run at its start (tests/sheet-empty-rows.test.js), so the view's numbering across one is asked of the view itself
+  const gapped = `Date,Description,Amount,Tax\n2026-09-01,a,600,1\n\n${body}`;
+  const lines = sheetNumberedView(gapped, [1, ...parseCsv(gapped).rows.map((x) => x.rowNumber)]).split('\n');
   assert.equal(lines[0], 'row 1: Date,Description,Amount,Tax');
   assert.equal(lines[1], 'row 2: 2026-09-01,a,600,1');
   assert.equal(lines.some((l) => l.startsWith('row 3:')), false, 'the blank line 3 is no row, and no row is renumbered');
@@ -138,6 +134,18 @@ test('the numbered view keeps the real row number across a blank line, and a lin
   assert.equal(lines.some((l) => l.startsWith('row 5:')), false, 'the continuation line is not a row');
   assert.equal(lines.some((l) => l.includes('lines",700,2') && !l.startsWith('row')), true);
   assert.equal(lines.includes('row 6: 2026-09-03,c,10,3'), true);
+
+  // the run's own view of the same sheet without the blank line
+  const dir = tmp();
+  const f = join(dir, 'gaps.csv');
+  writeFileSync(f, `Date,Description,Amount,Tax\n2026-09-01,a,600,1\n${body}`);
+  const into = join(dir, 'seed');
+  const r = await proveRubricInputs({ inputs: [{ n: 1, label: 'expenses', value: f }], into });
+  assert.equal(r.ok, true);
+  if (!r.ok) throw new Error('unreachable');
+  const fz = await (await sheetrun()).freezeSheets({ into, closeDecl: { stages: [stageOf(await part(EXP_CHECKS()))] } });
+  assert.equal(fz.ok, true, JSON.stringify(fz));
+  assert.equal(readFileSync(join(r.prep.tree, 'input', 'gaps.rows.txt'), 'utf8'), 'row 1: Date,Description,Amount,Tax\nrow 2: 2026-09-01,a,600,1\nrow 3: 2026-09-02,"two\n(continues row 3): lines",700,2\nrow 5: 2026-09-03,c,10,3\n');
 });
 
 test('the freeze commits the view into the seed (it is never read as a worker write) and returns the new seed', async () => {

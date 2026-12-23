@@ -17399,3 +17399,13 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - $0 no-regression (`.claude/scratch/boxwords/regress.mjs`): 155 non-sheet goals byte-identical; of 12 sheet goals 7 gained 9 box lines and nothing else, 5 are byte-identical; 36 saved checks read the same sentence.
 - Not covered: the words do not name the sheet (only the row-count line does), so a step reading two sheets could be unclear. Not seen live.
 - 2026-12-23, seen live (corrects "Not seen live" above): run mxzofpzz (deepseek-flash, fresh draft through a scratch panel at 7dbd9983, driven by the operator, not a hamr walk). The goal carried `l1r1: the largest Total` and `l1r2: average of Price`; the answers 12 and 4.5 were right on the first check, green. Run $0.00996 (job-end `spentUsd`, drafting not in it) plus drafting $0.0049 (draft log, `draftSpentUsd`). Limit: the job's own rules named both numbers, so this shows the wiring, not the lift; the other new sentences are still test-proven only.
+
+## F454 (2026-12-23) — self-review: run start missed empty rows, and three box sentences misled
+
+- Found by the self-review of fix/part6-clock, by $0 probe (real bareguard, no model). NOT seen in a live run.
+- Run start looked for an empty row only on sheets the plan had a `noEmptyRows` check for, built on the line's first sheet only. A blank line in a second sheet, or under a plan signed before the check existed, passed run start; the blank row is in bareguard's table and not in the numbered view the worker reads, so a check can red at the close, after spend.
+- `found` said `whether "SARL" is in Customer`; bareguard matches the whole cell, so with `Dupont SARL` the natural yes was red. `count` did not say blank cells are skipped. An `asOf` band did not say its numbers are `asOf` minus the date.
+- Fix: run start looks at every sheet the plan's checks read (`freezeSheets`); a plan signed before stops at $0 with the same sentence. `found` reads `whether a <Column> cell is exactly "SARL"` (card and goal); the goal alone adds the days direction and `(blank cells are not counted)`.
+- The sentence did not say which sheet, so two sheets with an empty row on the same line read the same and one was dropped by the de-dupe. It now names the sheet (`Two tables detected in the sheet "feb": row 3 is empty. ...`); `sheetGapWords` takes the check's `table`, at drafting, run start and the close gap.
+- Proven by tests only (`tests/sheet-empty-rows.test.js`, `tests/sheet-empty-look.test.js`, `tests/sheet-brief-boxes.test.js`).
+- Seen while testing, not fixed: an input file whose name has a non-ASCII letter or a `"` (`é.csv`) is refused as not copied into the private copy (`proveRubricInputs`).

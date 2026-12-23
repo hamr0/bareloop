@@ -1,8 +1,9 @@
 // fwdloop M25 am1e item 3 and am1f (tag v0.47.0): a blank line between rows (or right after the header) is an empty row; a line break inside a quoted cell, a blank line before the header and trailing blank lines are
-// not. The same words at draft and run. Old signed plans keep their checks, hash and verdict. $0, real bareguard.
+// not. The same words at draft and run. Old signed plans keep their checks and hash. A run looks at every sheet its checks read, at its start. $0, real bareguard.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +25,8 @@ const tbl = (/** @type {string} */ s) => sheetTable(parseCsv(s));
 const shape = (/** @type {string} */ s) => tbl(s).rows.map((r) => [r.rowNumber, r.cells.join('|')]);
 const NONE = { id: 'e', rule: 'table', table: 's', op: 'noEmptyRows' };
 const words = (/** @type {string} */ s) => tableCheckFailsOnInput(NONE, { s: tbl(s) })?.what ?? null;
-const ONE = 'Two tables detected: row 3 is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.';
+const oneIn = (/** @type {string} */ table) => `Two tables detected in the sheet "${table}": row 3 is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.`;
+const ONE = 'Two tables detected in the sheet "s": row 3 is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.';
 
 test('a blank line between rows is an all-blank row at its own number; no other row number moves', () => {
   assert.deepEqual(shape('Id,Name\n1,x\n\n2,y\n'), [[2, '1|x'], [3, '|'], [4, '2|y']]);
@@ -41,8 +43,8 @@ test('a line break in a quoted cell, a blank line before the header and trailing
 test('the empty-row sentence, one row and several, for a ,, row and a blank line alike', () => {
   assert.equal(words('Id,Name\n1,x\n\n2,y\n'), ONE);
   assert.equal(words('Id,Name\n1,x\n,\n2,y\n'), ONE);
-  assert.equal(words('Id,Name\n1,x\n\n2,y\n\n3,z\n'), 'More than one table detected: rows 3 and 5 are empty. A sheet holds one table. Delete the empty rows, or put each table on its own sheet.');
-  assert.equal(words('Id,Name\n1,x\n\n2,y\n\n3,z\n,\n4,w\n'), 'More than one table detected: rows 3, 5 and 7 are empty. A sheet holds one table. Delete the empty rows, or put each table on its own sheet.');
+  assert.equal(words('Id,Name\n1,x\n\n2,y\n\n3,z\n'), 'More than one table detected in the sheet "s": rows 3 and 5 are empty. A sheet holds one table. Delete the empty rows, or put each table on its own sheet.');
+  assert.equal(words('Id,Name\n1,x\n\n2,y\n\n3,z\n,\n4,w\n'), 'More than one table detected in the sheet "s": rows 3, 5 and 7 are empty. A sheet holds one table. Delete the empty rows, or put each table on its own sheet.');
   assert.equal(words('Id,Name\n1,x\n2,y\n'), null);
 });
 
@@ -57,18 +59,71 @@ test('the same sentence is the run gap, never raw bareguard code', async () => {
 
 test('the worker\'s row-numbered view keeps its bytes (built from the parsed rows) and no prompt carries anything new', async () => {
   const csv = 'Id,Name\n1,x\n\n2,y\n';
-  const file = join(tmp(), 'sales.csv');
-  writeFileSync(file, csv);
-  const into = join(tmp(), 'seed');
-  const r = await proveRubricInputs({ inputs: [{ n: 1, label: 'sales', value: file }], into });
-  if (!r.ok) throw new Error(r.error);
-  const checks = [{ id: 'l1r1', rule: 'cells', table: 'sales', claim: 'l1r1', op: 'rows', where: [{ column: 'Id', cmp: 'notEmpty' }], covers: [1] }];
-  const frozen = await freezeSheets({ into, closeDecl: { stages: [{ name: 'line-1', kind: 'rubric-step', params: { step: 1, parts: [buildSheetPart({ text: 't', checks })] } }] } });
-  assert.equal(frozen.ok, true, JSON.stringify(frozen));
-  const view = readFileSync(join(r.prep.tree, 'input', 'sales.rows.txt'), 'utf8');
+  const view = sheetNumberedView(csv, [1, ...parseCsv(csv).rows.map((r) => r.rowNumber)]);
   assert.equal(view, 'row 1: Id,Name\nrow 2: 1,x\nrow 4: 2,y\n');
-  assert.equal(view, sheetNumberedView(csv, [1, 2, 4]));
   assert.doesNotMatch(sheetPrompt({ jobLines: [{ n: 1, text: 'List', rules: [] }], label: 'sales', text: csv }), /blankBefore|endLine|\n \| \n/);
+
+  const { frozen, tree } = await freeze({ sales: 'Id,Name\n1,x\n2,y\n' }, [idRows('l1r1', 'sales')]);
+  assert.equal(frozen.ok, true, JSON.stringify(frozen));
+  assert.equal(readFileSync(join(tree, 'input', 's0.rows.txt'), 'utf8'), 'row 1: Id,Name\nrow 2: 1,x\nrow 3: 2,y\n');
+});
+
+// ---- run start looks at every sheet a check reads ----
+const idRows = (/** @type {string} */ id, /** @type {string} */ table) => ({ id, rule: 'cells', table, claim: id, op: 'rows', where: [{ column: 'Id', cmp: 'notEmpty' }], covers: [1] });
+
+/** real inputs, real freeze; `before` / `after` are the run's record and tree on each side of it */
+async function freeze(/** @type {Record<string, string>} */ sheets, /** @type {any[]} */ checks) {
+  const dir = tmp();
+  const inputs = Object.entries(sheets).map(([label, csv], i) => { const value = join(dir, `s${i}.csv`); writeFileSync(value, csv); return { n: i + 1, label, value }; });
+  const into = join(dir, 'seed');
+  const r = await proveRubricInputs({ inputs, into });
+  if (!r.ok) throw new Error(r.error);
+  const tree = r.prep.tree;
+  const state = () => ({
+    record: readFileSync(join(into, 'source.json'), 'utf8'),
+    files: readdirSync(join(tree, 'input')).sort(),
+    head: execFileSync('git', ['-C', tree, 'rev-parse', 'HEAD'], { encoding: 'utf8' }),
+  });
+  const before = state();
+  const frozen = await freezeSheets({ into, closeDecl: { stages: [{ name: 'line-1', kind: 'rubric-step', params: { step: 1, parts: [buildSheetPart({ text: 't', checks })] } }] } });
+  return { frozen, tree, before, after: state() };
+}
+test('run start: a blank line only in the SECOND sheet a step reads stops the run, record and tree untouched', async () => {
+  const checks = [idRows('l1r1', 'jan'), { id: 'l1r2', rule: 'cells', table: 'feb', claim: 'l1r2', op: 'countEmpty', column: 'Id', covers: [1] },
+    { id: 'l1d2', rule: 'table', table: 'jan', op: 'noEmptyRows', covers: [], row: 'default' }];
+  const r = await freeze({ jan: 'Id,Amount\na,600\nb,20\n', feb: 'Id,Amount\nc,700\n\nd,30\n' }, checks);
+  assert.deepEqual(r.frozen, { ok: false, error: oneIn('feb') });
+  assert.deepEqual(r.after, r.before);
+});
+
+test('run start: a plan signed with no noEmptyRows check stops on a sheet with a blank line, record and tree untouched', async () => {
+  const r = await freeze({ sales: 'Id,Name\n1,x\n\n2,y\n' }, [idRows('l1r1', 'sales')]);
+  assert.deepEqual(r.frozen, { ok: false, error: oneIn('sales') });
+  assert.deepEqual(r.after, r.before);
+});
+
+test('run start: two sheets with an empty row are each named, and a label with quotes or other odd characters is said as it is', async () => {
+  const odd = 'net "Q1" $& (é)';
+  const gapped = 'Id,Name\n1,x\n\n2,y\n';
+  const r = await freeze({ jan: gapped, [odd]: gapped }, [idRows('l1r1', 'jan'), idRows('l1r2', odd)]);
+  assert.deepEqual(r.frozen, { ok: false, error: `${oneIn('jan')} ${oneIn(odd)}` });
+  assert.deepEqual(r.after, r.before);
+});
+
+test('run start: two clean sheets start, each with its numbered view', async () => {
+  const r = await freeze({ jan: 'Id,Amount\na,600\n', feb: 'Id,Amount\nc,700\n' }, [idRows('l1r1', 'jan'), idRows('l1r2', 'feb')]);
+  assert.equal(r.frozen.ok, true, JSON.stringify(r.frozen));
+  assert.deepEqual(r.after.files, ['s0.csv', 's0.rows.txt', 's1.csv', 's1.rows.txt']);
+});
+
+test('the close gap of two sheets with an empty row names each sheet, from the check the gap belongs to', async () => {
+  const t = tbl('Id,Name\n1,x\n\n2,y\n');
+  const checks = [{ ...NONE, id: 'l1d2', table: 'jan', covers: [], row: 'default' }, { ...NONE, id: 'l1a1', table: 'feb "2"', covers: [], row: 'agent' }];
+  const params = { step: 1, parts: [buildSheetPart({ text: 't', checks })] };
+  const bytes = JSON.stringify({ text: 'x', claims: {} });
+  const g = await gradeStep({ params, bytes, outputBytes: bytes, inputs: {}, tables: { jan: t, 'feb "2"': t } }, { jan: String(tableSha(t)), 'feb "2"': String(tableSha(t)) });
+  assert.equal(g.verdict, 'red');
+  assert.deepEqual(g.gapLines, [`line 1: ${oneIn('jan')}`, `line 1: ${oneIn('feb "2"')}`]);
 });
 
 // ---- old plans ----

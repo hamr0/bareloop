@@ -600,7 +600,7 @@ export function plainStepGap(step, why, g, params = null) {
     if (g.kind === 'unsupported') return refusalWords('step-gap', 'cites-unsupported', { at, measured: g.measured, limit: g.limit, label, items: (g.items ?? []).join(', ') });
     return refusalWords('step-gap', 'cites-cannot-be-checked', { at, label, kind: g.kind });
   }
-  return `${at}: ${sheetGapWords(g) ?? renderGaps([g])}`;
+  return `${at}: ${sheetGapWords(g, sheetChecksOf(params).find((c) => c.id === g.id)?.table) ?? renderGaps([g])}`;
 }
 
 /**

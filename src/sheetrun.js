@@ -5,7 +5,7 @@
 //     and stops if it differs (src/rubricstep.js `gradeStep` names the input);
 //   - the report (`sheetReportLines` + `deliveredAmender`, at delivery): for each sumIf/countIf the plain line of code's own total/count of the rows the worker named (hamr's (iii)), appended to the end of the DELIVERED copy's `text` only.
 // Adapted: fwd read `run.json` and its inputs manifest (`readRunInputs`), and `closeSheet` called `checkStep` itself; bareloop's frozen tree + `source.json` is the record, and the judge is `gradeStep` (the stage close in
-// src/kinds.js `runRubricStep`), which builds the rubric from the signed `sheet` part. fwd's `tableChecksFailingOnInput` is `tableCheckFails` in src/sheetbuild.js (S2).
+// src/kinds.js `runRubricStep`), which builds the rubric from the signed `sheet` part. fwd's `tableChecksFailingOnInput` is `tableCheckFailsOnInput` in src/sheetchecks.js (S2).
 // Throws away: bareguard's `full` expected values are never kept here; a red keeps the gaps, which name rows and counts, never a cell's text.
 // Third outcomes, each named, never green: a sheet the run recorded no fingerprint for, a frozen copy that is missing or changed, a table bareguard cannot read (ragged row, repeated header).
 import { readFile, writeFile } from 'node:fs/promises';
@@ -34,9 +34,9 @@ export async function freezeSheets({ into, closeDecl }) {
   const got = await sheetsOfInputs({ into, roles, atRunStart: true });
   if (!got.ok) return got;
   const { manifest, tree, made } = got;
-  // fwdloop M25 am1g: a sheet the signed plan checks for `noEmptyRows` that holds an empty row stops the run here, before any provider call, with that sentence alone. A plan signed without the check runs as before.
-  const looked = [...new Set((closeDecl?.stages ?? []).flatMap((/** @type {any} */ st) => (isRec(st) && st.kind === 'rubric-step' ? sheetChecksOf(st.params) : [])).filter((/** @type {any} */ c) => c.rule === 'table' && c.op === 'noEmptyRows').map((/** @type {any} */ c) => String(c.table)))];
-  const empty = emptyRowSentences(looked, Object.fromEntries([...made].map(([role, v]) => [role, v.table])));
+  // fwdloop M25 am1g, wider here (hamr 2026-12-23): every sheet a check reads is looked at, so an empty row in any of them stops the run here, before any provider call, with that sentence alone. A plan signed
+  // without the `noEmptyRows` check stops too: a blank line is a row of bareguard's table and not of the numbered view, so a check can red on it with nothing the worker can do.
+  const empty = emptyRowSentences(roles, Object.fromEntries([...made].map(([role, v]) => [role, v.table])));
   if (empty.length > 0) return { ok: false, error: empty.join(' ') };
   for (const v of made.values()) await writeFile(join(tree, v.view), v.viewText);
   const commit = await commitFrozenFiles(tree, 'bareloop: run start - the numbered view of each sheet');

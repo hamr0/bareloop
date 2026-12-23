@@ -2039,7 +2039,7 @@ export const REFUSAL_WORDS = {
   // fwdloop M25 am1d: the written report's line for a passed file check that holds your rule
   'sheet-rule/checked-all': (f) => `${f.rule}: checked on all ${f.rows} rows \u2713`,
   // fwdloop M25 am1f: an empty row (bareguard `noEmptyRows`, which has no sentence of its own); the same words at draft and run
-  'sheet-rule/empty-rows': (f) => { const r = rowsSaid(f.rows); return r.one ? `Two tables detected: row ${r.list} is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.` : `More than one table detected: rows ${r.list} are empty. A sheet holds one table. Delete the empty rows, or put each table on its own sheet.`; },
+  'sheet-rule/empty-rows': (f) => { const r = rowsSaid(f.rows); return r.one ? `Two tables detected in the sheet "${f.table}": row ${r.list} is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.` : `More than one table detected in the sheet "${f.table}": rows ${r.list} are empty. A sheet holds one table. Delete the empty rows, or put each table on its own sheet.`; },
   'sheet-rule/fails': (f) => `line ${f.line}: your rule "${f.rule}" is a file check, and it already fails on the sheet "${f.table}" (${f.what}). Fix the sheet and draft again.`,
   'shape-build/bound-whole': (f) => `${f.key} must be a whole number, 0 or more`,
   'shape-build/bound-number': (f) => `${f.key} must be a number`,
@@ -2103,7 +2103,7 @@ export const REFUSAL_WORDS = {
   'sheet-check/median': (f) => `the median of ${f.column}${f.scope}`,
   'sheet-check/smallest': (f) => `the smallest ${f.column}${f.scope}`,
   'sheet-check/largest': (f) => `the largest ${f.column}${f.scope}`,
-  'sheet-check/found': (f) => `whether ${f.needle} is in ${f.column}${f.scope}`,
+  'sheet-check/found': (f) => `whether a ${f.column} cell is exactly ${f.needle}${f.scope}`,
   'sheet-check/lookup': (f) => `${f.column} on the row where ${f.keyColumn} is "${f.keyValue}"${f.scope}`,
   'sheet-check/top': (f) => `${f.n === 1 ? 'row' : 'rows'} with the ${f.n === 1 ? '' : `${f.n} `}${f.smallest ? 'smallest' : 'largest'} ${f.column}${f.scope}${f.allTied ? ' (every row tied for last place included)' : ''}`,
   'sheet-check/unique-count': (f) => `count of different ${f.column} values${f.scope}`,
@@ -2122,6 +2122,8 @@ export const REFUSAL_WORDS = {
     if (low) return `${f.name} (${low.word === 'at' ? `${low.n} or more` : `over ${low.n}`})`;
     return high ? `${f.name} (${high.word === 'at' ? `${high.n} or less` : `under ${high.n}`})` : String(f.name);
   },
+  'sheet-check/band-days': (f) => ` (the numbers are days from ${f.column} to ${f.asOf}, below 0 when ${f.column} is later)`,
+  'sheet-check/blank-not-counted': () => ' (blank cells are not counted)',
   'sheet-check/blank-left-out': (f) => ` (rows with a blank ${f.column} are left out)`,
   'sheet-check/date-as-written': () => ', written as the sheet writes it',
   'sheet-check/no-table': (f) => `${f.at} the sheet check reads "${f.table}", which has no saved copy to test against`,

@@ -2,7 +2,8 @@
 // line saying what it holds, in the words of `sheetCheckSentence` (src/sheetchecks.js), the one owner; never the answer, an op name or the check's JSON. $0.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rubricVocabulary } from 'bareguard';
+import { rubricVocabulary, createRubric, checkStep, tableSha } from 'bareguard';
+import { parseCsv, sheetTable } from '../src/csv.js';
 import { sheetBrief } from '../src/sheetclaims.js';
 import { sheetCheckSentence } from '../src/sheetchecks.js';
 import { lineBriefs } from '../src/rubricstep.js';
@@ -30,8 +31,8 @@ test('the ops that had no sentence now read from their typed fields', () => {
   says({ op: 'median', column: 'Amount' }, 'the median of Amount');
   says({ op: 'min', column: 'Amount' }, 'the smallest Amount');
   says({ op: 'max', column: 'Total', where: paid }, 'the largest Total where Status is "paid"');
-  says({ op: 'found', column: 'Id', needle: 'a2' }, 'whether "a2" is in Id');
-  says({ op: 'found', column: 'Amount', needle: '600', valueKind: 'number' }, 'whether 600 is in Amount');
+  says({ op: 'found', column: 'Id', needle: 'a2' }, 'whether a Id cell is exactly "a2"');
+  says({ op: 'found', column: 'Amount', needle: '600', valueKind: 'number' }, 'whether a Amount cell is exactly 600');
   says({ op: 'lookup', column: 'Amount', keyColumn: 'Id', keyValue: 'a1', valueKind: 'number' }, 'Amount on the row where Id is "a1"');
   says({ op: 'topN', column: 'Total', n: 3 }, 'rows with the 3 largest Total');
   says({ op: 'topN', column: 'Total', n: 1, order: 'asc' }, 'row with the smallest Total');
@@ -51,8 +52,8 @@ test('the answer words add what the card leaves out: band limits, a row range, t
   const bands = [{ name: 'Current', lte: 0 }, { name: '1-30', gte: 1, lte: 30 }, { name: 'late', gt: 30, lt: 90 }, { name: 'very late', gte: 90 }, { name: 'ahead', lt: -5 }];
   const band = cell({ op: 'band', column: 'Due', asOf: '2026-10-31', dateFormats: iso, bands });
   assert.equal(sheetCheckSentence(band), 'band on Due as of 2026-10-31: Current, 1-30, late, very late, ahead');
-  assert.equal(answer(band), 'band on Due as of 2026-10-31: Current (0 or less), 1-30 (1 to 30), late (over 30 and under 90), very late (90 or more), ahead (under -5)');
-  assert.equal(answer({ ...band, allowEmpty: true, bands: [bands[1]] }), 'band on Due as of 2026-10-31: 1-30 (1 to 30) (rows with a blank Due are left out)');
+  assert.equal(answer(band), 'band on Due as of 2026-10-31: Current (0 or less), 1-30 (1 to 30), late (over 30 and under 90), very late (90 or more), ahead (under -5) (the numbers are days from Due to 2026-10-31, below 0 when Due is later)');
+  assert.equal(answer({ ...band, allowEmpty: true, bands: [bands[1]] }), 'band on Due as of 2026-10-31: 1-30 (1 to 30) (the numbers are days from Due to 2026-10-31, below 0 when Due is later) (rows with a blank Due are left out)');
   assert.equal(answer(cell({ op: 'daysSince', column: 'Due', asOf: '2026-10-31', dateFormats: iso, allowEmpty: true })), 'days since Due as of 2026-10-31 (rows with a blank Due are left out)');
   const one = cell({ op: 'daysSince', cell: { column: 'Due', row: 5 }, asOf: '2026-10-31', dateFormats: iso });
   assert.equal(sheetCheckSentence(one), 'days since a date cell as of 2026-10-31');
@@ -84,4 +85,46 @@ test('the lines sit right under the fields of the sheet line', () => {
   const lines = lineBriefs({ stages: [{ name: 'line-1', kind: 'rubric-step', params: { step: 1, parts: [{ text: 's', class: 'sheet', checks }] } }] })[0].text.split('\n');
   const at = lines.findIndex((l) => l.startsWith('  fields: '));
   assert.equal(lines[at + 1], '  x: the largest Amount');
+});
+
+// ---- self-review 2026-12-23: what the words lead to is what bareguard grades ----
+/** real bareguard on a real parsed sheet: the verdict of one claimed answer */
+async function verdict(/** @type {any} */ check, /** @type {string} */ csv, /** @type {any} */ claim) {
+  const table = sheetTable(parseCsv(csv));
+  const rubric = createRubric({ schema: 1, goal: 'g', inputs: [{ name: 't', sha256: String(tableSha(table)) }], checkpoints: { s: { gating: true, checks: [check] } }, maxReds: 3 });
+  return (await checkStep(rubric, 's', { c: claim }, { inputs: {}, tables: { t: table } })).verdict;
+}
+
+test('band with asOf: the worker is told the numbers are days to asOf, and that reading grades green, the other way red; the card is unchanged', async () => {
+  const check = cell({ op: 'band', column: 'Due', asOf: '2026-10-31', dateFormats: iso, bands: [{ name: 'soon', gte: 0, lte: 30 }, { name: 'other', lt: 0 }] });
+  assert.equal(answer(check), 'band on Due as of 2026-10-31: soon (0 to 30), other (under 0) (the numbers are days from Due to 2026-10-31, below 0 when Due is later)');
+  assert.equal(sheetCheckSentence(check), 'band on Due as of 2026-10-31: soon, other');
+  const csv = 'Id,Due\na,2026-10-01\nb,2026-11-20\n';
+  assert.equal(await verdict(check, csv, { bands: { 2: 'soon', 3: 'other' } }), 'green');
+  assert.equal(await verdict(check, csv, { bands: { 2: 'other', 3: 'soon' } }), 'red');
+  const scoped = { ...check, range: { from: 2, to: 9 }, where: paid, allowEmpty: true };
+  assert.equal(answer(scoped), 'band on Due as of 2026-10-31: soon (0 to 30), other (under 0) where Status is "paid" from row 2 to row 9 (the numbers are days from Due to 2026-10-31, below 0 when Due is later) (rows with a blank Due are left out)');
+  const plain = cell({ op: 'band', column: 'Amount', bands: [{ name: 'big', gt: 5 }] });
+  assert.equal(answer(plain), 'band on Amount: big (over 5)', 'no asOf, nothing added');
+});
+
+test('found: the worker is told a whole cell must match, and bareguard grades exactly that', async () => {
+  const check = cell({ op: 'found', column: 'Customer', needle: 'SARL' });
+  for (const s of [sheetCheckSentence(check), answer(check)]) assert.equal(s, 'whether a Customer cell is exactly "SARL"');
+  const part = 'Id,Customer\na,Dupont SARL\n';
+  assert.equal(await verdict(check, part, { value: false }), 'green');
+  assert.equal(await verdict(check, part, { value: true }), 'red');
+  const whole = 'Id,Customer\na,SARL\n';
+  assert.equal(await verdict(check, whole, { value: true }), 'green');
+  assert.equal(await verdict(check, whole, { value: false }), 'red');
+});
+
+test('count: the worker is told blank cells are not counted, and bareguard counts that way; the card is unchanged', async () => {
+  const check = cell({ op: 'count', column: 'Price' });
+  assert.equal(answer(check), 'count of Price (blank cells are not counted)');
+  assert.equal(sheetCheckSentence(check), 'count of Price');
+  assert.equal(answer({ ...check, range: { from: 2, to: 9 } }), 'count of Price from row 2 to row 9 (blank cells are not counted)');
+  const csv = 'Id,Price\na,1\nb,\nc,3\n';
+  assert.equal(await verdict(check, csv, { value: 2 }), 'green');
+  assert.equal(await verdict(check, csv, { value: 3 }), 'red');
 });

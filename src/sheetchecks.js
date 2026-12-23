@@ -191,7 +191,7 @@ function opWords(check, answer) {
 /**
  * The plain words of ONE sheet check, written from its typed fields (never from model text). The ONE function; the plan card, the readout, the Checked
  * list and the worker's goal (src/sheetclaims.js `sheetBrief`) all call it. `answer` is the goal's ask: what a worker needs to know what to answer, so it also says each band's limits, a row range, the date cell,
- * the blank rows a check skips and that a date is written as the sheet writes it. An op with no sentence of its own reads `<rule> <op> on <column>` plus its conditions, so a check can never be shown as nothing.
+ * which way a band's days count, the blank rows a check skips, the blank cells a count leaves out and that a date is written as the sheet writes it. An op with no sentence of its own reads `<rule> <op> on <column>` plus its conditions, so a check can never be shown as nothing.
  * @param {any} check a bareguard cells / table check object @param {{answer?: boolean}} [opts] @returns {string}
  */
 export function sheetCheckSentence(check, opts) {
@@ -202,9 +202,11 @@ export function sheetCheckSentence(check, opts) {
   if (words === '') return `${check.rule} ${check.op}${col ? ` on ${col}` : ''}${whereWords(check)}`;
   if (!answer) return words;
   const range = RANGE_UNSAID_OPS.includes(check.op) ? rangeWords(check) : '';
+  const days = check.op === 'band' && typeof check.asOf === 'string' ? refusalWords('sheet-check', 'band-days', { column: col, asOf: check.asOf }) : '';
+  const counted = check.op === 'count' ? refusalWords('sheet-check', 'blank-not-counted', {}) : '';
   const blank = check.allowEmpty === true && (check.op === 'band' || check.op === 'daysSince') ? refusalWords('sheet-check', 'blank-left-out', { column: col }) : '';
   const date = check.op === 'earliest' || check.op === 'latest' || (check.op === 'lookup' && check.valueKind === 'date') ? refusalWords('sheet-check', 'date-as-written', {}) : '';
-  return `${words}${range}${blank}${date}`;
+  return `${words}${range}${days}${counted}${blank}${date}`;
 }
 
 /**
@@ -263,13 +265,14 @@ const rowNumbers = (items) => {
 };
 
 /**
- * The ONE owner of the words of a sheet gap bareguard has no sentence for (fwdloop M25 am1f: an `empty-rows` gap reads bareloop's sentence, from its typed row items). Null for every other gap: it keeps its own words.
- * @param {any} gap @returns {string|null}
+ * The ONE owner of the words of a sheet gap bareguard has no sentence for (fwdloop M25 am1f: an `empty-rows` gap reads bareloop's sentence, from its typed row items and the sheet its check reads, always named:
+ * a gap carries no table of its own, so the caller hands the check's `table`). Null for every other gap: it keeps its own words.
+ * @param {any} gap @param {unknown} table the `table` of the check the gap belongs to @returns {string|null}
  */
-export function sheetGapWords(gap) {
-  if (gap?.kind !== 'empty-rows' || !Array.isArray(gap.items)) return null;
+export function sheetGapWords(gap, table) {
+  if (gap?.kind !== 'empty-rows' || !Array.isArray(gap.items) || typeof table !== 'string') return null;
   const rows = rowNumbers(gap.items);
-  return rows.length > 0 ? refusalWords('sheet-rule', 'empty-rows', { rows }) : null;
+  return rows.length > 0 ? refusalWords('sheet-rule', 'empty-rows', { rows, table }) : null;
 }
 
 /**
@@ -299,6 +302,6 @@ export function tableCheckFailsOnInput(check, tables) {
   if (row?.verdict !== 'red') return null;
   const gaps = Array.isArray(row.gaps) ? row.gaps : [];
   const named = gaps.length > 0 && gaps.every((/** @type {any} */ g) => Array.isArray(g.items) && g.items.length > 0);
-  const said = gaps.map(sheetGapWords).find((w) => w !== null) ?? renderGaps(gaps);
+  const said = gaps.map((/** @type {any} */ g) => sheetGapWords(g, check.table)).find((w) => w !== null) ?? renderGaps(gaps);
   return { what: said.startsWith(`${check.id}: `) ? said.slice(check.id.length + 2) : said, rows: named ? rowNumbers(gaps.flatMap((/** @type {any} */ g) => g.items)) : [] };
 }

@@ -1,5 +1,5 @@
-// fwdloop M25 am1f / am1g (tag v0.47.0), bareloop's way (hamr): an empty row stops DRAFTING at its start, before any model call, and stops a RUN at its start (`freezeSheets`) when the signed plan carries
-// `noEmptyRows`, at $0 with that sentence alone. Real drafting loop and real runner, a provider that counts. $0.
+// fwdloop M25 am1f / am1g (tag v0.47.0), bareloop's way (hamr): an empty row stops DRAFTING at its start, before any model call, and stops a RUN at its start (`freezeSheets`) on any sheet its checks read, whether or
+// not the signed plan carries `noEmptyRows`, at $0 with that sentence alone. Real drafting loop and real runner, a provider that counts. $0.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
@@ -12,6 +12,7 @@ import { RUBRIC_LANG } from '../src/authoring.js';
 import { jobSpecHash } from '../src/job.js';
 import { main } from '../src/userrun.js';
 import { rubricGoal } from '../src/rubricstep.js';
+import { draftStopText } from '../src/authorreadout.js';
 import { buildSheetPart } from '../src/sheetclaims.js';
 import { readRunList } from '../src/runlist.js';
 import { reply, scriptedProvider } from './helpers.js';
@@ -22,7 +23,7 @@ const SPEC0 = JSON.parse(readFileSync(join(HERE, 'fixtures', 'part5', 'mve5y8fa.
 after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'sheet-look-empty-')); made.push(d); return d; };
 const GAP = 'Item,Amount\nA,2\n\nB,4\n';
-const SENTENCE = 'Two tables detected: row 3 is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.';
+const SENTENCE = 'Two tables detected in the sheet "sales": row 3 is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.';
 
 async function prove(/** @type {string} */ csv, /** @type {string} */ into, /** @type {string|undefined} */ destination) {
   const file = join(tmp(), 'sales.csv');
@@ -49,8 +50,27 @@ for (const [name, rules] of /** @type {[string, string[]][]} */ ([['a `~` rule',
   });
 }
 
+test('drafting with two sheets that each hold an empty row says one sentence per sheet, each naming it, in the reds and on the stop screen', async () => {
+  const dir = tmp();
+  const inputs = ['jan', 'feb "2"'].map((label, i) => { const value = join(dir, `s${i}.csv`); writeFileSync(value, GAP); return { n: i + 1, label, value }; });
+  const prep = await proveRubricInputs({ inputs, into: join(tmp(), 'seed') });
+  if (!prep.ok) throw new Error(prep.error);
+  let calls = 0;
+  const called = async () => { calls += 1; return reply({ text: '{"facts":[]}', costUsd: 0.001 }); };
+  const r = await authorCloseForJob({
+    answers: { 1: '1. Check the sales' }, verdictType: 'soft-green', repoPath: prep.prep.tree, lang: RUBRIC_LANG,
+    jobLines: [{ n: 1, text: 'Check the sales', rule: '', rules: [] }], inputs, writeScope: ['output/'], provider: { generate: called }, ceilingUsd: 1,
+    generate: called, editGenerate: called, confirmGenerate: called,
+  });
+  assert.equal(calls, 0);
+  assert.equal(r.stop, 'sheet-rule-fails');
+  const want = ['jan', 'feb "2"'].map((label) => SENTENCE.replace('"sales"', `"${label}"`));
+  assert.deepEqual(r.reds.map((x) => x.detail), want);
+  assert.ok(draftStopText({ stop: r.stop, reds: r.reds, spend: null }).startsWith(`${want.join('\n')}\n`));
+});
+
 /** a signed spec over a sheet, run by the real runner; `checks` are its sheet checks */
-async function run(/** @type {string} */ csv, /** @type {any[]} */ checks) {
+async function run(/** @type {string} */ csv, /** @type {any[]} */ checks, /** @type {number[]} */ claimed = [2, 4]) {
   const dir = tmp();
   const into = join(dir, 'source-seed');
   const { file, prep } = await prove(csv, into, join(dir, 'out'));
@@ -64,7 +84,7 @@ async function run(/** @type {string} */ csv, /** @type {any[]} */ checks) {
   const specPath = join(dir, 'resolved-spec.json');
   writeFileSync(specPath, `${JSON.stringify(spec, null, 2)}\n`);
   const plan = JSON.stringify({ schema: 'plan-v1', steps: [{ id: 'line-1', action: 'Write output/steps/1.json', tools: ['write'], rounds: 6, target: 'output/steps/1.json', exit: [{ type: 'tree-changed', scope: 'output/**' }, { type: 'check-passes', name: stage.name }] }] });
-  const step = JSON.stringify({ text: 'Rows listed.', claims: { l1r1: { rows: [2, 4] } } });
+  const step = JSON.stringify({ text: 'Rows listed.', claims: { l1r1: { rows: claimed } } });
   const provider = scriptedProvider([
     { text: 'input/sales.csv holds the sheet' }, { text: plan },
     { toolCalls: [{ id: 't1', name: 'shell_write', arguments: { path: join(prep.tree, 'output', 'steps', '1.json'), content: step } }] },
@@ -89,9 +109,13 @@ test('a run of a plan carrying noEmptyRows on a sheet with an empty row does not
   assert.deepEqual(list.events.map((/** @type {any} */ e) => [e.type, e.reason, e.words, e.spentUsd]), [['settled', 'refused before start', SENTENCE, 0]]);
 });
 
-test('a plan signed before noEmptyRows runs as before on the very same sheet; a clean sheet runs green with it', async () => {
+test('a plan signed before noEmptyRows stops the same way on the very same sheet; a clean sheet runs green, with or without it', async () => {
   const old = await run(GAP, [ROWS]);
-  assert.match(old.out, /outcome\s+green/, `${old.err}\n${old.out}`);
+  assert.equal(old.rc, 2, `${old.err}\n${old.out}`);
+  assert.equal(old.provider.messagesLog.length, 0, 'no model call');
+  assert.ok(old.err.endsWith(`: ${SENTENCE}`), old.err);
+  const oldClean = await run('Item,Amount\nA,2\nB,4\n', [ROWS], [2, 3]);
+  assert.match(oldClean.out, /outcome\s+green/, `${oldClean.err}\n${oldClean.out}`);
   const clean = await run('Item,Amount\nA,2\n,3\nB,4\n', [ROWS, D2]);
   assert.match(clean.out, /outcome\s+green/, `${clean.err}\n${clean.out}`);
 });
