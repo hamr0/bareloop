@@ -2038,6 +2038,8 @@ export const REFUSAL_WORDS = {
   'sheet-rule/rows-break': (f) => { const r = rowsSaid(f.rows); return `${r.one ? 'Row' : 'Rows'} ${r.list} ${r.one ? 'breaks' : 'break'} your rule "${f.rule}" (line ${f.line}). Fix ${r.one ? 'row' : 'rows'} ${r.list} in the sheet and draft again.`; },
   // fwdloop M25 am1d: the written report's line for a passed file check that holds your rule
   'sheet-rule/checked-all': (f) => `${f.rule}: checked on all ${f.rows} rows \u2713`,
+  // a filtered check (a row range, a `where`): the rows it looked at, never a count
+  'sheet-rule/checked-only': (f) => `${f.rule}: checked only on ${f.from === undefined ? 'rows' : f.from === f.to ? `row ${f.from}` : `rows ${f.from} to ${f.to}`}${f.where} \u2713`,
   // fwdloop M25 am1f: an empty row (bareguard `noEmptyRows`, which has no sentence of its own); the same words at draft and run
   'sheet-rule/empty-rows': (f) => { const r = rowsSaid(f.rows); return r.one ? `Two tables detected in the sheet "${f.table}": row ${r.list} is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.` : `More than one table detected in the sheet "${f.table}": rows ${r.list} are empty. A sheet holds one table. Delete the empty rows, or put each table on its own sheet.`; },
   'sheet-rule/fails': (f) => `line ${f.line}: your rule "${f.rule}" is a file check, and it already fails on the sheet "${f.table}" (${f.what}). Fix the sheet and draft again.`,

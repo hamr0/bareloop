@@ -143,7 +143,7 @@ const rangeWords = (check) => (isRec(check.range) ? refusalWords('sheet-check', 
 /** @param {any} c a date cell `{column, row}` @returns {string} */
 const cellWords = (c) => refusalWords('sheet-check', 'date-cell', { column: c?.column, row: c?.row });
 
-/** the ops whose sentence names no row range of its own: only the answer words add it, so the card reads as it always did */
+/** the cells ops whose sentence names no row range of its own (a table check's sentence always says its range: what the person signs): only the answer words add it, so the card reads as it always did */
 const RANGE_UNSAID_OPS = Object.freeze(['rows', 'countIf', 'count', 'sumIf', 'sum', 'averageIf', 'average', 'band', 'daysSince', 'rowCount']);
 
 /** the words of one check's op, or "" for an op with no sentence @param {any} check @param {boolean} answer @returns {string} */
@@ -162,14 +162,14 @@ function opWords(check, answer) {
     case 'average': return `average of ${col}`;
     case 'band': return `band on ${col}${asOf}: ${(Array.isArray(check.bands) ? check.bands : []).map(bandWords).join(', ')}${whereWords(check)}`;
     case 'daysSince': return `days since ${col || (answer && isRec(check.cell) ? cellWords(check.cell) : 'a date cell')}${asOf}${whereWords(check)}`;
-    case 'noDuplicates': return `no duplicate ${col}`;
-    case 'noEmpty': return `no empty ${col}`;
-    case 'allNumbers': return `every ${col} is a number`;
-    case 'allDates': return `every ${col} is a date`;
+    case 'noDuplicates': return `no duplicate ${col}${scope}`;
+    case 'noEmpty': return `no empty ${col}${scope}`;
+    case 'allNumbers': return `every ${col} is a number${scope}`;
+    case 'allDates': return `every ${col} is a date${scope}`;
     case 'rowMath': return Object.hasOwn(ROW_MATH_WORDS, check.fn) ? rowMathWords(check) : '';
     // bareguard 0.44.0's cells `rowCount` is a claim (no n); the table `rowCount` keeps its words
-    case 'rowCount': return check.rule === 'cells' ? refusalWords('sheet-check', 'row-count', {}) : `the sheet has ${check.n} rows`;
-    case 'noEmptyRows': return refusalWords('sheet-check', 'no-empty-rows', {});
+    case 'rowCount': return check.rule === 'cells' ? refusalWords('sheet-check', 'row-count', {}) : `the sheet has ${check.n} rows${scope}`;
+    case 'noEmptyRows': return `${refusalWords('sheet-check', 'no-empty-rows', {})}${scope}`;
     case 'countEmpty': return refusalWords('sheet-check', 'count-blank', { column: col, scope });
     case 'median': return refusalWords('sheet-check', 'median', { column: col, scope });
     case 'min': return refusalWords('sheet-check', 'smallest', { column: col, scope });
@@ -189,6 +189,16 @@ function opWords(check, answer) {
 }
 
 /**
+ * The report's line for a passed file check that holds `~` rules: "checked on all N rows" only when the check looked at every row; a check with a row range or a `where` says which rows it looked at, and no count.
+ * @param {any} check @param {string} rule the covered rules' words @param {number} rows the sheet's data row count @returns {string}
+ */
+export function fileRuleSentence(check, rule, rows) {
+  const where = whereWords(check);
+  if (!isRec(check.range) && where === '') return refusalWords('sheet-rule', 'checked-all', { rule, rows });
+  return refusalWords('sheet-rule', 'checked-only', { rule, from: check.range?.from, to: check.range?.to, where });
+}
+
+/**
  * The plain words of ONE sheet check, written from its typed fields (never from model text). The ONE function; the plan card, the readout, the Checked
  * list and the worker's goal (src/sheetclaims.js `sheetBrief`) all call it. `answer` is the goal's ask: what a worker needs to know what to answer, so it also says each band's limits, a row range, the date cell,
  * which way a band's days count, the blank rows a check skips, the blank cells a count leaves out and that a date is written as the sheet writes it. An op with no sentence of its own reads `<rule> <op> on <column>` plus its conditions, so a check can never be shown as nothing.
@@ -201,7 +211,7 @@ export function sheetCheckSentence(check, opts) {
   const words = opWords(check, answer);
   if (words === '') return `${check.rule} ${check.op}${col ? ` on ${col}` : ''}${whereWords(check)}`;
   if (!answer) return words;
-  const range = RANGE_UNSAID_OPS.includes(check.op) ? rangeWords(check) : '';
+  const range = check.rule !== 'table' && RANGE_UNSAID_OPS.includes(check.op) ? rangeWords(check) : '';
   const days = check.op === 'band' && typeof check.asOf === 'string' ? refusalWords('sheet-check', 'band-days', { column: col, asOf: check.asOf }) : '';
   const counted = check.op === 'count' ? refusalWords('sheet-check', 'blank-not-counted', {}) : '';
   const blank = check.allowEmpty === true && (check.op === 'band' || check.op === 'daysSince') ? refusalWords('sheet-check', 'blank-left-out', { column: col }) : '';

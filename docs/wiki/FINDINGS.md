@@ -17419,3 +17419,12 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Also fixed, later the same day: `git()` (src/shell.js) joined stderr after stdout, so a git warning (with `core.autocrlf`, "LF will be replaced by CRLF") was read as one more changed path. On exit 0 `git()` now answers with stdout alone (`sh()` hands it over as `stdout`; its `out` still joins both); a refusal keeps both. `tests/git-streams.test.js`.
 - Seen, not fixed: a `diff` header still prints the quoted name (display only).
 - Proven by tests only (`tests/git-names.test.js`).
+
+## F456 (2026-12-23) — a filtered file check read as covering every row
+
+- Found by branch review at $0 with real bareguard. NOT seen in a live run.
+- The `.md` report said `<rule>: checked on all N rows ✓` for every passed file check holding a `~` rule, ignoring the check's `where` and `range`: a row-math rule held only where Status is "paid" read "all 4 rows" while an unpaid row broke it. The plan card's sentence for a range-limited `no duplicate` (and every other table op but row math) did not say the range, so it was not on screen at signing.
+- bareguard 0.44.0: all seven table ops take a `range`; only `rowMath` takes a `where`. All of them build into a signed plan.
+- The report line was copied with fwdloop M25 am1d; fwdloop confirmed the same bug, and none of its 154 saved table checks has a filter.
+- Fix: `fileRuleSentence` (src/sheetchecks.js) says `checked only on rows ...` with no count when there is a filter (words in src/refusalwords.js); every table op's sentence says its range. A check with no filter reads byte for byte as before.
+- Proven by tests only (`tests/sheet-rule-report.test.js`, `tests/sheet-rowmath-words.test.js`).

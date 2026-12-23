@@ -2,13 +2,12 @@
 // Rewritten for bareloop's step files: one JSON file per job line (FACTS `{results:[{quote, values}]}` + optional `text`, SHEET `{text, claims}`, TEXT `{text, cites}`), turned into ONE markdown report for the whole run.
 // What this throws away: `cites` (hamr's answer 4), a result's keys other than `quote` and `values`, any key of the file other than `text`, `results` and `claims`. Pure: no I/O.
 import { sheetChecksOf, ROW_MATH_OPS } from './sheetclaims.js';
-import { sheetCheckSentence } from './sheetchecks.js';
+import { sheetCheckSentence, fileRuleSentence } from './sheetchecks.js';
 import { proseNotCheckedItems, refusedOf } from './rubricstep.js';
 import { lineRules } from './jobline.js';
 import { shapePartOfLine } from './shaperows.js';
 import { shapeResultModel, shapeMarkdown, citedItemsMarkdown } from './shaperesult.js';
 import { clockOf } from './clockof.js';
-import { refusalWords } from './refusalwords.js';
 
 const SCALAR = ['string', 'number', 'boolean'];
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -114,7 +113,7 @@ export function plainDate(d) {
 }
 
 /**
- * fwdloop M25 am1d: one bullet per PASSED file (`table`) check that holds `~` rules (never an `[agent]` one, never code's own): the rules' words in `covers` order joined by "; ", and the sheet's row count. A check is
+ * fwdloop M25 am1d: one bullet per PASSED file (`table`) check that holds `~` rules (never an `[agent]` one, never code's own): the rules' words in `covers` order joined by "; ", and the rows it looked at ({@link fileRuleSentence}: the sheet's row count, or the check's own range / `where`). A check is
  * listed only when every rule it covers has a passed row in the run's own close record (`passed`, by row key) and the sheet's rows were read.
  * @param {any} closeDecl @param {number} n the job line @param {string[]} rules the line's `~` rules @param {Set<string>} passed @param {Record<string, number>} sheetRows data rows by input label @returns {string[]}
  */
@@ -123,7 +122,7 @@ function fileRuleLines(closeDecl, n, rules, passed, sheetRows) {
   return stages.filter((/** @type {any} */ st) => isRec(st) && st.kind === 'rubric-step' && isRec(st.params) && st.params.step === n).flatMap((/** @type {any} */ st) => sheetChecksOf(st.params))
     .filter((/** @type {any} */ c) => c.rule === 'table' && c.row === undefined && Array.isArray(c.covers) && c.covers.length > 0 && Object.hasOwn(sheetRows, c.table)
       && c.covers.every((/** @type {number} */ k) => typeof rules[k - 1] === 'string' && passed.has(`L${n}.~${k}`)))
-    .map((/** @type {any} */ c) => `- ${refusalWords('sheet-rule', 'checked-all', { rule: c.covers.map((/** @type {number} */ k) => rules[k - 1]).join('; '), rows: sheetRows[c.table] })}`);
+    .map((/** @type {any} */ c) => `- ${fileRuleSentence(c, c.covers.map((/** @type {number} */ k) => rules[k - 1]).join('; '), sheetRows[c.table])}`);
 }
 
 /**

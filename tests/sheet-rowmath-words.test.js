@@ -36,3 +36,31 @@ test('the name of code\'s row count is "AI\'s row count"; the table row count ke
   assert.equal(sheetCheckName({ rule: 'cells', op: 'rowCount' }), "AI's row count");
   assert.equal(sheetCheckName({ rule: 'table', op: 'rowCount', n: 8 }), 'row count');
 });
+
+// a table check's row filter is on the card before the person signs (branch review 2026-12-23). bareguard 0.44.0: every table op takes a `range`; only rowMath takes a `where`.
+const TABLE_OPS = /** @type {[string, Record<string, unknown>, string][]} */ ([
+  ['noEmpty', { column: 'Item' }, 'no empty Item'],
+  ['noDuplicates', { column: 'Item' }, 'no duplicate Item'],
+  ['allNumbers', { column: 'Qty' }, 'every Qty is a number'],
+  ['allDates', { column: 'Day' }, 'every Day is a date'],
+  ['rowCount', { n: 8 }, 'the sheet has 8 rows'],
+  ['noEmptyRows', {}, 'no empty rows'],
+  ['rowMath', { fn: 'mul', a: 'Qty', b: 'Price', result: 'Total' }, 'Total is Qty times Price on every row'],
+]);
+
+test('each table op says its row range, and reads as before without one; the worker ask never says it twice', () => {
+  assert.deepEqual(TABLE_OPS.map(([op]) => op).sort(), Object.keys(/** @type {any} */ (rubricVocabulary).rules.table.ops).sort(), 'a new table op fails here');
+  for (const [op, fields, words] of TABLE_OPS) {
+    const check = { rule: 'table', table: 's', op, ...fields };
+    const ranged = { ...check, range: { from: 2, to: 3 } };
+    assert.equal(sheetCheckSentence(check), words);
+    assert.equal(sheetCheckSentence(ranged), `${words} from row 2 to row 3`);
+    assert.equal(sheetCheckSentence(ranged, { answer: true }), `${words} from row 2 to row 3`);
+  }
+});
+
+test('the where of a row math check, alone and with a range (the one table op that takes a where)', () => {
+  const where = [{ column: 'Status', cmp: 'equals', value: 'paid' }];
+  assert.equal(sheetCheckSentence(math({ where })), 'Total is Qty times Price on every row where Status is "paid"');
+  assert.equal(sheetCheckSentence(math({ where, range: { from: 2, to: 3 } })), 'Total is Qty times Price on every row from row 2 to row 3 where Status is "paid"');
+});
