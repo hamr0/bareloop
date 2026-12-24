@@ -318,7 +318,7 @@ gap between legs is not counted as time.
 | **already-green** | passed before any work. Mints nothing and is not reusable. |
 | **red** | failed; the gap feeds the next try. |
 
-The review door at the end of a green run (accept, rerun, pause) never changes the verdict.
+The review door at the end of a green run (accept, rerun, pause) never changes the verdict. While a rubric job on your own files waits there, the panel and the terminal say when a file has changed, is gone or cannot be checked since the run copied it; Accept still accepts the copy's results.
 `hitl` (a human as the verdict) was retired 2026-08-17.
 
 ### What a green means, and what it does not

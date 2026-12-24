@@ -5,6 +5,11 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
+## [Unreleased]
+
+### Added
+- A rubric job on your own files that waits for your Accept now says when an input file is no longer the copy the run read: `NOTE: The file <name> has changed. These results are from the copy taken at <time>. To use the new file, press Reuse workflow.` (also: is no longer at its path, could not be checked for changes), in bold red above Accept on the Run tab and the Result tab, and in the terminal. An accept that goes through records the sentences on its `door-decision` record (`inputChanged`), and the Audit shows them in grey at the door. Nothing reruns, nothing is spent, no file is touched. Test-proven only; not walked.
+
 ## [0.69.0] - 2026-12-24
 
 ### Added

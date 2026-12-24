@@ -1914,7 +1914,7 @@ package makes). Which runs open one is `doorOpens(job, reviewDoor)`:
   territory.
 
 **Answering one — `answerReviewDoor({ job, workdir, events, decision, text?, closeTimeoutMs?,
-closeDir?, registryDir?, name?, runid?, at?, now?, emit? })`** (`src/reviewdoor.js`). The answer arrives
+closeDir?, registryDir?, name?, runid?, at?, now?, emit?, inputChanged? })`** (`src/reviewdoor.js`). The answer arrives
 after the run has ended, possibly days later and from another process, so it cannot ride the
 run's return path. This is that seam. It never throws and never conjures — a fourth door, an
 empty `rerun`, a run that opened no door (`no-door`), an expired one (`door-expired`), a tree
@@ -1936,6 +1936,14 @@ that moved (`door-accept-red`) and a missing registry all come back as named red
   seam every other door is.
 - **`pause`** runs nothing and spends nothing, in any state. The door simply keeps, and an
   unanswered one expires under `PAUSE_TTL_MS` — that expiry IS what `cancel` used to be.
+
+- **A changed input is said, never acted on** (`src/changedinput.js`, internal). While a rubric job on local files waits at
+  its door, the person's own file at each file input is compared with the run's frozen copy (web, ticket and MCP inputs and
+  repo jobs are not looked at). The panel's run detail and the `run-u --door <id>` screen show one `NOTE:` line per file that
+  changed, is gone or could not be checked. An accept looks again; when it is honoured the `door-decision` record carries
+  `inputChanged: [sentence, ...]` (absent when nothing changed; never on a refusal, `pause` or `rerun`). The accept still
+  accepts the copy's results: nothing reruns, nothing is spent, no delivered file is touched. `answerReviewDoor` looks at no
+  file itself: it writes what `inputChanged` hands it, so a library caller that passes none gets no field.
 
 Every door is recorded when a registry is wired, not only the accepts: *"the signer's accepts
 double as the judge's ongoing report card"*, and a rerun over a judged green is exactly as
@@ -3458,7 +3466,7 @@ key you want first (the panel picks the row by the Model menu).
   the run stopped under 7 days ago and was not removed; `'Accept'` while the run waits at its review door, `doorWaiting`), `stoppedAt`; `jobs` = `[{job, headRunid, quiet, activityMs}]`
   newest activity first; `scheduled` = the Scheduled section's cards (v1.106 Part 2: drawn BELOW the search box, narrowed by the one search box on JOB NAME only: a `run-N` or a date word narrows Jobs only, the result and time chips never touch it; the `◷` chip, `scheduled jobs only`, shows only Scheduled with the count line `showing N scheduled job(s)`, and `no scheduled job matches` when none does; Running now and Needs you are never filtered) and `gaveUp` = the Needs-you cards of schedules that gave up (both built by the schedule door, `listScheduled` / `listGaveUp`); `limits` = `{quietDays:30, olderRuns:7, needsYouDays:7}`. The page groups `runs` by `jobs` into Running now,
   Needs you, Jobs and a quiet fold; there is no Workflows / History switch and no separate `/api/workflows` endpoint); `GET /api/runs/:runid` (the full replay — parts/steps, counters,
-  summary, model/provider/judge). Every `GET /api/runs` row and the detail carry `runNo` (P6 item 7): runs of one job are numbered
+  summary, model/provider/judge; while the run waits at its review door and a file input of a rubric job changed since the run copied it, `changedInput` = the `NOTE:` lines the page draws above Accept, absent otherwise). Every `GET /api/runs` row and the detail carry `runNo` (P6 item 7): runs of one job are numbered
   oldest `at` first by ONE server function (`runNumbers`), and the page names a run `job (run-N)`; the run id stays in the Audit
   tab and every command line. A run that came out of a panel drafting session also carries the DRAFTING part as the FIRST element of
   `detail.parts` (`kind:'drafting'`, built from the session's `draft-log.jsonl`, `src/draftspend.js`): every other index a reader
