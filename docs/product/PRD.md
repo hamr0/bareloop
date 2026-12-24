@@ -2632,6 +2632,7 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 
 - [x] hamr 2026-12-23 "copy all from fwd and test": file checks are the person's `[you]` rows, code's `[default]` count-of-rows and no-empty-rows checks, a failing rule check stops the draft, unclear numbers refused, the report line, a blank line is an empty row, the $0 looks at draft and run start. ITEM33-BUILD "Addendum 2026-12-23", F451.
   - state 2026-12-23: built; test-proven only, not seen live.
+  - state 2026-12-23, later: partly seen live, deepseek-flash. Operator-driven, not a hamr walk: an empty row refused at draft and on a Reuse start ($0), a failing rule stopping the draft and naming row 3, green runs (F452). hamr's walk my0nwxjl: a file rule on the card and in the report with its row range (F456). Not seen live: the several-empty-rows sentence, the unclear-number refusal, minus / divided by / percent words.
 
 ### Next branch first: from fwd v0.48.0 (hamr 2026-12-24, "A": after this release)
 

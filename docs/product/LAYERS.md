@@ -6,6 +6,7 @@
 > Updated 2026-11-23: shape jobs, review-the-code jobs (by whole repo, git `range:` or `branch:`), the one Destination record, and how a repo's own checks are run (one 30-minute limit, once per pass, shared across signing, precheck and resume).
 > Updated 2026-11-30: memory in three kinds.
 > Updated 2026-12-23: what a green means, and what it does not.
+> Updated 2026-12-24: sheet checks on the one list.
 > The PRD is the contract; this is the map. Status diaries live in the PRD and `docs/wiki/FINDINGS.md`, not here.
 
 ---
@@ -211,13 +212,13 @@ Every job has ONE check list. Nothing a screen shows about checks lives outside 
 
 - **`~ [you]`**: a rule you wrote on a job line.
 - **`! [agent]`**: a check the AI proposed. Only from what it sees (the page, or the repo's own work stages), and only if code can prove it.
-- **`$ [default]`**: code's always-on checks: the guards (once per job) and the write fence.
+- **`$ [default]`**: code's always-on checks: the guards (once per job) and the write fence. On a line with sheet checks also: the sheet is the run's own saved copy, no empty rows, and (only when the line has file checks and no other sheet check) the AI's row count.
 
 The plan card, the Job tab, the Audit, the Result tab, the CLI print and the close all read this one list. Each row has its own pass or fail. Owner: `src/checkblock.js`; plain wording of `!` stage rows and `$` guard/fence rows: `src/refusalwords.js` (the one words table; `stagewords.js` is gone).
 
 **Same flow for every job kind, no exceptions** (hamr, 2026-11-15). Rubric jobs (page, sheet, doc, Tickets) and repo jobs (Deterministic) both go through the same CheckBlock. Only the TYPE of check differs:
 
-- rubric: facts, phrases and counts, each quoted from the saved page.
+- rubric: facts, phrases and counts, each quoted from the saved page. On a sheet: checks on the answer's numbers and rows, and checks on the file itself, both run on the saved copy. A file check that one of your `~` rules names is that rule's `[you]` row.
 - repo: catalogue commands (the test suite, typecheck), plus the write fence.
 - shape: when a `~` rule is left Not checked, the AI may propose a field for it; code checks only the SHAPE of each item (text, number, one-of, money, date, time, url, list, boolean), never its truth. A field covers a rule only with a real bound from the rule's own words ("has a title" = at least one character); a negating rule never takes one. Shape lines show on the Result tab as one row per item that opens to its fields. Truth checks come first; a shape check never replaces one that builds.
 

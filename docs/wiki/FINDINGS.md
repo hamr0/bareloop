@@ -17420,6 +17420,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Seen, not fixed: a `diff` header still prints the quoted name (display only).
 - Proven by tests only (`tests/git-names.test.js`).
 - 2026-12-23, later: a name starting with `:` was read as pathspec syntax. Probed with real git, fixed with `:(literal)`: the guard's `git diff` (green over `:colon.js`), the review door's diff (the change left out) and the repo-input `ls-files` (tracked `:colon.txt` refused; untracked `a*.txt` or `:ab.txt` passed as tracked). Not fixed: `git check-ignore` in `treeIdentity` (src/kinds.js) misreads such a symlink target and refuses `:(literal)`. NOT seen in a live run; proven by tests only.
+- 2026-12-24, branch review, $0 probe: the effect of that unfixed case can be a stale reuse, not only an extra re-run. A link to a file `:x` in another repo that ignores `x` is left out of the tree identity, so the identity did not change when the file did. It needs a link target whose path starts with `:`; not seen in a live run. In the fix ledger.
 
 ## F456 (2026-12-23) — a filtered file check read as covering every row
 
