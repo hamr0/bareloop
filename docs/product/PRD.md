@@ -2644,7 +2644,7 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 
 ### A summary row at the bottom of a sheet (hamr 2026-12-24)
 
-State: design agreed, words not signed, not built. Spec: ITEM33-BUILD "Addendum 2026-12-24b". Basis: FINDINGS F460.
+State: design agreed and words signed 2026-12-24, build not approved, not built. Spec: ITEM33-BUILD "Addendum 2026-12-24b". Basis: FINDINGS F460.
 
 - [ ] A sheet whose bottom rows look like a summary asks once before drafting: Skip it / Count it. The person's file is never edited.
 - [ ] Text in a maths column stops at $0, naming row and column.
