@@ -131,6 +131,7 @@ const red = (code, detail, path = 'decision') => [{ code, path, detail }];
  * @param {any[]} opts.events the run's own spine, parsed
  * @param {string} opts.decision one of the three doors
  * @param {string|null} [opts.text] the rerun's words — the gap, and refused when empty
+ * @param {string[]} [opts.inputChanged] the caller's own look at the file inputs (src/changedinput.js); kept on an honoured accept's record, absent when empty
  * @param {number} [opts.closeTimeoutMs] the per-stage bound for the accept's re-run
  * @param {string|null} [opts.closeDir] the close's own books directory (PRD item 27/M3 Part B), forwarded to the accept's re-run
  * @param {string|null} [opts.registryDir] the workflow registry, when the runner keeps one
@@ -147,7 +148,7 @@ const red = (code, detail, path = 'decision') => [{ code, path, detail }];
 export async function answerReviewDoor({
   job, workdir, events, decision, text = null, closeTimeoutMs, closeDir = null,
   registryDir = null, name = null, runid = null, at = null,
-  now = Date.now, ttlMs = PAUSE_TTL_MS, emit = null,
+  now = Date.now, ttlMs = PAUSE_TTL_MS, emit = null, inputChanged = [],
 }) {
   /** @type {any} */
   const out = {
@@ -231,6 +232,7 @@ export async function answerReviewDoor({
       decision: out.decision,
       honoured: true,
       ...(out.text === null ? {} : { text: redactSecrets(out.text) }),
+      ...(out.decision === 'accept' && inputChanged.length > 0 ? { inputChanged } : {}),
       released: out.released,
       recorded: out.doorRecorded,
       meaning: 'a disposition — the verdict this run minted is untouched, and nothing here can change it',

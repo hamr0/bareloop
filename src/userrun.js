@@ -71,7 +71,8 @@ import { loadRegistry, quarantinesCredit } from './bridges.js';
 import { HITL_PAUSE } from './declaredclose.js';
 // the REVIEW DOOR (module 8): the library opens it on the run's own spine, and this
 // is the seam that answers one. Same rulebook, one level out.
-import { answerReviewDoor, doorRecordOf, doorAgeGate } from './reviewdoor.js';
+import { answerReviewDoor, doorRecordOf, doorAgeGate, doorWaiting } from './reviewdoor.js';
+import { changedInputs } from './changedinput.js';
 // the cold reset, shared with the battery drivers so "cold" has one spelling
 import { coldReset, moveStaleGateAudit } from './u-patient.js';
 // PANEL-BUILD.md P1 — the one run list (`~/.config/bareloop/runs.jsonl`).
@@ -976,6 +977,7 @@ async function execute(ctx) {
       door: doorRecord,
       diff: readDiff(Array.isArray(doorRecord?.changed?.paths) ? doorRecord.changed.paths : []),
     })) out(l);
+    if (doorWaiting(doorEvents ?? [])) for (const c of changedInputs({ spinePath: doorSpineFile, spec })) out(c.note);
     out(`\n  hash     ${specHash}`);
     if ((ctx.approve ?? null) !== null) err(refusalWords('approve-refused', 'mismatch', { approve: (ctx.approve ?? null) }));
     // THE PREVIEW MAKES THE SAME PROMISE THE RUN'S OWN READOUT DOES (2B), read the
@@ -1293,7 +1295,10 @@ async function execute(ctx) {
     // real `closeTimeoutMs` (override or estimated) — `null` only pairs with
     // `timedOut: true`, already handled above.
     if (doorCloseTiming.closeTimeoutMs === null) throw new Error('unreachable: resolveCloseTimeoutMs sets closeTimeoutMs whenever timedOut is false');
+    // the second look at the file inputs, at the Accept itself and only while the door still waits
+    const inputNotes = RULING.decision === 'accept' && doorWaiting(doorEvents ?? []) ? changedInputs({ spinePath: doorSpineFile, spec }) : [];
     const ans = await answerReviewDoor({
+      inputChanged: inputNotes.map((c) => c.sentence),
       job: doorSpec,
       workdir: wd,
       events: doorEvents ?? [],
@@ -1330,6 +1335,7 @@ async function execute(ctx) {
         if (cfgOn && DOOR !== null) {
           try { releaseRun({ home: cfgHome, runid: DOOR.includes('/') || DOOR.endsWith('.jsonl') ? basename(DOOR).replace(/^u-/, '').replace(/\.jsonl$/, '') : DOOR }); } catch (/** @type {any} */ e) { err(refusalWords('run-warning', 'lessons-release', { message: redactSecrets(String(e?.message ?? e)).split('\n')[0] })); }
         }
+        for (const c of inputNotes) out(c.note);
         out(`  proved   ${ans.mechanical?.ran ?? 0} mechanical stage(s) re-ran on the tree as it stands, and passed — an accept is not a rubber stamp`);
         // the review report staged under output/ at green lands at Destination NOW, after the re-run passed, and is committed on the work branch (nothing lands on a refusal or a pause)
         // the spine as it stands now (the answer's own door-decision is on it), so this record's seq follows it

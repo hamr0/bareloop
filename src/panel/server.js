@@ -65,6 +65,7 @@ import { TICKET_LOOK_MS } from '../triggertickets.js';
 import { createStarter } from './schedulestart.js';
 import { createScheduler } from './scheduler.js';
 import { doorWaiting, heldScheduled } from '../reviewdoor.js';
+import { changedInputs } from '../changedinput.js';
 import { createAuthorRoutes, mintToken, checkHostGuard } from './authorroutes.js';
 import { createRunRoutes } from './runroutes.js';
 import { clockOf, clockFnOf } from '../clockof.js';
@@ -2455,7 +2456,12 @@ function getRunDetailBody(runid, opts) {
     // PLACE RULES: what the run start read for each place-rule check (plain lines from code), or null when the run has none; the Audit page's placement of it is not built yet
     placeRules: checksRead ? checksRead.placeRules : null,
     // T Part 8: is this run waiting for the person's Accept? The SAME answer fills the runs list's Needs-you tag (`doorWaiting`, one owner)
-    accept: !runIsAlive(row) && doorWaiting(rawSpineRecords, { now: opts.now }),
+    // While it waits (and only then) the server also looks at the file inputs and words what changed (`changedInput`, absent when nothing did)
+    ...(() => {
+      const accept = !runIsAlive(row) && doorWaiting(rawSpineRecords, { now: opts.now });
+      const notes = accept ? changedInputs({ spinePath: row.spine, spec: signedSpecForRun(row, rawSpineRecords)?.spec ?? null }).map((c) => c.note) : [];
+      return { accept, ...(notes.length > 0 ? { changedInput: notes } : {}) };
+    })(),
     // PRD v1.107 Part 6: the Result tab shows for a rubric run whose signed close has a rubric-step stage, never otherwise; `delivered` is the
     // files the run's own `destination-written` records name (the Result tab's downloads index into this list, never a path from a request)
     hasResult: resultKindOf(row, rawSpineRecords, specForParts) !== null,

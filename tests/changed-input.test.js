@@ -1,0 +1,272 @@
+// ITEM33-BUILD "Addendum 2026-12-24" (FINDINGS F458): a rubric job on local files that waits at its review door says when a file input is no longer what
+// the run froze; an honoured Accept records the sentences on the door-decision; the Audit shows them. $0: real freeze, real engine, a scripted worker.
+import assert from 'node:assert/strict';
+import { test, after } from 'node:test';
+import { execFileSync } from 'node:child_process';
+import {
+  chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync, appendFileSync,
+} from 'node:fs';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { main } from '../src/userrun.js';
+import { jobSpecHash } from '../src/job.js';
+import { proveRubricInputs } from '../src/source.js';
+import { answerReviewDoor, doorWaiting } from '../src/reviewdoor.js';
+import { readRunList } from '../src/runlist.js';
+import { readSpine } from '../src/legs.js';
+import { getRunDetail } from '../src/panel/server.js';
+import { scriptedProvider } from './helpers.js';
+
+/** @type {string[]} */ const dirs = [];
+after(() => { for (const d of dirs) rmSync(d, { recursive: true, force: true }); });
+const tmp = (p = 'ci-') => { const d = mkdtempSync(join(tmpdir(), p)); dirs.push(d); return d; };
+const sha = (b) => createHash('sha256').update(b).digest('hex');
+const two = (n) => String(n).padStart(2, '0');
+const stamp = (iso) => { const d = new Date(iso); return `${two(d.getMonth() + 1)}/${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+const look = async (w) => (await import('../src/changedinput.js')).changedInputs({ spinePath: w.spine, spec: w.spec });
+const TAIL = ' To use the new file, press Reuse workflow.';
+
+// ------------------------------------------------------------------ the look, on really frozen files
+/** freeze the named files (each in its own folder; `[folder, name, body]`) the way a run start does */
+async function frozen(files) {
+  const root = tmp('ci-look-');
+  const inputs = files.map(([folder, name, body], i) => {
+    mkdirSync(join(root, folder), { recursive: true });
+    const f = join(root, folder, name); writeFileSync(f, body);
+    return { n: i + 1, label: folder, value: f };
+  });
+  const into = join(root, 'source-seed');
+  const got = await proveRubricInputs({ inputs, into });
+  assert.ok(got.ok, got.error);
+  const manifestPath = join(into, 'source.json');
+  const manifest = () => JSON.parse(readFileSync(manifestPath, 'utf8'));
+  const edit = (fn) => { const m = manifest(); fn(m); writeFileSync(manifestPath, JSON.stringify(m)); };
+  const at = (folder) => inputs.find((i) => i.label === folder).value;
+  return { root, into, spec: { inputs }, spine: join(into, 'j-bareloop', 'u-x.jsonl'), at, edit, when: stamp(manifest().fetchedAt) };
+}
+const changed = (name, when) => `The file ${name} has changed. These results are from the copy taken at ${when}.`;
+const gone = (name, path, when) => `The file ${name} is no longer at ${path}. These results are from the copy taken at ${when}.`;
+const unread = (name) => `The file ${name} could not be checked for changes.`;
+
+test('an unchanged file, and one whose mtime alone changed, say nothing', async () => {
+  const w = await frozen([['a', 'a.txt', 'alpha\n'], ['b', 'b.txt', Buffer.from([0x43, 0x61, 0x66, 0xe9, 0x0a])], ['e', 'e.txt', '']]);
+  utimesSync(w.at('a'), new Date(0), new Date(0));
+  assert.deepEqual(await look(w), []);
+});
+
+test('changed: a same-length edit, a longer file, a shorter file, a symlink to other bytes; the NOTE line carries the Reuse tail, the sentence does not', async () => {
+  const w = await frozen([['same', 'same.txt', 'abcd\n'], ['more', 'more.txt', 'abcd\n'], ['less', 'less.txt', 'abcd\n'], ['link', 'link.txt', 'abcd\n']]);
+  writeFileSync(w.at('same'), 'abXd\n');
+  appendFileSync(w.at('more'), 'one more\n');
+  writeFileSync(w.at('less'), 'ab\n');
+  const other = join(w.root, 'other.txt'); writeFileSync(other, 'zzzz\n'); rmSync(w.at('link')); symlinkSync(other, w.at('link'));
+  const got = await look(w);
+  assert.deepEqual(got.map((g) => g.state), ['changed', 'changed', 'changed', 'changed']);
+  assert.deepEqual(got.map((g) => g.sentence), ['same.txt', 'more.txt', 'less.txt', 'link.txt'].map((n) => changed(n, w.when)));
+  assert.deepEqual(got.map((g) => g.note), got.map((g) => `NOTE: ${g.sentence}${TAIL}`));
+});
+
+test('a live size that differs from the frozen one is changed without a read: a 3 GB sparse file could not be read whole', async () => {
+  const w = await frozen([['big', 'big.txt', 'abcd\n']]);
+  truncateSync(w.at('big'), 3e9);
+  assert.deepEqual((await look(w)).map((g) => g.state), ['changed']);
+});
+
+test('gone: the file, or its whole folder, is not there; the path is shown and there is no Reuse tail', async () => {
+  const w = await frozen([['a', 'a.txt', 'alpha\n'], ['b', 'b.txt', 'beta\n']]);
+  rmSync(w.at('a'));
+  rmSync(dirname(w.at('b')), { recursive: true });
+  const got = await look(w);
+  assert.deepEqual(got.map((g) => g.sentence), [gone('a.txt', w.at('a'), w.when), gone('b.txt', w.at('b'), w.when)]);
+  assert.deepEqual(got.map((g) => g.note), got.map((g) => `NOTE: ${g.sentence}`));
+});
+
+test('unreadable: chmod 000, a directory at the path, a FIFO at the path (returns at once)', async () => {
+  const w = await frozen([['mode', 'mode.txt', 'a\n'], ['dir', 'dir.txt', 'b\n'], ['fifo', 'fifo.txt', 'c\n']]);
+  chmodSync(w.at('mode'), 0o000);
+  rmSync(w.at('dir')); mkdirSync(w.at('dir'));
+  rmSync(w.at('fifo')); execFileSync('mkfifo', [w.at('fifo')]);
+  const t0 = Date.now();
+  const got = await look(w);
+  assert.ok(Date.now() - t0 < 2000);
+  chmodSync(w.at('mode'), 0o600);
+  assert.deepEqual(got.map((g) => g.sentence), ['mode.txt', 'dir.txt', 'fifo.txt'].map(unread));
+  assert.deepEqual(got.map((g) => g.note), got.map((g) => `NOTE: ${g.sentence}`));
+});
+
+test('two inputs with one file name: the changed and the unchecked sentences show the full path, also when only one changed; gone keeps name and path', async () => {
+  const w = await frozen([['jan', 'sales.csv', 'a\n'], ['feb', 'sales.csv', 'b\n'], ['solo', 'solo.txt', 'c\n']]);
+  writeFileSync(w.at('feb'), 'B\n');
+  writeFileSync(w.at('solo'), 'C\n');
+  assert.deepEqual((await look(w)).map((g) => g.sentence), [changed(w.at('feb'), w.when), changed('solo.txt', w.when)]);
+  writeFileSync(w.at('solo'), 'c\n');
+  rmSync(w.at('feb')); mkdirSync(w.at('feb'));
+  assert.deepEqual((await look(w)).map((g) => g.sentence), [unread(w.at('feb'))]);
+  rmSync(w.at('feb'), { recursive: true });
+  assert.deepEqual((await look(w)).map((g) => g.sentence), [gone('sales.csv', w.at('feb'), w.when)]);
+});
+
+test('never "same" without the facts: no absolute path, two paths, no spec, no recorded hash or size, a copy time that cannot be read', async () => {
+  const one = async () => frozen([['a', 'a.txt', 'alpha\n']]);
+  const said = async (w) => (await look(w)).map((g) => g.sentence);
+  let w = await one(); w.spec = { inputs: [] }; assert.deepEqual(await said(w), [unread('a.txt')]);
+  w = await one(); w.spec = null; assert.deepEqual(await said(w), [unread('a.txt')]);
+  w = await one(); w.spec = { inputs: [{ label: 'a', value: 'a.txt' }] }; assert.deepEqual(await said(w), [unread('a.txt')]);
+  w = await one(); w.spec = { inputs: [...w.spec.inputs, ...w.spec.inputs] }; assert.deepEqual(await said(w), [unread('a.txt')]);
+  w = await one(); w.edit((m) => { delete m.inputs[0].sha256; }); assert.deepEqual(await said(w), [unread('a.txt')]);
+  w = await one(); w.edit((m) => { delete m.files; }); assert.deepEqual(await said(w), [unread('a.txt')]);
+  w = await one(); w.edit((m) => { m.fetchedAt = 'garbage'; }); assert.deepEqual(await said(w), [unread('a.txt')]);
+});
+
+test('web, ticket and mcp rows are not looked at; a repo record says nothing', async () => {
+  const w = await frozen([['a', 'a.txt', 'alpha\n']]);
+  w.edit((m) => {
+    m.inputs.push({ label: 'web', rel: 'input/w.txt', sha256: 'x', url: 'https://example.invalid/p' });
+    m.inputs.push({ label: 'ticket', rel: 'input/t.txt', sha256: 'x', ticket: { number: 1 } });
+    m.inputs.push({ label: 'mcp', rel: 'input/m.txt', sha256: 'x', mcp: { server: 's' } });
+  });
+  assert.deepEqual(await look(w), []);
+  writeFileSync(w.at('a'), 'other\n');
+  assert.equal((await look(w)).length, 1);
+  w.edit((m) => { m.kind = 'repo'; });
+  assert.deepEqual(await look(w), []);
+});
+
+// ------------------------------------------------------------------ answerReviewDoor writes the field, and only on an honoured accept
+test('answerReviewDoor: inputChanged lands on an honoured accept only; empty means no field; pause and rerun never carry it', async () => {
+  const events = [{ type: 'review-door', outcome: 'green', ts: '2026-12-01T10:00:00.000Z', seq: 1 }];
+  const answer = async (decision, inputChanged) => {
+    const got = [];
+    const r = await answerReviewDoor({
+      job: {}, workdir: tmp(), events, decision, ...(decision === 'rerun' ? { text: 'again' } : {}), ...(inputChanged === undefined ? {} : { inputChanged }),
+      now: () => Date.parse('2026-12-02T10:00:00.000Z'), emit: (type, data) => got.push({ type, ...data }),
+    });
+    assert.ok(r.ok, JSON.stringify(r.reds));
+    return got[0];
+  };
+  assert.deepEqual((await answer('accept', ['one', 'two'])).inputChanged, ['one', 'two']);
+  assert.equal('inputChanged' in (await answer('accept', [])), false);
+  assert.equal('inputChanged' in (await answer('accept', undefined)), false);
+  assert.equal('inputChanged' in (await answer('pause', ['one'])), false);
+  assert.equal('inputChanged' in (await answer('rerun', ['one'])), false);
+});
+
+// ------------------------------------------------------------------ the real engine: a green run waiting at its door
+const DRAFT = '# Changelog\n\n## [0.55.0] - 2026-11-04\n\n- first\n';
+const EDITED = '# Changelog\n\n## [0.56.0] - 2026-11-10\n\n- second\n';
+const specFor = (file) => ({
+  schema: 'job-v1', job: 'newest-release', description: 'changed-input fixture.', provider: 'anthropic-api',
+  cadence: { unit: 'day', every: 1 }, budgetUsd: 2, maxWallMs: 1_800_000, writeScope: ['output/'],
+  goal: 'Quote the newest release heading of the changelog.', verdictType: 'soft-green', escalation: { mode: 'decision-ready' },
+  jobLines: [{ n: 1, text: 'Quote the newest release heading', rule: '' }],
+  inputs: [{ n: 1, label: 'changelog', value: file }],
+  closeDecl: {
+    genre: 'TEXT', lang: 'text',
+    stages: [
+      { name: 'changed-from-seed', kind: 'files-changed', params: { requireNonEmpty: true, allowPrefixes: ['output/'] } },
+      { name: 'line-1-newest-release', kind: 'rubric-step', fromLine: [1], params: { step: 1, parts: [{ text: 'Quote the newest release heading', class: 'fact', source: 'changelog', facts: [{ name: 'version', shape: 'phrase', phrase: '0.55.0' }] }] } },
+    ],
+  },
+});
+const filesUnder = (dir) => Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+  .map((e) => { const p = join(e.parentPath, e.name); return [p.slice(dir.length), sha(readFileSync(p))]; }).sort());
+
+async function greenWorld() {
+  const dir = tmp('ci-run-');
+  const file = join(dir, 'CHANGELOG.md'); writeFileSync(file, DRAFT);
+  const dest = join(dir, 'out'); mkdirSync(dest);
+  const spec = specFor(file);
+  const specPath = join(dir, 'resolved-spec.json'); writeFileSync(specPath, `${JSON.stringify(spec, null, 2)}\n`);
+  const prep = await proveRubricInputs({ inputs: spec.inputs, into: join(dir, 'source-seed'), destination: dest });
+  assert.ok(prep.ok, prep.error);
+  const tree = prep.prep.tree;
+  const script = () => scriptedProvider([
+    { text: 'input/CHANGELOG.md holds the changelog' },
+    { text: JSON.stringify({ schema: 'plan-v1', steps: [{ id: 'line-1', action: 'Write output/steps/1.json', tools: ['write'], rounds: 6, target: 'output/steps/1.json', exit: [{ type: 'tree-changed', scope: 'output/**' }, { type: 'check-passes', name: 'line-1-newest-release' }] }] }) },
+    { toolCalls: [{ id: 't1', name: 'shell_write', arguments: { path: join(tree, 'output', 'steps', '1.json'), content: `${JSON.stringify({ results: [{ quote: '## [0.55.0] - 2026-11-04', values: {} }] })}\n` } }] },
+    { text: 'wrote' },
+  ]);
+  const home = tmp('ci-home-');
+  /** @type {string[]} */ const lines = [];
+  const io = { provider: script(), env: {}, out: (s) => lines.push(String(s)), err: (s) => lines.push(String(s)), runlistHome: home };
+  const rc = await main(['--spec', specPath, '--approve', jobSpecHash(spec), '--review-door'], io);
+  assert.equal(rc, 0, lines.join('\n'));
+  const row = readRunList({ home }).rows[0];
+  const read = () => readSpine(row.spine, 'view').records;
+  assert.ok(doorWaiting(read()), lines.join('\n'));
+  const run = async (args, provider = scriptedProvider([])) => {
+    lines.length = 0; io.provider = provider;
+    const code = await main(['--spec', specPath, '--door', row.spine, ...args], io);
+    return { code, text: lines.join('\n'), provider };
+  };
+  const door = (decision, provider, extra = []) => run(['--decide', decision, '--approve', jobSpecHash(spec), ...extra], provider);
+  const preview = () => run([]);
+  const clock = () => Date.parse(read().at(-1).ts) + 60_000;
+  const detail = () => getRunDetail(row.runid, { home, now: clock });
+  const when = stamp(JSON.parse(readFileSync(join(dir, 'source-seed', 'source.json'), 'utf8')).fetchedAt);
+  return { dir, file, dest, tree, row, read, door, preview, detail, script, when };
+}
+const decisionOf = (w) => w.read().findLast((e) => e.type === 'door-decision');
+const doorPart = (d) => d.parts.find((p) => p.kind === 'door');
+
+test('a waiting run: the panel detail and the door preview carry the NOTE line; Accept records the bare sentence, spends nothing, touches no delivered file; then code looks no more', async () => {
+  const w = await greenWorld();
+  assert.equal('changedInput' in w.detail(), false, 'unchanged: no field');
+  assert.equal((await w.preview()).text.includes('NOTE: The file'), false);
+  writeFileSync(w.file, EDITED);
+  const sentence = changed('CHANGELOG.md', w.when);
+  const note = `NOTE: ${sentence}${TAIL}`;
+  assert.equal(w.detail().accept, true);
+  assert.deepEqual(w.detail().changedInput, [note]);
+  assert.equal(doorPart(w.detail()).doorView.changed, undefined, 'nothing in the Audit before the accept');
+  const p = await w.preview();
+  assert.ok(p.text.split('\n').includes(note), p.text);
+  const delivered = filesUnder(w.dest);
+  assert.ok(Object.keys(delivered).length > 0);
+  const status = w.detail().status;
+  const head = doorPart(w.detail()).doorView.head;
+  const before = w.read().length;
+  const a = await w.door('accept');
+  assert.equal(a.code, 0, a.text);
+  assert.equal(a.provider.calls.length, 0);
+  assert.ok(a.text.split('\n').includes(note), a.text);
+  assert.deepEqual(decisionOf(w).inputChanged, [sentence]);
+  assert.deepEqual(w.read().slice(before).map((e) => e.type).filter((t) => t !== 'door-decision' && t !== 'work-committed'), [], 'no new record type');
+  assert.deepEqual(filesUnder(w.dest), delivered);
+  const d = w.detail();
+  assert.equal(d.accept, false);
+  assert.equal('changedInput' in d, false);
+  assert.deepEqual(doorPart(d).doorView.changed, [sentence]);
+  assert.equal(doorPart(d).doorView.head !== head, true);
+  assert.equal(doorPart(d).doorView.head, 'you accepted');
+  assert.deepEqual(d.status, status);
+  assert.equal((await w.preview()).text.includes('NOTE: The file'), false, 'answered: not looked at again');
+});
+
+test('an untouched file leaves the accept record without the field', async () => {
+  const w = await greenWorld();
+  const a = await w.door('accept');
+  assert.equal(a.code, 0, a.text);
+  assert.equal('inputChanged' in decisionOf(w), false);
+  assert.equal(doorPart(w.detail()).doorView.changed, undefined);
+});
+
+test('a refused accept, a pause and a rerun write no field', async () => {
+  const w = await greenWorld();
+  writeFileSync(w.file, EDITED);
+  const p = await w.door('pause');
+  assert.equal(p.code, 0, p.text);
+  assert.equal('inputChanged' in decisionOf(w), false);
+  writeFileSync(join(w.tree, 'stray.txt'), 'outside output/\n');
+  const a = await w.door('accept');
+  assert.notEqual(a.code, 0, a.text);
+  assert.equal(decisionOf(w).honoured, false);
+  assert.equal('inputChanged' in decisionOf(w), false);
+  rmSync(join(w.tree, 'stray.txt'));
+  const r = await w.door('rerun', w.script(), ['--text', 'again']);
+  assert.equal(r.code, 0, r.text);
+  const rerun = w.read().find((e) => e.type === 'door-decision' && e.decision === 'rerun');
+  assert.equal(rerun.honoured, true);
+  assert.equal('inputChanged' in rerun, false);
+});

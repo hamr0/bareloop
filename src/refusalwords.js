@@ -1808,6 +1808,11 @@ export const REFUSAL_WORDS = {
   'shape-field/bareguard-refuses': (f) => `bareguard refuses this shape: ${f.message}`,
 
   // why a review door's decision is refused or has nothing to do (src/reviewdoor.js)
+  // ITEM33-BUILD "Addendum 2026-12-24" (src/changedinput.js): a file input that is no longer the run's frozen copy; `note` is the one owner of the NOTE prefix
+  'changed-input/changed': (f) => `The file ${f.name} has changed. These results are from the copy taken at ${f.at}.`,
+  'changed-input/gone': (f) => `The file ${f.name} is no longer at ${f.path}. These results are from the copy taken at ${f.at}.`,
+  'changed-input/unreadable': (f) => `The file ${f.name} could not be checked for changes.`,
+  'changed-input/note': (f) => `NOTE: ${f.sentence}${f.reuse ? ' To use the new file, press Reuse workflow.' : ''}`,
   'review-door/no-timestamp': () => 'the door carries no readable timestamp, and an unknown age is not a young one — the decision cannot be honoured on a record nobody can date',
   'review-door/expired': (f) => `the door was opened ${f.days} days ago and a door keeps for ${f.ttlDays} days — it has expired on its own, which is exactly what nobody having to decide looks like`,
   'review-door/none': () => 'this run opened no review door — its verdict stands on its own, and there is nothing here to dispose of (a green-class run opens one only when the runner asks: --review-door)',
