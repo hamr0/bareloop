@@ -82,9 +82,19 @@ export function numberReadColumns(check) {
 }
 
 /**
- * fwdloop M25 am1c: the first column a check reads as numbers that `columnNumbers` (the one reader) says is no number column (only unclear cells like `1,250`, or both styles mixed), with the first cell that is not
- * clear. A column that is null only because clear cells of both styles meet has no unclear cell: the first cell whose style differs from the first clear cell's is named.
- * @param {any} check @param {{header: string[], rows: {cells: string[]}[]}} table @returns {{column: string, cell: string}|null}
+ * The two numbers an unclear cell (`12,500`) could be, the mark read as thousands first, then as the decimal; one number when only one style can read it (`1,250,000`). Read by `columnNumbers` (the one reader) beside a
+ * clear cell of each style. @param {string} cell @returns {number[]}
+ */
+function readingsOf(cell) {
+  const read = [columnNumbers([cell, '1.5']).values[0], columnNumbers([cell, '1,5']).values[0]];
+  return [...new Set(read.filter((v) => v !== null))].sort((a, b) => Math.abs(b) - Math.abs(a));
+}
+
+/**
+ * fwdloop M25 am1c: the first column a check reads as numbers that `columnNumbers` (the one reader) says is no number column. When its clear cells use both styles, `ways` is the first clear cell and the first of the
+ * other style; else (only unclear cells like `1,250`) `cell` is the first one that could be two numbers, or the first one when none could.
+ * @param {any} check @param {{header: string[], rows: {cells: string[]}[]}} table
+ * @returns {{column: string, ways: [string, string]}|{column: string, cell: string, readings: number[]}|null}
  */
 export function unclearNumberColumn(check, table) {
   if (!isRec(table)) return null;
@@ -93,13 +103,27 @@ export function unclearNumberColumn(check, table) {
     if (at === -1) continue;
     const cells = table.rows.map((r) => String(r.cells[at] ?? '').trim());
     if (columnNumbers(cells).style !== null) continue;
-    const unclear = cells.find((c) => columnNumbers([c]).style === null);
-    if (unclear !== undefined) return { column: name, cell: unclear };
-    const clear = cells.filter((c) => columnNumbers([c]).values[0] !== null);
-    const first = clear.length > 0 ? columnNumbers([clear[0]]).style : null;
-    return { column: name, cell: clear.find((c) => columnNumbers([c]).style !== first) ?? clear[0] ?? '' };
+    // a comma cell reads as one on its own; a dot cell is one that will not stand beside a comma cell
+    const comma = cells.find((c) => columnNumbers([c]).style === 'comma');
+    const dot = cells.find((c) => columnNumbers([c, '1,5']).style === null && columnNumbers([c]).style === 'dot');
+    if (comma !== undefined && dot !== undefined) return { column: name, ways: cells.indexOf(comma) < cells.indexOf(dot) ? [comma, dot] : [dot, comma] };
+    const unclear = cells.filter((c) => columnNumbers([c]).style === null);
+    const cell = unclear.find((c) => readingsOf(c).length === 2) ?? unclear[0] ?? '';
+    return { column: name, cell, readings: readingsOf(cell) };
   }
   return null;
+}
+
+/**
+ * THE ONE owner of which sentence says `unclearNumberColumn`'s finding. The examples are the thousands reading of the cell, written without a mark and with two decimals in each style.
+ * @param {NonNullable<ReturnType<typeof unclearNumberColumn>>} u @returns {string}
+ */
+export function unclearNumberWords(u) {
+  if ('ways' in u) return refusalWords('sheet-build', 'two-decimal-styles', { column: u.column, first: u.ways[0], second: u.ways[1] });
+  if (u.readings.length < 2) return refusalWords('sheet-build', 'unclear-mark', { column: u.column, cell: u.cell });
+  const [whole, other] = u.readings;
+  const english = whole.toLocaleString('en-US', { minimumFractionDigits: 2 });
+  return refusalWords('sheet-build', 'unclear-numbers', { column: u.column, cell: u.cell, whole, other, english, european: english.replace(/[.,]/g, (m) => (m === ',' ? '.' : ',')) });
 }
 
 const CMP_WORDS = Object.freeze({

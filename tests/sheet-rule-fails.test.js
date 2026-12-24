@@ -24,6 +24,7 @@ const WRONG = 'Item,Amount,Qty,Total\nA,2,3,7\nB,4,5,20\n';
 const MATH = { line: 1, rule: 'table', table: 'sales', op: 'rowMath', fn: 'mul', a: 'Amount', b: 'Qty', result: 'Total', covers: [1] };
 const LINE = { n: 1, text: 'Check the sales', rule: RULE, rules: [RULE] };
 const SENTENCE = 'Row 2 breaks your rule "Total is Amount times Qty" (line 1). Fix row 2 in the sheet and draft again.';
+const TWO_WAYS = (/** @type {string} */ a, /** @type {string} */ b) => `The Amount column writes decimals in two ways, like "${a}" and "${b}", so code can't check it as numbers. Write them all one way, then draft again.`;
 const UNCLEAR = (/** @type {string} */ cell) => `The Amount column has numbers like "${cell}" that could mean 1250 or 1.25, so code can't check it as numbers. Write them without the mark (1250) or with decimals (1,250.00 or 1.250,00), then draft again.`;
 
 test('builder: a failing file check a rule holds is listed in ruleFails with its rows, never moved to Not checked; a failing one no rule names is refused as before', async () => {
@@ -95,7 +96,26 @@ test('am1c: a check that reads a column of unclear numbers is refused in the sen
   assert.equal(clear.ruleRows.length, 1);
   const mixed = await buildSheetLine({ line, tables: { sales: tbl('Item;Amount\nA;12,50\nB;8.50\n') }, suggestions: [over] });
   assert.deepEqual(mixed.checks, []);
-  assert.equal(mixed.rows[0].reason, UNCLEAR('8.50'));
+  assert.equal(mixed.rows[0].reason, TWO_WAYS('12,50', '8.50'));
+});
+
+test('am1c: an unclear cell says its own two readings; both styles name one of each; a cell with one reading is not given two', async () => {
+  const s = { rule: 'table', table: 'sales', op: 'allNumbers', column: 'Amount', covers: [1] };
+  const reason = async (/** @type {string[]} */ cells) => (await buildSheetLine({ line: { n: 1, text: 'Check', rules: ['every Amount is a number'] }, tables: { sales: tbl(`Item;Amount\n${cells.map((c) => `A;${c}`).join('\n')}\n`) }, suggestions: [s] })).rows[0].reason;
+  const two = (/** @type {string} */ cell, /** @type {string} */ a, /** @type {string} */ b, /** @type {string} */ en, /** @type {string} */ de) => `The Amount column has numbers like "${cell}" that could mean ${a} or ${b}, so code can't check it as numbers. Write them without the mark (${a}) or with decimals (${en} or ${de}), then draft again.`;
+  assert.equal(await reason(['12,500', '2,500']), two('12,500', '12500', '12.5', '12,500.00', '12.500,00'));
+  assert.equal(await reason(['1.250']), two('1.250', '1250', '1.25', '1,250.00', '1.250,00'));
+  assert.equal(await reason(['-12,500']), two('-12,500', '-12500', '-12.5', '-12,500.00', '-12.500,00'));
+  // a cell with one reading only is passed over for one with two
+  assert.equal(await reason(['1,250,000', '12,500']), two('12,500', '12500', '12.5', '12,500.00', '12.500,00'));
+  assert.equal(await reason(['1,250,000']), 'The Amount column has numbers like "1,250,000" that don\'t say which mark is the decimal, so code can\'t check it as numbers. Write them without thousands marks or with two decimals (1,250.00 or 1.250,00), then draft again.');
+  // clear cells of both styles: one of each, also beside a plain number and an unclear cell
+  assert.equal(await reason(['640', '1,250', '1,250.00', '2.300,50']), TWO_WAYS('1,250.00', '2.300,50'));
+});
+
+test('am1c: the sentence for "1,250" is as it was', async () => {
+  const b = await buildSheetLine({ line: { n: 1, text: 'Check', rules: ['every Amount is a number'] }, tables: { sales: tbl('Item;Amount\nA;1,250\n') }, suggestions: [{ rule: 'table', table: 'sales', op: 'allNumbers', column: 'Amount', covers: [1] }] });
+  assert.equal(b.rows[0].reason, UNCLEAR('1,250'));
 });
 
 test('the drafting log words a sheet stop with the person\'s own sentence, never "no plain wording yet"', () => {

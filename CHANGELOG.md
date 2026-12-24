@@ -15,6 +15,7 @@ feature lands, **patch** = docs, fixes, scaffolding.
 - A saved test result is no longer reused after a change to a linked file whose name starts with `:`, when the repo that holds the file ignores the same name without the `:`.
 - A small sheet file with very many blank lines no longer runs out of memory at the start of drafting or of a run: it is refused for its empty rows.
 - When a sheet has more than 20 empty rows (or a list of rows that break your rule is longer than 20), the sentence names the first 20 and says how many more there are: `rows 3, 4, ..., 22 and 99,980 more`. Before, the empty-row sentence named 20 and did not say there were others.
+- A sheet column that code cannot read as numbers now says why for your own cell: its two readings (`"12,500" that could mean 12500 or 12.5`), or, when the column writes decimals in two ways, one of each. Before, every such column was said to hold a cell that "could mean 1250 or 1.25".
 
 ## [0.69.0] - 2026-12-24
 

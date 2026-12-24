@@ -2042,7 +2042,9 @@ export const REFUSAL_WORDS = {
   'sheet-build/no-answer-box': () => 'no answer box for this check',
   'sheet-build/table-fails': () => 'the table check already fails on the sheet',
   // fwdloop M25 am1c: a check reads a column as numbers and its cells do not say which mark is the decimal (or mix both)
-  'sheet-build/unclear-numbers': (f) => `The ${f.column} column has numbers like "${f.cell}" that could mean 1250 or 1.25, so code can't check it as numbers. Write them without the mark (1250) or with decimals (1,250.00 or 1.250,00), then draft again.`,
+  'sheet-build/unclear-numbers': (f) => `The ${f.column} column has numbers like "${f.cell}" that could mean ${f.whole} or ${f.other}, so code can't check it as numbers. Write them without the mark (${f.whole}) or with decimals (${f.english} or ${f.european}), then draft again.`,
+  'sheet-build/unclear-mark': (f) => `The ${f.column} column has numbers like "${f.cell}" that don't say which mark is the decimal, so code can't check it as numbers. Write them without thousands marks or with two decimals (1,250.00 or 1.250,00), then draft again.`,
+  'sheet-build/two-decimal-styles': (f) => `The ${f.column} column writes decimals in two ways, like "${f.first}" and "${f.second}", so code can't check it as numbers. Write them all one way, then draft again.`,
   // fwdloop M25 am1b: a file check your rule holds already fails on the draft's sheet (`rows` are the sheet's own numbers, header = row 1); with no row (a row count names none) it keeps bareguard's words
   'sheet-rule/rows-break': (f) => { const r = rowsSaid(f.rows); return `${r.one ? 'Row' : 'Rows'} ${r.list} ${r.one ? 'breaks' : 'break'} your rule "${f.rule}" (line ${f.line}). Fix ${r.one ? 'row' : 'rows'} ${r.list} in the sheet and draft again.`; },
   // fwdloop M25 am1d: the written report's line for a passed file check that holds your rule
