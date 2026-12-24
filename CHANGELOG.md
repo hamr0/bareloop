@@ -10,6 +10,9 @@ feature lands, **patch** = docs, fixes, scaffolding.
 ### Added
 - A rubric job on your own files that waits for your Accept now says when an input file is no longer the copy the run read: `NOTE: The file <name> has changed. These results are from the copy taken at <time>. To use the new file, press Reuse workflow.` (also: is no longer at its path, could not be checked for changes), in bold red above Accept on the Run tab and the Result tab, and in the terminal. An accept that goes through records the sentences on its `door-decision` record (`inputChanged`), and the Audit shows them in grey at the door. Nothing reruns, nothing is spent, no file is touched. Test-proven only; not walked.
 
+### Fixed
+- While a passed run waits for your Accept, the Run tab's NEXT no longer says `Nothing to do.`: it says `check the result: the Result tab`, then `then: press Accept`. On a worktree run these come first, above the merge and throw-away rows. Once the run is accepted, or the door has expired, NEXT is as before.
+
 ## [0.69.0] - 2026-12-24
 
 ### Added

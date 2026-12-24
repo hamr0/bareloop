@@ -486,9 +486,10 @@ const GOAL_NOT_MET = new Set(['plan-red', 'check-red', 'step-red', 'escalated'])
  * (replaces P5 item 3, 2026-10-03; one door on every ending since 2026-10-15) starts a NEW run.
  * @param {{outcome: string|null, stopReason: string|null, spentUsd: number|null, budgetUsd: number|null, lastEscalation?: any}} summary
  * @param {{died: boolean, lastThing: string|null}} death
- * @param {{resume?: {ok: boolean, why?: string}|null, destinationRefused?: string|null, moneyHalt?: boolean,
+ * @param {{resume?: {ok: boolean, why?: string}|null, destinationRefused?: string|null, moneyHalt?: boolean, waiting?: boolean,
  *   worktree?: {folder: string, repo: string, branch: string|null, exists: boolean}|null, exportName?: string|null}} [o]
  *   `worktree` (P6 item 1): the run's worktree in the person's repo, from {@link worktreeOfRun}; absent for every other run
+ *   `waiting`: the run waits at its review door for the person's Accept ({@link doorWaiting}); a reusable green then says so first in NEXT
  *   `exportName` (PRD v1.114): the run's `job (run-N)` name; a green worktree run (a repo job) shows the export command to copy beside the merge text
  * @returns {{reason: string, next: string, rows?: [string, string][], line: string, actions: {id: string, label: string}[]}|null}
  */
@@ -500,12 +501,15 @@ export function endedFor(summary, death, o = {}) {
   // removed by the engine) and the merge stays the person's — the two commands are shown as TEXT, never run by a button.
   // Any other ending: the worktree folder stays (Resume needs it), so the block names it.
   const green = !death.died && (isReusableGreen(summary.outcome) || summary.outcome === 'satisfied');
+  // a run waiting for Accept says so FIRST; the worktree rows stay after it (never on a refused delivery, whose rows are its own)
+  const acceptFirst = o.waiting && !o.destinationRefused && isReusableGreen(summary.outcome) ? ACCEPT_ROWS : [];
   if (green) {
     if (!wt.branch) return base;
     // one instruction per row (fwdloop's shape): `in:` names the repo as its own first row, then the commands, then the kept folder
     return {
       ...base,
       ...splitNext([
+        ...acceptFirst,
         ['in:', wt.repo],
         ['keep the work:', `git merge ${wt.branch}`],
         ['throw it away:', `git branch -D ${wt.branch}`],
@@ -518,6 +522,9 @@ export function endedFor(summary, death, o = {}) {
   if (wt.exists && base.rows) return { ...base, ...splitNext([...base.rows, ['your work is in:', wt.folder]]) };
   return wt.exists ? { ...base, next: `${base.next} Your work is in ${wt.folder}.` } : base;
 }
+
+/** the NEXT of a green run that waits at its review door (hamr 2026-12-24: "Nothing to do." could make the person miss the Accept) @type {[string, string][]} */
+const ACCEPT_ROWS = [['check the result:', 'the Result tab'], ['then:', 'press Accept']];
 
 /**
  * A real relative folder for the export command, from the run's `job (run-N)` name: the job part with anything a shell would act on turned
@@ -645,7 +652,7 @@ function endedBase(summary, death, o) {
     // a reusable green (isReusableGreen: green or already-green, hamr 2026-10-15) says nothing is left to do; every ending offers
     // Reuse workflow (withReuseAction adds it). `satisfied` is a close VERDICT, never a run outcome, so it is not one.
     if (!isReusableGreen(outcome)) return { reason: 'Goal met.', next: CHANGE, line: GOAL_MET_LINE, actions: [] };
-    return { reason: 'Goal met.', next: 'Nothing to do.', line: GOAL_MET_LINE, actions: REUSE };
+    return { reason: 'Goal met.', ...(o.waiting ? splitNext(ACCEPT_ROWS) : { next: 'Nothing to do.' }), line: GOAL_MET_LINE, actions: REUSE };
   }
   if (outcome === 'cap-halt') {
     return {
@@ -821,7 +828,7 @@ function liveStepWhy(records, summary) {
   return `step ${Math.min(done + 1, total)} of ${total}`;
 }
 
-function endedForRow(row, records, summary, death, withWorktree = false, /** @type {string|null} */ exportName = null) {
+function endedForRow(row, records, summary, death, withWorktree = false, /** @type {string|null} */ exportName = null, /** @type {(() => number)|undefined} */ now = undefined) {
   const out = summary.outcome;
   const maybeResumable = death.died || out === 'escalated' || (typeof out === 'string' && CHECKPOINT_OUTCOMES.includes(out));
   const resume = maybeResumable ? resumePlanFor(row, records) : null;
@@ -834,6 +841,8 @@ function endedForRow(row, records, summary, death, withWorktree = false, /** @ty
     destinationRefused: refused ? String(refused.detail ?? refused.code ?? refusalWords('run-row', 'destination-refused', {})) : null,
     worktree: withWorktree ? worktreeOfRun(row, records) : null,
     exportName,
+    // the same answer as `getRunDetail`'s `accept`: a live run never waits; `doorWaiting` (src/reviewdoor.js) is the one rule
+    waiting: !runIsAlive(row) && doorWaiting(records, { now }),
   });
   const esc = summary.lastEscalation;
   const status = statusFor({
@@ -1002,7 +1011,7 @@ function summarizeRow(row, nowMs = Date.now(), removals = undefined, events = []
   }
   const line = summarizeForAllLine(summary);
   const death = deriveDeath(row, rawRecords, summary.outcome);
-  const { ended, status, resume } = endedForRow(row, rawRecords, summary, death);
+  const { ended, status, resume } = endedForRow(row, rawRecords, summary, death, false, null, () => nowMs);
   // P9 v2: the server decides every state the runs list draws (the page works out nothing).
   const live = !death.died && (summary.outcome === null || summary.outcome === undefined) && runIsAlive(row);
   const stoppedAt = live ? null : stoppedAtOf(rawRecords, death);
@@ -2193,7 +2202,7 @@ function getRunDetailBody(runid, opts) {
   const runName = runNameOf(row.job, runNumbers(readRunList(opts).rows).get(row.runid));
   // the export row only for a run export would take — the one rule, `checkExportable`, never a copy of it
   const exportName = checkExportable(row, runName).ok ? runName : null;
-  const { ended, resume, status } = endedForRow(row, rawSpineRecords, summary, death, true, exportName);
+  const { ended, resume, status } = endedForRow(row, rawSpineRecords, summary, death, true, exportName, opts.now);
 
   /** @param {string|null} outcome @param {boolean} isLast */
   const stateFor = (outcome, isLast) => {
