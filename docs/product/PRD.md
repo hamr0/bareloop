@@ -2632,3 +2632,8 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 
 - [x] hamr 2026-12-23 "copy all from fwd and test": file checks are the person's `[you]` rows, code's `[default]` count-of-rows and no-empty-rows checks, a failing rule check stops the draft, unclear numbers refused, the report line, a blank line is an empty row, the $0 looks at draft and run start. ITEM33-BUILD "Addendum 2026-12-23", F451.
   - state 2026-12-23: built; test-proven only, not seen live.
+
+### Next branch first: from fwd v0.48.0 (hamr 2026-12-24, "A": after this release)
+
+- [ ] Say it when an input file changed while the run waited at Accept. fwd M26 am1 to am4 (tag v0.48.0, `src/changedinput.js`): code re-reads each file input at its own path while the run waits and again at Accept, and says "The file <name> changed since this run started. These results are from the copy taken at <time>." (also: gone, could not be checked). Accept still accepts the copy's results; nothing reruns, $0. Here (read 2026-12-24, not seen live): Accept holds only the frozen copy to its sha, and `source.json` keeps only the first input's own path (`src/source.js`, `proveRubricInputs`). $0 POC and spec first, then a walk. Rubric jobs on files only; web pages are not re-read.
+- Not taken from v0.48.0: M25 am1h (range words; ours are F456), M4d am40 (thinking line; a Revise here is a new session with its own line).
