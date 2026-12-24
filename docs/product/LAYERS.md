@@ -322,7 +322,7 @@ The review door at the end of a green run (accept, rerun, pause) never changes t
 
 ### What a green means, and what it does not
 
-A green means **every check you signed passed**. Code decided, and the checks and caps sat outside the agent's plan.
+A green means **every check you signed passed**. Code decided, and which checks run, and the caps, sat outside the agent's plan.
 
 It is a test, not a proof. A test tries some cases: 5, 10 and -3 pass, and nobody tried 7. A proof covers every case, but someone has to write it, in a language or tool built for proofs (Rattle is one). bareloop works on ordinary repos, pages and sheets, so it tests.
 
@@ -333,7 +333,7 @@ It is a test, not a proof. A test tries some cases: 5, 10 and -3 pass, and nobod
 | every quote fits its claim | code checks the quote is really in the source; a real quote can still be the wrong one |
 
 - **What you trust:** your own tests and rules, and your own machine. bareloop is not a sandbox; the worker runs with your permissions.
-- **Known holes:** the close runs your tests, and your tests run code the worker wrote (F273, parked). The money cap is checked between AI calls, so it can go over by one call.
+- **Known holes:** the close runs your tests, and your tests run code the worker wrote (F273, parked). If your tests are inside Destination, the worker can edit them too. Keep them outside it. The money cap is checked between AI calls, so it can go over by one call.
 
 ---
 

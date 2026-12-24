@@ -80,7 +80,7 @@ A numbered line is a step. A `~` line under it is your rule for that step. Every
 
 ## What a green means
 
-A green means every check you signed passed. Code decided, not an AI, and the agent could not change the checks or the caps once you signed.
+A green means every check you signed passed. Code decided, not an AI, and the agent could not change which checks run, or the caps, once you signed.
 
 It does not mean:
 
@@ -90,7 +90,7 @@ It does not mean:
 
 What you trust: your own tests and rules, and your own machine. bareloop is not a sandbox; the agent runs with your permissions.
 
-Known holes: your tests run code the agent wrote, so sneaky code could try to fool them. The money cap is checked between AI calls, so it can go over by one call.
+Known holes: your tests run code the agent wrote, so sneaky code could try to fool them. If your tests are inside Destination, the agent can edit them too. Keep them outside it. The money cap is checked between AI calls, so it can go over by one call.
 
 ## Install
 
