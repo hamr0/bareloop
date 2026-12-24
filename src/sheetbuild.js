@@ -40,7 +40,7 @@ export function toSuggestion(ai) {
 
 /**
  * @typedef {{check: any, covers: number[]}} Placed
- * @typedef {{line: number, rule: number, text: string, table: string, what: string, rows: number[]}} RuleFail a file check a `~` rule holds that already fails on the draft's sheet (fwdloop M25 am1b); one per rule it covers
+ * @typedef {{line: number, rule: number, text: string, table: string, what: string, rows: (number|string)[]}} RuleFail a file check a `~` rule holds that already fails on the draft's sheet (fwdloop M25 am1b); one per rule it covers
  * @typedef {{rule: number, text: string, state: 'built'|'column'|'agent-row'|'not-checked', reason: string|null, id: string|null}} RuleState
  * Code's own `$` `[default]` checks of a line (fwdloop M25 am1a + am1e), `row: 'default'`, covering no rule, never droppable: `l<line>d1`, the row count the worker answers (bareguard `rowCount` claim, no column), and
  * `l<line>d2`, `noEmptyRows`. `defaultRows` always carries both; `checks` carries `d1` only while a file check stands and no cells check does (a step with no answer would otherwise be asked for nothing).

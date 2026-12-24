@@ -88,7 +88,11 @@ const listWords = (list, last, each = String) => {
   const xs = list.map(each);
   return xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs[xs.length - 1]}`;
 };
-/** @param {unknown} rows a sheet's row numbers @returns {{one: boolean, list: string}} one row or more, and `3`, `3 and 5`, `3, 5 and 7` */
+/** how many of a sheet's row numbers a sentence names; the others are counted */
+export const ROWS_NAMED = 20;
+/** @param {number} count rows not named @returns {string} the last entry of a shortened row list: `99,980 more` */
+export const rowsNotNamed = (count) => `${count.toLocaleString('en-US')} more`;
+/** @param {unknown} rows a sheet's row numbers; a long list ends with `rowsNotNamed` (src/sheetchecks.js) @returns {{one: boolean, list: string}} one row or more, and `3`, `3 and 5`, `3, 5 and 7` */
 const rowsSaid = (rows) => { const xs = [rows].flat(); return { one: xs.length === 1, list: listWords(xs, 'and') }; };
 /** @param {Facts} f `from`, `to` @returns {string} ` from row 2 to row 9`, or nothing when the check has no row range */
 const rowRangeSaid = (f) => (f.from === undefined ? '' : ` from row ${f.from} to row ${f.to}`);

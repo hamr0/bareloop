@@ -13,6 +13,8 @@ feature lands, **patch** = docs, fixes, scaffolding.
 ### Fixed
 - While a passed run waits for your Accept, the Run tab's NEXT no longer says `Nothing to do.`: it says `check the result: the Result tab`, then `then: press Accept`. On a worktree run these come first, above the merge and throw-away rows. Once the run is accepted, or the door has expired, NEXT is as before.
 - A saved test result is no longer reused after a change to a linked file whose name starts with `:`, when the repo that holds the file ignores the same name without the `:`.
+- A small sheet file with very many blank lines no longer runs out of memory at the start of drafting or of a run: it is refused for its empty rows.
+- When a sheet has more than 20 empty rows (or a list of rows that break your rule is longer than 20), the sentence names the first 20 and says how many more there are: `rows 3, 4, ..., 22 and 99,980 more`. Before, the empty-row sentence named 20 and did not say there were others.
 
 ## [0.69.0] - 2026-12-24
 

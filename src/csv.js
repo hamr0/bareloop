@@ -2,6 +2,8 @@
 // (colLetter / colIndex / parseCellRef) were fwdloop's own citation grammar and are retired here (docs/product/ITEM33-BUILD.md "Addendum 2026-11-17", S1): a row is read
 // by header name (`byName`) or exactly as the file has it (`raw`).
 
+import { ROWS_NAMED } from './refusalwords.js';
+
 /**
  * The separator of a sheet, read once from its FIRST record (the header line): `;` when it has more `;` than `,` outside quotes, else `,` (European Excel/LibreOffice
  * exports write `;` because `,` is their decimal mark). The one owner: `records` calls it, no caller passes a separator. A header with neither stays `,`.
@@ -96,15 +98,23 @@ export function parseCsv(text) {
  * refused). The header strings are exactly as the file has them. The one writer of this shape (M10b item 2).
  * fwdloop M25 am1e item 3: a blank line between rows (or right after the header) is an empty row, so it is put back as an all-blank row at its own line number; trailing blank lines are none, and no other
  * `rowNumber` moves. Only bareguard's table has these rows: `parseCsv`, and so every prompt and the numbered view, is unchanged.
+ * Only the sheet's first `ROWS_NAMED` blank lines become rows (a blank line is one byte, a row of a wide sheet is not); the rest are counted in `blankRowsLeftOut`, absent when there are none. Any empty row refuses a
+ * sheet, so a table with rows left out is only ever read to say so, and the rows it names are still the sheet's first empty rows.
  * @param {{header: string[], rows: {rowNumber: number, blankBefore: number, raw: string[]}[]}} sheet from `parseCsv`
- * @returns {{header: string[], rows: {rowNumber: number, cells: string[]}[]}}
+ * @returns {{header: string[], rows: {rowNumber: number, cells: string[]}[], blankRowsLeftOut?: number}}
  */
 export function sheetTable(sheet) {
   /** @type {{rowNumber: number, cells: string[]}[]} */
   const rows = [];
+  let room = ROWS_NAMED;
+  let leftOut = 0;
   for (const r of sheet.rows) {
-    for (let n = r.rowNumber - r.blankBefore; n < r.rowNumber; n += 1) rows.push({ rowNumber: n, cells: sheet.header.map(() => '') });
+    const made = Math.min(r.blankBefore, room);
+    room -= made;
+    leftOut += r.blankBefore - made;
+    const first = r.rowNumber - r.blankBefore;
+    for (let n = first; n < first + made; n += 1) rows.push({ rowNumber: n, cells: sheet.header.map(() => '') });
     rows.push({ rowNumber: r.rowNumber, cells: [...r.raw] });
   }
-  return { header: [...sheet.header], rows };
+  return { header: [...sheet.header], rows, ...(leftOut > 0 ? { blankRowsLeftOut: leftOut } : {}) };
 }
