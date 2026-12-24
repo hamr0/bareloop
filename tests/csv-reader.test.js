@@ -112,3 +112,11 @@ test('a ; file with a quoted ; cell keeps the cell whole', () => {
   const { rows } = parseCsv('Item;Note\nTea;"x;y"\n');
   assert.deepEqual(rows[0].raw, ['Tea', 'x;y']);
 });
+
+test('a row has a key only for a cell it has, never one per header column; a repeated name is its LAST column', () => {
+  const [short, full] = parseCsv('A,B,A,constructor\n1,2\n1,2,3,4,5\n').rows;
+  assert.deepEqual({ ...short.byName }, { B: '2' });
+  assert.equal(short.byName.A ?? '', '', 'the last A column is past the row: empty, not the first A');
+  assert.equal(short.byName.constructor, undefined);
+  assert.deepEqual({ ...full.byName }, { B: '2', A: '3', constructor: '4' });
+});
