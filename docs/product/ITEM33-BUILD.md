@@ -6902,3 +6902,26 @@ Box words, 2026-12-23 (run mxcc800h, F453; POC `.claude/scratch/boxwords`): `she
 - A check with `allowEmpty` says what it does with a blank cell, on the card, in the goal and on the report line.
 - A `found` check reads `whether any <Column> cell is exactly "SARL"`.
 - A run frozen before on a sheet with a blank line does not stop on resume: a resume pays for tries and a replan and ends `step-red`, and Accept is refused (`door-accept-red`).
+
+## Addendum 2026-12-24: changed input note at Accept
+
+Approved by hamr 2026-12-24. Basis: FINDINGS F458 (the $0 look; an extra spine record moves the last-entry marker, so none is added). fwdloop ships the same idea (its v0.48.0).
+
+While a rubric job on local files waits at the review door, code compares each file input at the person's own path with the frozen copy and says so in bold red above the Accept button, on the Run tab and on the Result tab's "Your call" card:
+
+- changed: `NOTE: The file <name> has changed. These results are from the copy taken at <MM/DD HH:MM>. To use the new file, press Reuse workflow.`
+- gone: `NOTE: The file <name> is no longer at <path>. These results are from the copy taken at <MM/DD HH:MM>.`
+- unreadable: `NOTE: The file <name> could not be checked for changes.`
+
+Rules:
+
+1. `<name>` is the file's own name. When another file input of the run has the same name and a different path, the changed and could-not-be-checked sentences show the full path instead (also when only one of the two changed).
+2. One NOTE line per file that is not the same. Unchanged = nothing at all, page byte-identical to today.
+3. Shown only while the run waits at its door (`doorWaiting`, the one owner; `detail.accept === true`). Once answered, code does not look again.
+4. At Accept the engine looks again. When the accept is honoured, the existing `door-decision` record gains ONE field, `inputChanged: [sentence, ...]` (absent when empty). NO new spine record type (F458: an extra record moves the last-entry marker). A refused accept, a pause and a rerun carry no field.
+5. The Audit shows one GREY line per entry at the door part, the sentence alone: no "NOTE: ", and without "To use the new file, press Reuse workflow." (that tail belongs only to the waiting screen). It costs $0. The run's colour, status word and door words do not change.
+6. Terminal: the door preview (`run-u --door <id>` with no decision) prints the NOTE lines, and an accept prints them too. If the end-of-run door printout uses the same renderer it may show them as well.
+7. The saved report and every delivered file are never touched. Nothing reruns, nothing is spent, no new button.
+8. Only rubric jobs on local files (`isRubricFilesManifest`). Rows with `url`, `ticket` or `mcp` are not looked at. Repo jobs: nothing.
+
+The look (`src/changedinput.js`): non-blocking open, fstat before any read, regular files only; a live size that differs from the recorded byte size is `changed` without reading; live bytes are hashed and dropped. A file input with no single absolute path, no recorded sha256, or a copy time that cannot be read reads "could not be checked", never "same". Copy time = `source.json` `fetchedAt`, local time.
