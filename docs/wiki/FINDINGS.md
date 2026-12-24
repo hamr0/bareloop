@@ -17466,3 +17466,18 @@ Harness `.claude/scratch/changed-input/f458.harness.mjs` (scratch, not committed
 - Fact (d), Accept button or command: `src/panel/index.html` Run tab button (2896-2899), Result tab card (`resultDoorHtml`, 4646-4652; used at 4645 and 4904); words that point to it: runs list (1885), run header (3026), Run tab pointer to the Result tab (4390-4393), ticket grid line (4731), schedule lines (`src/refusalwords.js:2941`, 3042). CLI: the door printout after a run (`src/userrun.js:2525`), the door preview (992), the paused-run screens (1200, 2387), words in `src/u-readout.js:273` and 301, and the no-decision line (`src/refusalwords.js:825`).
 - Fact (e): the Audit does not draw spine records by type. `renderAuditGroups` (`src/panel/index.html:3965`) draws `detail.parts` and a few named server fields (`needsAudit` is one); its table rows come from the gate record (`getRunAudit`). An unknown record type is drawn nowhere. A line for it goes in `renderAuditGroups`, with the words sent by `getRunDetailBody`.
 - Also: the look reads the whole live file, with no size cap; a file grown large since the run would be read in full.
+
+### F458 built and walked (2026-12-24)
+
+- Built on `feat/changed-input` (`src/changedinput.js`). hamr walked it on the real panel (port 4700), run my1svz3f, job m27-walk (a Reuse of my0nwxjl), deepseek-flash, $0.0065: one line was added to `wrong-total.csv` while the run waited. hamr: "pass".
+- Accept at 17:08:01Z was honoured; `door-decision.inputChanged` = "The file wrong-total.csv has changed. These results are from the copy taken at 12/24 17:53."; both delivered files still match their recorded sha256. hamr also passed the grey Audit line and the NEXT rows.
+- The two FAILed bars, as the build answers them: no new log record (a field on the existing `door-decision`); the copy time is `fetchedAt`, shown to the minute (up to 6 s late in 1 of 57 runs). The "no size cap" note is answered: a file of another size is `changed` without a read.
+- Seen live: the "changed" sentence, on one CSV input. Test-proven only: gone, could not be checked, two files with one name, the terminal lines, NEXT on a worktree (repo review) run, NEXT in the paused state.
+
+## F459 (2026-12-24) — a run waiting for Accept read "NEXT: Nothing to do."
+
+- Found by the orchestrator on a demo screenshot of the panel, NOT by hamr; commit 9c31ff64's message says "seen by hamr", which is wrong. hamr then said fix it.
+- The Run tab's Ended block picked NEXT from the outcome alone and never asked whether the run waits at its review door, so the person could miss the Accept.
+- fwdloop was asked: it has no such row, because its run gets its end row only after the Accept (their code reading, not run on a page).
+- Fix (9c31ff64): `endedForRow` (src/panel/server.js) asks `doorWaiting` (src/reviewdoor.js); a waiting green says `check the result: the Result tab`, then `then: press Accept`, first among the rows on a worktree run. Once accepted or expired, NEXT is as before.
+- `tests/waiting-next.test.js`, red before the change. hamr passed the NEXT rows on the F458 walk; the worktree and paused cases are proven by tests only.
