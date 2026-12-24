@@ -1247,8 +1247,8 @@ test('run-u.mjs wiring: both front-door call sites are wired to the real functio
     'the $0 preflight stop, proven against the SCRATCH ROOT, not just the tree');
   assert.match(src, new RegExp(`if \\(isReusableGreen\\(outcome\\) && ${frontDoorVar}\\)`),
     'the copy-out gate fires on a green or an already-green (the one owner, isReusableGreen)');
-  assert.match(src, new RegExp(`const \\w+ = await copyOut\\(\\{ tree: ${wdVar}, into(: ${intoVar})?, destination: ${frontDoorVar}\\.destination(, \\.\\.\\.\\(amend \\? \\{ amend \\} : \\{\\}\\))?(, report: \\{ name: spec\\.job, render: deliveredReporter\\(\\{ closeDecl: spec\\.closeDecl, jobLines: spec\\.jobLines, job: spec\\.job, runNo \\}\\) \\})? \\}\\);`),
-    'the copy-out call site, same scratch-root containment proof');
+  assert.match(src, new RegExp(`const \\w+ = await copyOut\\(\\{ tree: ${wdVar}, into(: ${intoVar})?, destination: ${frontDoorVar}\\.destination(, \\.\\.\\.\\(amend \\? \\{ amend \\} : \\{\\}\\))?, report: \\{ name: spec\\.job, render: deliveredReporter\\(\\{ closeDecl: spec\\.closeDecl, jobLines: spec\\.jobLines, job: spec\\.job, runNo, passed, sheetRows \\}\\) \\} \\}\\);`),
+    'the copy-out call site, same scratch-root containment proof; `passed` and `sheetRows` are required (dropped, the report silently loses its "checked on all N rows" lines)');
   assert.match(src, /emit\('destination-written', \{ path: f\.path/, 'the spine must record the REAL delivered (dated) path, never the declared one, for EVERY file copyOut returns');
   assert.match(src, /emit\('destination-refused'/);
 });

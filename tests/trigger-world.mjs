@@ -86,7 +86,9 @@ export async function panel({ home, env = {}, spawnFn, now, sessionDeps, schedul
   const { close, port, token, schedules, scheduler } = await createPanelServer({ port: 0, env, home: h, schedulerIntervalMs, sessionsRoot, ...(spawnFn ? { spawnFn } : {}), ...(now ? { scheduleNow: now } : {}), ...(sessionDeps ? { sessionDeps } : {}) });
   test.after(() => close());
   const base = `http://127.0.0.1:${port}`;
-  const hdr = { 'content-type': 'application/json', 'x-bareloop-token': token };
+  // `connection: close`: the server runs in this process. When a test's ticks hold the loop past its 5 s
+  // keep-alive, the next fetch reuses a socket the server is closing and fails with ECONNRESET.
+  const hdr = { 'content-type': 'application/json', 'x-bareloop-token': token, connection: 'close' };
   return {
     home: h,
     sessionsRoot,

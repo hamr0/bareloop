@@ -6865,3 +6865,40 @@ hamr 2026-12-03 picked all four ("2") from fwdloop's RELEASED tag v0.42.0. Copie
 - COPY 4 (cache). Runs list speed (fwd a1b5711a, baa653ff, 686d862a): ours keeps each ended spine's replay and raw records keyed by the spine's size and mtime (`readSpineOnce`, src/panel/server.js); everything that depends on the clock, a live process, other files or the removals list is still worked out per call. Not fwd's listStops (flows, history files): bareloop has one file per run. Byte-identical payload on a copy of the real list (call 1, call 2, after appending to one spine). Test: tests/runs-list-cache.test.js.
 - ALREADY HAVE: per-leg folds and divider; step totals and goal naming; own drafting on redraft; MCP refusal under Draft.
 - NOT APPLICABLE: no-sideways-scroll layout; F301 double full stop; readFileInside; the learnings row; one Not-checked writer (our authorflow filter already hides the duplicate).
+
+## Addendum 2026-12-23: fwd M25 am1 to am1g copy (sheet checks)
+
+hamr 2026-12-23: "copy all from fwd and test". Source: fwdloop tag v0.47.0 (its M25 am1 to am1g). bareguard `^0.44.0`. POC and findings: F451.
+
+Contract:
+- A `table` (file) check whose `covers` names a `~` rule is that rule's `[you]` row, placed like a cells check. One no free rule names is `[agent]`. A line of file checks only is no longer refused.
+- Code's own checks, `row: 'default'`, cover no rule, have no Drop: `l<line>d2` `noEmptyRows` whenever a sheet check stands; `l<line>d1` a `rowCount` claim, named `AI's row count`, only while a file check stands and no cells check does (asked after Drop / Add back). fwd's intermediate column count was never built.
+- A rule-held file check that fails on the draft's sheet stops the draft, naming line, rule and rows; an `[agent]` one is refused.
+- A check reading an unclear-number column as numbers is refused with fwd's sentence. One list of number-read columns (`numberReadColumns`).
+- The `.md` report lists each passed rule-held file check: `- <rules>: checked on all N rows ✓`; no passed row in the run's final close = not listed.
+- hamr's wording (2026-12-23, words only, sent to fwd to match): the empty-row sentence is `Two tables detected: row 3 is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.` (several: `More than one table detected: rows 3 and 5 are empty. A sheet holds one table. Delete the empty rows, or put each table on its own sheet.`). A row-math check reads from its typed fields, `Total is Qty times Price on every row` (`plus`, `minus`, `times`, `divided by`, `as a percent of`; a constant, a `where`, a row range, a signed tolerance and `allowEmpty` are said too).
+- A blank line between rows or right after the header is an empty row. Quoted-cell line breaks, blank lines before the header and trailing ones are not.
+- A run on a sheet with an empty row does not start ($0, the sentence alone) when the signed plan carries `noEmptyRows`.
+
+bareloop differs from fwdloop on purpose:
+- The draft-time empty-row look is at the START of drafting, before any model call (`authorCloseForJob`), on every CSV input. fwd spends its AI rounds first.
+- The run-time look is in `freezeSheets` (the "run did not start" path), so there is no red try and nothing folds into learnings.
+- The worker's row-numbered view is built from the parsed rows, so its bytes are unchanged and no prompt carries the blank rows' bookkeeping.
+
+Known limits, not built:
+- Code's two checks read the sheet of the line's first check only; on a line reading two sheets the second is looked at at draft time, not at run start.
+- A plan signed before, on a sheet with a blank line between rows, now grades a table with that row in it (spec and check hashes unchanged); a run frozen before on such a sheet stops on resume.
+
+Status: all of it is test-proven only; nothing was run with a model or walked on the panel.
+
+Fix after the first paid walk (run mxzh3gp7, 2026-12-23): nothing in the goal said what `l1d1` holds, so the planner guessed (8 on a 4-row sheet). The brief now adds `l1d1: how many data rows the sheet "sales" has, not counting the header.` under `fields`, only on a step that grades a cells `rowCount` (`sheetBrief().boxes`); every other goal keeps its bytes. It says what to count, not the answer; the sheet is always named.
+The drafting log words a `sheet-rule-fails` red with its own sentence (`PLAIN_TABLE`, src/authorreadout.js).
+
+Box words, 2026-12-23 (run mxcc800h, F453; POC `.claude/scratch/boxwords`): `sheetBrief().boxes` now has one line `<claim>: <words>` for EVERY graded cells check, in `sheetCheckSentence`'s words (`{answer: true}` adds band limits, a row range, the date cell, blank rows, the date form). This retires S3's "the step is told the box, not the check": the step is told what the box holds, never the check's raw fields or the answer. Non-sheet goals keep their bytes. Test-proven; the POC ran the earlier sentences.
+2026-12-23, later: seen live in run mxzofpzz for `the largest Total` and `average of Price` (operator-driven, not a hamr walk; F453); the other sentences are still test-proven only.
+2026-12-23, later (self-review of the branch, F454): run start (`freezeSheets`) now looks for an empty row on EVERY sheet the plan's checks read, with or without `noEmptyRows`. This replaces the Contract line "A run on a sheet with an empty row does not start ... when the signed plan carries `noEmptyRows`" and both "Known limits" lines above: the second sheet of a two-sheet line is looked at, and a plan signed before stops at $0 on a sheet with a blank line instead of grading it. A `found` check reads `whether a <Column> cell is exactly "SARL"`; the goal also says which way an `asOf` band's days count and that a `count` skips blank cells. The empty-row sentence now names the sheet (the input label), also with one sheet, at drafting, run start and the close gap; this replaces the wording in the Contract bullet above: `Two tables detected in the sheet "feb": row 3 is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.` (several: `More than one table detected in the sheet "feb": rows 3 and 5 are empty. ...`). Proven by tests only.
+2026-12-24, later (docs sweep of the branch; F455, F456, F457). These replace lines above:
+- The report line says `checked on all N rows ✓` only for a check with no `where` and no row range; otherwise it says which rows it looked at, with no count (`checked only on rows 2 to 3 ✓`). The plan card says the row range of every file and cells check.
+- A check with `allowEmpty` says what it does with a blank cell, on the card, in the goal and on the report line.
+- A `found` check reads `whether any <Column> cell is exactly "SARL"`.
+- A run frozen before on a sheet with a blank line does not stop on resume: a resume pays for tries and a replan and ends `step-red`, and Accept is refused (`door-accept-red`).

@@ -330,6 +330,8 @@ const PLAIN_TABLE = [
   // Part 1b live fix B3: the rubric-step reds are whole sentences already (src/rubricstep.js); a shape red on its parameters is worded here
   { kind: 'rubric-red', when: (r) => r.code.startsWith('rubric-'), say: (r) => fullText(r.detail) },
   { kind: 'rubric-shape', when: isRubricShape, say: (r) => rubricShapeSentence(r) },
+  // a sheet that already breaks your rule, or holds an empty row: the red is the person's own sentence (src/refusalwords.js), so the drafting log says it as the screen does
+  { kind: 'sheet-rule-fails', when: (r) => r.code === 'sheet-rule-fails', say: (r) => fullText(r.detail) },
 ];
 
 /**
@@ -486,6 +488,11 @@ export function draftStopText({ stop, reds = null, refusal = null, spend = null,
   if (stop === 'destination-stop') {
     const detail = (Array.isArray(reds) ? reds : []).find((r) => r?.code === 'destination-stop')?.detail;
     if (detail) return `${redactSecrets(String(detail))}\n${spentWords(spent)}`;
+  }
+  // a sheet that already breaks your rule (or holds an empty row): the code's own sentences are the whole message
+  if (stop === 'sheet-rule-fails') {
+    const said = (Array.isArray(reds) ? reds : []).filter((r) => r?.code === 'sheet-rule-fails').map((r) => redactSecrets(String(r.detail)));
+    if (said.length > 0) return `${said.join('\n')}\n${spentWords(spent)}`;
   }
   const heads = STOP_HEADS;
   const redList = Array.isArray(reds) ? reds : [];

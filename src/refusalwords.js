@@ -88,6 +88,10 @@ const listWords = (list, last, each = String) => {
   const xs = list.map(each);
   return xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${last} ${xs[xs.length - 1]}`;
 };
+/** @param {unknown} rows a sheet's row numbers @returns {{one: boolean, list: string}} one row or more, and `3`, `3 and 5`, `3, 5 and 7` */
+const rowsSaid = (rows) => { const xs = [rows].flat(); return { one: xs.length === 1, list: listWords(xs, 'and') }; };
+/** @param {Facts} f `from`, `to` @returns {string} ` from row 2 to row 9`, or nothing when the check has no row range */
+const rowRangeSaid = (f) => (f.from === undefined ? '' : ` from row ${f.from} to row ${f.to}`);
 /** a close script that no longer hashes to what was signed (said by the run's start, and by the shell when it checks before a close runs) */
 const CLOSE_TAMPERED = "A close script's bytes no longer match its signed sha256 — it would run something other than what was approved";
 /** the words every claim-count check names its source with ("at least 2 claim(s) are listed under "in""), said once: the gap line and the card's signed check text read the same words */
@@ -1963,7 +1967,6 @@ export const REFUSAL_WORDS = {
 
   // why a ~ rule of a sheet line stays Not checked and why a sheet suggestion is refused (src/sheetbuild.js)
   'sheet-build/no-check': () => 'No check was picked for it, so you judge it at Accept.',
-  'sheet-build/no-check-fits': () => 'A check was picked, but it cannot check this rule, so you judge it at Accept.',
   'sheet-build/line-not-sheet': (f) => `line ${f.line} is not a sheet line`,
 
   // why the install of a copied repo's packages stopped (src/npminstall.js runStep)
@@ -2029,6 +2032,17 @@ export const REFUSAL_WORDS = {
   'sheet-build/not-in-words': (f) => `${f.kind} ${f.value} (${f.path}) is not in your words`,
   'sheet-build/no-answer-box': () => 'no answer box for this check',
   'sheet-build/table-fails': () => 'the table check already fails on the sheet',
+  // fwdloop M25 am1c: a check reads a column as numbers and its cells do not say which mark is the decimal (or mix both)
+  'sheet-build/unclear-numbers': (f) => `The ${f.column} column has numbers like "${f.cell}" that could mean 1250 or 1.25, so code can't check it as numbers. Write them without the mark (1250) or with decimals (1,250.00 or 1.250,00), then draft again.`,
+  // fwdloop M25 am1b: a file check your rule holds already fails on the draft's sheet (`rows` are the sheet's own numbers, header = row 1); with no row (a row count names none) it keeps bareguard's words
+  'sheet-rule/rows-break': (f) => { const r = rowsSaid(f.rows); return `${r.one ? 'Row' : 'Rows'} ${r.list} ${r.one ? 'breaks' : 'break'} your rule "${f.rule}" (line ${f.line}). Fix ${r.one ? 'row' : 'rows'} ${r.list} in the sheet and draft again.`; },
+  // fwdloop M25 am1d: the written report's line for a passed file check that holds your rule
+  'sheet-rule/checked-all': (f) => `${f.rule}: checked on all ${f.rows} rows${f.blank} \u2713`,
+  // a filtered check (a row range, a `where`): the rows it looked at, never a count
+  'sheet-rule/checked-only': (f) => `${f.rule}: checked only on ${f.from === undefined ? 'rows' : f.from === f.to ? `row ${f.from}` : `rows ${f.from} to ${f.to}`}${f.where}${f.blank} \u2713`,
+  // fwdloop M25 am1f: an empty row (bareguard `noEmptyRows`, which has no sentence of its own); the same words at draft and run
+  'sheet-rule/empty-rows': (f) => { const r = rowsSaid(f.rows); return r.one ? `Two tables detected in the sheet "${f.table}": row ${r.list} is empty. A sheet holds one table. Delete the empty row, or put the second table on its own sheet.` : `More than one table detected in the sheet "${f.table}": rows ${r.list} are empty. A sheet holds one table. Delete the empty rows, or put each table on its own sheet.`; },
+  'sheet-rule/fails': (f) => `line ${f.line}: your rule "${f.rule}" is a file check, and it already fails on the sheet "${f.table}" (${f.what}). Fix the sheet and draft again.`,
   'shape-build/bound-whole': (f) => `${f.key} must be a whole number, 0 or more`,
   'shape-build/bound-number': (f) => `${f.key} must be a number`,
   'shape-build/bound-text': (f) => `${f.key} must be written as text for a ${f.kind}`,
@@ -2075,10 +2089,51 @@ export const REFUSAL_WORDS = {
 
   // what a sheet check says when it is read or refused (src/sheetchecks.js)
   'sheet-check/unreadable': () => 'a check that is not readable',
+  'sheet-check/row-count': () => 'count of rows',
+  // the short name of code's own row count: a number the AI answers, beside the table `rowCount` named `row count`
+  'sheet-check/ai-row-count': () => "AI's row count",
+  'sheet-check/no-empty-rows': () => 'no empty rows',
+  // a row-math check, from its typed fields only: a signed row range, `where`, tolerance and allowEmpty (a blank operand, never a blank result, reads as 0) are all said
+  'sheet-check/row-math': (f) => {
+    const range = rowRangeSaid(f);
+    const notes = [...(f.tolerance === undefined ? [] : [`within ${f.tolerance}`]), ...(f.blank ? [f.blank] : [])];
+    return `${f.result} is ${f.a} ${f.op} ${f.b} on every row${range}${f.where}${notes.length ? ` (${notes.join('; ')})` : ''}`;
+  },
+  // one sentence per cells op, from its typed fields only (`scope` = the row range and the `where` words, or nothing): the card, the readout and the worker's goal read the same words
+  'sheet-check/range': (f) => rowRangeSaid(f),
+  'sheet-check/count-blank': (f) => `count of blank ${f.column} cells${f.scope}`,
+  'sheet-check/median': (f) => `the median of ${f.column}${f.scope}`,
+  'sheet-check/smallest': (f) => `the smallest ${f.column}${f.scope}`,
+  'sheet-check/largest': (f) => `the largest ${f.column}${f.scope}`,
+  'sheet-check/found': (f) => `whether any ${f.column} cell is exactly ${f.needle}${f.scope}`,
+  'sheet-check/lookup': (f) => `${f.column} on the row where ${f.keyColumn} is "${f.keyValue}"${f.scope}`,
+  'sheet-check/top': (f) => `${f.n === 1 ? 'row' : 'rows'} with the ${f.n === 1 ? '' : `${f.n} `}${f.smallest ? 'smallest' : 'largest'} ${f.column}${f.scope}${f.allTied ? ' (every row tied for last place included)' : ''}`,
+  'sheet-check/unique-count': (f) => `count of different ${f.column} values${f.scope}`,
+  'sheet-check/duplicates': (f) => `${f.column} values that appear more than once${f.scope}`,
+  'sheet-check/group-totals': (f) => `total of ${f.column} for each ${f.group}${f.scope}`,
+  'sheet-check/percent-of-total': (f) => `percent of the ${f.column} total${f.range} that is in rows${f.where}`,
+  'sheet-check/days-between': (f) => `days from ${f.from} to ${f.to}`,
+  'sheet-check/date-cell': (f) => `the ${f.column} on row ${f.row}`,
+  'sheet-check/earliest': (f) => `the earliest ${f.column}${f.scope}`,
+  'sheet-check/latest': (f) => `the latest ${f.column}${f.scope}`,
+  // what only the worker's goal adds (the plan card leaves them out): each band's limits, the blank cells a count leaves out, how a date is to be written
+  'sheet-check/band-limits': (f) => {
+    const low = f.gt === undefined ? (f.gte === undefined ? undefined : { word: 'at', n: f.gte }) : { word: 'over', n: f.gt };
+    const high = f.lt === undefined ? (f.lte === undefined ? undefined : { word: 'at', n: f.lte }) : { word: 'under', n: f.lt };
+    if (low && high) return low.word === 'at' && high.word === 'at' ? `${f.name} (${low.n} to ${high.n})` : `${f.name} (${low.word === 'at' ? `${low.n} or more` : `over ${low.n}`} and ${high.word === 'at' ? `${high.n} or less` : `under ${high.n}`})`;
+    if (low) return `${f.name} (${low.word === 'at' ? `${low.n} or more` : `over ${low.n}`})`;
+    return high ? `${f.name} (${high.word === 'at' ? `${high.n} or less` : `under ${high.n}`})` : String(f.name);
+  },
+  'sheet-check/band-days': (f) => ` (the numbers are days from ${f.column} to ${f.asOf}, below 0 when ${f.column} is later)`,
+  'sheet-check/blank-not-counted': () => ' (blank cells are not counted)',
+  // what a check with `allowEmpty` does with a blank cell, one phrase per kind of check (the brackets are the caller's)
+  'sheet-check/blank-allowed': () => 'blank cells are allowed',
+  'sheet-check/blank-zero': (f) => `a blank ${listWords(f.columns, 'or')} counts as 0`,
+  'sheet-check/blank-left-out': (f) => `rows with a blank ${f.column} are left out`,
+  'sheet-check/date-as-written': () => ', written as the sheet writes it',
   'sheet-check/no-table': (f) => `${f.at} the sheet check reads "${f.table}", which has no saved copy to test against`,
   'sheet-check/unreadable-table': (f) => `${f.at} bareguard cannot read "${f.table}" as a table (a row with more or fewer cells than the header, or a repeated column name); fix the sheet`,
   'sheet-check/refused': (f) => `${f.at} bareguard refuses the sheet check${f.id === undefined ? '' : ` '${f.id}'`}: ${f.message}`,
-  'sheet-check/no-claim': (f) => `line ${f.line}: every sheet check on this step is a table check, which judges the sheet itself and leaves the step nothing to answer. Pair it with at least one cells check that has a claim (for example rows, countIf, sumIf or band).`,
   // a secret-shaped value in a spec (src/validate.js sweepSecretLiterals)
   'secret-literal/in-spec': () => 'secrets load from the environment; an append-only record that captures a key captures it forever',
 

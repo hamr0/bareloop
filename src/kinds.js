@@ -410,11 +410,12 @@ export const ARBITER_BOOK_STORES = Object.freeze([SMOKE_STORE, LITECTX_STORE]);
 export async function changedSet(workdir, seedRef) {
   const verify = await git(workdir, ['rev-parse', '--verify', `${seedRef}^{commit}`]);
   if (!verify.ok) return { stop: refusalWords('instrument', 'seed-missing', { seedRef, workdir }), fault: STOP_FAULTS.FAILED };
-  const d = await git(workdir, ['diff', '--name-only', seedRef]);
+  const d = await git(workdir, ['diff', '--name-only', '-z', seedRef]);
   if (!d.ok) return { stop: refusalWords('instrument', 'diff-failed', { seedRef, err: d.err }), fault: d.fault };
-  const u = await git(workdir, ['ls-files', '--others', '--exclude-standard']);
+  const u = await git(workdir, ['ls-files', '--others', '--exclude-standard', '-z']);
   if (!u.ok) return { stop: refusalWords('instrument', 'untracked-failed', { err: u.err }), fault: u.fault };
-  const split = (/** @type {string} */ s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
+  // -z: the names are the files' own; newline output C-quotes a non-ASCII name, which no prefix, extension or book then matches
+  const split = (/** @type {string} */ s) => s.split('\0').filter(Boolean);
   /** @type {{path: string, book: string}[]} */
   const excluded = [];
   const keep = (/** @type {string[]} */ list) => list.filter((p) => {
@@ -521,7 +522,7 @@ export async function addedLines(workdir, seedRef, rel, { untracked = false } = 
     if (buf.includes(0)) return { stop: null, lines: [], note: refusalWords('close-scan', 'binary', { rel }) };
     return { stop: null, lines: buf.toString('utf8').split('\n').map((text, i) => ({ n: i + 1, text })), note: null };
   }
-  const d = await git(workdir, ['diff', '-U0', '--no-color', seedRef, '--', rel]);
+  const d = await git(workdir, ['diff', '-U0', '--no-color', seedRef, '--', `:(literal)${rel}`]);
   // `ok` IS `code === 0` (see `git`), and a spawn fault comes back `code: null`,
   // so a second `code !== 0` clause was a tautology reading as a live guard.
   if (!d.ok) return { stop: refusalWords('instrument', 'file-diff-failed', { rel, err: d.err }), fault: d.fault };

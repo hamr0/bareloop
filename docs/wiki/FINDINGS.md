@@ -17365,3 +17365,79 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 
 - `/branch-review` found it in `textNumberReds` (src/rubricstep.js): `/^(\s*(?:[#\-*]+\s*)*)\d+[.)]\s/` has a nested quantifier. A worker-written answer line of dashes or stars not followed by `1. ` (a markdown rule) backtracks exponentially: about 30 dashes took seconds and a few more took minutes (one machine's timings), and it blocks the close and the panel event loop. A synchronous hang cannot be cut by a test's own timeout; the new test's red on the old code was a run that had not ended after 2 minutes (killed by PID).
 - Fix: `/^([\s#\-*]*)\d+[.)]\s/`. The old group matches exactly the strings over white space, `#`, `-`, `*`, and `\d` is none of those, so the match and capture are the same. Fuzz: 2,000,000 random lines (0-40 characters, weighted to those marks, digits, `.` and `)`), old and new `.replace` output compared: 0 mismatches. The 40-character cases now take about 1 ms; tests/text-number-strip-speed.test.js bounds them at 200 ms.
+
+## F451 (2026-12-23) — fwd M25 am1 to am1g copy: the $0 POC, and what it left open
+
+- Step 0 POC before any src edit (real bareguard 0.44.0 in a scratch folder, no model): P1 `rowCount` claim on `Id,Name / ,x / 2,y` green on 2, red on 1: PASS. P2 `noEmptyRows` red with row 3 on a `,` row and on an inserted blank row, green on a clean sheet: PASS. P3 `rowMath` one wrong Total red naming row 3 only, right sheet green, dot and comma-decimal: PASS. P4 the sheet checks of the 3 saved signed specs under tests/fixtures (28 check-on-table pairs): verdict, gaps, tableSha and rubric identical on 0.43.0 and 0.44.0: PASS. P4's corpus is small: 3 specs.
+- First P3 run was 4 FAIL from the harness, not bareguard: it copied the vocabulary example's `fn: "add"` onto an Amount times Qty sheet. Bars unchanged, `fn: "mul"`, rerun.
+- bareguard has no sentence for `empty-rows` (`renderGaps` returns the raw tuple): bareloop words it (`sheetGapWords`, src/sheetchecks.js).
+- Seen reading: `sheetCheckSentence` had no sentence for `rowMath` (`row math — table rowMath`), and an `[agent]` table `rowCount` and code's `[default]` count both started `row count`. Both reworded on hamr's approval the same day: a row-math sentence, and `AI's row count` for code's claim.
+
+## F452 (2026-12-23) — the row-count box had no meaning in the goal (run mxzh3gp7)
+
+- Live, deepseek-flash, a clean 4-row sheet, rule "on each row, Total is Qty times Price". The goal showed `fields: {"l1d1":{"value":3}}` and nothing about `l1d1`. The planner guessed "the Total of row 5", wrote value 8 into the plan, the worker copied it, and the close red it. The sheet and the rule were right.
+- Caught by the close (never green). Found by one real run; missed by 7,200 green tests, which all scripted the worker's claim.
+- Fix: the brief says what the box holds, from the check's typed op (`sheetBrief().boxes`). Test-proven; not yet rerun live.
+- Same class, read in source, not fixed: every other cells claim box reaches the goal as a name and an example shape only (`sheetBrief`), so an `[agent]` count, sum or average has nothing that says what it holds.
+- 2026-12-23, later: the "same class" above is closed by F453, and the row-count fix was seen live (run mxzhsh1z, green).
+
+## F453 (2026-12-23) — every sheet answer box now says what it holds (run mxcc800h)
+
+- Live, run mxcc800h: box `l1r2` checked only "unpaid" ("over 500" was Not checked); the worker answered unpaid AND over 500, was red, and the fix bent a right text to match. The goal showed the box's name and example shape only.
+- POC, pre-registered (`.claude/scratch/boxwords/PREREG.md`, `AMENDMENT-1.md`, `score2.out`), deepseek-flash, the same signed spec and input per arm, only the goal's added lines differ. First answer right:
+
+| job | OFF | ON |
+|---|---|---|
+| J1 (the mxcc800h spec) | 0/4 | 4/4 |
+| J2 (two rows boxes) | 0/4 | 2/4 |
+| J3 (`[agent]` average and max) | 0/4 (green 0/4) | 4/4 |
+| J4 (control, green before) | 4/4 | 3/4 |
+
+- Caveats. The bar (ON at least 10 of 12 on J1-J3) was met exactly. The 3 ON first answers that missed (J2 twice, J4 once) were a format or box-name slip with the right rows. J1's delivered text was wrong in 3 of 4 in BOTH arms, so this does not fix that. $0.7539 booked in all; round one booked $0.5471 against a $0.50 limit.
+- The shipped words are not byte for byte the POC's where the op had no sentence: J3's ON arm read `cells max on Total` (the old fallback), the product says `the largest Total`. The product wording for those ops is test-proven only.
+- Built: `sheetBrief().boxes` gives one line per claim of every graded `cells` check, in `sheetCheckSentence`'s words; every `cells` op has a sentence (a test fails when bareguard gains one without). The goal also says what the plan card leaves out: band limits, a row range, the date cell, blank rows left out, a date written as the sheet writes it. No answer, op name or raw check field is in it. The older rule "the step is told the box, never the check" is retired.
+- $0 no-regression (`.claude/scratch/boxwords/regress.mjs`): 155 non-sheet goals byte-identical; of 12 sheet goals 7 gained 9 box lines and nothing else, 5 are byte-identical; 36 saved checks read the same sentence.
+- Not covered: the words do not name the sheet (only the row-count line does), so a step reading two sheets could be unclear. Not seen live.
+- 2026-12-23, seen live (corrects "Not seen live" above): run mxzofpzz (deepseek-flash, fresh draft through a scratch panel at 7dbd9983, driven by the operator, not a hamr walk). The goal carried `l1r1: the largest Total` and `l1r2: average of Price`; the answers 12 and 4.5 were right on the first check, green. Run $0.00996 (job-end `spentUsd`, drafting not in it) plus drafting $0.0049 (draft log, `draftSpentUsd`). Limit: the job's own rules named both numbers, so this shows the wiring, not the lift; the other new sentences are still test-proven only.
+
+## F454 (2026-12-23) — self-review: run start missed empty rows, and three box sentences misled
+
+- Found by the self-review of fix/part6-clock, by $0 probe (real bareguard, no model). NOT seen in a live run.
+- Run start looked for an empty row only on sheets the plan had a `noEmptyRows` check for, built on the line's first sheet only. A blank line in a second sheet, or under a plan signed before the check existed, passed run start; the blank row is in bareguard's table and not in the numbered view the worker reads, so a check can red at the close, after spend.
+- `found` said `whether "SARL" is in Customer`; bareguard matches the whole cell, so with `Dupont SARL` the natural yes was red. `count` did not say blank cells are skipped. An `asOf` band did not say its numbers are `asOf` minus the date.
+- Fix: run start looks at every sheet the plan's checks read (`freezeSheets`); a plan signed before stops at $0 with the same sentence. A resume and Accept do not repeat this look: a resume pays for tries and a replan and ends `step-red`, Accept is refused (`door-accept-red`). `found` reads `whether any <Column> cell is exactly "SARL"` (card and goal); the goal alone adds the days direction and `(blank cells are not counted)`.
+- The sentence did not say which sheet, so two sheets with an empty row on the same line read the same and one was dropped by the de-dupe. It now names the sheet (`Two tables detected in the sheet "feb": row 3 is empty. ...`); `sheetGapWords` takes the check's `table`, at drafting, run start and the close gap.
+- Proven by tests only (`tests/sheet-empty-rows.test.js`, `tests/sheet-empty-look.test.js`, `tests/sheet-brief-boxes.test.js`).
+- Seen while testing: an input file whose name has a non-ASCII letter or a `"` (`é.csv`) was refused as not copied into the private copy. Fixed, with a worse defect of the same cause: F455.
+
+## F455 (2026-12-23) — a quoted git name: the no-suppressions guard read green over `é.js`
+
+- Cause, proven at $0 with real git: newline output C-quotes a name with a non-ASCII letter (default `core.quotepath`), and a `"`, `\` or control character even with quotepath off (`"input/\303\251.csv"`). Code compared that string with the real name. NOT seen in a live run.
+- Changed set (`changedSet`, src/kinds.js), probed before the fix: `pattern-absent-in-diff` over `.js` read GREEN with `eslint-disable` added to `café/é.js` (the quoted name ends in `"`, so it was never scanned); `files-changed` allowing `café/` read RED; `.smoke/é.log` was counted as work, not excluded.
+- Same cause: the seed read-back refused such an input (src/source.js); the review/pause diff view dropped such a new file once the set was truthful (src/userrun.js).
+- Fix: `-z` and split on NUL at all four reads; names are not trimmed or normalised. A test fails on any git call in src/ or bin/ that lists names without `-z`, save two that only read emptiness.
+- Also fixed, later the same day: `git()` (src/shell.js) joined stderr after stdout, so a git warning (with `core.autocrlf`, "LF will be replaced by CRLF") was read as one more changed path. On exit 0 `git()` now answers with stdout alone (`sh()` hands it over as `stdout`; its `out` still joins both); a refusal keeps both. `tests/git-streams.test.js`.
+- Seen, not fixed: a `diff` header still prints the quoted name (display only).
+- Proven by tests only (`tests/git-names.test.js`).
+- 2026-12-23, later: a name starting with `:` was read as pathspec syntax. Probed with real git, fixed with `:(literal)`: the guard's `git diff` (green over `:colon.js`), the review door's diff (the change left out) and the repo-input `ls-files` (tracked `:colon.txt` refused; untracked `a*.txt` or `:ab.txt` passed as tracked). Not fixed: `git check-ignore` in `treeIdentity` (src/kinds.js) misreads such a symlink target and refuses `:(literal)`. NOT seen in a live run; proven by tests only.
+- 2026-12-24, branch review, $0 probe: the effect of that unfixed case can be a stale reuse, not only an extra re-run. A link to a file `:x` in another repo that ignores `x` is left out of the tree identity, so the identity did not change when the file did. It needs a link target whose path starts with `:`; not seen in a live run. In the fix ledger.
+
+## F456 (2026-12-23) — a filtered file check read as covering every row
+
+- Found by branch review at $0 with real bareguard. NOT seen in a live run.
+- The `.md` report said `<rule>: checked on all N rows ✓` for every passed file check holding a `~` rule, ignoring the check's `where` and `range`: a row-math rule held only where Status is "paid" read "all 4 rows" while an unpaid row broke it. The plan card's sentence for a range-limited `no duplicate` (and every other table op but row math) did not say the range, so it was not on screen at signing.
+- bareguard 0.44.0: all seven table ops take a `range`; only `rowMath` takes a `where`. All of them build into a signed plan.
+- The report line was copied with fwdloop M25 am1d; fwdloop confirmed the same bug, and none of its 154 saved table checks has a filter.
+- Fix: `fileRuleSentence` (src/sheetchecks.js) says `checked only on rows ...` with no count when there is a filter (words in src/refusalwords.js); every table op's sentence says its range. A check with no filter reads byte for byte as before.
+- Proven by tests only (`tests/sheet-rule-report.test.js`, `tests/sheet-rowmath-words.test.js`).
+- 2026-12-23, later: the `cells` ops had the same hole and are fixed too. `rows`, the counts, sums, averages, `band`, `daysSince` and `rowCount` said their range only in the worker's ask, so a ranged `sum` read `sum of Price` on the card. Now `opWords` says range then where for every op, once. Found by reading, NOT seen live, proven by tests only; 0 of the 21 distinct sheet checks in the saved signed plans on this machine has a range. bareguard 0.44.0: every `cells` op but `daysBetween` takes a range; `count`, `sum`, `average` and `rowCount` take no `where`; a single-cell `daysSince` refuses both.
+- 2026-12-23, seen live, for the range on a row math check and on a sum only (corrects "NOT seen in a live run" for that part): hamr's own walk, run my0nwxjl (job m27-walk, deepseek-flash, fresh draft, branch at 2538e9d7, sheet `walk-one-table/wrong-total.csv`, whose row 3 breaks the rule on purpose). The card said `Total is Qty times Price on every row from row 4 to row 5` and `sum of Total from row 4 to row 5`; green on the first check; the report said `Sum of Total from row 4 to row 5: 15` and `checked only on rows 4 to 5 ✓`. $0.01218524 (runs-list settled row, drafting included); job-end `spentUsd` $0.00848724. Still NOT seen live: the `where` form, and the range on the other ops.
+
+
+## F457 (2026-12-23) — a check that passes blank cells read as if every cell was checked
+
+- Found by self-review at $0 with real bareguard. NOT seen going wrong in a live run.
+- `allNumbers` / `allDates` with `allowEmpty` pass a column with blank cells; the card, the worker's ask and the report said `every Amount is a number` and `checked on all 3 rows ✓`. The same gap, smaller: a row-math report line did not say a blank counts as 0, and a `band` / `daysSince` card did not say blank rows are left out (only the ask did).
+- One saved signed plan on this machine has such a check.
+- Fix: one owner of the blank-cell words (`blankCellWords`, src/sheetchecks.js), read by the card, the ask and the report. A check without `allowEmpty` reads byte for byte as before. A test fails when bareguard gives `allowEmpty` to another op.
+- Proven by tests only (`tests/sheet-rowmath-words.test.js`, `tests/sheet-rule-report.test.js`).

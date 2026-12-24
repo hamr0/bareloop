@@ -20,6 +20,7 @@ import { SIGNED_ROW_FIELDS } from './declaredclose.js';
 import { factSentence } from './facts.js';
 import { isDeepStrictEqual } from 'node:util';
 import { buildSheetPart } from './sheetclaims.js';
+import { defaultChecksFor } from './sheetbuild.js';
 import { sheetCheckSentence } from './sheetchecks.js';
 import { sheetCheckName, sheetPlainText, coversWords, sheetCheckBody, sheetRowKey, sheetDefaultKey } from './sheetrows.js';
 import { shapeRowKey, shapeDefaultKey, shapeFieldText, buildShapePart, relationFieldNames, SHAPE_TRUTH_WORDS } from './shaperows.js';
@@ -227,6 +228,8 @@ export class CheckBlock {
         const row = this.addRow({ key: sheetRowKey(n, p.check.id), line: n, kind: 'sheet', by: 'agent', from: 'agent', check: p.check });
         if (dropped.some((d) => d.line === n && isDeepStrictEqual(d.body, sheetCheckBody(p.check)))) row.choice = 'drop';
       }
+      // code's own checks (fwdloop M25 am1a/am1e): rows with no Drop; which of them stand is asked after every Drop / Add (`buildSheetPartOf`)
+      for (const p of b.defaultRows) this.addRow({ key: sheetRowKey(n, p.check.id), line: n, kind: 'sheet', by: 'default', from: 'default', check: p.check });
       if (b.checks.length > 0) this.addRow({ key: sheetDefaultKey(n), line: n, kind: 'sheet', by: 'default', from: 'default' });
     }
     this.reconcile();
@@ -596,7 +599,7 @@ export class CheckBlock {
 
   /**
    * S4: a `~` rule of a sheet line. The sheet checks code built decide it, and nothing else does (ONE owner: a rule has never two rows): built = this rule's own `[you]` row carries the check; an `[agent]` row that shows it carries it
-   * (and a Drop of that row leaves the rule Not checked); a table check only named it, a refusal, or nothing picked = Not checked with that plain reason. Before the AI's turn has answered, nothing is picked yet.
+   * (and a Drop of that row leaves the rule Not checked); a refusal or nothing picked = Not checked with that plain reason. Before the AI's turn has answered, nothing is picked yet.
    * @param {Row} r
    */
   matchSheetRule(r) {
@@ -727,6 +730,7 @@ export class CheckBlock {
       if (r.kind === 'floor' || r.kind === 'prose') continue;
       r.part = null;
       r.oneOf = undefined;
+      r.absent = undefined;
       if (!r.can?.ok) { r.state = 'not-checked'; r.reason = r.can?.why ?? NOT_CHECKED; continue; }
       if (r.held) { r.state = 'suggested'; r.reason = r.choice === 'drop' ? REASON.dropped : REASON.suggested; continue; }
       if (r.can.how === 'sheet') { sheetRows.push(r); continue; }
@@ -783,14 +787,19 @@ export class CheckBlock {
     const b = this.sheetBuilt?.built[l.n];
     const held = new Set(this.rows.filter((r) => r.kind === 'sheet' && r.line === l.n && r.held).map((r) => r.check.id));
     const checks = b ? [...b.ruleRows.map((p) => p.check), ...b.agentRows.map((p) => p.check).filter((c) => !held.has(c.id))] : [];
-    if (checks.length === 0) { for (const r of sheetRows) { r.state = 'dropped'; r.reason = null; } return; }
+    if (b) checks.push(...defaultChecksFor(b.defaultRows, checks));
+    // a code check that does not stand is no row at all: not on the card, not on the signed list (`signedRows`)
+    const ids = new Set(checks.map((c) => c.id));
+    for (const r of sheetRows) if (r.by === 'default' && r.check && !ids.has(r.check.id)) { r.state = 'dropped'; r.reason = null; r.absent = true; }
+    const carried = sheetRows.filter((r) => !r.absent);
+    if (checks.length === 0) { for (const r of carried) { r.state = 'dropped'; r.reason = null; } return; }
     const rules = [...new Set(sheetRows.filter((r) => r.kind === 'rule').map((r) => Number(r.rule)))].sort((x, y) => x - y);
     const part = buildSheetPart({ text: `the checks of line ${l.n} on the sheet`, checks, ...(rules.length ? { rules } : {}) });
     const reds = rubricStepShapeReds({ step: l.n, parts: [part] }, 'trial');
-    if (reds.length) { for (const r of sheetRows) { r.state = 'not-checked'; r.reason = refusalWords('block-reason', 'part-not-built', { part: 'sheet', detail: reds[0]?.detail }); } return; }
+    if (reds.length) { for (const r of carried) { r.state = 'not-checked'; r.reason = refusalWords('block-reason', 'part-not-built', { part: 'sheet', detail: reds[0]?.detail }); } return; }
     lineParts.push(part);
-    lineRows.push(sheetRows.map((r) => r.key));
-    for (const r of sheetRows) { r.state = 'built'; r.reason = null; }
+    lineRows.push(carried.map((r) => r.key));
+    for (const r of carried) { r.state = 'built'; r.reason = null; }
   }
 
   /**
@@ -1351,7 +1360,7 @@ export class CheckBlock {
    * `dropped` with code's reason (it is on the Audit, never on the card), and a built row carries the names of the facts it made (`facts`), so every reader can tag each fact by its row's kind.
    */
   signedRows() {
-    const rows = (this.repo !== null ? [...this.rows].sort((a, b) => a.line - b.line) : this.rows).map((r) => {
+    const rows = (this.repo !== null ? [...this.rows].sort((a, b) => a.line - b.line) : this.rows).filter((r) => !r.absent).map((r) => {
       const gone = r.state === 'suggested' || r.hidden === true;
       const row = { ...r, ...(gone ? { state: 'dropped' } : {}), ...(r.state === 'built' && r.factNames?.length ? { facts: r.factNames } : {}) };
       return Object.fromEntries(SIGNED_ROW_FIELDS.filter((f) => row[f] !== undefined && row[f] !== null).map((f) => [f, row[f]]));

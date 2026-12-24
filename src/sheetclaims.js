@@ -1,7 +1,7 @@
 // borrowed-from: fwdloop src/sheetclaims.js@v0.35.0 (M10b piece 2; docs/product/ITEM33-BUILD.md "Addendum 2026-11-17", S3). What a step that reads a sheet is told and what it answers in.
 // A step answers each `cells` check's CLAIM in bareguard's typed box ({value}, {rows}, {days}, {bands}, ...) inside the `claims` key of its step file, never a cite or a formula. The box the step is TOLD is
-// bareguard's own worked example for the op (`rubricVocabulary.rules.cells.ops.<op>.example`); never hand-copied here. The step is told the box, not the check: no op, no condition, no bound, no column
-// ever reaches it (tests/sheet-run.test.js, the request-construction test).
+// bareguard's own worked example for the op (`rubricVocabulary.rules.cells.ops.<op>.example`); never hand-copied here. The step is also told what each box holds, one plain line in `sheetCheckSentence`'s words
+// (F453: told the shape only, the worker guessed what a box held). The check itself never reaches it: no op name, no raw field, no computed answer (tests/sheet-run.test.js, the request-construction test).
 // What bareloop adds to fwd's file (hamr's rulings 2026-11-17, F338/F339/F343):
 //   (i)   a claim name is never a box type (`rows`, `value`, `days`, `bands`) nor a step-file key (`text`): `sheetShapeReds` is the stage-shape red;
 //   (ii)  `sheetNumberedView`: the row-numbered text view of the frozen sheet the worker reads for row numbers (written at run start by src/sheetrun.js; never graded);
@@ -9,7 +9,7 @@
 //         are the thing graded; `sheetTotalLines` computes the sum and the count from the frozen table and the rows named, and src/sheetrun.js `writeSheetTotals` delivers that line.
 // Throws away: a check with no claim (a `table` check judges the sheet itself) adds no box; two checks with the same claim name share one box; the worker's own sum or count is never read.
 import { rubricVocabulary } from 'bareguard';
-import { bareguardChecks, SHEET_RULES, MAX_SHEET_CHECKS, sheetNoClaimReds } from './sheetchecks.js';
+import { bareguardChecks, sheetCheckSentence, SHEET_RULES, MAX_SHEET_CHECKS } from './sheetchecks.js';
 import { refusalWords } from './refusalwords.js';
 import { columnNumbers } from './sheetfind.js';
 
@@ -130,14 +130,27 @@ export function sheetClaims(checks) {
 }
 
 /**
- * What the step is told about its answer: the name and the shape of each box, with the worked example's values. Never the check. `math` says a sum or count check is on the step, so the brief adds the one
+ * What the step is told about its answer: the name and the shape of each box, with the worked example's values, and what each box holds. Never the check's own fields or the answer. `math` says a sum or count check is on the step, so the brief adds the one
  * sentence that the worker names rows and code adds up (said only when it is true).
- * @param {any[]} checks @returns {{answer: string, fields: Record<string, Record<string, any>>, math: boolean}}
+ * `boxes` is one line per claim name of the graded `cells` checks, `<claim>: <words>` (live runs mxzh3gp7 and mxcc800h: a box name alone was guessed). The words are `sheetCheckSentence`'s for the GRADED check (so a
+ * sum or a count reads as its rows box); code's own row count, which no job line explains, says WHAT to count and in which sheet. No answer is written: the close works it out from the frozen sheet itself.
+ * @param {any[]} checks @returns {{answer: string, fields: Record<string, Record<string, any>>, boxes: string[], math: boolean}}
  */
 export function sheetBrief(checks) {
+  /** @type {Map<string, {line: string, said: Set<string>}>} two checks of one claim share its box, so its one line says both */
+  const holds = new Map();
+  for (const c of gradedChecks(Array.isArray(checks) ? checks : [])) {
+    if (c.rule !== 'cells' || typeof c.claim !== 'string' || typeof c.op !== 'string') continue;
+    const line = c.op === 'rowCount' && c.range === undefined ? `${c.claim}: how many data rows the sheet "${c.table}" has, not counting the header.` : `${c.claim}: ${sheetCheckSentence(c, { answer: true })}`;
+    const words = line.slice(c.claim.length + 2);
+    const have = holds.get(c.claim);
+    if (!have) holds.set(c.claim, { line, said: new Set([words]) });
+    else if (!have.said.has(words)) { have.said.add(words); have.line = `${have.line}; ${words}`; }
+  }
   return {
     answer: 'Answer with one field for each name in "fields", in the shape shown for it. Give the values themselves, worked out from the input - never a cell reference and never a formula. The values shown only illustrate the shape; use the real ones from the input and the job line.',
     fields: Object.fromEntries(sheetClaims(checks).map(({ claim, example }) => [claim, example])),
+    boxes: [...holds.values()].map((h) => h.line),
     math: (Array.isArray(checks) ? checks : []).some((c) => isRec(c) && ROW_MATH_OPS.includes(c.op)),
   };
 }
@@ -147,12 +160,13 @@ export function sheetBrief(checks) {
 /**
  * The SHAPE of a `sheet` part, pushed as reds in the form `rubricStepShapeReds` uses (the same helper builds, at drafting, nothing the person never saw: `buildSheetChecks` already refused what bareguard refuses).
  * What it checks: a list of 1..MAX_SHEET_CHECKS objects; each a bareguard rule of the sheet set, with a distinct id, a table (the input label), only fields bareguard's vocabulary knows for that rule (plus bareloop's
- * `id`, `rule`, `covers`, `row`); a `cells` check names a claim, and the claim is no box type and no step-file key (hamr (i)); a stage whose checks are all table checks has nothing to answer.
- * @param {any} part @param {number} step the job line @param {string} w the path of the part @param {(code: string, path: string, detail: string) => void} red
+ * `id`, `rule`, `covers`, `row`); a `cells` check names a claim, and the claim is no box type and no step-file key (hamr (i)).
+ * @param {any} part @param {string} w the path of the part @param {(code: string, path: string, detail: string) => void} red
  */
-export function sheetShapeReds(part, step, w, red) {
+export function sheetShapeReds(part, w, red) {
   const cs = part.checks;
-  if (!Array.isArray(cs) || cs.length === 0 || cs.length > MAX_SHEET_CHECKS) { red('invalid-value', `${w}.checks`, `a list of 1 to ${MAX_SHEET_CHECKS} sheet checks (bareguard cells or table checks)`); return; }
+  // the cap is on the AI's checks: code's own `[default]` checks ride on top of it
+  if (!Array.isArray(cs) || cs.length === 0 || cs.filter((/** @type {any} */ c) => c?.row !== 'default').length > MAX_SHEET_CHECKS) { red('invalid-value', `${w}.checks`, `a list of 1 to ${MAX_SHEET_CHECKS} sheet checks (bareguard cells or table checks)`); return; }
   const ids = new Set();
   cs.forEach((/** @type {any} */ c, /** @type {number} */ i) => {
     const cw = `${w}.checks[${i}]`;
@@ -165,7 +179,7 @@ export function sheetShapeReds(part, step, w, red) {
     const allowed = new Set([...Object.keys(V.rules[c.rule]?.fields ?? {}), 'id', 'rule', 'covers', 'row']);
     for (const k of Object.keys(c)) if (!allowed.has(k)) red('invalid-value', `${cw}.${k}`, refusalWords('not-a-field', '', { field: k, what: `${c.rule} check`, fields: '' }));
     if (Object.hasOwn(c, 'covers') && !(Array.isArray(c.covers) && c.covers.every((/** @type {unknown} */ x) => Number.isInteger(x) && /** @type {number} */ (x) >= 1))) red('invalid-value', `${cw}.covers`, 'the numbers of the ~ rules the check carries out (integers, 1 or more)');
-    if (Object.hasOwn(c, 'row') && c.row !== 'agent') red('invalid-value', `${cw}.row`, '"agent" (the tag of a check code made its own row) or absent');
+    if (Object.hasOwn(c, 'row') && c.row !== 'agent' && c.row !== 'default') red('invalid-value', `${cw}.row`, '"agent" (the tag of a check code made its own row), "default" (code\'s own check) or absent');
     if (c.rule === 'cells') {
       if (!nonEmpty(c.claim)) red('missing-field', `${cw}.claim`, 'the name of the answer box this check reads (a non-empty string)');
       else if (BOX_TYPES.includes(c.claim) || RESERVED_CLAIMS.includes(c.claim)) {
@@ -173,7 +187,6 @@ export function sheetShapeReds(part, step, w, red) {
       }
     }
   });
-  for (const s of sheetNoClaimReds(cs.filter(isRec), step)) red('invalid-value', `${w}.checks`, s);
 }
 
 // ── the numbered view (ii) ───────────────────────────────────────────────────────────────────────────────────────────

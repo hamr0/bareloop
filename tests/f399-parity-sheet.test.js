@@ -21,7 +21,7 @@ test('sheet-found-line-parity: a passed sheet row says what was found - "rows ch
   const named = /** @type {number[]} */ (claims[r.claimName(0)].rows);
   assert.deepEqual(named, r.over, 'the worker named exactly the sheet rows over 500 (read off the CSV)');
   const rows = getRunResult(r.runid, { home: r.home }).lines[0].checkRows;
-  assert.deepEqual(rows.filter((/** @type {any} */ x) => typeof x.found === 'string').map((/** @type {any} */ x) => x.found), [`rows checked — ${named.length} rows`, `count checked — ${named.length} rows`]);
+  assert.deepEqual(rows.filter((/** @type {any} */ x) => typeof x.found === 'string').map((/** @type {any} */ x) => x.found), [`rows checked — ${named.length} rows`, `count checked — ${named.length} rows`, 'no empty rows checked']);
   assert.ok(rows.filter((/** @type {any} */ x) => typeof x.found !== 'string').every((/** @type {any} */ x) => x.result === 'passed'));
 });
 

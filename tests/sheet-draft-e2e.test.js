@@ -66,11 +66,11 @@ test('draft on the real expenses.csv: the tie asks which column, Amount is picke
   const part = stage.params.parts.find((/** @type {any} */ p) => p.class === 'sheet');
   assert.ok(part, 'the drafted close carries a sheet part');
   assert.deepEqual(stage.params.parts.map((/** @type {any} */ p) => p.class), ['sheet'], 'no cited part beside it');
-  assert.deepEqual(part.checks.map((/** @type {any} */ c) => [c.id, c.op]), [['l1r1', 'rows'], ['l1a1', 'sumIf']]);
+  assert.deepEqual(part.checks.map((/** @type {any} */ c) => [c.id, c.op]), [['l1r1', 'rows'], ['l1a1', 'sumIf'], ['l1d2', 'noEmptyRows']]);
   assert.ok(part.checks.every((/** @type {any} */ c) => c.table === 'Expenses'));
   assert.deepEqual(part.checks[0].where, W500);
   const list = r.closeDecl.list;
-  assert.deepEqual(list.filter((/** @type {any} */ x) => x.kind === 'sheet').map((/** @type {any} */ x) => [x.key, x.by, x.state]), [['L1.sheet.l1a1', 'agent', 'built'], ['L1.$sheet', 'default', 'built']]);
+  assert.deepEqual(list.filter((/** @type {any} */ x) => x.kind === 'sheet').map((/** @type {any} */ x) => [x.key, x.by, x.state]), [['L1.sheet.l1a1', 'agent', 'built'], ['L1.sheet.l1d2', 'default', 'built'], ['L1.$sheet', 'default', 'built']]);
   assert.equal(list.find((/** @type {any} */ x) => x.key === 'L1.~1').state, 'built');
   assert.equal(listMatchesClose(r.closeDecl).ok, true, JSON.stringify(listMatchesClose(r.closeDecl)));
   const card = cardOfClose({ closeDecl: r.closeDecl, jobLines: rebuilt });

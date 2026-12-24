@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderRunMd, stepClaimWords, deliveredReporter, plainDate } from '../src/resultmd.js';
+import { sheetTotalLines } from '../src/sheetclaims.js';
 
 const FX = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'resultmd');
 const readJson = (f) => JSON.parse(readFileSync(join(FX, f), 'utf8'));
@@ -203,4 +204,30 @@ test('deliveredReporter (the copyOut hook): only a step file of a line the close
   assert.equal(hook([{ ...files[0], rel: 'steps/2.json' }]), null, 'no rubric-step for line 2');
   assert.equal(hook([{ ...files[0], rel: 'result.md' }]), null);
   assert.equal(deliveredReporter({ closeDecl: { stages: [] }, jobLines: [], job: 'j', runNo: 1 })(files), null);
+});
+
+/** the bullets under "Checked by code" for one job line whose sumIf / countIf checks name `boxes`' rows: the report lines come from the REAL writer (`sheetTotalLines`), never typed by hand */
+function mathBullets(checks, boxes) {
+  const table = { header: ['Amount'], rows: ['900', '800', '50', '60', 'n/a'].map((v, i) => ({ rowNumber: i + 2, cells: [v] })) };
+  const claims = Object.fromEntries(Object.entries(boxes).map(([k, rows]) => [k, { rows }]));
+  const signed = checks.map(([op, claim]) => ({ rule: 'cells', table: 't', op, claim, column: 'Amount', where: [] }));
+  const orig = { text: 'T', claims };
+  const got = run({ stages: [{ kind: 'rubric-step', params: { step: 1, parts: [{ class: 'sheet', checks: signed }] } }] }, [{ n: 1, text: 'L' }],
+    [[1, orig, { ...orig, text: `T\n\n${sheetTotalLines(signed, claims, { t: table }).join('\n')}` }]]);
+  return got.split('\n').filter((l) => /^- (Count|Total)/.test(l));
+}
+
+test('two counts or two totals on one job line keep their rows, so each can be told apart (one row, no rows and not computed too)', () => {
+  const boxes = { a: [2, 3], b: [4], none: [], bad: [6] };
+  assert.deepEqual(mathBullets([['countIf', 'a'], ['countIf', 'b']], boxes), ['- Count of rows 2, 3: 2', '- Count of rows 4: 1']);
+  assert.deepEqual(mathBullets([['sumIf', 'a'], ['sumIf', 'b']], boxes), ['- Total of rows 2, 3: 1,700', '- Total of rows 4: 50']);
+  assert.deepEqual(mathBullets([['countIf', 'a'], ['countIf', 'none']], boxes), ['- Count of rows 2, 3: 2', '- Count of no rows: 0']);
+  assert.deepEqual(mathBullets([['sumIf', 'bad'], ['sumIf', 'none']], boxes), ['- Total of rows 6: not computed (row 6 has no number in the column "Amount")', '- Total of no rows: 0']);
+});
+
+test('a kind that appears once on the job line is written without its rows, and Count and Total are judged separately', () => {
+  const boxes = { a: [2, 3], b: [4] };
+  assert.deepEqual(mathBullets([['countIf', 'a']], boxes), ['- Count: 2']);
+  assert.deepEqual(mathBullets([['sumIf', 'a'], ['countIf', 'a']], boxes), ['- Count: 2', '- Total: 1,700']);
+  assert.deepEqual(mathBullets([['countIf', 'a'], ['countIf', 'b'], ['sumIf', 'a']], boxes), ['- Count of rows 2, 3: 2', '- Count of rows 4: 1', '- Total: 1,700']);
 });

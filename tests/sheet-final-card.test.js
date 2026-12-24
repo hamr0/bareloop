@@ -79,7 +79,7 @@ test('the FINAL card of a sheet job: the `~` rule once as [you], the AI\'s other
   const s = spec();
   const part = s.closeDecl.stages.find((/** @type {any} */ x) => x.kind === 'rubric-step').params.parts.find((/** @type {any} */ x) => x.class === 'sheet');
   assert.ok(part, 'the signed close carries a sheet part');
-  assert.deepEqual(part.checks.map((/** @type {any} */ c) => c.op).sort(), ['noEmpty', 'rows', 'sumIf']);
+  assert.deepEqual(part.checks.map((/** @type {any} */ c) => c.op).sort(), ['noEmpty', 'noEmptyRows', 'rows', 'sumIf']);
   assert.ok(s.closeDecl.list.every((/** @type {any} */ r) => r.kind !== 'cited' || r.state !== 'built' || r.line !== 1), 'no built $cited row on a sheet line');
   assert.equal(JSON.stringify(s.closeDecl).includes('"check":"cited"'), false, 'no cited part on a sheet line');
   session.abandon();
@@ -89,7 +89,7 @@ test('Drop on a final [agent] row and Add are $0 (every model seam counted), the
   const { session, calls, plan, spec, signs } = await finalCard();
   const before = readFileSync(session.state.resolvedSpecPath, 'utf8');
   const seams = { ...calls };
-  const key = plan().lines[0].checks.find((/** @type {any} */ c) => c.by === 'agent' && /no empty/.test(c.name)).key;
+  const key = plan().lines[0].checks.find((/** @type {any} */ c) => c.by === 'agent' && /no empty (?!rows)/.test(c.name)).key;
   const r = await session.finalEdit('drop', key);
   assert.deepEqual([r.ok, r.error], [true, undefined], JSON.stringify(r));
   assert.equal(signs(), 2, 'the signing gates ran again');
@@ -156,14 +156,14 @@ test('over the real route: row-edit on the prepared sheet card answers 200 for a
 
 test('a Revise keeps a Drop of the very same check: the next draft (same suggestions) starts with it dropped and waiting under Suggested', async () => {
   const first = await finalCard();
-  const key = first.plan().lines[0].checks.find((/** @type {any} */ c) => c.by === 'agent' && /no empty/.test(c.name)).key;
+  const key = first.plan().lines[0].checks.find((/** @type {any} */ c) => c.by === 'agent' && /no empty (?!rows)/.test(c.name)).key;
   assert.equal((await first.session.finalEdit('drop', key)).ok, true);
   first.session.abandon();
   const next = await finalCard({ sessionsRoot: first.sessionsRoot, home: first.home, carryFrom: first.session.id });
   const p = next.plan();
-  assert.ok(!p.lines[0].checks.some((/** @type {any} */ c) => /no empty/.test(c.name)), 'the dropped check stays dropped');
+  assert.ok(!p.lines[0].checks.some((/** @type {any} */ c) => /no empty (?!rows)/.test(c.name)), 'the dropped check stays dropped');
   assert.equal(p.suggested.length, 1);
-  assert.match(p.suggested[0].text, /no empty/);
+  assert.match(p.suggested[0].text, /no empty (?!rows)/);
   assert.equal(p.suggested[0].dropped, true);
   assert.equal(next.spec().closeDecl.stages.find((/** @type {any} */ x) => x.kind === 'rubric-step').params.parts.find((/** @type {any} */ x) => x.class === 'sheet').checks.some((/** @type {any} */ c) => c.op === 'noEmpty'), false);
   next.session.abandon();

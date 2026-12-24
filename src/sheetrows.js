@@ -5,6 +5,7 @@
 // Not copied from fwd (S4): `sheetChoice` / `droppedSheetOf` / `withSheetRows` (they edited fwd's declaration; bareloop's Drop and Add are `CheckBlock.rowChoice`), `askSheetCard` / `claimLines` (the Ask is skipped, S5).
 import { rubricVocabulary } from 'bareguard';
 import { sheetCheckSentence } from './sheetchecks.js';
+import { refusalWords } from './refusalwords.js';
 import { isSheetInput } from './inputlook.js';
 import { lineRules } from './jobline.js';
 
@@ -16,7 +17,7 @@ export const SHEET_OP_NAMES = Object.freeze({
   sum: 'sum', sumIf: 'sum', average: 'average', averageIf: 'average', median: 'median', min: 'min', max: 'max',
   found: 'found', lookup: 'lookup', rows: 'rows', topN: 'top', duplicates: 'duplicates', groupTotals: 'group totals', percentOfTotal: 'percent of total',
   band: 'bucket', daysBetween: 'days between', daysSince: 'date', earliest: 'earliest date', latest: 'latest date',
-  allNumbers: 'all numbers', allDates: 'all dates', noEmpty: 'no empty', noDuplicates: 'no duplicate', rowCount: 'row count', rowMath: 'row math',
+  allNumbers: 'all numbers', allDates: 'all dates', noEmpty: 'no empty', noDuplicates: 'no duplicate', rowCount: 'row count', rowMath: 'row math', noEmptyRows: 'no empty rows',
 });
 
 /** the ops of bareguard's cells and table rules, once each @returns {string[]} */
@@ -25,9 +26,10 @@ export function vocabularyOps() {
   return [...new Set(['cells', 'table'].flatMap((r) => Object.keys(V.rules[r].ops)))];
 }
 
-/** @param {any} check a bareguard cells / table check @returns {string} the short name: `rows`, `count`, `sum`, `no duplicate Invoice #` ... */
+/** @param {any} check a bareguard cells / table check @returns {string} the short name: `rows`, `count`, `sum`, `no duplicate Invoice #` ...; the cells `rowCount` (a number the AI answers) reads `AI's row count` */
 export function sheetCheckName(check) {
   if (!isRec(check)) return 'a check';
+  if (check.rule === 'cells' && check.op === 'rowCount') return refusalWords('sheet-check', 'ai-row-count', {});
   const base = Object.hasOwn(SHEET_OP_NAMES, check.op) ? /** @type {Record<string, string>} */ (SHEET_OP_NAMES)[check.op] : String(check.op);
   return (check.op === 'noDuplicates' || check.op === 'noEmpty') && typeof check.column === 'string' ? `${base} ${check.column}` : base;
 }
@@ -86,7 +88,7 @@ export function sheetLineNumbers({ inputs, texts, jobLines }) {
 }
 
 /**
- * The sheet rows of a signed close, read from its sheet parts: one per check (a `[you]` rule row's check, an `[agent]` row's), then the line's `[default]` row. A close with no sheet part has none.
+ * The sheet rows of a signed close, read from its sheet parts: one per check (a `[you]` rule row's check, an `[agent]` row's, code's own `[default]` check), then the line's `[default]` row. A close with no sheet part has none.
  * `key` is the row key the list carries; `rule` the rule a `[you]` row is. Text is code's (never a model's).
  * @param {any} closeDecl @param {any[]|null} [jobLines] the person's numbered lines, so a rule reads in their own words
  * @returns {{line: number, key: string, by: 'you'|'agent'|'default', text: string, id?: string, rule?: number}[]}
@@ -105,10 +107,10 @@ export function sheetRowsOf(closeDecl, jobLines = null) {
       const nums = Array.isArray(c.covers) ? c.covers.filter((/** @type {unknown} */ x) => Number.isInteger(x) && /** @type {number} */ (x) >= 1) : [];
       const said = [...new Set(/** @type {number[]} */ (nums))].sort((a, b) => a - b).map((x) => rules[x - 1] ?? `rule ${x}`);
       const text = sheetPlainText(sheetCheckName(c), sheetCheckSentence(c), coversWords(said));
-      const mine = c.row !== 'agent' && c.rule !== 'table' && nums.length > 0;
+      const mine = c.row !== 'agent' && c.row !== 'default' && nums.length > 0;
       out.push(mine
         ? { line: n, key: `L${n}.~${Math.min(...nums)}`, by: 'you', text, id: String(c.id), rule: Math.min(...nums) }
-        : { line: n, key: sheetRowKey(n, String(c.id)), by: 'agent', text, id: String(c.id) });
+        : { line: n, key: sheetRowKey(n, String(c.id)), by: c.row === 'default' ? 'default' : 'agent', text, id: String(c.id) });
     }
     out.push({ line: n, key: sheetDefaultKey(n), by: 'default', text: SHEET_DEFAULT_WORDS });
   }

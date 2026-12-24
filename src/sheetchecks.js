@@ -4,12 +4,13 @@
 //   - `sheetCheckReds`     the $0 test: bareguard's `checkTables` judges the checks over the drafting copy's tables; each problem comes back as a red naming the job line;
 //   - `sheetCheckSentence` the plain words of one check, written from its typed fields (never from model text);
 //   - `bareguardChecks`    the code-only fields (`covers`, `row`) cleaned off on the way into bareguard;
-//   - `sheetNoClaimReds`   a stage-shape red for S3: a stage whose checks are ALL table checks has nothing to answer.
 // Not copied (docs/product/ITEM33-BUILD.md S2): `sheetCoversReds` and `sheetCheckWordReds` (the build refuses the same things itself with `groundedLiterals`: src/sheetbuild.js) and `sheetCheckRows` (S4 shows the rows).
-// Throws away: nothing is stored here; the sentence leaves out fields that do not change what the check says (id, claim, range, tolerance, valueKind).
+// Throws away: nothing is stored here; the sentence leaves out fields that do not change what the check says (id, claim, tolerance, valueKind).
 // Third outcomes, each named, never silently fine: a sheet bareguard cannot read as a table (`tableSha` null: a row with another cell count than the header, a repeated header), a name with no drafting copy, a refusal by `createRubric`.
 
-import { checkTables, tableSha, rubricVocabulary } from 'bareguard';
+import {
+  checkTables, tableSha, rubricVocabulary, createRubric, runTableChecks, renderGaps,
+} from 'bareguard';
 import { refusalWords } from './refusalwords.js';
 import { columnNumbers } from './sheetfind.js';
 
@@ -53,6 +54,22 @@ const KIND_COLUMN_OPS = Object.freeze(['found', 'lookup', 'uniqueCount']);
 export function commaNumberColumns(check, table) {
   if (!isRec(check) || !isRec(table)) return [];
   /** @type {string[]} */
+  const out = [];
+  for (const name of numberReadColumns(check)) {
+    const at = table.header.indexOf(name);
+    if (at !== -1 && !out.includes(name) && columnNumbers(table.rows.map((r) => String(r.cells[at] ?? ''))).style === 'comma') out.push(name);
+  }
+  return out;
+}
+
+/**
+ * The ONE list of the columns a check makes bareguard read as numbers, in reading order: the op's own column (NUMBER_COLUMN_OPS; found / lookup / uniqueCount with valueKind number), a row-math a / b / result,
+ * a `rows` keyColumn with valueKind number, and a `where` column under a number cmp. A name the check carries, not checked against a header.
+ * @param {any} check @returns {string[]}
+ */
+export function numberReadColumns(check) {
+  if (!isRec(check)) return [];
+  /** @type {string[]} */
   const read = [];
   if (NUMBER_COLUMN_OPS.includes(check.op)) read.push(check.column);
   if (KIND_COLUMN_OPS.includes(check.op) && check.valueKind === 'number') read.push(check.column);
@@ -61,13 +78,28 @@ export function commaNumberColumns(check, table) {
   if (check.op === 'rowMath') read.push(check.a, check.b, check.result);
   const numberCmps = V.rules[check.rule]?.fields?.where?.cmpKinds?.number ?? [];
   if (Array.isArray(check.where)) for (const w of check.where) if (isRec(w) && numberCmps.includes(w.cmp)) read.push(w.column);
-  /** @type {string[]} */
-  const out = [];
-  for (const name of read) {
-    const at = typeof name === 'string' ? table.header.indexOf(name) : -1;
-    if (at !== -1 && !out.includes(name) && columnNumbers(table.rows.map((r) => String(r.cells[at] ?? ''))).style === 'comma') out.push(name);
+  return read.filter((name) => typeof name === 'string');
+}
+
+/**
+ * fwdloop M25 am1c: the first column a check reads as numbers that `columnNumbers` (the one reader) says is no number column (only unclear cells like `1,250`, or both styles mixed), with the first cell that is not
+ * clear. A column that is null only because clear cells of both styles meet has no unclear cell: the first cell whose style differs from the first clear cell's is named.
+ * @param {any} check @param {{header: string[], rows: {cells: string[]}[]}} table @returns {{column: string, cell: string}|null}
+ */
+export function unclearNumberColumn(check, table) {
+  if (!isRec(table)) return null;
+  for (const name of numberReadColumns(check)) {
+    const at = table.header.indexOf(name);
+    if (at === -1) continue;
+    const cells = table.rows.map((r) => String(r.cells[at] ?? '').trim());
+    if (columnNumbers(cells).style !== null) continue;
+    const unclear = cells.find((c) => columnNumbers([c]).style === null);
+    if (unclear !== undefined) return { column: name, cell: unclear };
+    const clear = cells.filter((c) => columnNumbers([c]).values[0] !== null);
+    const first = clear.length > 0 ? columnNumbers([clear[0]]).style : null;
+    return { column: name, cell: clear.find((c) => columnNumbers([c]).style !== first) ?? clear[0] ?? '' };
   }
-  return out;
+  return null;
 }
 
 const CMP_WORDS = Object.freeze({
@@ -92,38 +124,123 @@ const whereWords = (check) => (Array.isArray(check.where) && check.where.length 
 /** @param {any} b one band @returns {string} */
 const bandName = (b) => (isRec(b) ? String(b.name) : '?');
 
+/** bareguard's row-math functions in words (`pct`: a as a percent of b); a test fails when bareguard gains one this table does not name */
+const ROW_MATH_WORDS = Object.freeze({ add: 'plus', sub: 'minus', mul: 'times', div: 'divided by', pct: 'as a percent of' });
+
 /**
- * The plain words of ONE sheet check, written from its typed fields (never from model text). The ONE function; the plan card, the readout and the Checked
- * list all call it. An op with no sentence of its own reads `<rule> <op> on <column>` plus its conditions, so a check can never be shown as nothing.
- * @param {any} check a bareguard cells / table check object @returns {string}
+ * THE ONE owner of what a check with `allowEmpty` does with a blank cell, read by the plan card, the worker's ask and the report line; "" for a check that does not allow blanks. bareguard gives `allowEmpty` to these
+ * ops only (a test fails when it gains another). @param {any} check @returns {string} the phrase, without brackets
  */
-export function sheetCheckSentence(check) {
-  if (!isRec(check)) return refusalWords('sheet-check', 'unreadable', {});
+function blankCellWords(check) {
+  if (check.allowEmpty !== true) return '';
+  switch (check.op) {
+    case 'allNumbers':
+    case 'allDates': return refusalWords('sheet-check', 'blank-allowed', {});
+    // a blank operand reads as 0 (never a blank result); a constant `b` has no cell
+    case 'rowMath': return refusalWords('sheet-check', 'blank-zero', { columns: [check.a, ...(isRec(check.b) ? [] : [check.b])] });
+    case 'band':
+    case 'daysSince': return refusalWords('sheet-check', 'blank-left-out', { column: typeof check.column === 'string' ? check.column : '' });
+    default: return '';
+  }
+}
+
+/** @param {string} words @returns {string} ` (words)`, or "" */
+const bracketed = (words) => (words === '' ? '' : ` (${words})`);
+
+/** @param {any} check a row-math check with a known `fn` @returns {string} `Total is Qty times Price on every row` */
+function rowMathWords(check) {
+  const b = isRec(check.b) ? check.b.const : check.b;
+  const range = isRec(check.range) ? check.range : {};
+  return refusalWords('sheet-check', 'row-math', {
+    result: check.result, a: check.a, op: /** @type {Record<string, string>} */ (ROW_MATH_WORDS)[check.fn], b, from: range.from, to: range.to, where: whereWords(check), tolerance: check.tolerance,
+    blank: blankCellWords(check),
+  });
+}
+
+/** @param {any} check @returns {string} " from row 2 to row 9", or "" */
+const rangeWords = (check) => (isRec(check.range) ? refusalWords('sheet-check', 'range', { from: check.range.from, to: check.range.to }) : '');
+
+/** @param {any} c a date cell `{column, row}` @returns {string} */
+const cellWords = (c) => refusalWords('sheet-check', 'date-cell', { column: c?.column, row: c?.row });
+
+/** the words of one check's op, its row range and `where` included (`scope`, the ONE place they are said, so no caller adds them again), or "" for an op with no sentence @param {any} check @param {boolean} answer @returns {string} */
+function opWords(check, answer) {
   const col = typeof check.column === 'string' ? check.column : '';
   const asOf = typeof check.asOf === 'string' ? ` as of ${check.asOf}` : '';
+  const scope = `${rangeWords(check)}${whereWords(check)}`;
+  const bandWords = (/** @type {any} */ b) => (answer && isRec(b) ? refusalWords('sheet-check', 'band-limits', { name: b.name, gt: b.gt, gte: b.gte, lt: b.lt, lte: b.lte }) : bandName(b));
   switch (check.op) {
-    case 'rows': return `rows${whereWords(check)}`;
-    case 'countIf': return `count of rows${whereWords(check)}`;
-    case 'count': return `count of ${col}`;
-    case 'sumIf': return `sum of ${col}${whereWords(check)}`;
-    case 'sum': return `sum of ${col}`;
-    case 'averageIf': return `average of ${col}${whereWords(check)}`;
-    case 'average': return `average of ${col}`;
-    case 'band': return `band on ${col}${asOf}: ${(Array.isArray(check.bands) ? check.bands : []).map(bandName).join(', ')}${whereWords(check)}`;
-    case 'daysSince': return `days since ${col || 'a date cell'}${asOf}${whereWords(check)}`;
-    case 'noDuplicates': return `no duplicate ${col}`;
-    case 'noEmpty': return `no empty ${col}`;
-    case 'allNumbers': return `every ${col} is a number`;
-    case 'allDates': return `every ${col} is a date`;
-    case 'rowCount': return `the sheet has ${check.n} rows`;
-    default: return `${check.rule} ${check.op}${col ? ` on ${col}` : ''}${whereWords(check)}`;
+    case 'rows': return `rows${scope}`;
+    case 'countIf': return `count of rows${scope}`;
+    case 'count': return `count of ${col}${scope}`;
+    case 'sumIf':
+    case 'sum': return `sum of ${col}${scope}`;
+    case 'averageIf':
+    case 'average': return `average of ${col}${scope}`;
+    case 'band': return `band on ${col}${asOf}: ${(Array.isArray(check.bands) ? check.bands : []).map(bandWords).join(', ')}${scope}`;
+    case 'daysSince': return `days since ${col || (answer && isRec(check.cell) ? cellWords(check.cell) : 'a date cell')}${asOf}${scope}`;
+    case 'noDuplicates': return `no duplicate ${col}${scope}`;
+    case 'noEmpty': return `no empty ${col}${scope}`;
+    case 'allNumbers': return `every ${col} is a number${scope}`;
+    case 'allDates': return `every ${col} is a date${scope}`;
+    case 'rowMath': return Object.hasOwn(ROW_MATH_WORDS, check.fn) ? rowMathWords(check) : '';
+    // bareguard 0.44.0's cells `rowCount` is a claim (no n); the table `rowCount` keeps its words
+    case 'rowCount': return check.rule === 'cells' ? `${refusalWords('sheet-check', 'row-count', {})}${scope}` : `the sheet has ${check.n} rows${scope}`;
+    case 'noEmptyRows': return `${refusalWords('sheet-check', 'no-empty-rows', {})}${scope}`;
+    case 'countEmpty': return refusalWords('sheet-check', 'count-blank', { column: col, scope });
+    case 'median': return refusalWords('sheet-check', 'median', { column: col, scope });
+    case 'min': return refusalWords('sheet-check', 'smallest', { column: col, scope });
+    case 'max': return refusalWords('sheet-check', 'largest', { column: col, scope });
+    case 'found': return refusalWords('sheet-check', 'found', { needle: check.valueKind === 'number' ? String(check.needle) : `"${check.needle}"`, column: col, scope });
+    case 'lookup': return refusalWords('sheet-check', 'lookup', { column: col, keyColumn: check.keyColumn, keyValue: check.keyValue, scope });
+    case 'topN': return refusalWords('sheet-check', 'top', { n: check.n, smallest: check.order === 'asc', column: col, allTied: check.ties === 'all', scope });
+    case 'uniqueCount': return refusalWords('sheet-check', 'unique-count', { column: col, scope });
+    case 'duplicates': return refusalWords('sheet-check', 'duplicates', { column: col, scope });
+    case 'groupTotals': return refusalWords('sheet-check', 'group-totals', { column: col, group: check.groupColumn, scope });
+    case 'percentOfTotal': return refusalWords('sheet-check', 'percent-of-total', { column: col, range: rangeWords(check), where: whereWords(check) });
+    case 'daysBetween': return refusalWords('sheet-check', 'days-between', { from: cellWords(check.from), to: cellWords(check.to) });
+    case 'earliest': return refusalWords('sheet-check', 'earliest', { column: col, scope });
+    case 'latest': return refusalWords('sheet-check', 'latest', { column: col, scope });
+    default: return '';
   }
+}
+
+/**
+ * The report's line for a passed file check that holds `~` rules: "checked on all N rows" only when the check looked at every row; a check with a row range or a `where` says which rows it looked at, and no count.
+ * @param {any} check @param {string} rule the covered rules' words @param {number} rows the sheet's data row count @returns {string}
+ */
+export function fileRuleSentence(check, rule, rows) {
+  const where = whereWords(check);
+  const blank = bracketed(blankCellWords(check));
+  if (!isRec(check.range) && where === '') return refusalWords('sheet-rule', 'checked-all', { rule, rows, blank });
+  return refusalWords('sheet-rule', 'checked-only', { rule, from: check.range?.from, to: check.range?.to, where, blank });
+}
+
+/**
+ * The plain words of ONE sheet check, written from its typed fields (never from model text). The ONE function; the plan card, the readout, the Checked
+ * list and the worker's goal (src/sheetclaims.js `sheetBrief`) all call it. A row range and a `where` are always said, to every reader, and so is what an `allowEmpty` check does with a blank cell ({@link blankCellWords}). `answer` is the goal's ask: what a worker needs to know what to answer, so it also says each band's limits, the date cell,
+ * which way a band's days count, the blank cells a count leaves out and that a date is written as the sheet writes it. An op with no sentence of its own reads `<rule> <op> on <column>` plus its row range and conditions, so a check can never be shown as nothing.
+ * @param {any} check a bareguard cells / table check object @param {{answer?: boolean}} [opts] @returns {string}
+ */
+export function sheetCheckSentence(check, opts) {
+  if (!isRec(check)) return refusalWords('sheet-check', 'unreadable', {});
+  const answer = opts?.answer === true;
+  const col = typeof check.column === 'string' ? check.column : '';
+  const words = opWords(check, answer);
+  if (words === '') return `${check.rule} ${check.op}${col ? ` on ${col}` : ''}${rangeWords(check)}${whereWords(check)}`;
+  // row math says its blanks inside its own notes (`rowMathWords`); every other check says them once, here
+  const blank = check.op === 'rowMath' ? '' : bracketed(blankCellWords(check));
+  if (!answer) return `${words}${blank}`;
+  const days = check.op === 'band' && typeof check.asOf === 'string' ? refusalWords('sheet-check', 'band-days', { column: col, asOf: check.asOf }) : '';
+  const counted = check.op === 'count' ? refusalWords('sheet-check', 'blank-not-counted', {}) : '';
+  const date = check.op === 'earliest' || check.op === 'latest' || (check.op === 'lookup' && check.valueKind === 'date') ? refusalWords('sheet-check', 'date-as-written', {}) : '';
+  return `${words}${days}${counted}${blank}${date}`;
 }
 
 /**
  * A built check may carry bareloop's own `covers` (the numbers of the job line's `~` rules it verifies).
  * bareguard does not know it, so the checks are cleaned HERE, the ONE place, on the way into bareguard (`createRubric` at sign time and at run time).
- * `row` (bareloop's own typed tag of a check code made an `[agent]` row) is cleaned here too.
+ * `row` (bareloop's own typed tag of a check code made an `[agent]` row, or of code's own `[default]` check) is cleaned here too.
  * @param {any[]} checks @returns {any[]} a copy without `covers` and `row`
  */
 export function bareguardChecks(checks) {
@@ -169,11 +286,50 @@ export function sheetCheckReds(checks, line, tables) {
   return reds;
 }
 
+/** @param {unknown[]} items bareguard's row items (the number before any `:`) @returns {number[]} the sheet's row numbers, once each, sorted; [] when any is no number */
+const rowNumbers = (items) => {
+  const nums = items.map((i) => Number.parseInt(String(i), 10));
+  return nums.every(Number.isInteger) ? [...new Set(nums)].sort((a, b) => a - b) : [];
+};
+
 /**
- * A stage whose sheet checks are ALL `table` checks has nothing to answer (a table check judges the sheet itself and carries no claim), so the
- * step would be asked for nothing. Refused at $0, naming the line. @param {any[]} checks @param {number} line @returns {string[]}
+ * The ONE owner of the words of a sheet gap bareguard has no sentence for (fwdloop M25 am1f: an `empty-rows` gap reads bareloop's sentence, from its typed row items and the sheet its check reads, always named:
+ * a gap carries no table of its own, so the caller hands the check's `table`). Null for every other gap: it keeps its own words.
+ * @param {any} gap @param {unknown} table the `table` of the check the gap belongs to @returns {string|null}
  */
-export function sheetNoClaimReds(checks, line) {
-  if (checks.length === 0 || !checks.every((c) => isRec(c) && c.rule === 'table')) return [];
-  return [refusalWords('sheet-check', 'no-claim', { line })];
+export function sheetGapWords(gap, table) {
+  if (gap?.kind !== 'empty-rows' || !Array.isArray(gap.items) || typeof table !== 'string') return null;
+  const rows = rowNumbers(gap.items);
+  return rows.length > 0 ? refusalWords('sheet-rule', 'empty-rows', { rows, table }) : null;
+}
+
+/**
+ * The empty-row look (fwdloop M25 am1f / am1g), at $0 before any model call: each `noEmptyRows` check on its sheet, the person's sentences once each.
+ * @param {string[]} roles the sheets to look at @param {Record<string, {header: string[], rows: any[]}>} tables by input label @returns {string[]}
+ */
+export function emptyRowSentences(roles, tables) {
+  return [...new Set(roles.flatMap((table) => tableCheckFailsOnInput({ id: 'empty', rule: 'table', table, op: 'noEmptyRows' }, tables)?.what ?? []))];
+}
+
+/**
+ * The ONE place a `table` check is run on a sheet outside the close: the draft's sheet (M10b am5, fwdloop M25 am1b). A table check judges the sheet itself, so bareguard's `runTableChecks` (the run's own
+ * evaluation path) can run it at $0, no model, no answer. Only a `red` verdict counts: a sheet bareguard cannot read as a table, or a rubric it refuses, is `null` here (`sheetCheckReds` has said so).
+ * `rows` are the failing rows' sheet numbers, sorted, from the gaps' typed `items`; none when a gap names no row (a row count). `what` is bareguard's words without the check's id.
+ * @param {any} check a table check with an id @param {Record<string, {header: string[], rows: any[]}>} tables @returns {{what: string, rows: number[]}|null}
+ */
+export function tableCheckFailsOnInput(check, tables) {
+  if (!isRec(check) || check.rule !== 'table' || typeof check.table !== 'string' || !isRec(tables[check.table])) return null;
+  const sha = tableSha(tables[check.table]);
+  if (sha === null) return null;
+  /** @type {any} */
+  let row;
+  try {
+    const rubric = createRubric({ schema: 1, goal: 'sheet', inputs: [{ name: check.table, sha256: sha }], checkpoints: { sheet: { gating: true, checks: bareguardChecks([check]) } }, maxReds: 3 });
+    row = runTableChecks(rubric, 'sheet', { [check.table]: tables[check.table] }).find((r) => r.id === check.id);
+  } catch { return null; }
+  if (row?.verdict !== 'red') return null;
+  const gaps = Array.isArray(row.gaps) ? row.gaps : [];
+  const named = gaps.length > 0 && gaps.every((/** @type {any} */ g) => Array.isArray(g.items) && g.items.length > 0);
+  const said = gaps.map((/** @type {any} */ g) => sheetGapWords(g, check.table)).find((w) => w !== null) ?? renderGaps(gaps);
+  return { what: said.startsWith(`${check.id}: `) ? said.slice(check.id.length + 2) : said, rows: named ? rowNumbers(gaps.flatMap((/** @type {any} */ g) => g.items)) : [] };
 }

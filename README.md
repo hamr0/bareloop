@@ -78,6 +78,20 @@ Destination: ~/reports/
 
 A numbered line is a step. A `~` line under it is your rule for that step. Every rule gets a code check, or is listed as Not checked for you to judge at Accept.
 
+## What a green means
+
+A green means every check you signed passed. Code decided, not an AI, and the agent could not change which checks run, or the caps, once you signed.
+
+It does not mean:
+
+- **No bugs.** A check tries cases, it doesn't prove all of them. A code job is only as good as your tests.
+- **The Not checked lines are right.** Those are yours to judge at Accept.
+- **Every quote fits its claim.** Code checks that the quote is really in the source. A real quote can still be the wrong one.
+
+What you trust: your own tests and rules, and your own machine. bareloop is not a sandbox; the agent runs with your permissions.
+
+Known holes: your tests run code the agent wrote, so sneaky code could try to fool them. If your tests are inside Destination, the agent can edit them too. Keep them outside it. The money cap is checked between AI calls, so it can go over by one call.
+
 ## Install
 
 Quick start: `npm install -g bareloop`, then `bareloop` — a menu to start the panel, stop it, see its status, and set up `~/.config/bareloop/`.

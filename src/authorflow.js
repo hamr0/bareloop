@@ -2447,6 +2447,12 @@ export async function authorClose({
   if (block !== null && sheetLines.length > 0) block.setSheetLines(sheetLines.map((l) => l.n));
   /** the agreed-column rules of the sheet lines, as the AI is told them again (their own words: src/sheetoffer.js `columnChoiceParts`) */
   const agreedColumns = sheetLines.flatMap((l) => lineRules(l).flatMap((r) => { const p = columnChoiceParts(r); return p === null ? [] : [{ line: l.n, ...p }]; }));
+  /** fwdloop M25 am1b: a file check a `~` rule holds that fails on the draft's sheet stops the draft (no try can change the sheet); one red per failing rule, none = null. @param {Awaited<ReturnType<typeof buildSheetChecks>>} built @returns {Red[]|null} */
+  const sheetRuleReds = (built) => (built.ruleFails.length === 0 ? null : built.ruleFails.map((f) => ({
+    code: 'sheet-rule-fails', path: 'inputs', detail: f.rows.length > 0
+      ? refusalWords('sheet-rule', 'rows-break', { rows: f.rows, rule: f.text, line: f.line })
+      : refusalWords('sheet-rule', 'fails', { line: f.line, rule: f.text, table: f.table, what: f.what }),
+  })));
   const sheetBlock = sheetProp === null ? '' : `\n\nTHE SHEET CHECKS\n${sheetOfferRules(Object.keys(sheetTables), sheetLines.map((l) => l.n)).join('\n')}${agreedColumns.length ? `\n${agreedColumns.map((c) => agreedColumnWords(c)).join('\n')}` : ''}`;
   const prompt = rowEdits
     ? rowEditUserText({ jobLines: jobLines ?? [], look: facts?.look ?? null, texts: inputTexts ?? {} }) + (ticket ? `\n\n${ticketFilterBlock()}` : '') + sheetBlock
@@ -2669,7 +2675,11 @@ export async function authorClose({
         refusedEdits = rec.edits.filter((/** @type {any} */ e) => e.accepted !== true);
         // S4 (call site of the sheet part): the checks code builds from this try's suggestions (the latest list that came) become rows of the one list; the assembled declaration then carries the sheet part
         if (sheetProp !== null) {
-          /** @type {CheckBlock} */ (block).setSheet(await buildSheetChecks({ lines: sheetLines, tables: sheetTables, suggestions: sheetSuggested }));
+          const built = await buildSheetChecks({ lines: sheetLines, tables: sheetTables, suggestions: sheetSuggested });
+          const ruleReds = sheetRuleReds(built);
+          // an earlier try's close must not stand either: the sheet is wrong, whatever was drafted from it
+          if (ruleReds !== null) { fatal = ruleReds; stop = 'sheet-rule-fails'; accepted = null; iter.validation = { ok: false, reds: ruleReds.map(scrubRed), scoped: false }; break; }
+          /** @type {CheckBlock} */ (block).setSheet(built);
           if (Array.isArray(carriedSheetDropped)) /** @type {CheckBlock} */ (block).carrySheetDropped(carriedSheetDropped);
         }
         pre = assemble();
@@ -2869,6 +2879,9 @@ export async function authorClose({
   let sheetBuilt = null;
   if (sheetProp !== null && accepted !== null) {
     sheetBuilt = await buildSheetChecks({ lines: sheetLines, tables: sheetTables, suggestions: acceptedSheet ?? [] });
+    // the same build of the same suggestions as the accepted try's, asked the same question
+    const ruleReds = sheetRuleReds(sheetBuilt);
+    if (ruleReds !== null) { fatal = ruleReds; stop = 'sheet-rule-fails'; accepted = null; }
     const at = iterations.find((it) => it.call === finalFrom) ?? iterations[iterations.length - 1];
     if (at && sheetBuilt.refused.length > 0) at.sheetRefused = sheetBuilt.refused;
   }

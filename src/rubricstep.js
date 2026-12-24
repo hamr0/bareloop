@@ -11,6 +11,7 @@ import { GUARD_DESCRIPTIONS } from './guarddescriptions.js';
 import { factPartOf, factShapeReds, factDecides, factClaims, factRows, plainFactItem, factBrief, writtenSpans } from './facts.js';
 import { sortedJson, sheetPartOf, sheetChecksOf, sheetRolesOfParams, sheetShapeReds, sheetBrief, sheetViewRel, gradedChecks } from './sheetclaims.js';
 import { sheetRowsOf } from './sheetrows.js';
+import { sheetGapWords } from './sheetchecks.js';
 import { plainShapeGap, shapeGapCount } from './shapewords.js';
 import { shapeRowsOf, shapePartOf, shapePartOfLine, shapeShapeReds, shapeItemCheck, shapeFieldSentence, shapeExampleItem, shapeRelationText, shapeValueReds } from './shaperows.js';
 
@@ -188,7 +189,7 @@ export function lineBriefs(closeDecl) {
       });
       continue;
     }
-    // S3: a SHEET line. The worker is told the BOX of each claim (bareguard's own worked example) and where to read row numbers, never the check: no op, condition, bound or column.
+    // S3: a SHEET line. The worker is told the BOX of each claim (bareguard's own worked example), what each box holds in plain words and where to read row numbers, never the check's own fields or the answer.
     if (sheetPartOf(st.params)) {
       const brief = sheetBrief(sheetChecksOf(st.params));
       out.push({
@@ -197,6 +198,7 @@ export function lineBriefs(closeDecl) {
           `Job line ${n} is a SHEET line. Write ${stepFileRel(n)} as {"text": "...", "claims": {...}} - "text" is your answer to the line in your own words, "claims" holds one box for each name listed under "fields" below; no "cites".`,
           `  ${brief.answer}`,
           `  fields: ${JSON.stringify(brief.fields)}`,
+          ...brief.boxes.map((b) => `  ${b}`),
           '  To name a row, use the row number the numbered view of the sheet shows for it (the second input file for the sheet): the header is row 1 and the first data row is row 2.',
           ...(brief.math ? ['  Do not write a total or a count for the rows you name, and do not add up their amounts yourself: code adds them up from the rows you name, because amounts can be in different currencies or number styles and adding them by hand can mix them. Write only the rows and their values.'] : []),
         ].join('\n'),
@@ -350,7 +352,7 @@ export function rubricStepShapeReds(p, at) {
     for (const k of ['fields', 'relations', 'minItems', 'maxItems']) if (Object.hasOwn(part, k) && part.class !== 'shape') red('invalid-value', `${w}.${k}`, 'only a shape part carries the fields and the item count of a list of items');
     if (part.class === 'shape') { shapeShapeReds(part, w, (c, path, d) => red(c, path, d), p.parts.find((/** @type {any} */ x) => isRec(x) && x.class === 'fact') ?? null); return; }
     if (part.class === 'fact') { factShapeReds(part, w, (c, path, d) => red(c, path, d)); return; }
-    if (part.class === 'sheet') { sheetShapeReds(part, Number.isInteger(p.step) ? p.step : 0, w, (c, path, d) => red(c, path, d)); return; }
+    if (part.class === 'sheet') { sheetShapeReds(part, w, (c, path, d) => red(c, path, d)); return; }
     if (part.class === 'guard') {
       if (!nameList(part.domains)) red('invalid-value', `${w}.domains`, 'a non-empty array of web domains the rule is about');
       return;
@@ -598,7 +600,7 @@ export function plainStepGap(step, why, g, params = null) {
     if (g.kind === 'unsupported') return refusalWords('step-gap', 'cites-unsupported', { at, measured: g.measured, limit: g.limit, label, items: (g.items ?? []).join(', ') });
     return refusalWords('step-gap', 'cites-cannot-be-checked', { at, label, kind: g.kind });
   }
-  return `${at}: ${renderGaps([g])}`;
+  return `${at}: ${sheetGapWords(g, sheetChecksOf(params).find((c) => c.id === g.id)?.table) ?? renderGaps([g])}`;
 }
 
 /**

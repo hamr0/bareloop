@@ -78,7 +78,7 @@ import { coldReset, moveStaleGateAudit } from './u-patient.js';
 import { appendRun, appendLegStart, appendRunEvent, isLiveRunner, readRunList, runNumbers } from './runlist.js';
 // P5-R — a resumed run is the SAME run: one id, one spine file, a `leg-resume` marker inside. `legsOf` is the
 // one owner of where a leg starts and ends; every reader below asks it.
-import { legsOf, firstJobStart, latestStartedLeg, parseSpineText, LEG_RESUME, watchdogNotePath, stopFilePath, currentLegView } from './legs.js';
+import { legsOf, firstJobStart, latestStartedLeg, parseSpineText, LEG_RESUME, watchdogNotePath, stopFilePath, currentLegView, finalCloseOf } from './legs.js';
 import { keysForDoor } from './keysfile.js';
 import { claimRun, monthlyRefusalText, legSpend, chainSpend } from './monthly.js';
 import { ConfigError } from './config.js';
@@ -897,15 +897,15 @@ async function execute(ctx) {
   const readDiff = (paths) => {
     const run = (/** @type {string[]} */ a) => gitSync(wd, a, { maxBuffer: 16 * 1024 * 1024, timeoutMs: null });
     try {
-      // after `--`, so a path that starts with a dash is a PATH and never a flag
-      const pathspec = paths.length ? ['--', ...paths] : [];
+      // after `--`, so a path that starts with a dash is a PATH and never a flag; `:(literal)`, so one that starts with `:` is a name and never pathspec syntax
+      const pathspec = paths.length ? ['--', ...paths.map((/** @type {string} */ p) => `:(literal)${p}`)] : [];
       // secrets are scrubbed through the ONE inventory (src/validate.js), never a
       // second spelling: a token sitting in a patient's diff must not be echoed onto
       // a terminal or into whatever log is capturing it.
       const raw = redactSecrets(run(['diff', '--unified=1', SEED, ...pathspec]));
       const all = raw.split('\n').filter((l, i, a) => !(l === '' && i === a.length - 1));
       const lines = all.slice(0, DIFF_LINE_CAP);
-      const others = run(['ls-files', '--others', '--exclude-standard']).split('\n').map((s) => s.trim()).filter(Boolean);
+      const others = run(['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean); // -z: the same raw names as `paths` (src/kinds.js `changedSet`)
       const untracked = paths.length ? others.filter((f) => paths.includes(f)) : others;
       return { lines, truncated: Math.max(0, all.length - lines.length), untracked, unavailable: null };
     } catch (e) {
@@ -2406,13 +2406,20 @@ async function execute(ctx) {
     // S3 (iii): the delivered report carries code's own total and count at the END of the step file's text: a green only (this is the place `copyOut` runs), the DELIVERED copy only, the graded tree file untouched
     /** @type {((rel: string, buf: Buffer) => Buffer)|undefined} */
     let amend;
+    /** @type {Record<string, number>} */
+    let sheetRows = {};
     try {
       const rep = await sheetReportLines({ workdir: wd, closeDecl: spec.closeDecl });
       if (!rep.ok) out(refusalWords('sheet-totals', 'not-added', { error: rep.error }));
-      else if (Object.keys(rep.byRel).length > 0) amend = deliveredAmender(rep.byRel);
+      else {
+        sheetRows = rep.rows;
+        if (Object.keys(rep.byRel).length > 0) amend = deliveredAmender(rep.byRel);
+      }
     } catch (e) { out(refusalWords('sheet-totals', 'not-added', { error: /** @type {Error} */ (e)?.message ?? String(e) })); }
     const runNo = runNoOfThisRun();
-    const co = await copyOut({ tree: wd, into, destination: frontDoor.destination, ...(amend ? { amend } : {}), report: { name: spec.job, render: deliveredReporter({ closeDecl: spec.closeDecl, jobLines: spec.jobLines, job: spec.job, runNo }) } });
+    // the row keys this run's own final close passed (fwdloop M25 am1d: a file check with no passed record is not listed)
+    const passed = new Set(/** @type {any} */ (finalCloseOf(events))?.stages?.flatMap((/** @type {any} */ s) => s.rows ?? []).filter((/** @type {any} */ x) => x.result === 'passed').map((/** @type {any} */ x) => String(x.key)) ?? []);
+    const co = await copyOut({ tree: wd, into, destination: frontDoor.destination, ...(amend ? { amend } : {}), report: { name: spec.job, render: deliveredReporter({ closeDecl: spec.closeDecl, jobLines: spec.jobLines, job: spec.job, runNo, passed, sheetRows }) } });
     if (co.stop === null) {
       // `f.path`, never `frontDoor.destination` — each file lands under its
       // OWN dated name (M2b fix 4: `profile-2026-09-12.md`, `-2` the same

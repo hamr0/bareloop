@@ -2,7 +2,7 @@
 // Rewritten for bareloop's step files: one JSON file per job line (FACTS `{results:[{quote, values}]}` + optional `text`, SHEET `{text, claims}`, TEXT `{text, cites}`), turned into ONE markdown report for the whole run.
 // What this throws away: `cites` (hamr's answer 4), a result's keys other than `quote` and `values`, any key of the file other than `text`, `results` and `claims`. Pure: no I/O.
 import { sheetChecksOf, ROW_MATH_OPS } from './sheetclaims.js';
-import { sheetCheckSentence } from './sheetchecks.js';
+import { sheetCheckSentence, fileRuleSentence } from './sheetchecks.js';
 import { proseNotCheckedItems, refusedOf } from './rubricstep.js';
 import { lineRules } from './jobline.js';
 import { shapePartOfLine } from './shaperows.js';
@@ -76,11 +76,11 @@ function claimLines(claims, claimWords) {
 
 const COMPUTED = ' (computed by code from the rows named)';
 
-/** code's own report line (`Count of rows 3, 5: 2 (computed by code from the rows named)`) as a bullet `- Count: 2` / `- Total: 1,234.50` @param {string} line */
-function reportBullet(line) {
-  const m = /^(Count|Total) of [^:]*: (.*)$/.exec(line);
-  const rest = (m ? m[2] : line).endsWith(COMPUTED) ? (m ? m[2] : line).slice(0, -COMPUTED.length) : (m ? m[2] : line);
-  return m ? `- ${m[1]}: ${rest}` : `- ${rest}`;
+/** code's own report line (`Count of rows 3, 5: 2 (computed by code from the rows named)`) as a bullet `- Count: 2` / `- Total: 1,234.50`; a kind the job line has twice or more keeps its rows (`- Count of rows 3, 5: 2`) @param {string} line @param {number} _i @param {string[]} all the job line's report lines */
+function reportBullet(line, _i, all) {
+  const m = /^((Count|Total) of )[^:]*: (.*)$/.exec(line);
+  const text = m && all.filter((l) => l.startsWith(m[1])).length === 1 ? `${m[2]}: ${m[3]}` : line;
+  return `- ${text.endsWith(COMPUTED) ? text.slice(0, -COMPUTED.length) : text}`;
 }
 
 /**
@@ -113,11 +113,24 @@ export function plainDate(d) {
 }
 
 /**
+ * fwdloop M25 am1d: one bullet per PASSED file (`table`) check that holds `~` rules (never an `[agent]` one, never code's own): the rules' words in `covers` order joined by "; ", and the rows it looked at ({@link fileRuleSentence}: the sheet's row count, or the check's own range / `where`). A check is
+ * listed only when every rule it covers has a passed row in the run's own close record (`passed`, by row key) and the sheet's rows were read.
+ * @param {any} closeDecl @param {number} n the job line @param {string[]} rules the line's `~` rules @param {Set<string>} passed @param {Record<string, number>} sheetRows data rows by input label @returns {string[]}
+ */
+function fileRuleLines(closeDecl, n, rules, passed, sheetRows) {
+  const stages = Array.isArray(closeDecl?.stages) ? closeDecl.stages : [];
+  return stages.filter((/** @type {any} */ st) => isRec(st) && st.kind === 'rubric-step' && isRec(st.params) && st.params.step === n).flatMap((/** @type {any} */ st) => sheetChecksOf(st.params))
+    .filter((/** @type {any} */ c) => c.rule === 'table' && c.row === undefined && Array.isArray(c.covers) && c.covers.length > 0 && Object.hasOwn(sheetRows, c.table)
+      && c.covers.every((/** @type {number} */ k) => typeof rules[k - 1] === 'string' && passed.has(`L${n}.~${k}`)))
+    .map((/** @type {any} */ c) => `- ${fileRuleSentence(c, c.covers.map((/** @type {number} */ k) => rules[k - 1]).join('; '), sheetRows[c.table])}`);
+}
+
+/**
  * One job line's section. `checked` = the bullets code stands behind (fact results, claim rows, code's count and total), `answer` = the worker's own text (report lines stripped) or null. Null when the file holds neither text nor results.
- * @param {unknown} obj the original step file @param {Record<string, string|null>} claimWords @param {string[]} reportLines code's report lines of this file
+ * @param {unknown} obj the original step file @param {Record<string, string|null>} claimWords @param {string[]} reportLines code's report lines of this file @param {string[]} fileLines the passed file checks of your rules ({@link fileRuleLines})
  * @returns {{checked: string[], answer: string|null}|null}
  */
-function stepSection(obj, claimWords, reportLines) {
+function stepSection(obj, claimWords, reportLines, fileLines) {
   if (!isRec(obj)) return null;
   const o = /** @type {Record<string, any>} */ (obj);
   const hasText = typeof o.text === 'string';
@@ -131,7 +144,7 @@ function stepSection(obj, claimWords, reportLines) {
       checked.push([`#### Result ${i + 1}`, ...lines, ...(typeof r.quote === 'string' ? ['', `from the page: "${r.quote}"`] : [])].join('\n'));
     });
   }
-  const bullets = [...(isRec(o.claims) ? claimLines(o.claims, claimWords) : []), ...[...reportLines].sort((a, b) => Number(b.startsWith('Count of')) - Number(a.startsWith('Count of'))).map(reportBullet)]; // Count then Total, whatever the signed check order (hamr 2026-11-18)
+  const bullets = [...(isRec(o.claims) ? claimLines(o.claims, claimWords) : []), ...[...reportLines].sort((a, b) => Number(b.startsWith('Count of')) - Number(a.startsWith('Count of'))).map(reportBullet), ...fileLines]; // Count then Total, whatever the signed check order (hamr 2026-11-18); the file-check lines after them
   if (bullets.length) checked.push(bullets.join('\n'));
   return { checked, answer: hasText && o.text.trim() !== '' ? o.text : null };
 }
@@ -155,10 +168,11 @@ function proseNotChecked(closeDecl, n) {
 /**
  * The ONE markdown report of a green run. H1 `<job> — run-N`, `Passed · <date>`, then per delivered step file: `## <n>. <line>`, a `Rule:` line per `~` rule, `### Checked by code` (bullets) and the worker's text under
  * `### The AI's answer (not checked — you judge it at Accept)`, or `### The answer` when the line's prose is checked. Null when no step file is writable. Pure.
- * @param {{job: string, runNo: number|null, now: Date, closeDecl: any, jobLines: any[], steps: {n: number, orig: Buffer, delivered: Buffer}[]}} o
+ * `passed` = the row keys the run's own close record passed, `sheetRows` = each sheet's data row count; both absent = no file-check line.
+ * @param {{job: string, runNo: number|null, now: Date, closeDecl: any, jobLines: any[], steps: {n: number, orig: Buffer, delivered: Buffer}[], passed?: Set<string>, sheetRows?: Record<string, number>}} o
  * @returns {string|null}
  */
-export function renderRunMd({ job, runNo, now, closeDecl, jobLines, steps }) {
+export function renderRunMd({ job, runNo, now, closeDecl, jobLines, steps, passed = new Set(), sheetRows = {} }) {
   /** @type {string[]} */
   const sections = [];
   for (const s of [...steps].sort((a, b) => a.n - b.n)) {
@@ -184,7 +198,7 @@ export function renderRunMd({ job, runNo, now, closeDecl, jobLines, steps }) {
       sections.push([head, typeof shape.cite === 'string' ? citedItemsMarkdown(results) : shapeMarkdown(shapeResultModel({ part: shape, results, rules: jl ? lineRules(jl) : [] }))].join('\n\n'));
       continue;
     }
-    const sec = stepSection(obj, stepClaimWords(closeDecl, s.n), report);
+    const sec = stepSection(obj, stepClaimWords(closeDecl, s.n), report, fileRuleLines(closeDecl, s.n, jl ? lineRules(jl) : [], passed, sheetRows));
     if (sec === null || (sec.checked.length === 0 && sec.answer === null)) continue;
     const lines = [`## ${s.n}. ${jl && typeof jl.text === 'string' && jl.text ? jl.text : `Line ${s.n}`}`];
     for (const r of jl ? lineRules(jl) : []) lines.push(`Rule: ${r}`);
@@ -200,10 +214,10 @@ export function renderRunMd({ job, runNo, now, closeDecl, jobLines, steps }) {
 /**
  * `copyOut`'s `report` hook for a signed close: `(delivered step files) => markdown|null`, called once with every delivered `steps/<n>.json` (the file as the worker wrote it and the delivered copy with code's report lines).
  * Only a step file whose job line has a rubric-step stage is written. Reads the bytes it is given; touches no file.
- * @param {{closeDecl: any, jobLines: any[]|null|undefined, job: string, runNo: number|null, now?: () => number}} o
+ * @param {{closeDecl: any, jobLines: any[]|null|undefined, job: string, runNo: number|null, now?: () => number, passed?: Set<string>, sheetRows?: Record<string, number>}} o
  * @returns {(files: {rel: string, orig: Buffer, delivered: Buffer}[]) => string|null}
  */
-export function deliveredReporter({ closeDecl, jobLines, job, runNo, now }) {
+export function deliveredReporter({ closeDecl, jobLines, job, runNo, now, passed, sheetRows }) {
   const stages = Array.isArray(closeDecl?.stages) ? closeDecl.stages : [];
   return (files) => {
     const steps = files.flatMap((f) => {
@@ -212,6 +226,6 @@ export function deliveredReporter({ closeDecl, jobLines, job, runNo, now }) {
       const n = Number(m[1]);
       return stages.some((/** @type {any} */ st) => isRec(st) && st.kind === 'rubric-step' && isRec(st.params) && st.params.step === n) ? [{ n, orig: f.orig, delivered: f.delivered }] : [];
     });
-    return renderRunMd({ job, runNo, now: new Date(clockOf({ now })), closeDecl, jobLines: Array.isArray(jobLines) ? jobLines : [], steps });
+    return renderRunMd({ job, runNo, now: new Date(clockOf({ now })), closeDecl, jobLines: Array.isArray(jobLines) ? jobLines : [], steps, ...(passed ? { passed } : {}), ...(sheetRows ? { sheetRows } : {}) });
   };
 }

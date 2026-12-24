@@ -177,7 +177,8 @@ async function boxSurvivors(pgid, list) {
  *   onTick?: ((t: {elapsedMs: number}) => void)|null, tickAfterMs?: number, tickEveryMs?: number,
  *   group?: boolean, signal?: AbortSignal|null, listBox?: (pgid: number) => Promise<number[]>}} o
  *   `group`: run the command in its OWN process group (the box) so one kill stops it and everything it started; `signal`: an abort (Abandon, Stop) kills that box at once
- * @returns {Promise<{stop: string, fault: string, survivors?: number[]}|{stop: null, code: number, out: string, dropped: string[], ms: number}>}
+ * @returns {Promise<{stop: string, fault: string, survivors?: number[]}|{stop: null, code: number, out: string, stdout: string, dropped: string[], ms: number}>}
+ *   `out` is stdout then stderr, what every check reads; `stdout` is the first alone, for `git()`
  */
 export async function sh(cmd, args, { cwd, env: declared = {}, timeoutMs = DEFAULT_TIMEOUT_MS, maxBuffer = MAX_BUFFER, onTick = null, tickAfterMs = CHECK_NOTE_AFTER_MS, tickEveryMs = CHECK_NOTE_EVERY_MS, group = false, signal = null, listBox = boxMembers }) {
   const { env, dropped } = stageEnv(declared);
@@ -267,14 +268,15 @@ export async function sh(cmd, args, { cwd, env: declared = {}, timeoutMs = DEFAU
   }
   if (r.status === null) return { stop: refusalWords('instrument', 'null-exit', { cmd, signal: r.signal }), fault: STOP_FAULTS.KILLED };
   if (typeof r.stdout !== 'string' || typeof r.stderr !== 'string') return { stop: refusalWords('instrument', 'unreadable-output', { cmd }), fault: STOP_FAULTS.CRASHED };
-  return { stop: null, code: r.status, out: `${r.stdout}${r.stderr}`, dropped, ms: Date.now() - t0 };
+  return { stop: null, code: r.status, out: `${r.stdout}${r.stderr}`, stdout: r.stdout, dropped, ms: Date.now() - t0 };
 }
 
 /**
  * git, in a repository (reads by every caller in this file; `src/source.js`
- * also uses it for the hidden-git seed's `init`/`add`/`commit`). Faults come
- * back as `ok:false` with the stderr — a caller decides whether that is a
- * stop.
+ * also uses it for the hidden-git seed's `init`/`add`/`commit`). On exit 0
+ * `out` is STDOUT ALONE: a warning git prints on stderr is no answer (F455).
+ * A refusal comes back as `ok:false` with both streams in `err` — a caller
+ * decides whether that is a stop.
  *
  * Exported (PRD item 33/M2, `src/source.js`) so the hidden-git seed a plain
  * folder/file/URL job runs against goes through the SAME spawn primitive as
@@ -289,5 +291,5 @@ export async function git(cwd, args) {
   // optional enrichment, so a non-zero git carries FAILED rather than inheriting
   // whatever the spawn layer said about the process itself.
   if (r.stop !== null) return { ok: false, out: '', err: r.stop, code: null, fault: r.fault };
-  return { ok: r.code === 0, out: r.out, err: r.out, code: r.code, fault: STOP_FAULTS.FAILED };
+  return { ok: r.code === 0, out: r.code === 0 ? r.stdout : r.out, err: r.out, code: r.code, fault: STOP_FAULTS.FAILED };
 }
