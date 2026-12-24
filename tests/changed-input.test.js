@@ -9,6 +9,7 @@ import {
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { main } from '../src/userrun.js';
 import { jobSpecHash } from '../src/job.js';
 import { proveRubricInputs } from '../src/source.js';
@@ -269,4 +270,54 @@ test('a refused accept, a pause and a rerun write no field', async () => {
   const rerun = w.read().find((e) => e.type === 'door-decision' && e.decision === 'rerun');
   assert.equal(rerun.honoured, true);
   assert.equal('inputChanged' in rerun, false);
+});
+
+// ------------------------------------------------------------------ the page
+const PAGE = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'panel', 'index.html'), 'utf8');
+const src = (name) => {
+  const start = PAGE.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, name);
+  let depth = 0; let i = PAGE.indexOf('{', start);
+  for (; i < PAGE.length; i += 1) { if (PAGE[i] === '{') depth += 1; else if (PAGE[i] === '}') { depth -= 1; if (depth === 0) break; } }
+  return PAGE.slice(start, i + 1);
+};
+const ESC = src('escapeXml');
+const NOTES = ['NOTE: The file a<b>.txt has changed. These results are from the copy taken at 12/24 10:00. To use the new file, press Reuse workflow.', 'NOTE: The file b.txt could not be checked for changes.'];
+const DOOR = { head: 'waiting for you', ask: 'what now?' };
+
+test('page, Result tab: each NOTE line sits above the buttons, escaped; with none the card is byte for byte what it was', () => {
+  const f = new Function(`${ESC}\n${src('changedInputHtml')}\n${src('resultDoorHtml')}\nreturn resultDoorHtml;`)();
+  const h = f(DOOR, NOTES);
+  assert.equal([...h.matchAll(/class="changed-input" data-testid="result-changed-input"/g)].length, 2);
+  assert.ok(h.includes('a&lt;b&gt;.txt'));
+  assert.ok(h.lastIndexOf('result-changed-input') < h.indexOf('data-testid="result-accept"'));
+  assert.equal(f(DOOR, undefined), f(DOOR, []));
+  assert.equal(f(DOOR, undefined).includes('changed-input'), false);
+  // both tabs hand the lines over
+  assert.equal([...PAGE.matchAll(/resultDoorHtml\((?:data|rd)\.door, detail(?: && detail)?\.changedInput\)/g)].length, [...PAGE.matchAll(/resultDoorHtml\((?:data|rd)\.door/g)].length);
+});
+
+test('page, Run tab: the NOTE lines sit above the action buttons; with none the bar is byte for byte what it was', () => {
+  const bar = { innerHTML: '', hidden: false, querySelector: () => null };
+  const f = new Function('document', `var stopAsked = {};\n${ESC}\n${src('changedInputHtml')}\n${src('renderRunActions')}\nreturn renderRunActions;`)({ getElementById: () => bar });
+  const detail = { runid: 'r', live: false, accept: true, ended: null };
+  f(detail);
+  const plain = bar.innerHTML;
+  f({ ...detail, changedInput: NOTES });
+  assert.equal([...bar.innerHTML.matchAll(/class="changed-input" data-testid="run-changed-input"/g)].length, 2);
+  assert.ok(bar.innerHTML.lastIndexOf('run-changed-input') < bar.innerHTML.indexOf('btn-accept-run'));
+  assert.ok(bar.innerHTML.endsWith(plain));
+  f(detail);
+  assert.equal(bar.innerHTML, plain);
+});
+
+test('page, Audit: one grey line per sentence at the door part, the sentence alone; CSS: bold, red, wraps', () => {
+  const f = new Function(`${ESC}\nfunction auditTimeCellHtml(){ return ""; }\n${src('doorTableHtml')}\nreturn doorTableHtml;`)();
+  const rows = [{ path: 'output/x', text: 'you accepted', time: null }];
+  const h = f({ doorView: { rows, changed: ['The file a<b> has changed. These results are from the copy taken at 12/24 10:00.'] } });
+  assert.match(h, /<div class="hint" data-testid="audit-input-changed">The file a&lt;b&gt; has changed\. These results are from the copy taken at 12\/24 10:00\.<\/div>$/);
+  assert.equal(h.includes('NOTE:'), false);
+  assert.equal(f({ doorView: { rows } }).includes('audit-input-changed'), false);
+  const css = /\.changed-input\{([^}]*)\}/.exec(PAGE)?.[1] ?? '';
+  for (const part of ['font-weight:700', 'color:var(--red)', 'overflow-wrap:anywhere']) assert.ok(css.includes(part), part);
 });

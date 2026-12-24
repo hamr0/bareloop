@@ -364,6 +364,7 @@
   #run-content.actions-only > :not(.run-actions){display:none;}
   .run-actions .stopping{color:var(--amber);font-size:13px;overflow-wrap:anywhere;}
   .resume-err{color:var(--red);white-space:pre-wrap;overflow-wrap:anywhere;}
+  .changed-input{flex-basis:100%;min-width:0;font-weight:700;color:var(--red);overflow-wrap:anywhere;}
   /* P5-R: a resumed run is ONE card; its legs are told apart by a divider line, a dotted map connector, a small tag */
   .audit-leg-divider{text-align:center;color:var(--text-dim);font-size:12px;margin:10px 0;overflow-wrap:anywhere;}
   .audit-leg-divider-row td{text-align:center;color:var(--text-dim);font-size:12px;background:var(--panel2);}
@@ -2878,6 +2879,10 @@
       host.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="accept-err">' + escapeXml((res.body && res.body.error) || PW.refusedNoReason) + '</span>');
     }).catch(function(x){ accBtn.disabled = false; host.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="accept-err">' + escapeXml(PW.noReply) + '</span>'); });
   }
+  // a waiting run's NOTE lines, one per file input that changed since the run copied it: the server's words, drawn above the Accept button on the Run tab and the Result tab
+  function changedInputHtml(lines, testid){
+    return lines.map(function(t){ return '<div class="changed-input" data-testid="' + testid + '">' + escapeXml(t) + '</div>'; }).join("");
+  }
   function renderRunActions(detail){
     var bar = document.getElementById("run-actions");
     var html = "";
@@ -2917,6 +2922,7 @@
     if(!live && detail.canRemoveFromNeeds === true){
       html += '<button class="btn" type="button" data-testid="btn-needs-remove">Remove from Needs you</button>';
     }
+    if(!live && detail.accept === true && detail.changedInput) html = changedInputHtml(detail.changedInput, "run-changed-input") + html;
     bar.innerHTML = html;
     bar.hidden = html === "";
     var needsBtn = bar.querySelector('[data-testid="btn-needs-remove"]');
@@ -3297,7 +3303,11 @@
       return "<tr><td>&mdash;</td><td>&mdash;</td><td>human</td><td>" + (r.path ? escapeXml(r.path) : "&mdash;") + "</td><td>" + escapeXml(r.text) + "</td><td>" +
         auditTimeCellHtml({ time: r.time }) + "</td></tr>";
     }).join("");
-    return '<div class="audit-table-scroll"><table class="rounds-table" data-testid="door-table"><thead><tr><th>Round</th><th>Try</th><th>Action</th><th>File</th><th>Decision</th><th>Time</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
+    // what the accept found changed among the file inputs: one grey line each, the server's sentence alone
+    var changed = (part.doorView && part.doorView.changed ? part.doorView.changed : []).map(function(t){
+      return '<div class="hint" data-testid="audit-input-changed">' + escapeXml(t) + '</div>';
+    }).join("");
+    return '<div class="audit-table-scroll"><table class="rounds-table" data-testid="door-table"><thead><tr><th>Round</th><th>Try</th><th>Action</th><th>File</th><th>Decision</th><th>Time</th></tr></thead><tbody>' + rows + "</tbody></table></div>" + changed;
   }
   // PRD v1.119 (signed mock design/audit-grid-mock.html variant F): ONE look for a plan step's tries and the fix loop's tries. A grid per part (rows =
   // the part's checks in DECLARED order with their plain questions, columns = tries), under it an "errors" list (one row per try that failed or has
@@ -4642,10 +4652,11 @@
     var steps = run.steps ? resultField("Steps", '<div class="ro-value" data-testid="result-steps">' + escapeXml(run.steps) + '</div>') : "";
     return resultHeadHtml(detail, money, time, "") + resultTicketCard(data.ticket) + resultJobCard(data, lines, tail) + resultRanCard(data, detail, steps) +
       resultChangedCard(data.changed, data.work) + resultChecksCard(data.checks) + resultWorkCard(data.work) +
-      (detail.accept === true && !detail.live ? resultDoorHtml(data.door) : "");
+      (detail.accept === true && !detail.live ? resultDoorHtml(data.door, detail.changedInput) : "");
   }
-  function resultDoorHtml(door){
+  function resultDoorHtml(door, changed){
     return '<div class="job-card" id="result-door-card" data-testid="result-door"><h4>Your call</h4><div class="field"><div class="ro-value"><b class="st-word">' + escapeXml(door.head) + '</b> \u2014 ' + escapeXml(door.ask) + '</div></div>' +
+      (changed && changed.length ? changedInputHtml(changed, "result-changed-input") : "") +
       '<div class="run-actions" style="margin:6px 0 0;"><button class="btn primary" type="button" data-testid="result-accept">Accept</button>' +
       '<button class="btn" type="button" data-testid="result-rerun-open">Rerun with my words</button>' +
       '<button class="btn" type="button" data-testid="result-pause">Pause</button></div>' +
@@ -4716,7 +4727,7 @@
     if(r.unsure) h += '<div class="tg-line hint" data-testid="grid-unsure-line">' + escapeXml(r.unsureSay || "") + '</div>';
     if(!rd) h += '<div class="tg-line hint" data-testid="grid-loading">loading this run…</div>';
     else if(rd.none) h += "";
-    else if(rd.kind !== "generic") h += rubricResultHtml(rd, detail || { parts: [] }, canAct ? resultDoorHtml(rd.door) : "");
+    else if(rd.kind !== "generic") h += rubricResultHtml(rd, detail || { parts: [] }, canAct ? resultDoorHtml(rd.door, detail && detail.changedInput) : "");
     else {
       var c = rd.changed;
       if(c){
@@ -4726,7 +4737,7 @@
       } else h += '<div class="tg-line" data-testid="grid-changed">no edit was recorded for this run</div>';
       h += '<div class="tg-line" data-testid="grid-checks">' + tgChecksLine(rd.checks) + '</div>';
       if(rd.work) h += '<div class="tg-line" data-testid="grid-work">work: branch ' + escapeXml(rd.work.branch) + ' &middot; <code>' + escapeXml(rd.work.merge) + '</code> &middot; <code>' + escapeXml(rd.work.drop) + '</code></div>';
-      if(canAct) h += resultDoorHtml(rd.door);
+      if(canAct) h += resultDoorHtml(rd.door, detail && detail.changedInput);
     }
     if(r.needs === "Accept" && !canAct) h += '<div class="tg-line hint" data-testid="grid-door-elsewhere">this run waits for your answer: open it with the run id below.</div>';
     return h + '<div class="tg-line"><button class="tk-rl" type="button" data-testid="ticket-run" data-run="' + escapeXml(r.runId) + '">' + escapeXml(r.runId) + '</button></div>';
@@ -4901,7 +4912,7 @@
       }).join("");
     var h = resultHeadHtml(detail, resultField("Money", '<div class="ro-value" data-testid="result-counters">' + escapeXml(counters[0] || "") + '</div>'),
       resultField("Time", '<div class="ro-value">' + escapeXml((counters[1] || "").replace(/^took /, "")) + '</div>'), tail);
-    h += rubricResultHtml(data, detail, detail.accept === true && !detail.live ? resultDoorHtml(data.door) : "");
+    h += rubricResultHtml(data, detail, detail.accept === true && !detail.live ? resultDoorHtml(data.door, detail.changedInput) : "");
     paintResultBody(body, h, detail, typed, rerunOpen);
   }
   // the one tail of both Result tabs: draw, then put back what the person was typing and wire the door
