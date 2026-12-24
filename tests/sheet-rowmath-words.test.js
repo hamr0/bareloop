@@ -171,3 +171,10 @@ test('band and daysSince say the blank rows on the card too, once, and the ask r
   const days = { rule: 'cells', table: 's', claim: 'c', op: 'daysSince', column: 'Due', asOf: '2026-10-31', dateFormats: ISO, allowEmpty: true };
   for (const opts of [{}, { answer: true }]) assert.equal(sheetCheckSentence(days, opts), 'days since Due as of 2026-10-31 (rows with a blank Due are left out)');
 });
+
+test('the report line of a row math check says its signed tolerance in the card\'s bracket: "within N", then the blank words', () => {
+  assert.equal(fileRuleSentence(math({ tolerance: 100 }), 'Total is Qty times Price', 3), 'Total is Qty times Price: checked on all 3 rows (within 100) ✓');
+  assert.equal(fileRuleSentence(math({ tolerance: 0, allowEmpty: true }), 'r', 3), 'r: checked on all 3 rows (within 0; a blank Qty or Price counts as 0) ✓');
+  assert.equal(fileRuleSentence(math({ tolerance: 0.5, where: PAID }), 'r', 3), 'r: checked only on rows where Status is "paid" (within 0.5) ✓');
+  assert.equal(fileRuleSentence(math(), 'r', 3), 'r: checked on all 3 rows ✓');
+});

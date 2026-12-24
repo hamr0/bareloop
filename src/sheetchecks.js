@@ -235,9 +235,9 @@ function opWords(check, answer) {
  */
 export function fileRuleSentence(check, rule, rows) {
   const where = whereWords(check);
-  const blank = bracketed(blankCellWords(check));
-  if (!isRec(check.range) && where === '') return refusalWords('sheet-rule', 'checked-all', { rule, rows, blank });
-  return refusalWords('sheet-rule', 'checked-only', { rule, from: check.range?.from, to: check.range?.to, where, blank });
+  const notes = { tolerance: check.tolerance, blank: blankCellWords(check) };
+  if (!isRec(check.range) && where === '') return refusalWords('sheet-rule', 'checked-all', { rule, rows, ...notes });
+  return refusalWords('sheet-rule', 'checked-only', { rule, from: check.range?.from, to: check.range?.to, where, ...notes });
 }
 
 /**
