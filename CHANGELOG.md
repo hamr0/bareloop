@@ -12,6 +12,7 @@ feature lands, **patch** = docs, fixes, scaffolding.
 
 ### Fixed
 - While a passed run waits for your Accept, the Run tab's NEXT no longer says `Nothing to do.`: it says `check the result: the Result tab`, then `then: press Accept`. On a worktree run these come first, above the merge and throw-away rows. Once the run is accepted, or the door has expired, NEXT is as before.
+- A saved test result is no longer reused after a change to a linked file whose name starts with `:`, when the repo that holds the file ignores the same name without the `:`.
 
 ## [0.69.0] - 2026-12-24
 
