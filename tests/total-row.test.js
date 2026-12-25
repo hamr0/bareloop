@@ -323,3 +323,49 @@ test('a scheduled fire uses the answer recorded by the run the schedule came fro
     assert.equal(readFileSync(join(sessionsRoot, session, 'source-seed', 'tree', 'input', 'sales.csv'), 'utf8'), want, String(recorded));
   }
 });
+
+// ------------------------------------------------------------------ a last row of empty cells is not a total: it is an empty row
+const HEAD_2 = 'Item,Amount\nApple,10\nPear,22\nTotal,32\n';
+const stopped = async (/** @type {any} */ s) => {
+  assert.ok(await until(() => ['prepared', 'refused', 'error'].includes(s.state.phase) || s.state.pendingAsk !== null), `stuck ${s.state.phase}`);
+  assert.equal(s.state.pendingAsk, null, `asked: ${s.state.pendingAsk?.question}`);
+  return String(s.state.error);
+};
+
+test('a last row whose cells are all empty is not asked about, whatever the separator, the spaces or the blank lines after it', async () => {
+  for (const [name, body] of [
+    [',', `${HEAD_2},\n`],
+    ['spaces', `${HEAD_2}  ,   \n`],
+    [';', 'Item;Amount\nApple;10\nTotal;10\n;\n'],
+    ['quoted empty cells', `${HEAD_2}"",""\n`],
+    ['a blank line after it', `${HEAD_2},\n\n`],
+    ['fewer cells than the header', 'a,b,c,d\n1,2,3,4\n5,6,7,8\n,\n'],
+  ]) assert.equal(await kept(body), null, name);
+  assert.equal((await kept(`${HEAD_2}\n`))?.text, 'Total, 32', 'a truly blank last line is no row');
+  assert.equal((await kept(`${HEAD_2},0\n`))?.text, ', 0', 'one filled cell is asked');
+});
+
+test('a sheet ending in an empty row: no question, the empty-row stop names it; with the line removed the question is about Total', async () => {
+  const { session, calls } = fresh({ sales: file(`${HEAD_2},\n`) });
+  const error = await stopped(session);
+  assert.equal(session.state.phase, 'refused', error);
+  assert.match(error, /Two tables detected in the sheet "sales": row 5 is empty\./);
+  assert.equal(calls.n, 0, 'no model call');
+  const again = fresh({ sales: file(HEAD_2) });
+  await asked(again.session);
+  assert.match(again.session.state.pendingAsk.question, /^Is the last row a total\?\nTotal, 32$/);
+  again.session.abandon();
+});
+
+test('a start nobody can answer with a recorded yes drops nothing from a sheet ending in an empty row: the run start\'s empty-row stop fires', async () => {
+  const { session, calls } = reuse({ sales: file(`${HEAD_2},\n`) }, { recordedLastRows: { sales: 'yes' } });
+  await past(session);
+  assert.equal(calls.n, 0);
+  assert.equal(copy(session), `${HEAD_2},\n`);
+  assert.equal(record(session).inputs[0].lastRow, undefined);
+  // the engine's own run start (src/userrun.js), over this start's copy, with a check that reads the sheet
+  const part = buildSheetPart({ text: 'the total Amount', checks: [{ id: 'l1r1', rule: 'cells', table: 'sales', claim: 'l1r1', op: 'sum', column: 'Amount', covers: [1] }] });
+  const frozen = await freezeSheets({ into: into(session), closeDecl: { stages: [{ name: 'line-1', kind: 'rubric-step', params: { step: 1, parts: [part] } }] } });
+  assert.equal(frozen.ok, false, JSON.stringify(frozen));
+  assert.match(String(/** @type {any} */ (frozen).error), /Two tables detected in the sheet "sales": row 5 is empty\./);
+});

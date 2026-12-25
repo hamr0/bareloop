@@ -9,13 +9,14 @@ import { decodeInputBytes } from './text.js';
 import { redactSecrets } from './validate.js';
 import { isSheetInput } from './inputlook.js';
 import { commitFrozenFiles } from './source.js';
+import { emptyRowSentences } from './sheetchecks.js';
 
 /** the most of a row's text that is shown */
 const ROW_SHOWN = 200;
 const sha256 = (/** @type {Buffer} */ b) => createHash('sha256').update(b).digest('hex');
 
 /**
- * The last row of a sheet and the sheet without it, or null when there are fewer than 2 data rows (leaving the only one out would empty the sheet). The cut is made on the DECODED text, just before the line the
+ * The last row of a sheet and the sheet without it, or null when there are fewer than 2 data rows (leaving the only one out would empty the sheet) or the last row's cells are all empty. The cut is made on the DECODED text, just before the line the
  * last record starts on, and written as UTF-8: never a slice of the bytes, whose encoding is chosen over the whole file (an odd byte in the dropped row alone would change how the rest reads).
  * @param {Buffer} buf the sheet's bytes
  * @returns {{row: number, from: number, to: number, text: string, kept: Buffer}|null} `row` = the line the dropped record starts on, `from` / `to` = the lines of the first and last data row left
@@ -25,6 +26,8 @@ export function lastRowOf(buf) {
   const { rows } = parseCsv(text);
   if (rows.length < 2) return null;
   const last = rows[rows.length - 1];
+  // a row of empty cells is no total: it is left for the empty-row stop to name (asked of that stop's own check, on this row alone, whatever its width)
+  if (emptyRowSentences(['r'], { r: { header: last.raw.map((_, i) => `${i}`), rows: [{ rowNumber: last.rowNumber, cells: last.raw }] } }).length > 0) return null;
   let at = 0;
   for (let line = 1; line < last.rowNumber; line += 1) at = text.indexOf('\n', at) + 1;
   const shown = redactSecrets(last.raw.join(', ')).replace(/[\r\n]+/g, ' ');
