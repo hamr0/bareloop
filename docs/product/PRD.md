@@ -2640,5 +2640,5 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
   - state 2026-12-24: built on `feat/changed-input` (ITEM33-BUILD "Addendum 2026-12-24", `src/changedinput.js`) and walked by hamr (run my1svz3f): the "changed" sentence seen live on one CSV input; the other cases test-proven only (F458). Differs from fwd: the note is not written into the saved report, because here the report is saved before Accept.
 - [x] A run waiting for Accept no longer says "NEXT: Nothing to do." (9c31ff64, F459).
   - state 2026-12-24: built, and passed by hamr on the walk; the worktree (repo review) and paused cases are test-proven only.
-- [x] A sheet's total row is no longer summed as data: every CSV file input is asked `Is the last row a total?` once, before any AI call (ITEM33-BUILD "Addendum 2026-12-25", F460). Test-proven only.
+- [x] A sheet's total row is no longer summed as data: every CSV file input is asked `Is the last row a total?` once, before any AI call (ITEM33-BUILD "Addendum 2026-12-25", F460). Walked by hamr 2026-12-25 (fresh draft, Yes, one sheet); the rest (No, two sheets, Reuse, Revise / Start over, scheduled, changed-file note after Yes) test-proven only.
 - Not taken from v0.48.0: M25 am1h (range words; ours are F456), M4d am40 (thinking line; a Revise here is a new session with its own line).

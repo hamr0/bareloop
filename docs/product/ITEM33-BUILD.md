@@ -6941,3 +6941,5 @@ No detection, no check, no guess. Yes drops the last record from the run's OWN c
 A scheduled start never asks: it uses the answer recorded, by input label, by the run its schedule came from, and counts the row when there is none. A Revise / Start over asks again, so a wrong click can be changed. A resume keeps the copy it has and does not ask.
 
 Known limits: with two summary rows at the bottom only the last one goes. A scheduled job reuses the last answer, so a later sheet with no total row loses a real row; the report names it.
+
+Seen live: hamr's walk of 2026-12-25 (fresh draft, Yes, one sheet), passed. Test-proven only: No, two sheets, Reuse, Revise / Start over, a scheduled start, the changed-file note after a Yes.
