@@ -28,7 +28,7 @@ async function listSays(row) {
     if (url === '/api/runs') return Promise.resolve({ runs: [row] });
     return Promise.resolve({ runid: 'r1', glyph: '▶', died: false, status: { sign: '▶', word: 'running' } });
   };
-  const make = new Function('getJSON', 'renderRun', 'setRunsData', 'runsFilterBar', 'paintOnline', 'Date', `var currentRunid = 'r1', runIsLive = false, selectToken = 1, lastRunDetailSig = null,
+  const make = new Function('getJSON', 'renderRun', 'setRunsData', 'runsFilterBar', 'paintOnline', 'Date', 'document', `var currentRunid = 'r1', runIsLive = false, selectToken = 1, lastRunDetailSig = null,
     openRefetches = false, lastOpenFetchAt = 0, RUNS_LIST_POLL_MS = 10000, lastRunsListRefreshAt = 0, lastRunsPayloadSig = null, lastRunsSig = null, pollFailStreak = 0,
     openStatusSig = 'stopped-glyph|stopped';
     function sig(o){ return JSON.stringify(o); } function withScrollPreserved(ids, fn){ fn(); }
@@ -36,7 +36,7 @@ async function listSays(row) {
     ${fnSrc('refreshOpenRun')}
     ${fnSrc('refreshRunsList')}
     return refreshRunsList;`);
-  const refreshRunsList = make(getJSON, (d) => rendered.push(d), () => {}, { refresh() {} }, () => {}, { now: () => 1_000_000 });
+  const refreshRunsList = make(getJSON, (d) => rendered.push(d), () => {}, { refresh() {} }, () => {}, { now: () => 1_000_000 }, { getElementById: () => ({ querySelectorAll: () => [] }) });
   await refreshRunsList(true);
   await new Promise((r) => setTimeout(r, 5));
   return { fetched, rendered };

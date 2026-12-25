@@ -5107,11 +5107,20 @@
       var next = sig(detail);
       var changed = next !== lastRunDetailSig;
       lastRunDetailSig = next;
+      var wasLive = runIsLive;
       runIsLive = detail.glyph === "▶" && !detail.died;
       openRefetches = !!(detail.schedule && detail.schedule.scheduled) || detail.accept === true;
       openStatusSig = statusSigOf(detail);
       if(changed){
-        withScrollPreserved(["right-pane-body"], function(){ renderRun(detail); });
+        // the redraw closes every fold: what the person had open is opened again (a running run opens its own, so it is left alone)
+        var find = function(q){ return wasLive ? [] : Array.from(document.getElementById("right-pane-body").querySelectorAll(q)); };
+        var opened = find('.audit-part-toggle[aria-expanded="true"]').map(function(b){ return b.getAttribute("data-testid"); }), folds = find("details");
+        withScrollPreserved(["right-pane-body"], function(){
+          renderRun(detail);
+          opened.forEach(function(id){ var b = document.getElementById("right-pane-body").querySelector('[data-testid="' + id + '"][aria-expanded="false"]'); if(b) b.click(); });
+          var now = find("details");
+          if(now.length === folds.length) now.forEach(function(d, i){ if(folds[i].open) d.open = true; });
+        });
       }
     }).catch(function(){ /* keep last good render; retry next tick */ });
   }

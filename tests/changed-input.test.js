@@ -354,6 +354,15 @@ function openPage(first) {
       getAttribute: () => 'false', click() {},
     };
   };
+  // the right pane's folds: every redraw of the run rebuilds them closed (one <details> starts open, as a failed item does)
+  const pane = { scrollTop: 0, toggles: [], details: [] };
+  const rebuild = (ids = ['audit-checks-toggle', 'audit-part-toggle-0', 'audit-part-toggle-1'], folds = [false, true, false]) => {
+    pane.toggles = ids.map((id) => ({ open: false, click() { this.open = !this.open; }, getAttribute: () => id }));
+    pane.details = folds.map((open) => ({ open }));
+  };
+  pane.querySelectorAll = (q) => (q === 'details' ? pane.details : pane.toggles.filter((t) => t.open));
+  pane.querySelector = (q) => pane.toggles.find((t) => q === `[data-testid="${t.getAttribute()}"][aria-expanded="false"]` && !t.open) ?? null;
+  els['right-pane-body'] = pane;
   const document = { hidden: false, getElementById: (id) => (els[id] ??= make(id)) };
   const getJSON = (url) => {
     fetched.push(url);
@@ -367,16 +376,17 @@ function openPage(first) {
     'resultTabShown', 'statusSigOf', 'selectRun', 'sig', 'withScrollPreserved', 'refreshRunsList', 'refreshOpenRun', 'pollTick'].map(src).join('\n');
   // every page-level `var` the functions read is declared as the page declares it
   const vars = [...PAGE.matchAll(/^ {2}var (currentRunid|selectToken|runIsLive|openRefetches|lastOpenFetchAt|openStatusSig|resultDetail|resultData|lastRunDetailSig|lastRunsListRefreshAt|lastRunsPayloadSig|lastRunsSig|pollFailStreak|POLL_MS|RUNS_LIST_POLL_MS)\b[^;\n]*;/gm)].map((m) => m[0]).join('\n');
-  const page = new Function('document', 'getJSON', 'Date', `${vars}
+  const page = new Function('document', 'getJSON', 'Date', 'rebuild', `${vars}
     var stopAsked = {}, resultGrid = null, gridUi = {}, gridRowData = {}, lastLegDividers = [], lastJobToolsList = null, runsFilterBar = { refresh(){} };
     function hideImportView(){} function clearSelection(){} function paintRunsList(){} function renderAudit(){} function renderJob(){} function paintOnline(){} function setRunsData(){} function tickSince(){}
     function resultHeadHtml(){ return ""; } function resultField(){ return ""; } function wireResultDoor(){} function rubricResultHtml(data, detail, door){ return door; }
-    function renderRun(detail){ renderRunActions(detail); syncResultTab(detail); }
+    function renderRun(detail){ rebuild(); renderRunActions(detail); syncResultTab(detail); }
     ${fns}
-    return { selectRun: selectRun, pollTick: pollTick };`)(document, getJSON, { now: () => clock.now });
+    return { selectRun: selectRun, pollTick: pollTick };`)(document, getJSON, { now: () => clock.now }, rebuild);
   const settle = () => new Promise((r) => setTimeout(r, 1));
   return {
-    server, paints, els,
+    server, paints, els, pane,
+    openFolds: () => ({ toggles: pane.toggles.filter((t) => t.open).map((t) => t.getAttribute()), details: pane.details.map((d) => d.open) }),
     detailFetches: () => fetched.filter((u) => u === '/api/runs/r1').length,
     async open() { page.selectRun('r1'); await settle(); },
     /** `ms` of the page's own 2 s poll */
@@ -435,4 +445,26 @@ test('page, open (control): a scheduled job\'s finished run was already refetche
   p.server.detail = waiting({ schedule: { scheduled: true }, changedInput: NOTE });
   await p.wait(12_000);
   assert.deepEqual(bothNotes(p), { run: true, result: true });
+});
+
+test('page, open: the redraw that brings the NOTE keeps the folds the person had open', async () => {
+  const p = openPage(waiting());
+  await p.open();
+  p.pane.toggles[2].click();
+  p.pane.details[2].open = true;
+  p.server.detail = waiting({ changedInput: NOTE });
+  await p.wait(12_000);
+  assert.deepEqual(bothNotes(p), { run: true, result: true });
+  assert.deepEqual(p.openFolds(), { toggles: ['audit-part-toggle-1'], details: [false, true, true] });
+});
+
+test('page, open: a RUNNING run\'s redraw reopens nothing, as before', async () => {
+  const live = { runid: 'r1', glyph: '▶', status: { word: 'running' }, live: true, accept: false, ended: null, hasResult: false };
+  const p = openPage(live);
+  await p.open();
+  p.pane.toggles[2].click();
+  p.pane.details[2].open = true;
+  p.server.detail = { ...live, spentUsd: 1 };
+  await p.wait(2_000);
+  assert.deepEqual(p.openFolds(), { toggles: [], details: [false, true, false] });
 });
