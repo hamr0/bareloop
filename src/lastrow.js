@@ -26,7 +26,7 @@ export function lastRowOf(buf) {
   const { rows } = parseCsv(text);
   if (rows.length < 2) return null;
   const last = rows[rows.length - 1];
-  // a row of empty cells is no total: it is left for the empty-row stop to name (asked of that stop's own check, on this row alone, whatever its width)
+  // a row of empty cells is no total (asked of the empty-row stop's own check, on this row alone). That stop names it when it is as wide as the header; another width is not named
   if (emptyRowSentences(['r'], { r: { header: last.raw.map((_, i) => `${i}`), rows: [{ rowNumber: last.rowNumber, cells: last.raw }] } }).length > 0) return null;
   let at = 0;
   for (let line = 1; line < last.rowNumber; line += 1) at = text.indexOf('\n', at) + 1;

@@ -6936,7 +6936,7 @@ Every CSV input of a rubric job that is a local file (not a web, ticket or MCP r
 - buttons `Yes, leave it out` and `No, count it`;
 - report line, only when a row was left out: `Sheet "<label>": rows <first> to <last> were read. Row <n> was left out: <row>`.
 
-A last row whose cells are all empty (the empty-row stop's own meaning) is not asked about and not dropped: it is left for that stop to name.
+A last row whose cells are all empty (the empty-row stop's own meaning) is not asked about and not dropped: that stop names it when it is as wide as the header; a row of another width is not named.
 
 No detection, no check, no guess. Yes drops the last record from the run's OWN copy (cut on the decoded text, written as UTF-8) and commits it as the seed; the person's file is never touched; no signed field, range or check is added. No changes nothing. The record is one field, `lastRow`, on the input's `source.json` row (the answer; when left out also the line, its text, the first and last line read, and the person's file's sha256 and size, which the changed-input look compares with). One owner: `src/lastrow.js`.
 
