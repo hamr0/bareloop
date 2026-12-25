@@ -29,7 +29,7 @@ async function listSays(row) {
     return Promise.resolve({ runid: 'r1', glyph: '▶', died: false, status: { sign: '▶', word: 'running' } });
   };
   const make = new Function('getJSON', 'renderRun', 'setRunsData', 'runsFilterBar', 'paintOnline', 'Date', `var currentRunid = 'r1', runIsLive = false, selectToken = 1, lastRunDetailSig = null,
-    openIsScheduled = false, lastOpenFetchAt = 0, RUNS_LIST_POLL_MS = 10000, lastRunsListRefreshAt = 0, lastRunsPayloadSig = null, lastRunsSig = null, pollFailStreak = 0,
+    openRefetches = false, lastOpenFetchAt = 0, RUNS_LIST_POLL_MS = 10000, lastRunsListRefreshAt = 0, lastRunsPayloadSig = null, lastRunsSig = null, pollFailStreak = 0,
     openStatusSig = 'stopped-glyph|stopped';
     function sig(o){ return JSON.stringify(o); } function withScrollPreserved(ids, fn){ fn(); }
     function statusSigOf(r){ return r ? String(r.glyph) + "|" + (r.status && r.status.word ? r.status.word : "") : null; }

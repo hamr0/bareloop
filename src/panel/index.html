@@ -4942,8 +4942,8 @@
   // uses for `isLive` — never re-derived a second way).
   var runIsLive = false;
   // a FINISHED run of a scheduled job is still refetched on the list cadence: its SCHEDULED / NEXT block changes without the run
-  // changing (a refused fire turns NEXT red, a slot passes), and nothing else would repaint it
-  var openIsScheduled = false;
+  // changing (a refused fire turns NEXT red, a slot passes), and nothing else would repaint it. So is one waiting for Accept: a file input edited meanwhile adds its NOTE
+  var openRefetches = false;
   var lastOpenFetchAt = 0;
   // hamr 2026-11-24 (second tab stale): the sign + word the open run's detail last showed. A FINISHED run is not refetched on a tick, so when the Runs list
   // says this run's sign/word changed (a Resume clicked in ANOTHER tab), the list poll refetches the open detail once
@@ -4958,7 +4958,7 @@
     lastJobToolsList = null;
     lastRunDetailSig = null;
     runIsLive = false;
-    openIsScheduled = false;
+    openRefetches = false;
     lastOpenFetchAt = Date.now();
     clearResult();
     var myToken = ++selectToken;
@@ -4966,7 +4966,7 @@
       if(myToken !== selectToken) return; // a different run was selected before this resolved
       lastRunDetailSig = sig(detail);
       runIsLive = detail.glyph === "▶" && !detail.died;
-      openIsScheduled = !!(detail.schedule && detail.schedule.scheduled);
+      openRefetches = !!(detail.schedule && detail.schedule.scheduled) || detail.accept === true;
       openStatusSig = statusSigOf(detail);
       renderRun(detail);
       if(detail.hasResult === true) loadResult(runid);
@@ -5095,8 +5095,8 @@
 
   function refreshOpenRun(force){
     if(!currentRunid) return Promise.resolve();
-    var scheduleDue = openIsScheduled && (Date.now() - lastOpenFetchAt) >= RUNS_LIST_POLL_MS;
-    if(force !== true && !runIsLive && !scheduleDue) return Promise.resolve();
+    var refetchDue = openRefetches && (Date.now() - lastOpenFetchAt) >= RUNS_LIST_POLL_MS;
+    if(force !== true && !runIsLive && !refetchDue) return Promise.resolve();
     lastOpenFetchAt = Date.now();
     var runid = currentRunid;
     var myToken = selectToken;
@@ -5108,7 +5108,7 @@
       var changed = next !== lastRunDetailSig;
       lastRunDetailSig = next;
       runIsLive = detail.glyph === "▶" && !detail.died;
-      openIsScheduled = !!(detail.schedule && detail.schedule.scheduled);
+      openRefetches = !!(detail.schedule && detail.schedule.scheduled) || detail.accept === true;
       openStatusSig = statusSigOf(detail);
       if(changed){
         withScrollPreserved(["right-pane-body"], function(){ renderRun(detail); });

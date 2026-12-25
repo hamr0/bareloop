@@ -204,7 +204,7 @@ async function greenWorld() {
   const door = (decision, provider, extra = []) => run(['--decide', decision, '--approve', jobSpecHash(spec), ...extra], provider);
   const preview = () => run([]);
   const clock = () => Date.parse(read().at(-1).ts) + 60_000;
-  const detail = () => getRunDetail(row.runid, { home, now: clock });
+  const detail = (later = 0) => getRunDetail(row.runid, { home, now: () => clock() + later });
   const when = stamp(JSON.parse(readFileSync(join(dir, 'source-seed', 'source.json'), 'utf8')).fetchedAt);
   return { dir, file, dest, tree, row, read, door, preview, detail, script, when };
 }
@@ -220,6 +220,7 @@ test('a waiting run: the panel detail and the door preview carry the NOTE line; 
   const note = `NOTE: ${sentence}${TAIL}`;
   assert.equal(w.detail().accept, true);
   assert.deepEqual(w.detail().changedInput, [note]);
+  assert.equal(JSON.stringify(w.detail(3_600_000)), JSON.stringify(w.detail()), 'a later look at a waiting run reads the same, so an open page does not redraw');
   assert.equal(doorPart(w.detail()).doorView.changed, undefined, 'nothing in the Audit before the accept');
   const p = await w.preview();
   assert.ok(p.text.split('\n').includes(note), p.text);
@@ -320,4 +321,118 @@ test('page, Audit: one grey line per sentence at the door part, the sentence alo
   assert.equal(f({ doorView: { rows } }).includes('audit-input-changed'), false);
   const css = /\.changed-input\{([^}]*)\}/.exec(PAGE)?.[1] ?? '';
   for (const part of ['font-weight:700', 'color:var(--red)', 'overflow-wrap:anywhere']) assert.ok(css.includes(part), part);
+});
+
+// ------------------------------------------------------------------ an OPEN page: a file edited while the page is on screen (no reload)
+const HEAD = { head: 'waiting for you', ask: 'what now?' };
+const NOTE = ['NOTE: The file a.txt has changed. To use the new file, press Reuse workflow.'];
+const waiting = (extra = {}) => ({ runid: 'r1', glyph: '✓', status: { word: 'passed' }, live: false, accept: true, ended: null, hasResult: true, ...extra });
+
+/** the page's own selection, poll, Run-tab and Result-tab functions over a fake document, server and clock. `renderRun` is cut to its two calls that draw a NOTE. */
+function openPage(first) {
+  const server = { detail: first };
+  const clock = { now: 1_000_000 };
+  const fetched = [];
+  const paints = { run: 0, result: 0 };
+  const els = {};
+  const make = (id) => {
+    let html = ''; let kids = {};
+    return {
+      hidden: false, textContent: '', scrollTop: 0, classList: { remove() {}, add() {} },
+      get innerHTML() { return html; },
+      set innerHTML(v) { html = v; kids = {}; if (id === 'run-actions') paints.run += 1; if (id === 'result-body' && v) paints.result += 1; },
+      querySelector(q) {
+        if (q === '#result-rerun-text' && html.includes('id="result-rerun-text"')) return (kids.text ??= { value: '' });
+        if (q.startsWith('#result-rerun-box') && html.includes('id="result-rerun-box"')) {
+          kids.box ??= { hidden: true };
+          return q.includes(':not([hidden])') && kids.box.hidden ? null : kids.box;
+        }
+        if (q === '[data-testid="result-rerun"]') return (kids.go ??= { disabled: true });
+        return null;
+      },
+      querySelectorAll: () => [],
+      getAttribute: () => 'false', click() {},
+    };
+  };
+  const document = { hidden: false, getElementById: (id) => (els[id] ??= make(id)) };
+  const getJSON = (url) => {
+    fetched.push(url);
+    if (url === '/api/runs') return Promise.resolve({ runs: [{ runid: 'r1', glyph: server.detail.glyph, status: server.detail.status }] });
+    if (url.endsWith('/result')) return Promise.resolve({ runid: 'r1', kind: 'rubric', door: HEAD });
+    if (url.endsWith('/grid')) return Promise.reject(new Error('404'));
+    if (url === '/api/runs/r1') return Promise.resolve(structuredClone(server.detail));
+    return Promise.resolve({});
+  };
+  const fns = ['escapeXml', 'changedInputHtml', 'renderRunActions', 'resultDoorHtml', 'syncResultTab', 'clearResult', 'loadResult', 'renderResult', 'paintResultBody',
+    'resultTabShown', 'statusSigOf', 'selectRun', 'sig', 'withScrollPreserved', 'refreshRunsList', 'refreshOpenRun', 'pollTick'].map(src).join('\n');
+  // every page-level `var` the functions read is declared as the page declares it
+  const vars = [...PAGE.matchAll(/^ {2}var (currentRunid|selectToken|runIsLive|openRefetches|lastOpenFetchAt|openStatusSig|resultDetail|resultData|lastRunDetailSig|lastRunsListRefreshAt|lastRunsPayloadSig|lastRunsSig|pollFailStreak|POLL_MS|RUNS_LIST_POLL_MS)\b[^;\n]*;/gm)].map((m) => m[0]).join('\n');
+  const page = new Function('document', 'getJSON', 'Date', `${vars}
+    var stopAsked = {}, resultGrid = null, gridUi = {}, gridRowData = {}, lastLegDividers = [], lastJobToolsList = null, runsFilterBar = { refresh(){} };
+    function hideImportView(){} function clearSelection(){} function paintRunsList(){} function renderAudit(){} function renderJob(){} function paintOnline(){} function setRunsData(){} function tickSince(){}
+    function resultHeadHtml(){ return ""; } function resultField(){ return ""; } function wireResultDoor(){} function rubricResultHtml(data, detail, door){ return door; }
+    function renderRun(detail){ renderRunActions(detail); syncResultTab(detail); }
+    ${fns}
+    return { selectRun: selectRun, pollTick: pollTick };`)(document, getJSON, { now: () => clock.now });
+  const settle = () => new Promise((r) => setTimeout(r, 1));
+  return {
+    server, paints, els,
+    detailFetches: () => fetched.filter((u) => u === '/api/runs/r1').length,
+    async open() { page.selectRun('r1'); await settle(); },
+    /** `ms` of the page's own 2 s poll */
+    async wait(ms) { for (let t = 0; t < ms; t += 2000) { clock.now += 2000; page.pollTick(); await settle(); } },
+    noteOn: (id, testid) => (els[id]?.innerHTML ?? '').includes(`data-testid="${testid}"`),
+  };
+}
+const bothNotes = (p) => ({ run: p.noteOn('run-actions', 'run-changed-input'), result: p.noteOn('result-body', 'result-changed-input') });
+
+test('page, open: the harness cuts renderRun to calls the real renderRun makes', () => {
+  for (const call of ['renderRunActions(detail);', 'syncResultTab(detail);']) assert.ok(src('renderRun').includes(call), call);
+});
+
+test('page, open: a file changed while a run waits for Accept: the NOTE appears on both tabs without a reload; typed rerun words stay', async () => {
+  const p = openPage(waiting());
+  await p.open();
+  assert.deepEqual(bothNotes(p), { run: false, result: false });
+  assert.ok(p.noteOn('result-body', 'result-accept'), 'the Result tab has drawn its door');
+  const body = p.els['result-body'];
+  body.querySelector('#result-rerun-text').value = 'only morning flights';
+  body.querySelector('#result-rerun-box').hidden = false;
+  p.server.detail = waiting({ changedInput: NOTE });
+  await p.wait(12_000);
+  assert.deepEqual(bothNotes(p), { run: true, result: true });
+  assert.equal(body.querySelector('#result-rerun-text').value, 'only morning flights');
+  assert.equal(body.querySelector('#result-rerun-box').hidden, false);
+});
+
+test('page, open: a run that ENDS into waiting while open is watched the same way', async () => {
+  const p = openPage({ runid: 'r1', glyph: '▶', status: { word: 'running' }, live: true, accept: false, ended: null, hasResult: false });
+  await p.open();
+  p.server.detail = waiting();
+  await p.wait(2_000);
+  p.server.detail = waiting({ changedInput: NOTE });
+  await p.wait(12_000);
+  assert.equal(p.noteOn('run-actions', 'run-changed-input'), true);
+});
+
+test('page, open: a refetch that changed nothing draws nothing, and after Accept the refetch stops', async () => {
+  const p = openPage(waiting());
+  await p.open();
+  const before = { ...p.paints };
+  await p.wait(30_000);
+  assert.deepEqual(p.paints, before);
+  assert.equal(p.detailFetches(), 1 + 3, 'once per list cadence, not once per 2 s tick');
+  p.server.detail = waiting({ accept: false });
+  await p.wait(10_000);
+  const after = p.detailFetches();
+  await p.wait(60_000);
+  assert.equal(p.detailFetches(), after);
+});
+
+test('page, open (control): a scheduled job\'s finished run was already refetched, and shows the NOTE', async () => {
+  const p = openPage(waiting({ schedule: { scheduled: true } }));
+  await p.open();
+  p.server.detail = waiting({ schedule: { scheduled: true }, changedInput: NOTE });
+  await p.wait(12_000);
+  assert.deepEqual(bothNotes(p), { run: true, result: true });
 });
