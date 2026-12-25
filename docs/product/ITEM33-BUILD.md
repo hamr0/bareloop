@@ -6925,30 +6925,3 @@ Rules:
 8. Only rubric jobs on local files (`isRubricFilesManifest`). Rows with `url`, `ticket` or `mcp` are not looked at. Repo jobs: nothing.
 
 The look (`src/changedinput.js`): non-blocking open, fstat before any read, regular files only; a live size that differs from the recorded byte size is `changed` without reading; live bytes are hashed and dropped. A file input with no single absolute path, no recorded sha256, or a copy time that cannot be read reads "could not be checked", never "same". Copy time = `source.json` `fetchedAt`, local time.
-
-## Addendum 2026-12-24b: a summary row at the bottom of a sheet - Skip it / Count it
-
-Design agreed by hamr 2026-12-24 ("yes, detail its mention on how it works in specs/prd"). Words signed by hamr 2026-12-24. Build still NOT approved. Nothing built. Basis: FINDINGS F460.
-
-1. What a sheet should be: one table with a header row. Blank cells are fine; a completely empty row still stops the job. A summary at the bottom is allowed and the person's file is never edited. Code never says a row IS a total: it sees only that it looks different.
-2. The look. Code only, $0, no AI, no word list, no arithmetic. Up to 5 bottom rows. A row looks different when a column filled in every row above is blank here, or a column whose non-blank cells above all read as numbers (`columnNumbers`) holds text here. At least 2 rows above, and more rows above than looked-at rows. Every one of the bottom rows named must differ; the largest such group is named.
-3. When. Right after the person's inputs are copied (`proveRubricInputs`, called in src/panel/authorsession.js) and before any AI call, on every CSV input of a rubric job on local files. Before drafting, code cannot know if the job will do maths, and a listing rule is hit too, so it asks for every CSV, not only maths jobs.
-4. The question (signed words):
-
-       Row 6 looks like a summary, not data: Total, , , 82
-       [Skip it: it's a summary (your file stays as it is)]  [Count it: it's real data]
-
-   Several rows (not shown to hamr yet): "Rows 6 and 7 look like a summary, not data:" then each row on its own line. One question per sheet, not counted toward the 3-question cap. It uses the existing question box, the way the "Did you mean branch: X?" question does (source `ref-point`, src/questionbox.js). Row text is clipped and secret-masked. The person's Stop stays as it is.
-5. Skip it: the rows are taken out of the run's own copy, committed as the copy's new seed and rehashed, the way `refreezeUrlInputs` / `commitFrozenFiles` (src/source.js) do for web inputs. So the look, the drafter, the worker's numbered view and bareguard all read one sheet without those rows. No row range is signed and no check changes. Row numbers above do not move.
-6. Count it: nothing changes; the row is data. Its blank cells behave as today: sum, average, min and max skip them; the row counts as a row; "every X is a number" and "A is B times C" stop drafting naming the row unless the check allows blanks (the card says so; in row maths a blank then reads as 0).
-7. Record: the input's row in `source.json` gains one field with the answer, the rows and their text; when rows were skipped, also the hash and size of the person's file as it was, because the changed-input note (src/changedinput.js) compares the live file with the recorded hash and size and would otherwise always say "has changed". That look reads those two first. No new store, no signed field, no hash change.
-8. The free stop for text in a maths column (signed words): `Row 6 has "Milk" in Amount, so code can't add it up. Fix that cell and draft again.` bareguard stays the judge (its `unreadable-cell` gap), asked at $0 when the check is built, for any row the check reads, not only the last.
-9. The report, one line per sheet a check reads (signed words): `Sheet "sales": rows 2 to 5 were read. Row 6 was left out: Total, , , 82` or, when nothing was left out: `Sheet "sales": rows 2 to 6 were read. The last row is: Summary, 19, 5.5, 82`
-10. Reuse and schedules. Both start a new session with a fresh copy, so the look runs again and no old row number is used. A Reuse asks again. A scheduled start (src/panel/schedulestart.js) has nobody to ask (hamr 2026-12-24, "A"): it uses the answer recorded by the run the schedule was made from (`originRunid`) and the report names the skipped rows. If that run was never asked, the job does not start, $0, and says why (signed words): `Row 6 of "sales" looks like a summary, not data. Start the job by hand once and choose Skip it or Count it.`
-11. What it does not catch: a summary row with every box filled by the right kind of value (`Total,19,22,82`), subtotals in the middle, a summary above the data, more than 5 bottom rows. The report line in 9 is the person's way to see the first. It may also name one real data row too many (4 of 518); the question shows every row, and there is no button to skip only some of them.
-12. Before a build: a look under 1 s on a 5 MB sheet with the same answers as the POC rule (running); hamr's OK on the several-rows form in 4; whether a terminal-started rubric job needs the same question (not checked).
-13. Message fixes that ride along. A sheet over bareguard's 500,000-cell limit is told "a row with more or fewer cells than the header, or a repeated column name", which is untrue; `uniqueCount` does not say blank cells are not counted; `daysSince` does not say a later date reads below 0. Signed words:
-    - too big: `The sheet "sales" is too big to check: 520,000 cells, and the most is 500,000.`
-    - uniqueCount: `count of different Name values (blank cells are not counted)`
-    - daysSince: `days since Due as of 2026-01-10 (below 0 when Due is later)`
-14. Rejected, with the reason: signing a row range (drops new rows on Reuse); telling the person to delete the row (hamr: they may want the sheet intact); detecting totals by sums or by words (it may be an average, a max or a top item); never starting a scheduled job on such a sheet (a sheet with a totals row could then never run on a schedule).
