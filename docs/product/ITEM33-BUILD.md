@@ -6942,7 +6942,7 @@ A scheduled start never asks: it uses the answer recorded, by input label, by th
 
 Known limits: with two summary rows at the bottom only the last one goes. A scheduled job reuses the last answer, so a later sheet with no total row loses a real row; the report names it.
 
-Seen live: hamr's walk of 2026-12-25 (fresh draft, Yes, one sheet), passed. Test-proven only: No, two sheets, Reuse, Revise / Start over, a scheduled start, the changed-file note after a Yes.
+Seen live: hamr's walk of 2026-12-25 (fresh draft, Yes, one sheet), passed. No: seen by the operator on a scratch panel ($0, fake key; the row is kept), not walked by hamr. Test-proven only: two sheets, Reuse, Revise / Start over, a scheduled start, the changed-file note after a Yes.
 
 ## Addendum 2026-12-25b: three sheet messages
 
