@@ -192,6 +192,7 @@ function opWords(check, answer) {
   const col = typeof check.column === 'string' ? check.column : '';
   const asOf = typeof check.asOf === 'string' ? ` as of ${check.asOf}` : '';
   const scope = `${rangeWords(check)}${whereWords(check)}`;
+  const dateColumn = col || (isRec(check.cell) ? String(check.cell.column) : ''); // the column of a days count, the single-cell form included
   const bandWords = (/** @type {any} */ b) => (answer && isRec(b) ? refusalWords('sheet-check', 'band-limits', { name: b.name, gt: b.gt, gte: b.gte, lt: b.lt, lte: b.lte }) : bandName(b));
   switch (check.op) {
     case 'rows': return `rows${scope}`;
@@ -202,7 +203,7 @@ function opWords(check, answer) {
     case 'averageIf':
     case 'average': return `average of ${col}${scope}`;
     case 'band': return `band on ${col}${asOf}: ${(Array.isArray(check.bands) ? check.bands : []).map(bandWords).join(', ')}${scope}`;
-    case 'daysSince': return `days since ${col || (answer && isRec(check.cell) ? cellWords(check.cell) : 'a date cell')}${asOf}${scope}`;
+    case 'daysSince': return `days since ${col || (answer && isRec(check.cell) ? cellWords(check.cell) : 'a date cell')}${asOf}${scope}${refusalWords('sheet-check', 'later-below-zero', { column: dateColumn })}`;
     case 'noDuplicates': return `no duplicate ${col}${scope}`;
     case 'noEmpty': return `no empty ${col}${scope}`;
     case 'allNumbers': return `every ${col} is a number${scope}`;
@@ -218,7 +219,7 @@ function opWords(check, answer) {
     case 'found': return refusalWords('sheet-check', 'found', { needle: check.valueKind === 'number' ? String(check.needle) : `"${check.needle}"`, column: col, scope });
     case 'lookup': return refusalWords('sheet-check', 'lookup', { column: col, keyColumn: check.keyColumn, keyValue: check.keyValue, scope });
     case 'topN': return refusalWords('sheet-check', 'top', { n: check.n, smallest: check.order === 'asc', column: col, allTied: check.ties === 'all', scope });
-    case 'uniqueCount': return refusalWords('sheet-check', 'unique-count', { column: col, scope });
+    case 'uniqueCount': return `${refusalWords('sheet-check', 'unique-count', { column: col, scope })}${refusalWords('sheet-check', 'blank-not-counted', {})}`;
     case 'duplicates': return refusalWords('sheet-check', 'duplicates', { column: col, scope });
     case 'groupTotals': return refusalWords('sheet-check', 'group-totals', { column: col, group: check.groupColumn, scope });
     case 'percentOfTotal': return refusalWords('sheet-check', 'percent-of-total', { column: col, range: rangeWords(check), where: whereWords(check) });
@@ -272,6 +273,17 @@ export function bareguardChecks(checks) {
 }
 
 /**
+ * THE ONE owner of "bareguard gives this sheet no table because it is over its cell cap": the person's sentence, with the sheet's cells (rows x columns) and bareguard's own limit; null for a sheet within it
+ * (its `tableSha` is then null for its shape, and the caller says that). Both callers ask only when `tableSha` is null or bareguard says `unreadable-table`. bareguard tests the size before the shape.
+ * @param {{header: string[], rows: any[]}} table @param {string} name the sheet's input label @returns {string|null}
+ */
+export function sheetTooBigWords(table, name) {
+  const most = V.cells.tableMaxCells;
+  const cells = Math.max(table.header.length * table.rows.length, table.header.length); // a header alone can be over the cap
+  return cells > most ? refusalWords('sheet-table', 'too-big', { table: name, cells, most }) : null;
+}
+
+/**
  * The $0 test of one line's sheet checks: bareguard's `checkTables` is given the checks and the signed fingerprint of each sheet they read
  * (`tableSha` of the drafting copy's table) and returns every problem; each becomes a red that names the job line (and the check) in bareloop's words. A sheet with no
  * saved copy, a sheet bareguard cannot read as a table, or a column that is no header of its sheet is reported first; a check bareguard refuses only when none of those is.
@@ -293,7 +305,10 @@ export function sheetCheckReds(checks, line, tables) {
   for (const p of problems) {
     const key = `${p.kind}\u0000${p.table}`;
     if (p.kind === 'no-table' && !seen.has(key)) reds.push(refusalWords('sheet-check', 'no-table', { at, table: p.table }));
-    else if (p.kind === 'unreadable-table' && !seen.has(key)) reds.push(refusalWords('sheet-check', 'unreadable-table', { at, table: p.table }));
+    else if (p.kind === 'unreadable-table' && !seen.has(key)) {
+      const big = sheetTooBigWords(tables[String(p.table)], String(p.table));
+      reds.push(big === null ? refusalWords('sheet-check', 'unreadable-table', { at, table: p.table }) : `${at} ${big}`);
+    }
     else if (p.kind === 'not-a-column') reds.push(columnRed(String(p.column), String(p.table)));
     else if (p.kind === 'refused' && typeof p.index === 'number' && isRec(checks[p.index]) && tables[checks[p.index].table]) {
       // bareguard names no column of a check it refuses; the person is told the wrong column first, as before

@@ -404,7 +404,7 @@ const SENTENCE_EXEMPT = new Map([
   ["src/sheetchecks.js", "sum of ${}${}", "check description"],
   ["src/sheetchecks.js", "average of ${}${}", "check description"],
   ["src/sheetchecks.js", "band on ${}${}: ${}${}", "check description"],
-  ["src/sheetchecks.js", "days since ${}${}${}", "check description"],
+  ["src/sheetchecks.js", "days since ${}${}${}${}", "check description"],
   ["src/sheetchecks.js", "a date cell", "check description"],
   ["src/sheetchecks.js", "no duplicate ${}${}", "check description"],
   ["src/sheetchecks.js", "no empty ${}${}", "check description"],

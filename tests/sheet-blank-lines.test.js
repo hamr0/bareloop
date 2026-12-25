@@ -95,10 +95,11 @@ test('1000 columns and 100,000 one-cell rows: the draft goes past the empty-row 
   assert.deepEqual({ ok: r.ok, stop: r.stop, said: r.said, calls: r.calls }, { ok: true, stop: 'unchanged', said: [], calls: 3 });
 });
 
-test('1000 columns and 100,000 one-cell rows: the run start refuses it as no table, in a 512 MB heap', () => {
+// bareguard tests the size (rows x header columns) before the shape, so this short-row sheet is told it is too big (signed words, 2026-12-25b)
+test('1000 columns and 100,000 one-cell rows: the run start refuses it as too big, in a 512 MB heap', () => {
   const r = inSmallHeap('run', shortFile());
   assert.equal(r.calls, 0);
-  assert.ok(r.said[0].startsWith('Input "sales": the sheet cannot be read as a table'), r.said[0].slice(0, 300));
+  assert.ok(r.said[0].startsWith('The sheet "sales" is too big to check: 100,000,000 cells, and the most is 500,000.'), r.said[0].slice(0, 300));
 });
 
 test('1000 columns and 100,000 one-cell rows: the column search reads the cells there are, not columns times rows', () => {

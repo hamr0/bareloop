@@ -37,7 +37,7 @@ test('the ops that had no sentence now read from their typed fields', () => {
   says({ op: 'topN', column: 'Total', n: 3 }, 'rows with the 3 largest Total');
   says({ op: 'topN', column: 'Total', n: 1, order: 'asc' }, 'row with the smallest Total');
   says({ op: 'topN', column: 'Total', n: 2, ties: 'all' }, 'rows with the 2 largest Total (every row tied for last place included)');
-  says({ op: 'uniqueCount', column: 'Cat' }, 'count of different Cat values');
+  says({ op: 'uniqueCount', column: 'Cat' }, 'count of different Cat values (blank cells are not counted)');
   says({ op: 'duplicates', column: 'Cat' }, 'Cat values that appear more than once');
   says({ op: 'groupTotals', column: 'Amount', groupColumn: 'Cat' }, 'total of Amount for each Cat');
   says({ op: 'percentOfTotal', column: 'Amount', where: paid }, 'percent of the Amount total that is in rows where Status is "paid"');
@@ -54,10 +54,10 @@ test('the answer words add what the card leaves out: band limits, the date cell,
   assert.equal(sheetCheckSentence(band), 'band on Due as of 2026-10-31: Current, 1-30, late, very late, ahead');
   assert.equal(answer(band), 'band on Due as of 2026-10-31: Current (0 or less), 1-30 (1 to 30), late (over 30 and under 90), very late (90 or more), ahead (under -5) (the numbers are days from Due to 2026-10-31, below 0 when Due is later)');
   assert.equal(answer({ ...band, allowEmpty: true, bands: [bands[1]] }), 'band on Due as of 2026-10-31: 1-30 (1 to 30) (the numbers are days from Due to 2026-10-31, below 0 when Due is later) (rows with a blank Due are left out)');
-  assert.equal(answer(cell({ op: 'daysSince', column: 'Due', asOf: '2026-10-31', dateFormats: iso, allowEmpty: true })), 'days since Due as of 2026-10-31 (rows with a blank Due are left out)');
+  assert.equal(answer(cell({ op: 'daysSince', column: 'Due', asOf: '2026-10-31', dateFormats: iso, allowEmpty: true })), 'days since Due as of 2026-10-31 (below 0 when Due is later) (rows with a blank Due are left out)');
   const one = cell({ op: 'daysSince', cell: { column: 'Due', row: 5 }, asOf: '2026-10-31', dateFormats: iso });
-  assert.equal(sheetCheckSentence(one), 'days since a date cell as of 2026-10-31');
-  assert.equal(answer(one), 'days since the Due on row 5 as of 2026-10-31');
+  assert.equal(sheetCheckSentence(one), 'days since a date cell as of 2026-10-31 (below 0 when Due is later)');
+  assert.equal(answer(one), 'days since the Due on row 5 as of 2026-10-31 (below 0 when Due is later)');
   const ranged = cell({ op: 'sum', column: 'Total', range: { from: 2, to: 9 } });
   assert.equal(sheetCheckSentence(ranged), 'sum of Total from row 2 to row 9');
   assert.equal(answer(ranged), 'sum of Total from row 2 to row 9');

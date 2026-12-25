@@ -86,12 +86,12 @@ const CELL_OPS = /** @type {[string, Record<string, unknown>, string, string, st
   ['lookup', { column: 'Day', keyColumn: 'Item', keyValue: 'a', valueKind: 'date', dateFormats: ISO }, 'Day on the row where Item is "a"', '', ', written as the sheet writes it'],
   ['rows', { where: PAID }, 'rows', W, ''],
   ['topN', { column: 'Price', n: 2, where: PAID }, 'rows with the 2 largest Price', W, ''],
-  ['uniqueCount', { column: 'Item' }, 'count of different Item values', '', ''],
+  ['uniqueCount', { column: 'Item' }, 'count of different Item values', ' (blank cells are not counted)', ''],
   ['duplicates', { column: 'Item' }, 'Item values that appear more than once', '', ''],
   ['groupTotals', { column: 'Price', groupColumn: 'Item', where: PAID }, 'total of Price for each Item', W, ''],
   ['percentOfTotal', { column: 'Price', where: PAID }, 'percent of the Price total', ` that is in rows${W}`, ''],
   ['band', { column: 'Price', bands: [{ name: 'big', gt: 5 }], where: PAID }, 'band on Price: big', W, ''],
-  ['daysSince', { column: 'Day', asOf: '2026-10-31', dateFormats: ISO, where: PAID }, 'days since Day as of 2026-10-31', W, ''],
+  ['daysSince', { column: 'Day', asOf: '2026-10-31', dateFormats: ISO, where: PAID }, 'days since Day as of 2026-10-31', `${W} (below 0 when Day is later)`, ''],
   ['earliest', { column: 'Day', dateFormats: ISO }, 'the earliest Day', '', ', written as the sheet writes it'],
   ['latest', { column: 'Day', dateFormats: ISO }, 'the latest Day', '', ', written as the sheet writes it'],
   ['rowCount', {}, 'count of rows', '', ''],
@@ -164,12 +164,12 @@ test('the report line of a row math check says which blanks count as 0, after it
   assert.equal(fileRuleSentence(math({ allowEmpty: false }), 'r', 3), 'r: checked on all 3 rows ✓');
 });
 
-test('band and daysSince say the blank rows on the card too, once, and the ask reads byte for byte as before', () => {
+test('band and daysSince say the blank rows on the card too, once', () => {
   const band = { rule: 'cells', table: 's', claim: 'c', op: 'band', column: 'Due', asOf: '2026-10-31', dateFormats: ISO, bands: [{ name: 'soon', gte: 0, lte: 30 }], allowEmpty: true };
   assert.equal(sheetCheckSentence(band), 'band on Due as of 2026-10-31: soon (rows with a blank Due are left out)');
   assert.equal(sheetCheckSentence(band, { answer: true }), 'band on Due as of 2026-10-31: soon (0 to 30) (the numbers are days from Due to 2026-10-31, below 0 when Due is later) (rows with a blank Due are left out)');
   const days = { rule: 'cells', table: 's', claim: 'c', op: 'daysSince', column: 'Due', asOf: '2026-10-31', dateFormats: ISO, allowEmpty: true };
-  for (const opts of [{}, { answer: true }]) assert.equal(sheetCheckSentence(days, opts), 'days since Due as of 2026-10-31 (rows with a blank Due are left out)');
+  for (const opts of [{}, { answer: true }]) assert.equal(sheetCheckSentence(days, opts), 'days since Due as of 2026-10-31 (below 0 when Due is later) (rows with a blank Due are left out)');
 });
 
 test('the report line of a row math check says its signed tolerance in the card\'s bracket: "within N", then the blank words', () => {

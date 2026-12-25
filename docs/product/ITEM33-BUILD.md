@@ -6943,3 +6943,13 @@ A scheduled start never asks: it uses the answer recorded, by input label, by th
 Known limits: with two summary rows at the bottom only the last one goes. A scheduled job reuses the last answer, so a later sheet with no total row loses a real row; the report names it.
 
 Seen live: hamr's walk of 2026-12-25 (fresh draft, Yes, one sheet), passed. Test-proven only: No, two sheets, Reuse, Revise / Start over, a scheduled start, the changed-file note after a Yes.
+
+## Addendum 2026-12-25b: three sheet messages
+
+Words signed by hamr 2026-12-24, build go 2026-12-25. Words only: no check, verdict, stop, hash or money change. The signed sentences:
+
+1. Too big: `The sheet "sales" is too big to check: 520,000 cells, and the most is 500,000.`
+2. uniqueCount: `count of different Name values (blank cells are not counted)`
+3. daysSince: `days since Due as of 2026-01-10 (below 0 when Due is later)`
+
+The limit is read from bareguard (`rubricVocabulary.cells.tableMaxCells`). One owner of "too big, and how many cells": `sheetTooBigWords` (`src/sheetchecks.js`). Test-proven only.
