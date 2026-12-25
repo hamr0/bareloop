@@ -3001,6 +3001,8 @@ At $0 in a throwaway copy: published 0.64.0 types give the 2 errors; with that o
 
 2026-12-25 — Filed and sent to the bare-agent session on hamr's word; building and releasing is hamr's OK in that session. bareloop consumes by version bump, no local shim.
 
+2026-12-25 — Released in bare-agent 0.65.0 and consumed by the bareloop bump to `^0.65.0`; `npm run typecheck` and `npm run build:types` exit 0. Full suite not run at this line.
+
 
 ## BG-4 — FILED 2026-11-09, DELIVERED in bareguard 0.33.0 (2026-11-10): any-of phrase presence on a cited quote — "the quote carries AT LEAST ONE of these words" (R10 offer POC, F299)
 
