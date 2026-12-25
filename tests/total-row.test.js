@@ -228,23 +228,23 @@ test('a start nobody can answer never asks: recorded yes drops, recorded no and 
   }
 });
 
-test('Revise / Start over keeps the answer for the same sheet and the same file; a changed file is asked again', async () => {
-  const sessionsRoot = tmp('total-row-carry-');
-  const f = file();
-  const first = fresh({ sales: f }, { sessionsRoot });
-  await asked(first.session);
-  first.session.send('', 'yes');
-  await past(first.session);
-  first.session.abandon();
-  const again = fresh({ sales: f }, { sessionsRoot, carryFrom: first.session.id, carryKind: 'revise' });
-  await past(again.session);
-  assert.equal(copy(again.session), CUT);
-  assert.equal(record(again.session).inputs[0].lastRow.answer, 'yes');
-  again.session.abandon();
-  writeFileSync(f, `${SALES}More,1,1,1\n`);
-  const changed = fresh({ sales: f }, { sessionsRoot, carryFrom: again.session.id, carryKind: 'revise' });
-  await asked(changed.session);
-  changed.session.abandon();
+test('Revise and Start over ask again, so a wrong "yes" can be changed to "no" and the new copy has the row', async () => {
+  for (const carryKind of /** @type {const} */ (['revise', 'startover'])) {
+    const sessionsRoot = tmp('total-row-carry-');
+    const f = file();
+    const first = fresh({ sales: f }, { sessionsRoot });
+    await asked(first.session);
+    first.session.send('', 'yes');
+    await past(first.session);
+    first.session.abandon();
+    const again = fresh({ sales: f }, { sessionsRoot, carryFrom: first.session.id, carryKind });
+    await asked(again.session);
+    again.session.send('', 'no');
+    await past(again.session);
+    assert.equal(copy(again.session), SALES, carryKind);
+    assert.deepEqual(record(again.session).inputs[0].lastRow, { answer: 'no' }, carryKind);
+    again.session.abandon();
+  }
 });
 
 test('after Yes an untouched file is not "changed"; a real edit is', async () => {

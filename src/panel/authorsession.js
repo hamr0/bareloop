@@ -74,7 +74,7 @@ import { chooseRoad, makePick, needsRuleRefusal, REVIEW_CALL_LABEL } from '../re
 import { jobTypeLineOf, JOB_TYPE_LABEL, CHANGE_JOB_TYPE } from '../sourcedefaults.js';
 import { draftRefusal } from '../rangereview.js';
 import { refGuess, refGuessQuestion, refGuessToken } from '../refguess.js';
-import { lastRowSheets, lastRowQuestion, settleLastRow, carriedLastRow } from '../lastrow.js';
+import { lastRowSheets, lastRowQuestion, settleLastRow } from '../lastrow.js';
 import { runNoteAsk } from '../noteask.js';
 import { tallyCalls } from '../text.js';
 import { appendDraftLog, draftedLine, readDraftLedger, readDraftSteps } from '../draftspend.js';
@@ -1007,13 +1007,12 @@ export function createSession(card, deps = {}) {
       return;
     }
     // F460 (src/lastrow.js): every sheet file is asked "Is the last row a total?", before any model call. A start nobody can answer (`deps.recordedLastRows`, a scheduled one) never asks: it does what the run its
-    // schedule came from recorded, and counts the row when that run recorded nothing. A Revise / Start over keeps the earlier draft's answer for the same label and the same file.
+    // schedule came from recorded, and counts the row when that run recorded nothing. A Revise / Start over asks again.
     if (RUBRIC_FILES) {
       const sheets = lastRowSheets({ inputs: INPUTS, manifest: prep.manifest, tree: prep.tree });
       for (const [i, sheet] of sheets.entries()) {
         /** @type {'yes'|'no'|null} */
-        let answered = deps.recordedLastRows !== undefined ? deps.recordedLastRows[sheet.label] ?? null
-          : typeof deps.carryFrom === 'string' && /^s[a-z0-9]+$/.test(deps.carryFrom) ? carriedLastRow(join(sessionsRoot, deps.carryFrom, 'source-seed', 'source.json'), sheet.label, sheet.sha256) : null;
+        let answered = deps.recordedLastRows?.[sheet.label] ?? null;
         if (answered === null && deps.recordedLastRows === undefined) {
           const a = await ask({ kind: 'answer', source: 'total-row', index: i + 1, total: sheets.length, question: lastRowQuestion(sheet.found), sheet: sheet.label });
           if (a === null) return;

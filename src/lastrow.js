@@ -41,14 +41,14 @@ export const lastRowQuestion = (found) => `Is the last row a total?\n${found.tex
 /**
  * The sheets to ask about: each CSV input that is a local file (a web, ticket or MCP row is not) with at least 2 data rows, read from the run's frozen copy.
  * @param {{inputs: {label: string, value: string}[], manifest: any, tree: string}} o
- * @returns {{label: string, sha256: string, found: NonNullable<ReturnType<typeof lastRowOf>>}[]}
+ * @returns {{label: string, found: NonNullable<ReturnType<typeof lastRowOf>>}[]}
  */
 export function lastRowSheets({ inputs, manifest, tree }) {
   return inputs.filter(isSheetInput).flatMap((input) => {
     const row = manifest.inputs.find((/** @type {any} */ r) => r.label === input.label);
     if (!row || row.url !== undefined) return [];
     const found = lastRowOf(readFileSync(join(tree, row.rel)));
-    return found === null ? [] : [{ label: input.label, sha256: row.sha256, found }];
+    return found === null ? [] : [{ label: input.label, found }];
   });
 }
 
@@ -81,18 +81,6 @@ export async function settleLastRow({ tree, manifestPath, label, found, answer }
 export function lastRowAnswers(manifest) {
   const rows = Array.isArray(manifest?.inputs) ? manifest.inputs : [];
   return Object.fromEntries(rows.filter((/** @type {any} */ r) => r?.lastRow?.answer).map((/** @type {any} */ r) => [r.label, r.lastRow.answer]));
-}
-
-/**
- * The answer an earlier draft recorded for the same label AND the same file of the person's (a Revise / Start over), else null.
- * @param {string} manifestPath the earlier session's `source.json` @param {string} label @param {string} fileSha the sha256 of the person's file now
- * @returns {'yes'|'no'|null}
- */
-export function carriedLastRow(manifestPath, label, fileSha) {
-  let manifest;
-  try { manifest = JSON.parse(readFileSync(manifestPath, 'utf8')); } catch { return null; }
-  const row = (Array.isArray(manifest?.inputs) ? manifest.inputs : []).find((/** @type {any} */ r) => r?.label === label);
-  return row?.lastRow && (row.lastRow.sha256 ?? row.sha256) === fileSha ? row.lastRow.answer : null;
 }
 
 /** the report's line for each sheet that had its last row left out; none otherwise @param {string} into the folder holding `source.json` @returns {string[]} */

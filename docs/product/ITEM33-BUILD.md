@@ -6938,6 +6938,6 @@ Every CSV input of a rubric job that is a local file (not a web, ticket or MCP r
 
 No detection, no check, no guess. Yes drops the last record from the run's OWN copy (cut on the decoded text, written as UTF-8) and commits it as the seed; the person's file is never touched; no signed field, range or check is added. No changes nothing. The record is one field, `lastRow`, on the input's `source.json` row (the answer; when left out also the line, its text, the first and last line read, and the person's file's sha256 and size, which the changed-input look compares with). One owner: `src/lastrow.js`.
 
-A scheduled start never asks: it uses the answer recorded, by input label, by the run its schedule came from, and counts the row when there is none. A Revise / Start over keeps the answer for the same label and the same file. A resume keeps the copy it has and does not ask.
+A scheduled start never asks: it uses the answer recorded, by input label, by the run its schedule came from, and counts the row when there is none. A Revise / Start over asks again, so a wrong click can be changed. A resume keeps the copy it has and does not ask.
 
 Known limits: with two summary rows at the bottom only the last one goes. A scheduled job reuses the last answer, so a later sheet with no total row loses a real row; the report names it.
