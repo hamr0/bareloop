@@ -2983,6 +2983,25 @@ Filed 2026-11-01. hamr said "BA-30 go, build it" (relayed to the bare-agent sess
 2026-11-02 — **Released and consumed.** Released in bare-agent v0.59.0 (PR #78, merge 1247efe, tag v0.59.0); consumed by bareloop fix/bad-calls (6daf87c), `shrinkGuard` on every worker with `guardPath` realpathed in bareloop's own predicate (F276). Test-proven; the live check (F280) had no gutting write to refuse.
 
 
+## BA-31 (bare-agent) — `GateExplanation.rule` must allow null (2026-12-25)
+
+### The defect
+
+bare-agent 0.64.0 `src/bareguard-adapter.js:27` types `rule` as `{string} [rule]`; bareguard 0.44.0 `gate.explain()` returns null there on every "allow" (`src/gate.js:1051`). bareloop's typecheck then fails with TS2345 at `src/authorscout.js:332` and `src/planrun.js:2644`. That is why dependabot PR #92 (0.62.0 to 0.64.0) is red in CI, at the typecheck step, so the tests have not run on 0.64.0.
+
+### Ask
+
+`{string|null} [rule]`; if possible a type check in bare-agent with a real bareguard `Gate` passed to `wireGate`; a patch release. Why: 0.64.0 moves cron-parser to 5.x, clearing a moderate npm advisory.
+
+### Checked
+
+At $0 in a throwaway copy: published 0.64.0 types give the 2 errors; with that one field changed, `tsc --noEmit` exits 0. Read in source: `filterTools` and `canRead` never read `rule` from `explain()`, so no runtime bug found. Not checked: bareloop's suite on 0.64.0. `GateDecision.rule` has the same shape, gave no error, and is not asked for.
+
+### Status
+
+2026-12-25 — Filed and sent to the bare-agent session on hamr's word; building and releasing is hamr's OK in that session. bareloop consumes by version bump, no local shim.
+
+
 ## BG-4 — FILED 2026-11-09, DELIVERED in bareguard 0.33.0 (2026-11-10): any-of phrase presence on a cited quote — "the quote carries AT LEAST ONE of these words" (R10 offer POC, F299)
 
 ### Ask
