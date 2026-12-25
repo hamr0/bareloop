@@ -274,7 +274,7 @@ export function bareguardChecks(checks) {
 
 /**
  * THE ONE owner of "bareguard gives this sheet no table because it is over its cell cap": the person's sentence, with the sheet's cells (rows x columns) and bareguard's own limit; null for a sheet within it
- * (its `tableSha` is then null for its shape, and the caller says that). Both callers ask only when `tableSha` is null or bareguard says `unreadable-table`. bareguard tests the size before the shape.
+ * (its `tableSha` is then null for its shape, and the caller says that). The run start and the line checks ask when `tableSha` is null or bareguard says `unreadable-table`; the drafting start look (src/authorjob.js) asks of every CSV input. bareguard tests the size before the shape.
  * @param {{header: string[], rows: any[]}} table @param {string} name the sheet's input label @returns {string|null}
  */
 export function sheetTooBigWords(table, name) {

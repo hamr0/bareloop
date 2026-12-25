@@ -2142,7 +2142,7 @@ export const REFUSAL_WORDS = {
   'sheet-check/band-days': (f) => ` (the numbers are days from ${f.column} to ${f.asOf}, below 0 when ${f.column} is later)`,
   'sheet-check/blank-not-counted': () => ' (blank cells are not counted)',
   'sheet-check/later-below-zero': (f) => ` (below 0 when ${f.column} is later)`,
-  // a sheet over bareguard's cell cap (src/sheetchecks.js `sheetTooBigWords`, the one caller)
+  // a sheet over bareguard's cell cap (src/sheetchecks.js `sheetTooBigWords`, the one caller of this row)
   'sheet-table/too-big': (f) => `The sheet "${f.table}" is too big to check: ${Number(f.cells).toLocaleString('en-US')} cells, and the most is ${Number(f.most).toLocaleString('en-US')}.`,
   // what a check with `allowEmpty` does with a blank cell, one phrase per kind of check (the brackets are the caller's)
   'sheet-check/blank-allowed': () => 'blank cells are allowed',

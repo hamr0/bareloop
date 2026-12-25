@@ -6946,10 +6946,12 @@ Seen live: hamr's walk of 2026-12-25 (fresh draft, Yes, one sheet), passed. No: 
 
 ## Addendum 2026-12-25b: three sheet messages
 
-Words signed by hamr 2026-12-24, build go 2026-12-25. Words only: no check, verdict, stop, hash or money change. The signed sentences:
+Words signed by hamr 2026-12-24, build go 2026-12-25. The words themselves change no check, verdict, hash or money rule; one stop was added after them (the last paragraph). The signed sentences:
 
 1. Too big: `The sheet "sales" is too big to check: 520,000 cells, and the most is 500,000.`
 2. uniqueCount: `count of different Name values (blank cells are not counted)`
 3. daysSince: `days since Due as of 2026-01-10 (below 0 when Due is later)`
 
 The limit is read from bareguard (`rubricVocabulary.cells.tableMaxCells`). One owner of "too big, and how many cells": `sheetTooBigWords` (`src/sheetchecks.js`). Test-proven only.
+
+The stop (hamr 2026-12-25, "A"): a too-big CSV input stops DRAFTING at its start, before any AI call, with sentence 1. It is the same one look as the empty-row stop (`authorCloseForJob`, stop `sheet-rule-fails`): every too-big sheet gets its own sentence, beside any other sheet's empty-row sentence, in one stop. Before, drafting made its AI calls, put the sentence in a Not checked reason and could go on with the sheet unchecked. A sheet exactly at the limit, a malformed sheet within it, and the run-start refusal are unchanged. "Is the last row a total?" is still asked first. Test-proven only.

@@ -89,10 +89,9 @@ test('a file rule broken on exactly 20 rows names all of them, as before', async
 const SHORT = `${upTo(1, 1000).map((i) => `c${i}`).join(',')}\n${'x\n'.repeat(100_000)}`;
 const shortFile = () => { const file = join(dir, 'short-rows.csv'); writeFileSync(file, SHORT); return file; };
 
-test('1000 columns and 100,000 one-cell rows: the draft goes past the empty-row look, asks the model and ends, in a 512 MB heap', () => {
+test('1000 columns and 100,000 one-cell rows: the draft start refuses it as too big, in a 512 MB heap', () => {
   const r = inSmallHeap('draft', shortFile());
-  // nothing here refuses a sheet with short rows at the draft: it is the run's start that does (the next test)
-  assert.deepEqual({ ok: r.ok, stop: r.stop, said: r.said, calls: r.calls }, { ok: true, stop: 'unchanged', said: [], calls: 3 });
+  assert.deepEqual({ ok: r.ok, stop: r.stop, said: r.said, calls: r.calls }, { ok: false, stop: 'sheet-rule-fails', said: ['The sheet "sales" is too big to check: 100,000,000 cells, and the most is 500,000.'], calls: 0 });
 });
 
 // bareguard tests the size (rows x header columns) before the shape, so this short-row sheet is told it is too big (signed words, 2026-12-25b)
