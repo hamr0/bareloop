@@ -72,7 +72,7 @@ const providerFailure = (/** @type {string} */ text, /** @type {RegExp} */ said)
   assert.equal(lines[0], `${HEAD} Spent so far: at least $0.00.`, text);
   assert.equal(lines[1], 'What it said:', text);
   assert.match(lines[2], said, text);
-  assert.match(lines.at(-1) ?? '', /^What to do: review the whole job .* submit it again\.$/, text);
+  assert.equal(lines.at(-1), 'What to do: draft again.', text); // a rubric job too: nothing is wrong with the job
   noPriceWords(text);
 };
 

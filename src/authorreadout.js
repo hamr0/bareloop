@@ -468,6 +468,8 @@ export const STOP_HEADS = {
 
 /** the "What to do" for the stops where "draft again" is not the right advice */
 const STOP_TODO = /** @type {Record<string, string>} */ ({
+  // a provider failure is no fault of the job, so it never asks for the whole job again (a rubric job too)
+  'provider-red': refusalWords('todo', 'draft-again', {}),
   refused: refusalWords('todo', 'refused', {}),
   'interview-incomplete': refusalWords('todo', 'interview-incomplete', {}),
   'non-code-source': refusalWords('todo', 'non-code-source', {}),
