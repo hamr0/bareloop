@@ -11,6 +11,7 @@
 import { createRequire } from 'node:module';
 import { refusalWords } from './refusalwords.js';
 import { redactSecrets } from './validate.js';
+import { isOutputCutOff } from './transport.js';
 
 const require = createRequire(import.meta.url);
 const { HaltError } = require('bare-agent');
@@ -71,10 +72,22 @@ export function extractArtifact(t) {
  * @returns {{ costUsd: number|null, unpricedRounds: number }}
  */
 export function priceOf(r) {
-  return {
-    costUsd: r?.metrics ? r.metrics.costUsd : (r?.cost ?? null),
-    unpricedRounds: r?.metrics?.unpricedRounds ?? 0,
-  };
+  const costUsd = r?.metrics ? r.metrics.costUsd : (r?.cost ?? null);
+  const unpricedRounds = r?.metrics?.unpricedRounds ?? 0;
+  // the call FAILED and nothing came back to price (a refused or dropped connection): its cost is still unknown, and `failed` keeps why, masked. A cut-off answer or an unpriced round is a reply that arrived.
+  const failed = costUsd === null && !unpricedRounds && r?.error && !isOutputCutOff(r);
+  return { costUsd, unpricedRounds, ...(failed ? { failed: redactSecrets(String(r.error)) } : {}) };
+}
+
+/**
+ * THE ONE answer to "is the spend unknown only because calls failed?" (F461), for what the person is TOLD: every call with an unknown cost failed. Then the last of them, else null. One unpriced REPLY among them is
+ * a pricing fault. It decides words only: {@link capStop} reads none of this.
+ * @param {{label: string, costUsd: number|null, unpricedRounds?: number, failed?: string}[]|null|undefined} entries
+ * @returns {{label: string, failed: string}|null}
+ */
+export function failedCallOf(entries) {
+  const unknown = (Array.isArray(entries) ? entries : []).filter((e) => e.costUsd === null || e.unpricedRounds);
+  return unknown.length > 0 && unknown.every((e) => e.failed) ? /** @type {{label: string, failed: string}} */ (unknown[unknown.length - 1]) : null;
 }
 
 /**

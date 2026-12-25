@@ -1544,7 +1544,7 @@ export function createSession(card, deps = {}) {
       refuse(draftStopText({
         stop: String(authored.stop ?? 'authoring-failed'), reds: stopReds, refusal: authored.refusal,
         spend: { knownUsd: state.draftSpentUsd, spendComplete: state.draftSpendComplete },
-        wholeJob: RUBRIC_FILES,
+        wholeJob: RUBRIC_FILES, calls: authored.cost?.calls,
       }), authored.stop === 'confirm-abandoned' ? 'abandoned' : 'refused');
       return;
     }
