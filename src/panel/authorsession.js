@@ -74,6 +74,7 @@ import { chooseRoad, makePick, needsRuleRefusal, REVIEW_CALL_LABEL } from '../re
 import { jobTypeLineOf, JOB_TYPE_LABEL, CHANGE_JOB_TYPE } from '../sourcedefaults.js';
 import { draftRefusal } from '../rangereview.js';
 import { refGuess, refGuessQuestion, refGuessToken } from '../refguess.js';
+import { lastRowSheets, lastRowQuestion, settleLastRow, carriedLastRow } from '../lastrow.js';
 import { runNoteAsk } from '../noteask.js';
 import { tallyCalls } from '../text.js';
 import { appendDraftLog, draftedLine, readDraftLedger, readDraftSteps } from '../draftspend.js';
@@ -530,7 +531,7 @@ export function validateJobCard(card, opts = {}) {
  * @param {any} card the validated job card (see {@link validateJobCard})
  * @param {{env?: Record<string,string|undefined>, sessionsRoot?: string, home?: string, timeoutMs?: number,
  *   scout?: any, generate?: Function, pickGenerate?: Function|null, ledgerGenerate?: Function|null, fenceGenerate?: Function|null, noteFn?: Function|null, editGenerate?: Function|null, carryFrom?: string, carryKind?: string, confirmGenerate?: Function, authorFn?: Function,
- *   prepareSigningFn?: Function, npmCiFn?: Function, lookFn?: Function|null, destFn?: Function|null, reviewPick?: ((jobLines: any[]) => Promise<{answer: string, reason?: string|null}>)|null, newestUnrunTicket?: typeof newestUnrunTicket, readTicketFn?: typeof readTicket, fetchUrl?: (url: string) => Promise<{ok: true, text: string, url: string}|{ok: false, error: string}>, draftThinking?: "on"|"off", reuse?: {spec: any, workflowKey: string}, schedule?: import('../trigger.js').Trigger|null, flow?: {flowType: 'plain'|'mcp'|'tickets', pick: {server: string, tools: string[]}|null}}} [deps] `scout`..`prepareSigningFn` are
+ *   prepareSigningFn?: Function, npmCiFn?: Function, lookFn?: Function|null, destFn?: Function|null, reviewPick?: ((jobLines: any[]) => Promise<{answer: string, reason?: string|null}>)|null, newestUnrunTicket?: typeof newestUnrunTicket, readTicketFn?: typeof readTicket, fetchUrl?: (url: string) => Promise<{ok: true, text: string, url: string}|{ok: false, error: string}>, draftThinking?: "on"|"off", recordedLastRows?: Record<string, 'yes'|'no'>, reuse?: {spec: any, workflowKey: string}, schedule?: import('../trigger.js').Trigger|null, flow?: {flowType: 'plain'|'mcp'|'tickets', pick: {server: string, tools: string[]}|null}}} [deps] `scout`..`prepareSigningFn` are
  *   TEST SEAMS ONLY — see the note just above where each is read, below. `reuse` (Reuse workflow) is NOT a seam: the
  *   caller (`/api/author/start`) sets it only when the server's own same-job rule held.
  * @returns {any} the session object
@@ -732,6 +733,7 @@ export function createSession(card, deps = {}) {
     else if (step.kind === 'menu') {
       sayPlan(step.plan ?? {});
     } else if (step.kind === 'answer' && (step.source === 'dest-point' || step.source === 'ref-point')) sayOpen(panelQuestionText(/** @type {any} */ (step)));
+    else if (step.kind === 'answer' && step.source === 'total-row') sayOpen(`About sheet "${step.sheet}": ${step.question}`);
     else if (step.kind === 'answer') sayOpen(`A question the plan raised (${step.index} of ${step.total})${Number.isInteger(step.line) ? `, about job line ${step.line}` : ''}: ${panelQuestionText(/** @type {any} */ (step))}${answerEffectWords(/** @type {any} */ (step)) === null ? '' : ` ${answerEffectWords(/** @type {any} */ (step))}`}`);
     else if (step.kind === 'goal') say('bot', 'Type the goal sentence yourself.');
   });
@@ -1003,6 +1005,25 @@ export function createSession(card, deps = {}) {
       if (SOURCE_CHECK_CODES.has(/** @type {any} */ (prep).code)) stepStart('check');
       refuse(prep.stop, 'refused', BOX.inputs);
       return;
+    }
+    // F460 (src/lastrow.js): every sheet file is asked "Is the last row a total?", before any model call. A start nobody can answer (`deps.recordedLastRows`, a scheduled one) never asks: it does what the run its
+    // schedule came from recorded, and counts the row when that run recorded nothing. A Revise / Start over keeps the earlier draft's answer for the same label and the same file.
+    if (RUBRIC_FILES) {
+      const sheets = lastRowSheets({ inputs: INPUTS, manifest: prep.manifest, tree: prep.tree });
+      for (const [i, sheet] of sheets.entries()) {
+        /** @type {'yes'|'no'|null} */
+        let answered = deps.recordedLastRows !== undefined ? deps.recordedLastRows[sheet.label] ?? null
+          : typeof deps.carryFrom === 'string' && /^s[a-z0-9]+$/.test(deps.carryFrom) ? carriedLastRow(join(sessionsRoot, deps.carryFrom, 'source-seed', 'source.json'), sheet.label, sheet.sha256) : null;
+        if (answered === null && deps.recordedLastRows === undefined) {
+          const a = await ask({ kind: 'answer', source: 'total-row', index: i + 1, total: sheets.length, question: lastRowQuestion(sheet.found), sheet: sheet.label });
+          if (a === null) return;
+          answered = yesNoOf(a) === 'yes' ? 'yes' : 'no';
+        }
+        if (answered === null) continue;
+        const done = await settleLastRow({ tree: prep.tree, manifestPath: /** @type {string} */ (prep.manifestPath), label: sheet.label, found: sheet.found, answer: answered });
+        if (!done.ok) { refuse(done.error, 'refused', BOX.inputs); return; }
+        prep.manifest = done.manifest;
+      }
     }
     // the ONE state file of this job, beside source.json (the run finds it at the same `into`); drafting only keeps and reads check results in it (hamr 2026-11-24)
     checkStore = createCarryStore({ workdir: prep.tree, stateFile: runStateFile(dirname(prep.manifestPath)), emit: () => {}, resume: true });

@@ -6925,3 +6925,19 @@ Rules:
 8. Only rubric jobs on local files (`isRubricFilesManifest`). Rows with `url`, `ticket` or `mcp` are not looked at. Repo jobs: nothing.
 
 The look (`src/changedinput.js`): non-blocking open, fstat before any read, regular files only; a live size that differs from the recorded byte size is `changed` without reading; live bytes are hashed and dropped. A file input with no single absolute path, no recorded sha256, or a copy time that cannot be read reads "could not be checked", never "same". Copy time = `source.json` `fetchedAt`, local time.
+
+## Addendum 2026-12-25: "Is the last row a total?"
+
+Approved by hamr 2026-12-25 ("yes, build it, ask on every sheet"). Basis: FINDINGS F460. The bigger design of 2026-12-24 (Skip it / Count it, and the detection it rested on) was WITHDRAWN as too complicated; this replaces it.
+
+Every CSV input of a rubric job that is a local file (not a web, ticket or MCP row) and has at least 2 data rows is asked once, at $0, before any AI call, on a fresh draft and on a Reuse. The signed words:
+
+- box line `About sheet "<input label>"`; question `Is the last row a total?`; under it the row, cells joined with ", " (secret-masked, clipped to 200 characters);
+- buttons `Yes, leave it out` and `No, count it`;
+- report line, only when a row was left out: `Sheet "<label>": rows <first> to <last> were read. Row <n> was left out: <row>`.
+
+No detection, no check, no guess. Yes drops the last record from the run's OWN copy (cut on the decoded text, written as UTF-8) and commits it as the seed; the person's file is never touched; no signed field, range or check is added. No changes nothing. The record is one field, `lastRow`, on the input's `source.json` row (the answer; when left out also the line, its text, the first and last line read, and the person's file's sha256 and size, which the changed-input look compares with). One owner: `src/lastrow.js`.
+
+A scheduled start never asks: it uses the answer recorded, by input label, by the run its schedule came from, and counts the row when there is none. A Revise / Start over keeps the answer for the same label and the same file. A resume keeps the copy it has and does not ask.
+
+Known limits: with two summary rows at the bottom only the last one goes. A scheduled job reuses the last answer, so a later sheet with no total row loses a real row; the report names it.

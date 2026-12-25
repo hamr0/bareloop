@@ -42,6 +42,8 @@ test('Reuse of a signed sheet rubric job reaches the signable phase through the 
     confirmGenerate: async (/** @type {any} */ _c, /** @type {any[]} */ tools) => { await tools[0].execute(PLAN); return { text: JSON.stringify(PLAN), error: null, cost: 0.0005 }; },
     editGenerate: async (/** @type {any} */ _m, /** @type {any[]} */ tools) => { await tools.find((t) => t.name === ROW_EDIT_TOOL).execute({ edits: [], sheetChecks: SUGGESTIONS }); return { text: '', error: null, msgs: [], metrics: { costUsd: 0.01, unpricedRounds: 0 } }; },
   });
+  assert.ok(await until(() => draft.state.pendingAsk?.source === 'total-row'), `${draft.state.phase} / ${draft.state.error}`);
+  assert.equal(draft.send('', 'no').ok, true); // the last row is a normal row
   assert.ok(await until(() => draft.state.pendingAsk?.kind === 'menu'), `${draft.state.phase} / ${draft.state.error}`);
   assert.equal(draft.signPrepare().ok, true);
   assert.ok(await until(() => ['prepared', 'refused', 'error'].includes(draft.state.phase)));
@@ -61,6 +63,8 @@ test('Reuse of a signed sheet rubric job reaches the signable phase through the 
     confirmGenerate: async () => { throw new Error('a reuse must never call the model'); },
     authorFn: async () => { throw new Error('a reuse must never author'); },
   });
+  assert.ok(await until(() => reuse.state.pendingAsk?.source === 'total-row'), `${reuse.state.phase} / ${reuse.state.error}`);
+  assert.equal(reuse.send('', 'no').ok, true); // the last row is a normal row
   assert.ok(await until(() => ['prepared', 'refused', 'error'].includes(reuse.state.phase)));
   assert.equal(reuse.state.phase, 'prepared', `${reuse.state.error} ${JSON.stringify(reuse.state.messages?.slice(-2))}`);
   assert.match(sourceJson(reuse).inputs[0].tableSha, SHA, 'the reuse records the fingerprint before the gates');

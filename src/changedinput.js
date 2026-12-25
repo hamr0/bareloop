@@ -49,9 +49,11 @@ export function changedInputs({ spinePath, spec }) {
   const files = manifest.inputs.filter((/** @type {any} */ r) => r && r.url === undefined && !r.ticket && !r.mcp).map((/** @type {any} */ row) => {
     const values = (Array.isArray(spec?.inputs) ? spec.inputs : []).filter((/** @type {any} */ i) => i?.label === row.label).map((/** @type {any} */ i) => i.value);
     const path = values.length === 1 && typeof values[0] === 'string' && isAbsolute(values[0]) ? values[0] : null;
-    const bytes = (Array.isArray(manifest.files) ? manifest.files : []).find((/** @type {any} */ m) => `input/${m?.path}` === row.rel)?.bytes;
-    const checkable = path !== null && typeof row.sha256 === 'string' && typeof bytes === 'number' && Number.isFinite(copied);
-    return { path, name: basename(path ?? String(row.rel)), state: checkable ? stateOf(path, row.sha256, bytes) : 'unreadable' };
+    // a sheet whose last row was left out (src/lastrow.js): the copy is not the person's file, so the live file is held to the hash and size recorded of THEIR file
+    const sha = row.lastRow?.sha256 ?? row.sha256;
+    const bytes = row.lastRow?.bytes ?? (Array.isArray(manifest.files) ? manifest.files : []).find((/** @type {any} */ m) => `input/${m?.path}` === row.rel)?.bytes;
+    const checkable = path !== null && typeof sha === 'string' && typeof bytes === 'number' && Number.isFinite(copied);
+    return { path, name: basename(path ?? String(row.rel)), state: checkable ? stateOf(path, sha, bytes) : 'unreadable' };
   });
   return files.filter((/** @type {any} */ f) => f.state !== 'same').map((/** @type {any} */ f) => {
     // two of one name from different places are told apart by their paths, also when only one of them changed

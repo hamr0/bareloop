@@ -222,7 +222,7 @@ export function createStarter(deps) {
         };
         const ip = parseInputs(card.inputs);
         if (!ip.ok) return { ok: false, why: refusalWords('start-refused', 'inputs-unreadable', { error: ip.error }), consumed };
-        const made = await deps.startSession(card, { spec, workflowKey: schedule.workflowKey }, ip.inputs, { headless: true });
+        const made = await deps.startSession(card, { spec, workflowKey: schedule.workflowKey }, ip.inputs, { headless: true, lastRows: /** @type {any} */ (pre).lastRows });
         if (!made.ok) return { ok: false, why: refusalWords('start-refused', 'session-refused', { error: made.error }), consumed };
         const { session } = made;
         const t0 = Date.now();

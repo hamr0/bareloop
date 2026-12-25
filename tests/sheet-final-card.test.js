@@ -55,6 +55,11 @@ async function finalCard(/** @type {{sessionsRoot?: string, home?: string, carry
     },
     prepareSigningFn: async () => { signs += 1; return signs === o.refuseNth ? { ok: false, reds: [], refusal: null, specHash: null } : okSigning(`hash${signs}`); },
   });
+  // a Revise keeps the earlier draft's answer for the same sheet and file, so only a first draft is asked
+  if (!o.carryFrom) {
+    assert.ok(await until(() => session.state.pendingAsk?.source === 'total-row'), `${session.state.phase} / ${session.state.error}`);
+    assert.equal(session.send('', 'no').ok, true); // the last row is a normal row
+  }
   assert.ok(await until(() => session.state.pendingAsk?.kind === 'menu'), `${session.state.phase} / ${session.state.error}`);
   assert.equal(session.signPrepare().ok, true);
   assert.ok(await until(() => ['prepared', 'refused', 'error'].includes(session.state.phase)), `${session.state.phase} / ${session.state.error}`);

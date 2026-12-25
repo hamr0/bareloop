@@ -169,10 +169,11 @@ function proseNotChecked(closeDecl, n) {
  * The ONE markdown report of a green run. H1 `<job> — run-N`, `Passed · <date>`, then per delivered step file: `## <n>. <line>`, a `Rule:` line per `~` rule, `### Checked by code` (bullets) and the worker's text under
  * `### The AI's answer (not checked — you judge it at Accept)`, or `### The answer` when the line's prose is checked. Null when no step file is writable. Pure.
  * `passed` = the row keys the run's own close record passed, `sheetRows` = each sheet's data row count; both absent = no file-check line.
- * @param {{job: string, runNo: number|null, now: Date, closeDecl: any, jobLines: any[], steps: {n: number, orig: Buffer, delivered: Buffer}[], passed?: Set<string>, sheetRows?: Record<string, number>}} o
+ * `notes` = lines about the inputs themselves, under the head (a sheet's left-out last row, src/lastrow.js).
+ * @param {{job: string, runNo: number|null, now: Date, closeDecl: any, jobLines: any[], steps: {n: number, orig: Buffer, delivered: Buffer}[], passed?: Set<string>, sheetRows?: Record<string, number>, notes?: string[]}} o
  * @returns {string|null}
  */
-export function renderRunMd({ job, runNo, now, closeDecl, jobLines, steps, passed = new Set(), sheetRows = {} }) {
+export function renderRunMd({ job, runNo, now, closeDecl, jobLines, steps, passed = new Set(), sheetRows = {}, notes = [] }) {
   /** @type {string[]} */
   const sections = [];
   for (const s of [...steps].sort((a, b) => a.n - b.n)) {
@@ -208,16 +209,16 @@ export function renderRunMd({ job, runNo, now, closeDecl, jobLines, steps, passe
     sections.push(parts.join('\n\n'));
   }
   if (sections.length === 0) return null;
-  return `${[`# ${job}${runNo === null ? '' : ` — run-${runNo}`}\nPassed · ${plainDate(now)}`, ...sections].join('\n\n')}\n`;
+  return `${[`# ${job}${runNo === null ? '' : ` — run-${runNo}`}\nPassed · ${plainDate(now)}`, ...notes, ...sections].join('\n\n')}\n`;
 }
 
 /**
  * `copyOut`'s `report` hook for a signed close: `(delivered step files) => markdown|null`, called once with every delivered `steps/<n>.json` (the file as the worker wrote it and the delivered copy with code's report lines).
  * Only a step file whose job line has a rubric-step stage is written. Reads the bytes it is given; touches no file.
- * @param {{closeDecl: any, jobLines: any[]|null|undefined, job: string, runNo: number|null, now?: () => number, passed?: Set<string>, sheetRows?: Record<string, number>}} o
+ * @param {{closeDecl: any, jobLines: any[]|null|undefined, job: string, runNo: number|null, now?: () => number, passed?: Set<string>, sheetRows?: Record<string, number>, notes?: string[]}} o
  * @returns {(files: {rel: string, orig: Buffer, delivered: Buffer}[]) => string|null}
  */
-export function deliveredReporter({ closeDecl, jobLines, job, runNo, now, passed, sheetRows }) {
+export function deliveredReporter({ closeDecl, jobLines, job, runNo, now, passed, sheetRows, notes }) {
   const stages = Array.isArray(closeDecl?.stages) ? closeDecl.stages : [];
   return (files) => {
     const steps = files.flatMap((f) => {
@@ -226,6 +227,6 @@ export function deliveredReporter({ closeDecl, jobLines, job, runNo, now, passed
       const n = Number(m[1]);
       return stages.some((/** @type {any} */ st) => isRec(st) && st.kind === 'rubric-step' && isRec(st.params) && st.params.step === n) ? [{ n, orig: f.orig, delivered: f.delivered }] : [];
     });
-    return renderRunMd({ job, runNo, now: new Date(clockOf({ now })), closeDecl, jobLines: Array.isArray(jobLines) ? jobLines : [], steps, ...(passed ? { passed } : {}), ...(sheetRows ? { sheetRows } : {}) });
+    return renderRunMd({ job, runNo, now: new Date(clockOf({ now })), closeDecl, jobLines: Array.isArray(jobLines) ? jobLines : [], steps, ...(passed ? { passed } : {}), ...(sheetRows ? { sheetRows } : {}), ...(notes ? { notes } : {}) });
   };
 }

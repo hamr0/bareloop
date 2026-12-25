@@ -46,6 +46,7 @@ import { readShimArm } from './readshim.js';
 import { closeStagesOf } from './plan.js';
 import { freezeSheets, sheetReportLines, deliveredAmender } from './sheetrun.js';
 import { deliveredReporter } from './resultmd.js';
+import { lastRowNotes } from './lastrow.js';
 import { placeFactsOf, readPlaceRules, valueInWords, stopWords, lastPlaceRead, placeValuesOfEvents, bindPlaceValues, NO_PLACE_RECORD_WORDS } from './placerule.js';
 import { readFrozenInputs } from './rubricstep.js';
 import { sourceOf, defaultsOf } from './sourcedefaults.js';
@@ -2425,7 +2426,7 @@ async function execute(ctx) {
     const runNo = runNoOfThisRun();
     // the row keys this run's own final close passed (fwdloop M25 am1d: a file check with no passed record is not listed)
     const passed = new Set(/** @type {any} */ (finalCloseOf(events))?.stages?.flatMap((/** @type {any} */ s) => s.rows ?? []).filter((/** @type {any} */ x) => x.result === 'passed').map((/** @type {any} */ x) => String(x.key)) ?? []);
-    const co = await copyOut({ tree: wd, into, destination: frontDoor.destination, ...(amend ? { amend } : {}), report: { name: spec.job, render: deliveredReporter({ closeDecl: spec.closeDecl, jobLines: spec.jobLines, job: spec.job, runNo, passed, sheetRows }) } });
+    const co = await copyOut({ tree: wd, into, destination: frontDoor.destination, ...(amend ? { amend } : {}), report: { name: spec.job, render: deliveredReporter({ closeDecl: spec.closeDecl, jobLines: spec.jobLines, job: spec.job, runNo, passed, sheetRows, notes: lastRowNotes(into) }) } });
     if (co.stop === null) {
       // `f.path`, never `frontDoor.destination` — each file lands under its
       // OWN dated name (M2b fix 4: `profile-2026-09-12.md`, `-2` the same

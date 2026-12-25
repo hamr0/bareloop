@@ -41,6 +41,7 @@ import { relEscapes } from '../movefile.js';
 import { sourceNearSpine, signedSpecForRun } from '../runfiles.js';
 import { readManifestDestination } from '../source.js';
 import { webFetchState } from '../source.js';
+import { lastRowAnswers } from '../lastrow.js';
 import { isWebUrl } from '../pagefetch.js';
 import { jobTypeLine, sourceOf } from '../sourcedefaults.js';
 import { rangeTokens } from '../rangereview.js';
@@ -4137,7 +4138,7 @@ export function reuseLine(record) {
  * to copy: change the job: Clear the card). `null` when the runid is not listed.
  * @param {string} runid
  * @param {{ home?: string, model?: string, provider?: string }} [opts] `model` = the Model box's current Name (the estimate counts only runs on that worker); absent = the card's own Model
- * @returns {{ok: true, origin: {runid: string, job: string}, outcome: string|null, neverRan: boolean, card: Record<string, any>, from: 'signed job',
+ * @returns {{ok: true, origin: {runid: string, job: string}, outcome: string|null, neverRan: boolean, lastRows: Record<string, 'yes'|'no'>, card: Record<string, any>, from: 'signed job',
  *   note: string|null,
  *   specHash: string, workflowKey: string, spec: any, specPath: string, specNamesModel: boolean,
  *   specWorker: {provider: string, endpoint: string, label: string},
@@ -4191,6 +4192,8 @@ export function getStartFrom(runid, opts = {}) {
     })(),
     // R9 (9b.2): the run ended before its first step at $0 (see neverRanPlan): the signed job stands, so an unchanged Reuse is "Sign & run", not a redraft
     neverRan: skipped,
+    // what that run answered to "Is the last row a total?" per sheet (src/lastrow.js): a scheduled start, which nobody can answer, uses it
+    lastRows: lastRowAnswers(manifest),
     card,
     from: 'signed job',
     note: Array.isArray(spec.jobLines) && spec.jobLines.length ? null : 'older job — numbered lines were not saved',

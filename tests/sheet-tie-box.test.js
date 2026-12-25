@@ -95,6 +95,8 @@ async function panelTie(/** @type {(session: any) => any} */ answer) {
     authorFn: async (o) => { legs.push(o); return { ok: false, stop: 'max-revisions', declaration: null, iterations: [], raws: [], cost: { costUsd: 0, knownUsd: 0, spendComplete: true, calls: [], unpricedRounds: 0 }, reds: [{ code: 'x', path: 'p', detail: 'stop after the ask' }] }; },
   });
   const until = async (/** @type {() => any} */ fn, ms = 8000) => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) await new Promise((r) => { setTimeout(r, 10); }); return fn(); };
+  assert.ok(await until(() => session.state.pendingAsk?.source === 'total-row'), `${session.state.phase} / ${session.state.error}`);
+  assert.equal(session.send('', 'no').ok, true); // the last row is a normal row
   assert.ok(await until(() => session.state.pendingAsk?.kind === 'answer'), `${session.state.phase} / ${session.state.error}`);
   return { session, legs, until, result: answer(session) };
 }
