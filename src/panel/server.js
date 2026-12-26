@@ -575,7 +575,7 @@ function providerSaid(summary) {
 }
 
 /** the plain words for a failed AI call (a connection or service fault, unless the record says it was not one), secret-masked; `null` for an answer cut off at its length limit, which is none (F229) @param {any} summary */
-function providerFaultWords(summary) {
+function providerEndWords(summary) {
   const said = providerSaid(summary);
   if (/^(native session: )?truncated:/.test(said)) return null;
   const detail = detailOf(redactSecrets(said));
@@ -584,7 +584,7 @@ function providerFaultWords(summary) {
 
 /** the Ended sentence of a provider failure; `lineBreak` marks the two-line one, the only reason the page breaks @param {any} summary @returns {{reason: string, lineBreak?: true}} */
 function providerReason(summary) {
-  const fault = providerFaultWords(summary);
+  const fault = providerEndWords(summary);
   if (fault === null) return { reason: refusalWords('run-ended', 'provider-cut', { detail: detailOf(summary.stopReason) }) };
   return { reason: fault, ...(fault.includes('\n') ? { lineBreak: /** @type {const} */ (true) } : {}) };
 }
@@ -2380,7 +2380,7 @@ function getRunDetailBody(runid, opts) {
     outcome: summary.outcome,
     died: death.died,
     // the why row: a provider fault the Ended block says in plain words reads the same there
-    stopReason: death.died ? death.why : (ended && ended.reason === providerFaultWords(summary) ? ended.reason : summary.stopReason),
+    stopReason: death.died ? death.why : (ended && ended.reason === providerEndWords(summary) ? ended.reason : summary.stopReason),
     // P5 item 1: the Ended block — `{reason, next, line, actions}` (code-owned fixed
     // sentences, {@link endedFor}), `null` while the run is live. `resume` carries the
     // numbers the Resume confirm box prefills (the signed caps, spent so far); `null`
