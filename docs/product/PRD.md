@@ -2644,3 +2644,7 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 - [x] A sheet's total row is no longer summed as data: every CSV file input is asked `Is the last row a total?` once, before any AI call (ITEM33-BUILD "Addendum 2026-12-25", F460). Walked by hamr 2026-12-25 (fresh draft, Yes, one sheet); No seen by the operator on a scratch panel ($0, fake key; the row is kept), not walked by hamr; the rest (two sheets, Reuse, Revise / Start over, scheduled, changed-file note after Yes) test-proven only.
 - [x] Three sheet messages: too many cells is said as too big, a unique count says blank cells are not counted, a days-since count says it is below 0 for a later date (ITEM33-BUILD "Addendum 2026-12-25b"). A too-big CSV input also stops drafting at its start, before any AI call (hamr 2026-12-25, "A"). Test-proven only.
 - Not taken from v0.48.0: M25 am1h (range words; ours are F456), M4d am40 (thinking line; a Revise here is a new session with its own line).
+
+### Next branch: fix/accept-refusal-stays (hamr 2026-12-26, "A" + "yes")
+
+- [x] The reason of a refused Accept stays on the page, on the Run tab and the Result tab, read from the run's own record (F462). Test-proven only; not walked by hamr.
