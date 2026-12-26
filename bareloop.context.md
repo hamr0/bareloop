@@ -655,10 +655,7 @@ a step, or test it without a provider.
 **Drafting stops and try-3 questions (P7, F215).** (1) A drafter round cut off at the output cap (bare-agent tags it
 `error: 'truncated:max_tokens'`, neutral `stopReason: 'max_tokens'`) is a FAILED TRY on `askStructured`'s retry ladder with the
 reason "the AI's answer was cut off at the output limit" (`axis: 'output-truncated'`) — NOT `provider-red`; all attempts stay
-booked, `AUTHOR_MAX_TOKENS` is never raised. At drafting, `provider-red` means a call that gave no usable answer: the
-connection was refused, unreachable, dropped or timed out, or the round came back with an `error` that is not a cut-off
-(a refusal, a context overflow). An HTTP error status the provider throws (400, 401, 429, 500) is not filed as
-`provider-red` there; the panel reads `internal error: <message>`. `draftStopText`
+booked, `AUTHOR_MAX_TOKENS` is never raised. `draftStopText`
 (`src/authorreadout.js`) words EVERY drafting stop from one table (`STOP_HEADS` for the sentence, `STOP_TODO` where "draft again" is the wrong advice; a code the table lacks reads one generic sentence, never the raw code); the panel puts it on the failed step. (2)
 `authorClose({ offerQuestions })` (default `false`; the CLI never sets it) offers the optional `questions` property on the LAST
 try of the full ladder only, and only when the two tries before it both failed — validation OR the seed read (hamr ruled 2026-10-10; this DIFFERS

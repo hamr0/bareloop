@@ -2357,12 +2357,11 @@ async function execute(ctx) {
   }
   // PRD v1.80 TODO #4 / F115 — provider-red JOINS the resumable set. `spent`
   // above is a FLOOR on every provider-red (src/run.js's F44 branch), never
-  // rounded up to exact. A transport throw or a 429 may have had one retry
-  // first (src/planrun.js), a 400 or 401 none. What is
-  // added here is WHERE the death landed, read back off this run's own spine
-  // through the SAME reader `--resume` uses (never a second one), and the
-  // exact, copy-pasteable command. No cost/step threshold decides anything
-  // here — that decision is hamr's, case by case, off this readout.
+  // rounded up to exact. What is added here is WHERE the death landed, read
+  // back off this run's own spine through the SAME reader `--resume` uses
+  // (never a second one), and the exact, copy-pasteable command. No cost/step
+  // threshold decides anything here — that decision is hamr's, case by case,
+  // off this readout.
   if (outcome === 'provider-red') {
     const pr = readResume(events, { direct: true, resumableOutcomes: RESUMABLE_HALTS });
     const seed = pr.restart?.seed ?? null;
