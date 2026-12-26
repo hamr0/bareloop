@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSession } from '../src/panel/authorsession.js';
+import { authorCloseForJob } from '../src/authorjob.js';
 import { createPanelServer } from '../src/panel/server.js';
 import { listModels } from '../src/modellist.js';
 import { draftStopText } from '../src/authorreadout.js';
@@ -386,4 +387,75 @@ test('under the Model box: a timeout and an HTTP 500 read as before', async () =
   for (const s of [slow, failing]) servers.push({ close: () => { s.closeAllConnections(); s.close(); } });
   assert.equal((await underTheModelBox(await listen(slow))).line.text, '[✗] timeout — may be flaky, not blocking');
   assert.equal((await underTheModelBox(await listen(failing))).line.text, '[✗] HTTP 500 — may be flaky, not blocking');
+});
+
+// ------------------------------------------------------------------ the cross goes on the step that failed
+
+const stepsOf = (/** @type {any} */ s) => s.state.steps.map((/** @type {any} */ x) => `${x.label}:${x.status}`);
+/** the stop and reds the drafting log keeps */
+const stopOf = (/** @type {any} */ s) => {
+  const e = readFileSync(join(s.state.outDir, 'draft-log.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((x) => x.kind === 'step-reds');
+  return { stop: e.stop, codes: e.reds.map((/** @type {any} */ r) => r.code) };
+};
+const lookFailedOn = (/** @type {any} */ s, /** @type {string} */ label) => {
+  const last = s.state.steps.at(-1);
+  assert.deepEqual([last.label, last.status], [label, 'failed'], stepsOf(s).join(', '));
+  assert.equal(last.detail, s.state.error);
+  assert.ok(!s.state.steps.some((/** @type {any} */ x) => x.id === 'draft' || x.id === 'listing'), stepsOf(s).join(', '));
+};
+
+test('steps, repo job: a refused first look is the failed step; no listing or drafting line', async () => {
+  const o = await finished(startRepoDraft(await refused()));
+  lookFailedOn(o.s, 'scouting repo');
+  assert.deepEqual(stopOf(o.s), { stop: 'precheck', codes: ['scout-absent'] });
+  assert.deepEqual(o.calls.map((c) => [c.label, c.costUsd]), REPO_CALLS.map((l) => [l, null]));
+});
+
+test('steps, rubric sheet job: a refused look is the failed step; no listing or drafting line', async () => {
+  const o = await draft(await refused());
+  lookFailedOn(o.s, 'looking at your input');
+  assert.equal(o.calls.length, 1);
+});
+
+test('steps, an input with nothing in it: no look starts, so the step that read it failed', async () => {
+  const o = await draft(await refused(), { name: 'notes.txt', body: '' });
+  lookFailedOn(o.s, 'reading input files');
+  assert.equal(o.calls.length, 0);
+});
+
+test('steps, repo job: an answered-empty first look points no rule at the fence and asks nothing', async () => {
+  /** @type {string[]} */ const asked = [];
+  const s = http.createServer((q, res) => { let body = ''; q.on('data', (d) => { body += d; }); q.on('end', () => { asked.push(body); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id: 'm', type: 'message', role: 'assistant', model: 'claude-sonnet-5', content: [], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 1 } })); }); });
+  const url = await listen(s); servers.push({ close: () => { s.closeAllConnections(); s.close(); } });
+  const o = await finished(startRepoDraft(url));
+  lookFailedOn(o.s, 'scouting repo');
+  assert.equal(o.s.state.pendingAsk, null);
+  assert.deepEqual(stopOf(o.s), { stop: 'precheck', codes: ['scout-absent'] });
+  assert.deepEqual(o.calls.map((c) => c.label).filter((l) => !/^(review-pick|dest-point|author-scout)/.test(l)), [], 'no call after the look');
+  assert.equal(asked.length, o.calls.length, 'every request is one of those calls');
+});
+
+test('every absent look: no listing, no fence-point call, no asks, no author phase; the refusal keeps its stop, reds and cost', async () => {
+  const repo = smallRepo();
+  const spent = { label: 'author-scout', costUsd: 0.01, unpricedRounds: 0 };
+  for (const [cause, budgetStop, stop, code] of /** @type {const} */ ([
+    ['call-failed', null, 'precheck', 'scout-absent'], ['empty', null, 'precheck', 'scout-absent'], ['unparseable', null, 'precheck', 'scout-absent'], ['not-funded', 'cap-halt', 'cap-halt', 'cap-halt'],
+  ])) {
+    /** @type {string[]} */ const phases = [];
+    let touched = 0;
+    const r = /** @type {any} */ (await authorCloseForJob({
+      answers: { 1: '1. Make a equal 2\n~ a is 2' }, verdictType: 'green', repoPath: repo, lang: 'js', writeScope: ['src/'],
+      jobLines: [{ n: 1, text: 'Make a equal 2', rule: 'a is 2', rules: ['a is 2'] }],
+      generate: async () => { touched += 1; return { text: '' }; },
+      fenceGenerate: async () => { touched += 1; return { text: '' }; },
+      answerQuestions: async () => { touched += 1; return null; },
+      scoutFn: async () => ({ state: 'ABSENT', reason: 'x', cause, budgetStop, calls: [spent], raws: [], facts: null }),
+      listingFn: async () => { touched += 1; return { stop: null, files: ['package.json', 'src/a.js'], block: '', meta: {} }; },
+      onPhase: (name) => { phases.push(name); },
+    }));
+    assert.deepEqual(phases, ['seed', 'scout', 'scout-done'], cause);
+    assert.equal(touched, 0, cause);
+    assert.deepEqual([r.ok, r.stop, r.reds.map((/** @type {any} */ x) => x.code)], [false, stop, [code]], cause);
+    assert.deepEqual(r.cost.calls, [spent], cause);
+  }
 });
