@@ -687,7 +687,7 @@ Run card: one short line under the job name, e.g. `money cap — resume`.
 | green + destination-refused | Goal met, but the output could not be delivered (detail). | Fix the destination, then Start from this. | Start from this |
 | cap-halt | Money cap reached ($X of $Y). | Raise the cap, then Resume. | Resume |
 | wall-halt | Time cap reached. | Raise the time, then Resume. | Resume |
-| provider-red | The AI provider failed — a connection or service fault, not a problem with your job. / What it said: detail (second line). An answer cut off at its length limit: The model provider failed (detail). | Resume. | Resume |
+| provider-red | The AI provider failed — a connection or service fault, not a problem with your job. / What it said: detail (second line). A failed call that is no connection or service fault (`serviceFault: false` on the record): The AI call failed. / What it said: detail. An answer cut off at its length limit: The model provider failed (detail). | Resume. | Resume |
 | step-stalled | A step stopped making progress. | Resume, or Start from this and change the job. | Resume, Start from this |
 | stopped (new, item 5) | You stopped it. | Resume. | Resume |
 | plan-red, check-red, step-red, escalated | Goal not met — the checks said no (last gap). | Start from this and change the job. | Start from this |

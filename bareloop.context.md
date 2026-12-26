@@ -3609,7 +3609,9 @@ key you want first (the panel picks the row by the Model menu).
   then Resume."; wall-halt → "Time cap reached."; provider-red → "The AI provider failed — a
   connection or service fault, not a problem with your job." with "What it said: (the last
   escalation's own detail)" on a second line when there is one (the summary box's `why:` row reads
-  the same; an answer cut off at its length limit keeps "The model provider failed (detail).");
+  the same; a provider-red that is not a connection or service fault (the engine marks its `escalation` record
+  `serviceFault: false`: no casualty, no transport failure, no HTTP 408, 429 or 500 and up; the field is absent otherwise)
+  → "The AI call failed." with the same second line; an answer cut off at its length limit keeps "The model provider failed (detail).");
   step-stalled → "A step stopped making progress."; plan-red/check-red/step-red/escalated
   → "Goal not met — the checks said no (last gap)."; close-red → "The check itself broke
   (instrument fault), not your goal."; `escalated` is a terminal and never resumable — its escalation of
