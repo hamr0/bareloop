@@ -6923,6 +6923,7 @@ Rules:
 6. Terminal: the door preview (`run-u --door <id>` with no decision) prints the NOTE lines, and an accept prints them too. If the end-of-run door printout uses the same renderer it may show them as well.
 7. The saved report and every delivered file are never touched. Nothing reruns, nothing is spent, no new button.
 8. Only rubric jobs on local files (`isRubricFilesManifest`). Rows with `url`, `ticket` or `mcp` are not looked at. Repo jobs: nothing.
+9. An open page of a run that waits is fetched again every 10 s, so the NOTE appears without a reload; the redraw keeps the folds the person had open (added 2026-12-25).
 
 The look (`src/changedinput.js`): non-blocking open, fstat before any read, regular files only; a live size that differs from the recorded byte size is `changed` without reading; live bytes are hashed and dropped. A file input with no single absolute path, no recorded sha256, or a copy time that cannot be read reads "could not be checked", never "same". Copy time = `source.json` `fetchedAt`, local time.
 

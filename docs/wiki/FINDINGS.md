@@ -17421,6 +17421,7 @@ Walks: new-shape3 (session smx61zusocao9) and new-shape4 (session smx66u9tuq0mt,
 - Proven by tests only (`tests/git-names.test.js`).
 - 2026-12-23, later: a name starting with `:` was read as pathspec syntax. Probed with real git, fixed with `:(literal)`: the guard's `git diff` (green over `:colon.js`), the review door's diff (the change left out) and the repo-input `ls-files` (tracked `:colon.txt` refused; untracked `a*.txt` or `:ab.txt` passed as tracked). Not fixed: `git check-ignore` in `treeIdentity` (src/kinds.js) misreads such a symlink target and refuses `:(literal)`. NOT seen in a live run; proven by tests only.
 - 2026-12-24, branch review, $0 probe: the effect of that unfixed case can be a stale reuse, not only an extra re-run. A link to a file `:x` in another repo that ignores `x` is left out of the tree identity, so the identity did not change when the file did. It needs a link target whose path starts with `:`; not seen in a live run. In the fix ledger.
+- 2026-12-25: fixed on `feat/changed-input` (31447e21): `check-ignore` is asked `./<path>`, so a leading `:` is part of the name (`tests/tree-fingerprint.test.js`). Test-proven only.
 
 ## F456 (2026-12-23) — a filtered file check read as covering every row
 
@@ -17473,6 +17474,7 @@ Harness `.claude/scratch/changed-input/f458.harness.mjs` (scratch, not committed
 - Accept at 17:08:01Z was honoured; `door-decision.inputChanged` = "The file wrong-total.csv has changed. These results are from the copy taken at 12/24 17:53."; both delivered files still match their recorded sha256. hamr also passed the grey Audit line and the NEXT rows.
 - The two FAILed bars, as the build answers them: no new log record (a field on the existing `door-decision`); the copy time is `fetchedAt`, shown to the minute (up to 6 s late in 1 of 57 runs). The "no size cap" note is answered: a file of another size is `changed` without a read.
 - Seen live: the "changed" sentence, on one CSV input. Test-proven only: gone, could not be checked, two files with one name, the terminal lines, NEXT on a worktree (repo review) run, NEXT in the paused state.
+- Found after the walk: a page already open was not fetched again while the run waited, so the NOTE needed a reload. Fixed (81d1712e), and the redraw keeps the open folds (574ba887). Seen by the operator on a scratch panel with a scripted provider; not a hamr walk.
 
 ## F459 (2026-12-24) — a run waiting for Accept read "NEXT: Nothing to do."
 
