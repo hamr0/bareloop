@@ -1120,7 +1120,9 @@ export const REFUSAL_WORDS = {
   'run-ended/money-cap': (f) => `Money cap reached${f.spent === undefined ? '' : ` (${f.spent} of ${f.budget})`}.`,
   'run-ended/fix-loop': (f) => `The fix loop stopped improving (${f.strikes} of ${f.limit} tries, no check got better).`,
   'run-ended/time-cap': () => 'Time cap reached.',
-  'run-ended/provider': (f) => `The model provider failed${f.detail ? ` (${f.detail})` : ''}.`,
+  'run-ended/provider': (f) => `The AI provider failed — a connection or service fault, not a problem with your job.${f.detail ? `\nWhat it said: ${f.detail}` : ''}`,
+  // an answer cut off at its length limit ends provider-red too (F229), and nothing was wrong with the connection
+  'run-ended/provider-cut': (f) => `The model provider failed${f.detail ? ` (${f.detail})` : ''}.`,
   'run-ended/not-delivered': () => 'Goal met, but the output could not be delivered.',
   'run-ended/you-stopped': () => 'You pressed Stop.',
   'run-ended/stalled': () => 'A step stopped making progress.',

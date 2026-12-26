@@ -1,0 +1,5 @@
+{"type":"job-start","job":"walk-no-total","specHash":"b022d9a223ae65e852f3728a110a25e91a3f132f3d029f46c58a6374734dbb69","budgetUsd":0.5,"shape":"plan","goal":"Do the job below from the input files, then write one JSON file per numbered line.","verdictType":"soft-green","model":"deepseek-flash","provider":"openai-api","baseUrl":"https://api.deepseek.com/v1","code":{"version":"0.70.0","sha":"dc367d38bcf93a96c9b34568f6ac06cf0a68b7f3"},"seq":1,"ts":"2026-12-26T05:13:28.377Z"}
+{"type":"scout-start","rounds":8,"seq":18,"ts":"2026-12-26T05:13:28.646Z"}
+{"type":"transport-retry","phase":"scout","attempt":1,"error":"getaddrinfo EAI_AGAIN api.deepseek.com","recovered":false,"seq":21,"ts":"2026-12-26T05:13:29.762Z"}
+{"type":"escalation","category":"provider-red","decisionReady":true,"phase":"scout","decision":"The scout call failed (provider-red) — no result exists.","options":["retry the run","fix the provider binding","abandon the run"],"detail":"getaddrinfo EAI_AGAIN api.deepseek.com","seq":22,"ts":"2026-12-26T05:13:29.764Z"}
+{"type":"job-end","outcome":"provider-red","spentUsd":0,"spendComplete":false,"engagementSpentUsd":0,"seq":24,"ts":"2026-12-26T05:13:29.764Z"}

@@ -2595,3 +2595,9 @@ test('the server words that hold newlines keep one part a line: every element pa
     assert.match(body, /overflow-wrap:\s*anywhere/, `${id}: a long word still wraps`);
   }
 });
+
+test('the ENDED reason and the why row keep the server\'s line break, and only those two texts', () => {
+  const html = readFileSync(PAGE_PATH, 'utf8');
+  for (const id of ['ended-reason', 'summary-why']) assert.match(html, new RegExp(`\\[data-testid="${id}"\\]\\{white-space:pre-wrap;`), id);
+  assert.match(html, /<span class="sum-val" data-testid="summary-why">' \+ escapeXml\(detail\.stopReason /);
+});

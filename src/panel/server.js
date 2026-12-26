@@ -48,6 +48,7 @@ import { rangeTokens } from '../rangereview.js';
 import { draftingPartFor, sessionDirForRow, readDraftSteps, readDraftLedger, mmss, stepped } from '../draftspend.js';
 import { isAgree } from '../pagemap.js';
 import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduledWords, acceptRefusalSentence, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS, withResume, panelMoney2, actionWords } from '../refusalwords.js';
+import { redactSecrets } from '../validate.js';
 import { newCardChoices } from '../schedulechoices.js';
 import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
@@ -561,6 +562,29 @@ function capFacts(summary) {
   return typeof summary.spentUsd === 'number' && typeof summary.budgetUsd === 'number' ? { spent: panelMoney2(summary.spentUsd), budget: panelMoney2(summary.budgetUsd) } : {};
 }
 
+/** a detail as an Ended sentence quotes it, cut to its length @param {string|null} s */
+function detailOf(s) {
+  if (typeof s !== 'string' || s.length === 0) return '';
+  return s.length > 120 ? `${s.slice(0, 120)}…` : s;
+}
+
+/** what the provider said: the leg's last escalation's own `detail`, without the engine's `worker loop: ` prefix (never parsed out of `stopReason`) @param {any} summary @returns {string} */
+function providerSaid(summary) {
+  const d = summary.lastEscalation?.detail;
+  return typeof d === 'string' ? d.replace(/^worker loop: /, '').trim() : '';
+}
+
+/** the plain words for a connection or service fault, secret-masked; `null` for an answer cut off at its length limit, which is none (F229) @param {any} summary */
+function providerFaultWords(summary) {
+  const said = providerSaid(summary);
+  return /^(native session: )?truncated:/.test(said) ? null : refusalWords('run-ended', 'provider', { detail: detailOf(redactSecrets(said)) });
+}
+
+/** the Ended sentence of a provider failure @param {any} summary */
+function providerReason(summary) {
+  return providerFaultWords(summary) ?? refusalWords('run-ended', 'provider-cut', { detail: detailOf(summary.stopReason) });
+}
+
 /** @param {any} summary @param {any} death @param {any} o */
 function endedBase(summary, death, o) {
   const resumeOk = !!(o.resume && o.resume.ok);
@@ -570,10 +594,6 @@ function endedBase(summary, death, o) {
    *  run, never a rerun. Offered on GREEN rows only; every red row says "Change the job: press Reuse workflow" instead. */
   const REUSE = [{ id: 'reuse', label: 'Reuse workflow' }];
   const CHANGE = 'Change the job: press Reuse workflow.';
-  const detailOf = (/** @type {string|null} */ s) => {
-    if (typeof s !== 'string' || s.length === 0) return '';
-    return s.length > 120 ? `${s.slice(0, 120)}…` : s;
-  };
   /** a resumable ending whose Resume the engine would refuse: say so, never offer the button */
   const resumeOr = (/** @type {string} */ okNext) => ({ next: resumeOk ? okNext : `${refusalWords('resume-plan', 'unavailable', { why: o.resume && o.resume.why ? o.resume.why : '' })} ${CHANGE}` });
   /** the same, for a two-step ending: rows when the engine would accept the resume, else the one "not available" sentence */
@@ -631,9 +651,8 @@ function endedBase(summary, death, o) {
       return { reason: refusalWords('run-ended', 'time-cap', {}), next: CHANGE, line: refusalWords('run-line', 'time-cap', {}), actions: [] };
     }
     if (e.end === 'provider') {
-      const d = detailOf(summary.stopReason);
       return {
-        reason: refusalWords('run-ended', 'provider', { detail: d }), next: CHANGE, line: refusalWords('run-line', 'provider-failed', {}), actions: [],
+        reason: providerReason(summary), next: CHANGE, line: refusalWords('run-line', 'provider-failed', {}), actions: [],
       };
     }
   }
@@ -690,9 +709,8 @@ function endedBase(summary, death, o) {
     };
   }
   if (outcome === 'provider-red') {
-    const d = detailOf(summary.stopReason);
     return {
-      reason: refusalWords('run-ended', 'provider', { detail: d }),
+      reason: providerReason(summary),
       ...resumeOr('Resume.'),
       line: withResume(refusalWords('run-line', 'provider-failed', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
@@ -2356,7 +2374,8 @@ function getRunDetailBody(runid, opts) {
     endedAt: currentLegView(rawSpineRecords)?.endedTs,
     outcome: summary.outcome,
     died: death.died,
-    stopReason: death.died ? death.why : summary.stopReason,
+    // the why row: a provider fault the Ended block says in plain words reads the same there
+    stopReason: death.died ? death.why : (ended && ended.reason === providerFaultWords(summary) ? ended.reason : summary.stopReason),
     // P5 item 1: the Ended block — `{reason, next, line, actions}` (code-owned fixed
     // sentences, {@link endedFor}), `null` while the run is live. `resume` carries the
     // numbers the Resume confirm box prefills (the signed caps, spent so far); `null`

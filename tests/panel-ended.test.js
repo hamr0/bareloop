@@ -141,8 +141,9 @@ test('endedFor: the table — every outcome maps to its fixed reason, next line 
   assert.equal(wall.reason, 'Time cap reached.');
   assert.deepEqual(wall.rows, [['raise the time:', 'Time cap (min) on the Chat card'], ['then:', 'press Resume']]);
 
-  const prov = live('provider-red', { stopReason: 'HTTP 503', o: { resume: ok } });
-  assert.equal(prov.reason, 'The model provider failed (HTTP 503).');
+  const dead = { category: 'provider-red', detail: 'HTTP 503' };
+  const prov = live('provider-red', { stopReason: 'HTTP 503', lastEscalation: dead, o: { resume: ok } });
+  assert.equal(prov.reason, 'The AI provider failed — a connection or service fault, not a problem with your job.\nWhat it said: HTTP 503');
   assert.equal(prov.next, 'Resume.');
   assert.equal(prov.line, 'the model provider failed — resume', 'one provider-failure wording (hamr 2026-11-26)');
   assert.equal(live('provider-red', { stopReason: 'HTTP 503' }).line, 'the model provider failed');
@@ -617,4 +618,65 @@ test('isReusableGreen: one spelling - green and already-green reuse; satisfied, 
   assert.equal(at('already-green').next, at('green').next, 'an already-green ends like a green: nothing left to do');
   assert.equal(at('already-green', { destinationRefused: 'x' }).next, at('green', { destinationRefused: 'x' }).next);
   assert.notEqual(at('satisfied').next, at('green').next);
+});
+
+// ---------------------------------------------------------------------------
+// a run the AI provider cut off says it in plain words (hamr "A", 2026-12-26)
+// ---------------------------------------------------------------------------
+
+const FAULT = 'The AI provider failed — a connection or service fault, not a problem with your job.';
+const faultWords = (said) => `${FAULT}\nWhat it said: ${said}`;
+/** run my3yrp01's own records (hamr read the old sentence off it, wifi off), the signed hash swapped for the fixture spec's */
+const MY3YRP01 = readFileSync(fileURLToPath(new URL('./fixtures/provider-red/u-my3yrp01.jsonl', import.meta.url)), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const escalationOf = (detail) => ({ ...MY3YRP01.find((r) => r.type === 'escalation'), detail });
+const providerRed = (detail, o = {}) => endedFor({ outcome: 'provider-red', stopReason: `provider-red — composed — ${detail}`, spentUsd: 0, budgetUsd: 8, lastEscalation: { category: 'provider-red', detail }, ...o }, { died: false, lastThing: null }, { resume: { ok: true } });
+
+test('run my3yrp01: the ENDED row and the why row say the provider failed, what it said, and Resume', () => {
+  const home = tmp();
+  const spec = { ...SPEC, job: 'walk-no-total' };
+  const { spine } = makeRun(home, { runid: 'my3yrp01', spec });
+  writeFileSync(spine, MY3YRP01.map((r) => JSON.stringify(r.type === 'job-start' ? { ...r, specHash: jobSpecHash(spec) } : r)).join('\n') + '\n');
+  const old = new Date(Date.now() - 3 * 3600 * 1000);
+  utimesSync(spine, old, old);
+  const d = getRunDetail('my3yrp01', { home });
+  const said = faultWords('getaddrinfo EAI_AGAIN api.deepseek.com');
+  assert.equal(d.ended.reason, said);
+  assert.equal(d.ended.next, 'Resume.');
+  assert.equal(d.stopReason, said, 'the why row');
+  assert.ok(d.endedText.endsWith(` · failed · ${said}`), d.endedText);
+  assert.equal(d.ended.line, 'the model provider failed — resume', 'the short label is not changed');
+});
+
+test('a provider failure: the worker prefix is dropped, no detail is the first line alone, an escalated end reads the same', () => {
+  assert.equal(providerRed('worker loop: socket hang up').reason, faultWords('socket hang up'));
+  assert.equal(providerRed(undefined).reason, FAULT);
+  assert.equal(endedFor({ outcome: 'provider-red', stopReason: 'provider-red', spentUsd: 0, budgetUsd: 8 }, { died: false, lastThing: null }, {}).reason, FAULT);
+  const e = endedFor({ outcome: 'escalated', stopReason: 'composed', spentUsd: 1, budgetUsd: 8, lastEscalation: { category: 'provider-red', detail: 'worker loop: socket hang up' } }, { died: false, lastThing: null }, {});
+  assert.equal(e.reason, faultWords('socket hang up'));
+  assert.equal(e.next, 'Change the job: press Reuse workflow.');
+});
+
+test('a provider failure: a secret is masked and the detail is cut to 120 characters', () => {
+  const key = `sk-ant-${'a1B2'.repeat(10)}`;
+  const masked = providerRed(`401 bad key ${key}`).reason;
+  assert.ok(!masked.includes(key), masked);
+  assert.match(masked, /\[REDACTED:/);
+  assert.equal(providerRed('x'.repeat(200)).reason, faultWords(`${'x'.repeat(120)}…`));
+});
+
+test('an answer cut off at its length limit is not called a connection fault: it reads what it read (F229)', () => {
+  const home = tmp();
+  makeRun(home, { runid: 'cut1', outcome: 'provider-red', extra: [{ ...escalationOf('worker loop: truncated:max_tokens'), seq: 4 }] });
+  const d = getRunDetail('cut1', { home });
+  const old = d.stopReason;
+  assert.equal(old, 'The scout call failed (provider-red) — no result exists. — worker loop: truncated:max_tokens', 'the why row is not changed');
+  assert.equal(d.ended.reason, `The model provider failed (${old.slice(0, 120)}${old.length > 120 ? '…' : ''}).`);
+});
+
+test('a resumed leg that only the provider ended says the same under its divider', () => {
+  const home = tmp();
+  const t = '2026-10-01T10:06:00.000Z';
+  const { spine } = makeRun(home, { runid: 'leg1', outcome: 'provider-red', extra: [{ ...escalationOf('socket hang up'), seq: 4 }] });
+  appendFileSync(spine, [{ type: 'leg-resume', ts: t, seq: 100 }, { ...escalationOf('worker loop: socket hang up'), ts: t, seq: 101 }, { type: 'job-end', outcome: 'provider-red', spentUsd: 8, spendComplete: true, ts: t, seq: 102 }].map((r) => JSON.stringify(r)).join('\n') + '\n');
+  assert.equal(getRunDetail('leg1', { home }).legDividers[0].checkOnly.text, `final check only: ${faultWords('socket hang up')}`);
 });
