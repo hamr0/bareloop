@@ -11,7 +11,7 @@
 import { createRequire } from 'node:module';
 import { refusalWords } from './refusalwords.js';
 import { redactSecrets } from './validate.js';
-import { isOutputCutOff } from './transport.js';
+import { isOutputCutOff, isTransportFailure } from './transport.js';
 
 const require = createRequire(import.meta.url);
 const { HaltError } = require('bare-agent');
@@ -222,6 +222,12 @@ export function callCasualty(err) {
   }
   // NOT REACHED (2026-12-26, supersedes F217's "re-raise loudly"): the same raw path, for a refused connection, an unknown host or no route. The person is told the provider could not be reached, with this error.
   return typeof e?.code === 'string' && UNREACHED_CODES.has(e.code) ? said : null;
+}
+
+/** whether a provider call's throw is a connection or service fault, read off the error and never its words @param {any} err */
+export function isServiceFault(err) {
+  const status = err?.status ?? err?.statusCode;
+  return callCasualty(err) !== null || isTransportFailure(err) || status === 408 || status === 429 || status >= 500;
 }
 
 /** node's codes for a request that never reached the provider (read by `code`, never by the words of a message) */

@@ -46,7 +46,7 @@ import { shapeItemRecordsOf } from './rowresults.js';
 import { startAttemptDiff } from './attemptdiff.js';
 import { reviewFindingsRecords, REVIEW_FINDINGS } from './reviewfindings.js';
 import { validateBridge, loadGate, newestEligibleVersion, reuseEligibility, quarantinesCredit, QUARANTINED_CODE } from './bridges.js';
-import { extractArtifact, rateSourceFields } from './text.js';
+import { extractArtifact, rateSourceFields, isServiceFault } from './text.js';
 import { workerThinkingMode, thinkingCallOptions } from './thinking.js';
 export { rateSourceFields };
 import { createClock, isWallTimeout } from './clock.js';
@@ -314,7 +314,7 @@ const MONEY_MIN = 0.001;
  */
 const VARIANCE_THRESHOLD = 0.5;
 
-/** @typedef {Error & {category?: string, lib?: string, badCall?: {kind: string, tool: string|null, param?: string, expected?: string, got?: string}}} CategorizedError */
+/** @typedef {Error & {category?: string, lib?: string, serviceFault?: false, badCall?: {kind: string, tool: string|null, param?: string, expected?: string, got?: string}}} CategorizedError */
 
 /**
  * The materials block: what the run has to spend, as a BALANCE and nothing else.
@@ -1749,6 +1749,8 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     const err = /** @type {CategorizedError} */ (e);
     const category = e instanceof HaltError ? 'cap-halt'
       : (err.category ?? (isWallTimeout(err, clock) ? 'wall-halt' : 'provider-red'));
+    // only a throw this function names: the pre-made provider-red errors (a cut-off, a native session) are never stamped
+    if (err.category === undefined && category === 'provider-red' && !isServiceFault(err)) err.serviceFault = false;
     err.category = category;
     if (typeof err.message === 'string' && !err.message.includes(BODY_MARKER)) {
       const suffix = bodySuffix(err);
@@ -3329,6 +3331,7 @@ export async function runPlan(job, { workdir, provider, nativeProvider, provider
     emit('escalation', {
       category, decisionReady: true, phase, decision, options, detail,
       ...(typeof e?.lib === 'string' ? { lib: e.lib } : {}),
+      ...(e?.serviceFault === false ? { serviceFault: false } : {}),
     });
     // `step-stalled` rides out as ITSELF, not as provider-red. Naming the
     // escalation while returning a casualty label would launder a governance stop

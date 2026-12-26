@@ -15,11 +15,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { createPanelServer, endedFor, getRunDetail, getStartFrom, listRuns } from '../src/panel/server.js';
 import { appendRun } from '../src/runlist.js';
 import { jobSpecHash } from '../src/job.js';
 import { specOf } from './trigger-world.mjs';
 import { isReusableGreen } from '../src/panel/status.js';
+import { makePatient, PLAN, go, dyingAt } from './planrun-fixtures.js';
 
 /** @type {string[]} */
 const tmpDirs = [];
@@ -687,4 +689,77 @@ test('a resumed leg that only the provider ended says the same under its divider
   const { spine } = makeRun(home, { runid: 'leg1', outcome: 'provider-red', extra: [{ ...escalationOf('socket hang up'), seq: 4 }] });
   appendFileSync(spine, [{ type: 'leg-resume', ts: t, seq: 100 }, { ...escalationOf('worker loop: socket hang up'), ts: t, seq: 101 }, { type: 'job-end', outcome: 'provider-red', spentUsd: 8, spendComplete: true, ts: t, seq: 102 }].map((r) => JSON.stringify(r)).join('\n') + '\n');
   assert.equal(getRunDetail('leg1', { home }).legDividers[0].checkOnly.text, `final check only: ${faultWords('socket hang up')}`);
+});
+
+// ---------------------------------------------------------------------------
+// "a connection or service fault" is said only when it is one (hamr 2026-12-26)
+// ---------------------------------------------------------------------------
+
+const { ProviderError, HaltError } = createRequire(import.meta.url)('bare-agent');
+const NOT_SERVICE = {
+  'a 400': () => new ProviderError('[OpenAIProvider] maximum context length exceeded', { status: 400 }),
+  'a 401': () => new ProviderError('[OpenAIProvider] Authentication Fails', { status: 401 }),
+  'our own TypeError': () => new TypeError("Cannot read properties of undefined (reading 'x')"),
+};
+const SERVICE = {
+  'a refused connection': () => Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:9'), { code: 'ECONNREFUSED' }),
+  'a hang up': () => Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }),
+  'a 408': () => new ProviderError('request timeout', { status: 408 }),
+  'a 429': () => new ProviderError('too many requests', { status: 429 }),
+  'a 503': () => new ProviderError('overloaded', { status: 503 }),
+};
+/** the real engine, its provider throwing from call `n` on: 0 = the scout (relay), 2 = the step (ralph) */
+async function thrownAt(t, n, thrower) {
+  const wd = makePatient(t);
+  const { outcome, events } = await go(wd, dyingAt([{ text: 'scout notes' }, { text: PLAN(wd) }], n, thrower));
+  return { outcome, events, esc: events.findLast((e) => e.type === 'escalation') };
+}
+function detailOfRun(runid, esc) {
+  const home = tmp();
+  makeRun(home, { runid, outcome: 'provider-red', extra: [{ ...esc, ts: '2026-10-01T10:03:00.000Z', seq: 4 }] });
+  return getRunDetail(runid, { home });
+}
+
+for (const [where, n] of [['the scout', 0], ['a step', 2]]) {
+  for (const [name, thrower] of Object.entries(NOT_SERVICE)) {
+    test(`${name} at ${where} is not called a connection or service fault`, async (t) => {
+      const { outcome, esc } = await thrownAt(t, n, thrower);
+      assert.equal(outcome, 'provider-red');
+      assert.equal(esc.serviceFault, false);
+      const d = detailOfRun('other1', esc);
+      const said = `The AI call failed.\nWhat it said: ${thrower().message}`;
+      assert.equal(d.ended.reason, said);
+      assert.equal(d.ended.lineBreak, true);
+      assert.equal(d.ended.next, 'Resume.');
+      assert.equal(d.stopReason, said, 'the why row');
+    });
+  }
+  for (const [name, thrower] of Object.entries(SERVICE)) {
+    test(`${name} at ${where} stays a connection or service fault, its record without the new field`, async (t) => {
+      const { outcome, esc } = await thrownAt(t, n, thrower);
+      assert.equal(outcome, 'provider-red');
+      assert.ok(!('serviceFault' in esc), JSON.stringify(esc));
+      assert.equal(detailOfRun('svc1', esc).ended.reason, faultWords(thrower().message));
+    });
+  }
+  test(`an answer cut off at its length limit at ${where} never gets the field`, async (t) => {
+    const wd = makePatient(t);
+    // a step's cut-off is a bounded attempt, so the step case cuts the plan draft, its other provider-red route
+    const script = n === 0 ? [{ text: 'half', stopReason: 'max_tokens' }] : [{ text: 'scout notes' }, { text: 'half', stopReason: 'max_tokens' }];
+    const { events } = await go(wd, dyingAt(script, 9));
+    const esc = events.findLast((e) => e.type === 'escalation');
+    assert.equal(esc.category, 'provider-red');
+    assert.ok(!('serviceFault' in esc));
+    assert.match(detailOfRun('cut2', esc).ended.reason, /^The model provider failed \(/);
+  });
+  test(`the budget gate at ${where} never gets the field`, async (t) => {
+    const { events } = await thrownAt(t, n, () => new HaltError('cap', { rule: 'budget' }));
+    assert.equal(events.filter((e) => 'serviceFault' in e).length, 0);
+  });
+}
+
+test('an empty provider error is the first sentence alone', () => {
+  const e = providerRed('', { lastEscalation: { category: 'provider-red', serviceFault: false } });
+  assert.equal(e.reason, 'The AI call failed.');
+  assert.equal(e.lineBreak, undefined);
 });
