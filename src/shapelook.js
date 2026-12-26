@@ -5,7 +5,7 @@
 //   `parseShapeAnswer`  strict: one JSON object `{"shapes":[...]}`, nothing else, no repair;
 //   `runShapeLook`      the sibling of `runSheetLook`: the same call, book, retry and spend plumbing (the cap is checked BEFORE the call, a 429 waits the vendor's stated time once, a transport failure is retried once and the failed
 //                       attempt is booked UNPRICED, each call's scrubbed answer rides `onCall`); an unreadable answer twice is ABSENT in plain words (the caller does not let that stop the draft: it goes on without a shape).
-import { scrubRaw, tallyCalls, capStop, callCasualty, bookCall } from './text.js';
+import { scrubRaw, tallyCalls, capStop, callCasualty, skipsRetry, bookCall } from './text.js';
 import { redactSecrets } from './validate.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
@@ -158,7 +158,7 @@ export async function runShapeLook({
       if (casualty === null) throw e;
       // the failed attempt may already be billed: it is booked UNPRICED, so the spend stays "not complete" (never a $0)
       record({ error: casualty }, attempts);
-      if (!transportRetried) { transportRetried = true; continue; }
+      if (!transportRetried && !skipsRetry(e, ceilingUsd)) { transportRetried = true; continue; }
       return absent(refusalWords('shape-look', 'call-failed', { error: redactSecrets(casualty) }), SURVEY_CAUSES.CALL_FAILED);
     }
     record(r, attempts);

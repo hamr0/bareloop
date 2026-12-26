@@ -1609,7 +1609,7 @@ export const REFUSAL_WORDS = {
   'author-try/no-check-failing': () => 'no check was failing at the starting point, so none of them could tell a finished job from an unfinished one',
 
   // why the authoring scout's survey (src/authorscout.js classifySurvey) or its look at the inputs came back absent
-  'survey-absent/call-failed': (f) => `the survey call failed: ${f.error}`,
+  'survey-absent/call-failed': (f) => `the first look at your repo failed: ${f.error}`,
   'survey-absent/empty': () => 'the survey came back EMPTY and nothing failed to explain it — the scout did not complete',
   'survey-absent/short': (f) => `survey ${f.bytes} bytes < ${f.min} — the scout did not complete`,
   'survey-absent/no-artifact': (f) => `no artifact in the survey: ${f.red}`,

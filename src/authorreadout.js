@@ -520,6 +520,10 @@ export function draftStopText({ stop, reds = null, refusal = null, spend = null,
   // `scout-absent` red. That is NOT "something it needs was missing", and its reason sits past the 60-char quote bound
   // behind a fixed lead-in, so the person saw neither. Word it as the scout's stop and quote the reason in full (scrubbed).
   const scoutRed = stop === 'precheck' ? redList.find((r) => r?.code === 'scout-absent') : undefined;
+  // the first look whose CALL failed (refused, no such host, dropped, timed out) is the provider's failure, said as every other one is (2026-12-26). Read off the call's own record, never the error text;
+  // a look that was answered (empty, not JSON) or cut off has no `failed` there and keeps the scout's words
+  const lastLook = scoutRed && Array.isArray(calls) ? calls.filter((c) => /^author-scout/.test(String(c.label))).at(-1) : undefined;
+  if (lastLook?.failed) return draftStopText({ stop: 'provider-red', reds: [{ code: 'call-failed', path: lastLook.label, detail: failedCallWords({ label: lastLook.label, failed: lastLook.failed }) }], spend, wholeJob });
   // a starting check that hit the limit: the plain words name the limit that bound it (carried on the red), the real stop text follows beneath
   const timedOutRed = stop === 'check-timed-out' ? redList.find((r) => r?.code === 'check-timed-out' && typeof r.limitMs === 'number') : undefined;
   const head = timedOutRed ? checkTimedOutText(timedOutRed.limitMs) : scoutRed ? heads['scout-absent'] : (Object.hasOwn(heads, stop) ? heads[stop] : STOP_UNKNOWN);

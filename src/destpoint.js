@@ -4,7 +4,7 @@
 // there ONE question, worded by code, answered yes or no like the fit check's "go on". A made-up file, a path the line does not hold or a malformed reply is no question.
 // Failure is OPEN (a wrong question is the costly mistake): a call that does not finish asks nothing and drafting goes on. The call/book/retry pattern is src/pagemap.js's `runPageMap`.
 
-import { tallyCalls, capStop, callCasualty, bookCall } from './text.js';
+import { tallyCalls, capStop, callCasualty, skipsRetry, bookCall } from './text.js';
 import { redactSecrets, globFolder } from './validate.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { refusalWords, DEST_ANSWER, DEST_ANSWER_APPROVE } from './refusalwords.js';
@@ -188,7 +188,7 @@ export async function runDestPoint({
       const casualty = callCasualty(e) ?? (isTransportFailure(e) ? String(/** @type {any} */ (e)?.message ?? e) : null);
       if (casualty === null) throw e;
       record({ error: casualty });
-      if (!transportRetried) { transportRetried = true; continue; }
+      if (!transportRetried && !skipsRetry(e, ceilingUsd)) { transportRetried = true; continue; }
       return absent(refusalWords('folder-check', 'call-failed', { error: redactSecrets(casualty) }));
     }
     record(r);

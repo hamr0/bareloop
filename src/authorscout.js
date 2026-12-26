@@ -469,7 +469,7 @@ export async function runAuthorScout({
    * SyntaxError (F179's class): both are "a call that produced nothing", the
    * definition `call-failed` already carries. Swallowing every throw would
    * launder a budget HaltError, a programming bug, or any other named terminal
-   * into "the survey call failed" — the exact class of dishonesty this repo
+   * into "the first look failed" — the exact class of dishonesty this repo
    * refuses (an unknown reported as a known) — so anything `callCasualty` does
    * not admit still re-raises and is relayed after cleanup, as it was before
    * this seam existed.

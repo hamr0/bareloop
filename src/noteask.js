@@ -3,7 +3,7 @@
 // (src/checkblock.js buildNote). The AI sees the numbered line text only (no `~` rules). Wording and reply shape are the POC's (.claude/scratch/poc-note-question, 12/12), the call/book/retry
 // pattern is src/destpoint.js's `runDestPoint`. A call that does not finish is `failed` for every asked line (the card says so); never a guess.
 
-import { tallyCalls, capStop, callCasualty, bookCall } from './text.js';
+import { tallyCalls, capStop, callCasualty, skipsRetry, bookCall } from './text.js';
 import { redactSecrets } from './validate.js';
 import { refusalWords } from './refusalwords.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
@@ -81,7 +81,7 @@ export async function runNoteAsk({
       const casualty = callCasualty(e) ?? (isTransportFailure(e) ? String(/** @type {any} */ (e)?.message ?? e) : null);
       if (casualty === null) throw e;
       record({ error: casualty });
-      if (!transportRetried) { transportRetried = true; continue; }
+      if (!transportRetried && !skipsRetry(e, ceilingUsd)) { transportRetried = true; continue; }
       return failed(refusalWords('note-question', 'call-failed', { error: redactSecrets(casualty) }));
     }
     record(r);

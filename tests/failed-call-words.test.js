@@ -1,10 +1,12 @@
 // A call that FAILED (nothing came back) has an unknown cost, so a capped draft stops (`capStop`, unchanged). What the person is TOLD is the provider failure, not "fix the price" (FINDINGS F461).
+// An AI that could not be reached (refused, no such host, dropped) says the same head on every job, a repo job too (2026-12-26).
 // A reply that ARRIVED with no price keeps the pricing message. $0: real refused and reset connections on local ports, a local fake server; no model call, no stubbed library seam in the session tests.
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
 import net from 'node:net';
 import http from 'node:http';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSession } from '../src/panel/authorsession.js';
@@ -18,7 +20,8 @@ import { runNoteAsk } from '../src/noteask.js';
 import { runDestPoint } from '../src/destpoint.js';
 import { runAuthorScout, runInputLook } from '../src/authorscout.js';
 import { buildRunnerProviders } from '../src/providers.js';
-import { bookCall, tallyCalls, capStop } from '../src/text.js';
+import { bookCall, tallyCalls, capStop, callCasualty, priceOf } from '../src/text.js';
+import { HaltError, ProviderError } from 'bare-agent';
 
 /** @type {string[]} */ const dirs = [];
 /** @type {{close: Function}[]} */ const servers = [];
@@ -161,18 +164,180 @@ test('table: the six looks, the scout and input look, and the drafter book', asy
     assert.match(String(got.reason), /the spend cap was reached$/, `${name}: today's log words, not shown to the person`);
     assert.equal(told(got.calls), said, name);
   }
-  // the input look and the repo scout stop as a failed look, never as pricing (both take a dropped connection; a refused one they rethrow, today and after)
+  // the input look and the repo scout stop as a failed look, never as pricing, refused and dropped alike
   const dropped = buildRunnerProviders({ providerName: 'anthropic-api', apiKey: 'fake-not-a-real-key', model: 'claude-sonnet-5', baseUrl: (await reset()).url }).provider;
-  const look = await runInputLook({ jobLines, texts, inputs, provider: dropped, ceilingUsd: 1, onCall: () => {} });
-  assert.equal(look.budgetStop, null);
-  assert.equal(look.cause, 'call-failed');
-  assert.equal(told(look.calls), ' • the look call failed');
-  const scout = await runAuthorScout({ workdir: tmp(), provider: dropped, ceilingUsd: 1, onCall: () => {} });
-  assert.equal(scout.cause, 'call-failed');
-  assert.equal(told(scout.calls), ' • the survey call failed');
+  for (const [how, p, error] of /** @type {const} */ ([['refused', provider, /ECONNREFUSED/], ['dropped', dropped, /the connection to the provider dropped \(/]])) {
+    for (const [name, run, said] of /** @type {const} */ ([
+      ['look', (/** @type {any} */ prov) => runInputLook({ jobLines, texts, inputs, provider: prov, ceilingUsd: 1, onCall: () => {} }), ' • the look call failed'],
+      ['scout', (/** @type {any} */ prov) => runAuthorScout({ workdir: tmp(), provider: prov, ceilingUsd: 1, onCall: () => {} }), ' • the first look at your repo failed'],
+    ])) {
+      let requests = 0;
+      const counted = { ...p, generate: (/** @type {any[]} */ ...a) => { requests += 1; return p.generate(...a); } };
+      const got = /** @type {any} */ (await run(counted));
+      assert.equal(got.budgetStop, null, `${how} ${name}`);
+      assert.equal(got.cause, 'call-failed', `${how} ${name}`);
+      assert.match(String(got.reason), error, `${how} ${name}`);
+      assert.equal(requests, 1, `${how} ${name}: no retry`);
+      assert.deepEqual(got.calls.map((/** @type {any} */ c) => c.costUsd), [null], `${how} ${name}: booked as unknown`);
+      assert.equal(told(got.calls), said, `${how} ${name}`);
+    }
+  }
   // the drafter's own book, and a later stage reading a book that holds an earlier failure
   const book = makeCostBook({ ceilingUsd: 1 });
   book.add('confirm', { error: 'connect ECONNREFUSED 127.0.0.1:9' });
   assert.equal(book.capStop(), 'pricing-red');
   assert.equal(told(book.report().calls), ' • connect ECONNREFUSED 127.0.0.1:9', 'a drafting call has no line of its own: the error as the provider stop shows it');
+});
+
+// ------------------------------------------------------------------ one head for "the AI could not be reached" (2026-12-26)
+
+// https: a plain-http address that is not loopback is refused as a setting, before any call
+const NO_HOST = 'https://no-such-host.invalid:9';
+const NO_HOST_SAID = '(getaddrinfo (ENOTFOUND|EAI_AGAIN) no-such-host\\.invalid)';
+
+/** a small committed JS repo */
+function smallRepo() {
+  const repo = tmp('failed-call-repo-');
+  writeFileSync(join(repo, 'package.json'), '{"name":"p","version":"1.0.0","type":"module","scripts":{"test":"node --test"}}\n');
+  mkdirSync(join(repo, 'src')); writeFileSync(join(repo, 'src', 'a.js'), 'export const a = 1;\n');
+  const git = (/** @type {string[]} */ ...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
+  git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-qm', 'seed');
+  return repo;
+}
+
+/** a Deterministic repo job drafted through the real panel session against `baseUrl` */
+function startRepoDraft(/** @type {string} */ baseUrl, /** @type {Record<string, any>} */ deps = {}) {
+  const home = tmp('failed-call-home-');
+  writeFileSync(join(home, '.env'), 'ANTHROPIC_API_KEY=fake-not-a-real-key\n', { mode: 0o600 });
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ keys: { ANTHROPIC_API_KEY: { shape: 'anthropic-api', baseUrl } }, models: { ANTHROPIC_API_KEY: [{ model: 'claude-sonnet-5', use: true, inPerM: 3, outPerM: 15 }] } }));
+  return createSession({
+    checkType: 'deterministic', model: 'claude-sonnet-5', jobName: 'failed-call-repo', jobText: '1. Make a equal 2\n~ a is 2',
+    inputs: `repo: ${smallRepo()}`, destination: 'src/', capUsd: 0.5,
+  }, { env: { ANTHROPIC_API_KEY: 'fake-not-a-real-key' }, home, sessionsRoot: tmp('failed-call-sess-'), ...deps });
+}
+async function finished(/** @type {any} */ s) {
+  assert.ok(await until(() => ['refused', 'error', 'prepared'].includes(s.state.phase) || s.state.pendingAsk !== null, 60000), `stuck ${s.state.phase}`);
+  const log = readFileSync(join(s.state.outDir, 'draft-log.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  return { s, text: String(s.state.error), calls: log.filter((e) => e.kind === 'call') };
+}
+const threePart = (/** @type {string} */ said) => new RegExp(`^${HEAD.replace(/\./g, '\\.')} Spent so far: at least \\$0\\.00\\.\nWhat it said:\n • ${said}\nWhat to do: draft again\\.$`);
+const unreached = (/** @type {{text: string, calls: any[], s: any}} */ o, /** @type {string} */ said) => {
+  assert.equal(o.s.state.phase, 'refused', o.text);
+  assert.match(o.text, threePart(said));
+  assert.deepEqual(o.calls.map((c) => c.costUsd), o.calls.map(() => null), 'booked as unknown');
+  assert.equal(o.s.state.draftSpendComplete, false);
+};
+const REPO_CALLS = ['review-pick', 'dest-point', 'author-scout'];
+
+test('repo job, refused: the provider head and the first look\'s own bullet; one request a call', async () => {
+  const o = await finished(startRepoDraft(await refused()));
+  unreached(o, 'the first look at your repo failed: connect ECONNREFUSED 127\\.0\\.0\\.1:\\d+');
+  assert.deepEqual(o.calls.map((c) => c.label), REPO_CALLS);
+});
+
+test('repo job, dropped: the same head; one request a call, as before', async () => {
+  const srv = await reset();
+  const o = await finished(startRepoDraft(srv.url));
+  unreached(o, 'the first look at your repo failed: the connection to the provider dropped \\(.*(ECONNRESET|socket hang up).*\\)');
+  assert.deepEqual(o.calls.map((c) => c.label), REPO_CALLS);
+  assert.equal(srv.n.seen, 3);
+});
+
+test('repo job, no such host: the same head', async () => {
+  const o = await finished(startRepoDraft(NO_HOST));
+  unreached(o, `the first look at your repo failed: ${NO_HOST_SAID}`);
+  assert.deepEqual(o.calls.map((c) => c.label), REPO_CALLS);
+});
+
+test('rubric sheet job, no such host: the same head, the sheet look\'s own bullet, one call', async () => {
+  const o = await draft(NO_HOST);
+  unreached(o, `the call about the sheet failed: ${NO_HOST_SAID}`);
+  assert.equal(o.calls.length, 1);
+});
+
+test('repo job, localhost refused: Node gives an error with no message there, and the bullet is still never empty', async () => {
+  const url = (await refused()).replace('127.0.0.1', 'localhost');
+  unreached(await finished(startRepoDraft(url)), 'the first look at your repo failed: .*ECONNREFUSED.*');
+});
+
+test('repo job, the drafter\'s own call refused after a good first look: the same head', async () => {
+  const scout = { state: 'PRESENT', reason: null, cause: null, budgetStop: null, calls: [], raws: [], facts: { testCommand: 'node --test', sourceDirs: ['src'] } };
+  const o = await finished(startRepoDraft(await refused(), { scout }));
+  unreached(o, 'connect ECONNREFUSED 127\\.0\\.0\\.1:\\d+');
+  assert.deepEqual(o.calls.map((c) => c.label).slice(0, 2), ['review-pick', 'dest-point']);
+  assert.equal(o.calls.length, 3, 'one call for the drafter, no retry');
+});
+
+test('a first look that came back empty keeps its own head', async () => {
+  const s = http.createServer((q, res) => { q.resume(); q.on('end', () => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id: 'm', type: 'message', role: 'assistant', model: 'claude-sonnet-5', content: [], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 1 } })); }); });
+  const url = await listen(s); servers.push({ close: () => { s.closeAllConnections(); s.close(); } });
+  const o = await finished(startRepoDraft(url));
+  assert.match(o.text, /^Drafting stopped: the first look at your repo or input did not complete\./, o.text);
+  assert.match(o.text, /came back EMPTY/);
+});
+
+test('the head is read off the failed call, never the error text: a cut-off or answered first look keeps its own', () => {
+  const reds = [{ code: 'scout-absent', path: 'scout', detail: 'the survey is ABSENT (the first look at your repo failed: x) — an absent facts object is never "no special facts are needed"' }];
+  const spend = { knownUsd: 0, spendComplete: false };
+  const said = (/** @type {any[]|null} */ calls) => draftStopText({ stop: 'precheck', reds, spend, calls }).split('\n')[0];
+  const call = (/** @type {string} */ label, /** @type {any} */ r) => ({ label, ...priceOf(r) });
+  const dead = call('author-scout', { error: 'connect ECONNREFUSED' });
+  assert.ok(said([dead]).startsWith(HEAD));
+  assert.ok(said([call('author-scout', { text: 'x', metrics: { costUsd: 0.01 } }), call('author-scout-recovery', { error: 'timed out' })]).startsWith(HEAD));
+  for (const calls of [null, [], [call('author-scout', { error: 'truncated:max_tokens' })], [call('author-scout', { text: '', metrics: { costUsd: 0.01 } })], [dead, call('author-scout#2', { text: '{', metrics: { costUsd: 0.01 } })]]) {
+    assert.match(said(calls), /^Drafting stopped: the first look/, JSON.stringify(calls));
+  }
+});
+
+const shaped = (/** @type {string} */ code, message = `x ${code}`) => Object.assign(new Error(message), { code });
+
+test('callCasualty: every "could not reach it" code is a failed call, and an empty message falls back to the code', () => {
+  for (const code of ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE']) {
+    assert.equal(callCasualty(shaped(code)), `x ${code}`);
+    assert.equal(callCasualty(Object.assign(new AggregateError([], ''), { code })), code);
+  }
+  assert.equal(callCasualty(new TypeError('boom ECONNREFUSED')), null, 'by code, never by the words');
+  assert.equal(callCasualty(new ProviderError('bad key', { status: 401 })), null);
+  assert.equal(callCasualty(new HaltError('halt', { rule: 'x' })), null);
+});
+
+test('the first look: a bug and an HTTP answer still throw as they did', async () => {
+  for (const err of [new TypeError('boom'), new ProviderError('bad key', { status: 401 })]) {
+    await assert.rejects(runAuthorScout({ workdir: tmp(), provider: { generate: async () => { throw err; } }, ceilingUsd: 1, onCall: () => {} }), (e) => e === err);
+  }
+});
+
+test('Abandon while the first look is waiting: the session stays abandoned', async () => {
+  /** @type {any[]} */ const sockets = [];
+  const srv = net.createServer((c) => { sockets.push(c); if (sockets.length < 3) c.resetAndDestroy(); });
+  const url = await listen(srv); servers.push(srv);
+  const s = startRepoDraft(url);
+  assert.ok(await until(() => sockets.length === 3, 60000), `${s.state.phase} ${s.state.error}`);
+  s.abandon();
+  sockets[2].resetAndDestroy();
+  await new Promise((r) => { setTimeout(r, 500); });
+  assert.equal(s.state.phase, 'abandoned');
+});
+
+test('the looks retry what they retried before and no more: a refused call once, a host that does not exist not at all', async () => {
+  const jobLines = [{ n: 1, text: 'Say the total', rule: 'the total is right', rules: ['the total is right'] }];
+  const texts = { sales: 'Item,Amount\nApple,10\nPear,22\n' };
+  const inputs = [{ n: 1, label: 'sales' }];
+  for (const [code, requests, ceilingUsd] of /** @type {const} */ ([['ECONNREFUSED', 2, null], ['EPIPE', 2, null], ['ENOTFOUND', 1, null], ['EHOSTUNREACH', 1, null], ['ECONNREFUSED', 1, 1], ['ENOTFOUND', 1, 1]])) {
+    let n = 0;
+    const provider = { generate: async () => { n += 1; throw shaped(code); } };
+    const base = { jobLines, provider, ceilingUsd, onCall: () => {}, sleep: async () => {} };
+    for (const [name, run] of /** @type {const} */ ([
+      ['page', () => runPageMap({ ...base, texts, inputs })],
+      ['sheet', () => runSheetLook({ ...base, texts, inputs })],
+      ['shape', () => runShapeLook({ ...base, texts, lineNums: [1] })],
+      ['review', () => runReviewPick({ ...base })],
+      ['note', () => runNoteAsk({ lines: [{ n: 1, text: 'Say the total' }], provider, ceilingUsd, onCall: () => {}, sleep: async () => {} })],
+      ['folder', () => runDestPoint({ ...base, files: ['src/a.js'], destination: 'src/' })],
+    ])) {
+      n = 0;
+      await run();
+      assert.equal(n, requests, `${name} ${code} cap ${ceilingUsd}`);
+    }
+  }
 });

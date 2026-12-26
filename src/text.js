@@ -206,7 +206,9 @@ export function capStop({ ceilingUsd, knownUsd, spendComplete }) {
 export function callCasualty(err) {
   if (err instanceof HaltError) return null;
   const e = /** @type {any} */ (err);
-  if (e?.code === 'ETIMEDOUT' || e?.name === 'TimeoutError') return String(e?.message ?? e);
+  // never an empty reason: a refused `localhost` is an AggregateError with a code and NO message, and an empty `error` reads as no error at all
+  const said = String(e?.message || e?.code || e);
+  if (e?.code === 'ETIMEDOUT' || e?.name === 'TimeoutError') return said;
   // F217 — a DROPPED CONNECTION is the same class as an idle timeout: a call that produced nothing usable. Two REAL
   // shapes reach this seam out of bare-agent 0.49.0's OpenAIProvider (read in node_modules/bare-agent/src/provider-
   // openai.js `_request` + provider-http.js), both thrown straight through `Loop.run` (loop.js rethrows non-Halt errors):
@@ -215,13 +217,23 @@ export function callCasualty(err) {
   //   2. `guardResponseSettles` (BA-25), the connection cut after the headers: `ProviderError{code:'PROVIDER_ERROR',
   //      retryable:true, context:{bound:'transport'}}`, message "response stream aborted/error/close before the body
   //      completed". An HTTP-status ProviderError never carries `bound:'transport'`, so it is not admitted here.
-  // Other raw codes (ECONNREFUSED, ENOTFOUND, EPIPE...) reach the same raw path but name a wrong URL / no network, not a
-  // connection that DROPPED; they are deliberately not admitted (they re-raise loudly, as before).
   if (e?.code === 'ECONNRESET' || e?.context?.bound === 'transport') {
-    return refusalWords('call-casualty', 'dropped', { message: String(e?.message ?? e) });
+    return refusalWords('call-casualty', 'dropped', { message: said });
   }
-  return null;
+  // NOT REACHED (2026-12-26, supersedes F217's "re-raise loudly"): the same raw path, for a refused connection, an unknown host or no route. The person is told the provider could not be reached, with this error.
+  return typeof e?.code === 'string' && UNREACHED_CODES.has(e.code) ? said : null;
 }
+
+/** node's codes for a request that never reached the provider (read by `code`, never by the words of a message) */
+const UNREACHED_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE']);
+
+/**
+ * Do the looks' one transport retry skip this casualty? Only for an address that names no reachable host with NO cap set: those threw before they were
+ * admitted above, so they gain no second request. With a cap the retry branch sends nothing (the failed call is booked unpriced and the cap check stops
+ * the look), so it is taken as for a dropped connection and the draft stops the same way. Every other casualty is retried as before.
+ * @param {any} err @param {number|null|undefined} ceilingUsd @returns {boolean}
+ */
+export const skipsRetry = (err, ceilingUsd) => (ceilingUsd === null || ceilingUsd === undefined) && (err?.code === 'ENOTFOUND' || err?.code === 'EHOSTUNREACH');
 
 // ── THE RAW MODEL OUTPUT, AS A PERSISTED RECORD ─────────────────────────────
 //

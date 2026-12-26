@@ -270,10 +270,12 @@ test('callCasualty (F217): bare-agent\'s BA-25 body-cut ProviderError (context.b
   assert.match(String(callCasualty(err)), /^the connection to the provider dropped \(.*aborted before the body completed\)$/);
 });
 
-test('callCasualty (F217): an HTTP-status ProviderError and an unrelated raw code are NOT admitted', async () => {
+// F217 re-raised a refused connection; superseded 2026-12-26: it is a failed call like a dropped one
+test('callCasualty: a refused connection is admitted; an HTTP-status ProviderError and an unrelated raw code are NOT', async () => {
   const { ProviderError } = await import('bare-agent');
   assert.equal(callCasualty(new ProviderError('[OpenAIProvider] bad key', { status: 401 })), null);
-  assert.equal(callCasualty(Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' })), null);
+  assert.equal(callCasualty(Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' })), 'connect ECONNREFUSED 127.0.0.1:1');
+  assert.equal(callCasualty(Object.assign(new Error('nope'), { code: 'EACCES' })), null);
 });
 
 test('extractArtifact on an unclosed fence followed by 200000 characters is linear (the backtracking regex took seconds), and a closed fence still reads', () => {

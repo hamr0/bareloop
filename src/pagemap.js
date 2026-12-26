@@ -7,7 +7,7 @@
 // in commit 0bcc5fe).
 
 import { createRequire } from 'node:module';
-import { scrubRaw, tallyCalls, capStop, callCasualty, bookCall } from './text.js';
+import { scrubRaw, tallyCalls, capStop, callCasualty, skipsRetry, bookCall } from './text.js';
 import { redactSecrets } from './validate.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
@@ -163,7 +163,7 @@ export async function runPageMap({
         if (casualty === null) throw e;
         // the failed attempt may already be billed: it is booked UNPRICED, so the spend stays "not complete" (never a $0)
         record({ error: casualty }, attempts);
-        if (!transportRetried) { transportRetried = true; continue; }
+        if (!transportRetried && !skipsRetry(e, ceilingUsd)) { transportRetried = true; continue; }
         return absent(refusalWords('page-look', 'call-failed', { error: redactSecrets(casualty) }), SURVEY_CAUSES.CALL_FAILED);
       }
       record(r, attempts);
