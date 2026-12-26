@@ -10,6 +10,8 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSession } from '../src/panel/authorsession.js';
+import { createPanelServer } from '../src/panel/server.js';
+import { listModels } from '../src/modellist.js';
 import { draftStopText } from '../src/authorreadout.js';
 import { makeCostBook } from '../src/ask.js';
 import { runSheetLook } from '../src/sheetlook.js';
@@ -340,4 +342,48 @@ test('a look asks again once with no cap and never with one, the same for a refu
       assert.equal(n, requests, `${name} ${code} cap ${ceilingUsd}`);
     }
   }
+});
+
+// ------------------------------------------------------------------ the line under the Model box (the model-check route, then the page's own function on its answer)
+
+const PAGE = readFileSync(new URL('../src/panel/index.html', import.meta.url), 'utf8');
+/** one function of the page's own script, verbatim */
+function pageFn(/** @type {string} */ name) {
+  const start = PAGE.indexOf(`function ${name}(`);
+  assert.ok(start !== -1, name);
+  let depth = 0;
+  let i = PAGE.indexOf('{', start);
+  for (; i < PAGE.length; i += 1) { if (PAGE[i] === '{') depth += 1; else if (PAGE[i] === '}') { depth -= 1; if (depth === 0) break; } }
+  return PAGE.slice(start, i + 1);
+}
+const modelStatusLine = new Function(`${pageFn('reachStatusText')}\n${pageFn('modelStatusLine')}\nreturn modelStatusLine;`)();
+
+/** what the card shows for a row whose Base URL is `baseUrl`: the real route, the real fetch */
+async function underTheModelBox(/** @type {string} */ baseUrl) {
+  const home = tmp('failed-call-home-');
+  writeFileSync(join(home, '.env'), 'ANTHROPIC_API_KEY=fake-not-a-real-key\n', { mode: 0o600 });
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ keys: { ANTHROPIC_API_KEY: { shape: 'anthropic-api', baseUrl } }, models: { ANTHROPIC_API_KEY: [{ model: 'claude-sonnet-5', use: true, inPerM: 3, outPerM: 15 }] } }));
+  const { port, token, close } = await createPanelServer({ port: 0, env: {}, home, sessionsRoot: tmp('failed-call-sess-') });
+  servers.push({ close: () => close() });
+  const r = await (await fetch(`http://127.0.0.1:${port}/api/author/model-check?model=claude-sonnet-5`, { headers: { 'x-bareloop-token': token } })).json();
+  return { line: modelStatusLine(r, 'claude-sonnet-5'), status: r.reachability.status };
+}
+
+test('under the Model box: refused, no such host and dropped each read the exact line, and Start is not blocked', async () => {
+  for (const [how, url] of [['refused', await refused()], ['no such host', NO_HOST], ['dropped', (await reset()).url]]) {
+    const got = await underTheModelBox(url);
+    assert.equal(got.line.text, '[✗] Could not reach the provider. You can still start.', how);
+    assert.equal(got.status, 'unreachable', how);
+    assert.deepEqual([got.line.keyOk, got.line.ok], [true, false], how);
+    const listed = await listModels({ shape: 'anthropic-api', baseUrl: url, key: 'fake-not-a-real-key' });
+    assert.equal(/** @type {any} */ (listed).detail, `nothing answering at ${url}/models`, `${how}: the detail is unchanged`);
+  }
+});
+
+test('under the Model box: a timeout and an HTTP 500 read as before', async () => {
+  const slow = http.createServer(() => {});
+  const failing = http.createServer((q, res) => { res.writeHead(500); res.end(); });
+  for (const s of [slow, failing]) servers.push({ close: () => { s.closeAllConnections(); s.close(); } });
+  assert.equal((await underTheModelBox(await listen(slow))).line.text, '[✗] timeout — may be flaky, not blocking');
+  assert.equal((await underTheModelBox(await listen(failing))).line.text, '[✗] HTTP 500 — may be flaky, not blocking');
 });

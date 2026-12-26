@@ -79,7 +79,7 @@ export async function listModels({ shape, baseUrl, key, fetchImpl = fetch, timeo
     const cls = e?.code || e?.name || 'network-error';
     // connection refused surfaces as fetch's bare TypeError ("fetch failed")
     const refused = e?.name === 'TypeError' || e?.code === 'ECONNREFUSED' || e?.cause?.code === 'ECONNREFUSED';
-    return { ok: false, why: refusalWords('model-list', 'unreachable', {}), status: String(cls), detail: refused ? refusalWords('model-list', 'nothing-answering', { url }) : refusalWords('model-list', 'request-failed', { cause: cls }) };
+    return { ok: false, why: refusalWords('model-list', 'unreachable', {}), status: 'unreachable', detail: refused ? refusalWords('model-list', 'nothing-answering', { url }) : refusalWords('model-list', 'request-failed', { cause: cls }) };
   } finally {
     clearTimeout(timer);
   }

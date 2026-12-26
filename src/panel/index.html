@@ -6262,8 +6262,9 @@
     // fix (2026-09-28): a 401/403 from the reachability probe is not
     // flakiness — it means the key itself was REJECTED by the provider.
     // Neither blocks Start (unchanged rule); only the WORDING differs.
-    // Every other status (timeout, network error, 5xx, 429,
-    // unsupported-provider) keeps the original "may be flaky" wording.
+    // Every other status (timeout, 5xx, 429, unsupported-provider) keeps the
+    // original "may be flaky" wording; a provider nothing could reach reads
+    // the server's own sentence (modelStatusLine, below).
     function reachStatusText(status){
       var rejectedMatch = /^HTTP (401|403)$/.exec(status);
       return rejectedMatch
@@ -6296,6 +6297,8 @@
       }
       // a blank Base URL is nothing to probe, not flakiness: say the server's own plain sentence (src/modellist.js owns it)
       if(reach.status === "no-base-url" && reach.note) return { keyOk: true, ok: false, text: "[✗] " + reach.note };
+      // nothing could be reached: the server's own sentence, never the status word
+      if(reach.say) return { keyOk: true, ok: false, text: "[✗] " + reach.say };
       return { keyOk: true, ok: false, text: reachStatusText(reach.status) };
     }
     function refreshModelStatus(){
