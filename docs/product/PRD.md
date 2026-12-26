@@ -2648,3 +2648,4 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 ### Next branch: fix/accept-refusal-stays (hamr 2026-12-26, "A" + "yes")
 
 - [x] The reason of a refused Accept stays on the page, on the Run tab and the Result tab, read from the run's own record (F462). Walked by hamr 2026-12-26 (F462).
+- [x] An AI that cannot be reached says one thing on every drafting job, repo jobs too: the provider failed, what failed, draft again (F461). Test-proven only.

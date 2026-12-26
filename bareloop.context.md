@@ -673,9 +673,13 @@ plan with the first leg's spend carried as prior spend and `offerQuestions: fals
 plan's open questions) are a separate, unchanged mechanism: they are asked before drafting, about the plan; try-3 questions
 are asked after two failed drafts, about a job line.
 
-When a money cap is set and the only calls of unknown cost are failed ones (a refused or dropped connection), a
-`pricing-red` draft stop of a rubric job is worded as the provider failing, with the error and `draft again`; the stop
-code and the money rule are unchanged. A Deterministic repo job does not read this way (F461).
+When the provider cannot be reached (`callCasualty`, `src/text.js`: `ECONNREFUSED`, `ENOTFOUND`, `EAI_AGAIN`,
+`EHOSTUNREACH`, `ENETUNREACH`, `EPIPE`, `ECONNRESET`, a cut body, a timeout), every drafting call reports a failed call
+(never a throw) and `draftStopText` words the stop as the provider failing, with the error and `draft again`: a
+`pricing-red` stop whose only calls of unknown cost are failed ones, and a repo job's `precheck` stop whose first look's
+call failed (read off the call's `failed` record, so pass `calls`). Stop codes and the money rule are unchanged, and
+`ENOTFOUND`/`EHOSTUNREACH` get no second request. A call's reason is never empty: it falls back to the error's `code`
+(a refused `localhost` has no message) (F461).
 
 **Seed note (default ON; docs/logs/SEEDGAP-PREREG.md).** Code writes, from the preflight's own stage results (no extra close run, no model call, no verdict change), a block headed `At start, the job's own check said:` followed by the gap text of each close stage that was red at seed AND is a `count-not-worse` stage (the stage's declared kind, never its name; a command close has none). `command-exit` text (capped, cannot carry the failure) and `changed-from-seed` text are never used. The text is passed as the stage rendered it, run through the one secret mask. It goes to the planner's first draft (after the hints, before the survey) as its own block, and to EVERY step and fix worker as the oldest entry of the carry memo's "Earlier failures (folded):" section, labelled `at start` (persisted in the carry state, so a resume keeps it; the memo's "leave out the last try's failure" rule never applies to it because it is never in a prompt gap; it folds with a later identical failure by the usual rule, labelled `at start` only when it is the newest member). Never the scout. **Delivery changed AFTER the battery:** the pre-registered battery tested planner + first worker of step 1 (hand-delivered block); what ships is planner + the memo to every worker; the memo form was seen live once (F262, run u-mvwok8nk, 2026-10-31: all four workers carried the `at start` entry). No qualifying stage red at seed = no block, no record. Switch: the signed spec's optional boolean `seedNote`, absent = on, `false` = off; OFF is byte-identical to a build without the feature. The planner use is one report-only spine record (catalogue entry `seed-note`); the worker side is counted in the `carry-note` record's `sections.failures`. The planted-marker (culprit-leak) scan of the prereg is an experiment-side check, not product code.
 
