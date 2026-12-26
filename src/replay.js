@@ -1615,6 +1615,8 @@ export function replayRun(spineEvents, auditEvents = [], { runId = null, auditAv
         decision: decided && typeof decided.decision === 'string' ? decided.decision : null,
         text: decided && typeof decided.text === 'string' ? decided.text : null,
         decidedAt: decided && typeof decided.ts === 'string' ? decided.ts : null,
+        // the honoured accept's own record of what had changed among the file inputs (src/changedinput.js); absent when nothing had
+        ...(Array.isArray(decided?.inputChanged) && decided.inputChanged.length > 0 ? { inputChanged: decided.inputChanged.filter((/** @type {any} */ x) => typeof x === 'string') } : {}),
       },
     });
   }

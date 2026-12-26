@@ -17,7 +17,7 @@ import { readSourceManifest, commitFrozenFiles } from './source.js';
 import { sheetRolesOf, sheetRolesOfParams, sheetChecksOf, sheetViewRel, sheetNumberedView, sheetTotalLines, ROW_MATH_OPS } from './sheetclaims.js';
 import { sha256Of, stepFileRel } from './rubricstep.js';
 import { refusalWords } from './refusalwords.js';
-import { emptyRowSentences } from './sheetchecks.js';
+import { emptyRowSentences, sheetTooBigWords } from './sheetchecks.js';
 
 const isRec = (/** @type {unknown} */ v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const SHA_RE = /^[0-9a-f]{64}$/;
@@ -88,7 +88,7 @@ async function sheetsOfInputs({ into, roles, atRunStart }) {
     const parsed = parseCsv(text);
     const table = sheetTable(parsed);
     const sha = tableSha(table);
-    if (sha === null) return refuse(refusalWords('sheet-run', 'not-a-table', { role }));
+    if (sha === null) return refuse(sheetTooBigWords(table, role) ?? refusalWords('sheet-run', 'not-a-table', { role }));
     // the header's own line: the first line with anything on it (a blank line is no row but still counts)
     const body = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
     const headerLine = body.split('\n').findIndex((l) => l.replace(/\r$/, '') !== '') + 1;

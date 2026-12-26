@@ -167,8 +167,8 @@ export const DOOR_WORDS = Object.freeze({
 
 /**
  * The words one door wears: header phrase, the `last answer:` line (with the time `HH:MM` once decided) and the table rows.
- * @param {{at: string|null, paths: string[], decision: string|null, text: string|null, decidedAt: string|null}} door
- * @returns {{ head: string, last: string, rows: Array<{path: string|null, text: string, time: string|null}> }}
+ * @param {{at: string|null, paths: string[], decision: string|null, text: string|null, decidedAt: string|null, inputChanged?: string[]}} door
+ * @returns {{ head: string, last: string, rows: Array<{path: string|null, text: string, time: string|null}>, changed?: string[] }}
  */
 export function doorViewOf(door) {
   const key = door.decision === 'accept' || door.decision === 'rerun' || door.decision === 'pause' ? door.decision : 'waiting';
@@ -181,7 +181,7 @@ export function doorViewOf(door) {
   if (key !== 'waiting') rows.push({ path, text: said, time: door.decidedAt });
   const when = hhmm(door.decidedAt);
   const last = key === 'waiting' ? w.last : `${key === 'rerun' && door.text ? said : w.last}${when ? ` · ${when}` : ''}`;
-  return { head: w.head, last, rows };
+  return { head: w.head, last, rows, ...(door.inputChanged && door.inputChanged.length > 0 ? { changed: door.inputChanged } : {}) };
 }
 
 /** the marker a part wears for who did its work (PRD v1.106 Part 5 C/G): the model, or a person asked */

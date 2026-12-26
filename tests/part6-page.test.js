@@ -126,7 +126,7 @@ test('the door: Accept, then Rerun with my words, then Pause; Rerun is off until
   assert.match(h, /<h4>Your call<\/h4>/);
   assert.match(h, /waiting for you<\/b> — the checks passed; is this what you wanted\?/);
   assert.match(h, /data-testid="result-rerun" disabled>Rerun</);
-  assert.match(src('renderResult'), /detail\.accept === true && !detail\.live \? resultDoorHtml\(data\.door\) : ""/);
+  assert.match(src('renderResult'), /detail\.accept === true && !detail\.live \? resultDoorHtml\(data\.door, detail\.changedInput\) : ""/);
 });
 
 test('page behaviour: Rerun posts trimmed non-empty words to the rerun route only; Pause to pause; Accept is the Run bar\'s one handler; downloads are the server\'s own links', () => {

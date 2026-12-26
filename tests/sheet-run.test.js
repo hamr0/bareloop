@@ -370,7 +370,7 @@ test('request construction: the worker brief carries each box\'s worked example,
   assert.equal(goal.includes('"l1a1"'), false);
   assert.equal(goal.includes('"l1a2"'), false);
   // one plain line per box, in the words of the one owner (F453)
-  assert.ok(goal.includes('\n  l1r1: rows where Amount > 500\n  ageDays: days since Date as of 2026-10-11\n'), goal);
+  assert.ok(goal.includes('\n  l1r1: rows where Amount > 500\n  ageDays: days since Date as of 2026-10-11 (below 0 when Date is later)\n'), goal);
   for (const secret of ['sumIf', 'countIf', 'daysSince', 'noDuplicates', 'rowCount', 'cmp', '"where"', '"column"', '"op"', '"value":500', 'l1a3', 'l1a4', 'Tax', 'asOf', 'dateFormats', 'YYYY-MM-DD', 'tolerance']) {
     assert.equal(goal.includes(secret), false, `the worker brief carries "${secret}"`);
   }

@@ -11,7 +11,7 @@
 import {
   checkTables, tableSha, rubricVocabulary, createRubric, runTableChecks, renderGaps,
 } from 'bareguard';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, rowsNotNamed, ROWS_NAMED } from './refusalwords.js';
 import { columnNumbers } from './sheetfind.js';
 
 /** the bareguard rules a sheet check may use (`diff` is out of scope) */
@@ -82,9 +82,19 @@ export function numberReadColumns(check) {
 }
 
 /**
- * fwdloop M25 am1c: the first column a check reads as numbers that `columnNumbers` (the one reader) says is no number column (only unclear cells like `1,250`, or both styles mixed), with the first cell that is not
- * clear. A column that is null only because clear cells of both styles meet has no unclear cell: the first cell whose style differs from the first clear cell's is named.
- * @param {any} check @param {{header: string[], rows: {cells: string[]}[]}} table @returns {{column: string, cell: string}|null}
+ * The two numbers an unclear cell (`12,500`) could be, the mark read as thousands first, then as the decimal; one number when only one style can read it (`1,250,000`). Read by `columnNumbers` (the one reader) beside a
+ * clear cell of each style. @param {string} cell @returns {number[]}
+ */
+function readingsOf(cell) {
+  const read = [columnNumbers([cell, '1.5']).values[0], columnNumbers([cell, '1,5']).values[0]];
+  return [...new Set(read.filter((v) => v !== null))].sort((a, b) => Math.abs(b) - Math.abs(a));
+}
+
+/**
+ * fwdloop M25 am1c: the first column a check reads as numbers that `columnNumbers` (the one reader) says is no number column. When its clear cells use both styles, `ways` is the first clear cell and the first of the
+ * other style; else (only unclear cells like `1,250`) `cell` is the first one that could be two numbers, or the first one when none could.
+ * @param {any} check @param {{header: string[], rows: {cells: string[]}[]}} table
+ * @returns {{column: string, ways: [string, string]}|{column: string, cell: string, readings: number[]}|null}
  */
 export function unclearNumberColumn(check, table) {
   if (!isRec(table)) return null;
@@ -93,13 +103,27 @@ export function unclearNumberColumn(check, table) {
     if (at === -1) continue;
     const cells = table.rows.map((r) => String(r.cells[at] ?? '').trim());
     if (columnNumbers(cells).style !== null) continue;
-    const unclear = cells.find((c) => columnNumbers([c]).style === null);
-    if (unclear !== undefined) return { column: name, cell: unclear };
-    const clear = cells.filter((c) => columnNumbers([c]).values[0] !== null);
-    const first = clear.length > 0 ? columnNumbers([clear[0]]).style : null;
-    return { column: name, cell: clear.find((c) => columnNumbers([c]).style !== first) ?? clear[0] ?? '' };
+    // a comma cell reads as one on its own; a dot cell is one that will not stand beside a comma cell
+    const comma = cells.find((c) => columnNumbers([c]).style === 'comma');
+    const dot = cells.find((c) => columnNumbers([c, '1,5']).style === null && columnNumbers([c]).style === 'dot');
+    if (comma !== undefined && dot !== undefined) return { column: name, ways: cells.indexOf(comma) < cells.indexOf(dot) ? [comma, dot] : [dot, comma] };
+    const unclear = cells.filter((c) => columnNumbers([c]).style === null);
+    const cell = unclear.find((c) => readingsOf(c).length === 2) ?? unclear[0] ?? '';
+    return { column: name, cell, readings: readingsOf(cell) };
   }
   return null;
+}
+
+/**
+ * THE ONE owner of which sentence says `unclearNumberColumn`'s finding. The examples are the thousands reading of the cell, written without a mark and with two decimals in each style.
+ * @param {NonNullable<ReturnType<typeof unclearNumberColumn>>} u @returns {string}
+ */
+export function unclearNumberWords(u) {
+  if ('ways' in u) return refusalWords('sheet-build', 'two-decimal-styles', { column: u.column, first: u.ways[0], second: u.ways[1] });
+  if (u.readings.length < 2) return refusalWords('sheet-build', 'unclear-mark', { column: u.column, cell: u.cell });
+  const [whole, other] = u.readings;
+  const english = whole.toLocaleString('en-US', { minimumFractionDigits: 2 });
+  return refusalWords('sheet-build', 'unclear-numbers', { column: u.column, cell: u.cell, whole, other, english, european: english.replace(/[.,]/g, (m) => (m === ',' ? '.' : ',')) });
 }
 
 const CMP_WORDS = Object.freeze({
@@ -168,6 +192,7 @@ function opWords(check, answer) {
   const col = typeof check.column === 'string' ? check.column : '';
   const asOf = typeof check.asOf === 'string' ? ` as of ${check.asOf}` : '';
   const scope = `${rangeWords(check)}${whereWords(check)}`;
+  const dateColumn = col || (isRec(check.cell) ? String(check.cell.column) : ''); // the column of a days count, the single-cell form included
   const bandWords = (/** @type {any} */ b) => (answer && isRec(b) ? refusalWords('sheet-check', 'band-limits', { name: b.name, gt: b.gt, gte: b.gte, lt: b.lt, lte: b.lte }) : bandName(b));
   switch (check.op) {
     case 'rows': return `rows${scope}`;
@@ -178,7 +203,7 @@ function opWords(check, answer) {
     case 'averageIf':
     case 'average': return `average of ${col}${scope}`;
     case 'band': return `band on ${col}${asOf}: ${(Array.isArray(check.bands) ? check.bands : []).map(bandWords).join(', ')}${scope}`;
-    case 'daysSince': return `days since ${col || (answer && isRec(check.cell) ? cellWords(check.cell) : 'a date cell')}${asOf}${scope}`;
+    case 'daysSince': return `days since ${col || (answer && isRec(check.cell) ? cellWords(check.cell) : 'a date cell')}${asOf}${scope}${refusalWords('sheet-check', 'later-below-zero', { column: dateColumn })}`;
     case 'noDuplicates': return `no duplicate ${col}${scope}`;
     case 'noEmpty': return `no empty ${col}${scope}`;
     case 'allNumbers': return `every ${col} is a number${scope}`;
@@ -194,7 +219,7 @@ function opWords(check, answer) {
     case 'found': return refusalWords('sheet-check', 'found', { needle: check.valueKind === 'number' ? String(check.needle) : `"${check.needle}"`, column: col, scope });
     case 'lookup': return refusalWords('sheet-check', 'lookup', { column: col, keyColumn: check.keyColumn, keyValue: check.keyValue, scope });
     case 'topN': return refusalWords('sheet-check', 'top', { n: check.n, smallest: check.order === 'asc', column: col, allTied: check.ties === 'all', scope });
-    case 'uniqueCount': return refusalWords('sheet-check', 'unique-count', { column: col, scope });
+    case 'uniqueCount': return `${refusalWords('sheet-check', 'unique-count', { column: col, scope })}${refusalWords('sheet-check', 'blank-not-counted', {})}`;
     case 'duplicates': return refusalWords('sheet-check', 'duplicates', { column: col, scope });
     case 'groupTotals': return refusalWords('sheet-check', 'group-totals', { column: col, group: check.groupColumn, scope });
     case 'percentOfTotal': return refusalWords('sheet-check', 'percent-of-total', { column: col, range: rangeWords(check), where: whereWords(check) });
@@ -211,9 +236,9 @@ function opWords(check, answer) {
  */
 export function fileRuleSentence(check, rule, rows) {
   const where = whereWords(check);
-  const blank = bracketed(blankCellWords(check));
-  if (!isRec(check.range) && where === '') return refusalWords('sheet-rule', 'checked-all', { rule, rows, blank });
-  return refusalWords('sheet-rule', 'checked-only', { rule, from: check.range?.from, to: check.range?.to, where, blank });
+  const notes = { tolerance: check.tolerance, blank: blankCellWords(check) };
+  if (!isRec(check.range) && where === '') return refusalWords('sheet-rule', 'checked-all', { rule, rows, ...notes });
+  return refusalWords('sheet-rule', 'checked-only', { rule, from: check.range?.from, to: check.range?.to, where, ...notes });
 }
 
 /**
@@ -248,6 +273,17 @@ export function bareguardChecks(checks) {
 }
 
 /**
+ * THE ONE owner of "bareguard gives this sheet no table because it is over its cell cap": the person's sentence, with the sheet's cells (rows x columns) and bareguard's own limit; null for a sheet within it
+ * (its `tableSha` is then null for its shape, and the caller says that). The run start and the line checks ask when `tableSha` is null or bareguard says `unreadable-table`; the drafting start look (src/authorjob.js) asks of every CSV input. bareguard tests the size before the shape.
+ * @param {{header: string[], rows: any[]}} table @param {string} name the sheet's input label @returns {string|null}
+ */
+export function sheetTooBigWords(table, name) {
+  const most = V.cells.tableMaxCells;
+  const cells = Math.max(table.header.length * table.rows.length, table.header.length); // a header alone can be over the cap
+  return cells > most ? refusalWords('sheet-table', 'too-big', { table: name, cells, most }) : null;
+}
+
+/**
  * The $0 test of one line's sheet checks: bareguard's `checkTables` is given the checks and the signed fingerprint of each sheet they read
  * (`tableSha` of the drafting copy's table) and returns every problem; each becomes a red that names the job line (and the check) in bareloop's words. A sheet with no
  * saved copy, a sheet bareguard cannot read as a table, or a column that is no header of its sheet is reported first; a check bareguard refuses only when none of those is.
@@ -269,7 +305,10 @@ export function sheetCheckReds(checks, line, tables) {
   for (const p of problems) {
     const key = `${p.kind}\u0000${p.table}`;
     if (p.kind === 'no-table' && !seen.has(key)) reds.push(refusalWords('sheet-check', 'no-table', { at, table: p.table }));
-    else if (p.kind === 'unreadable-table' && !seen.has(key)) reds.push(refusalWords('sheet-check', 'unreadable-table', { at, table: p.table }));
+    else if (p.kind === 'unreadable-table' && !seen.has(key)) {
+      const big = sheetTooBigWords(tables[String(p.table)], String(p.table));
+      reds.push(big === null ? refusalWords('sheet-check', 'unreadable-table', { at, table: p.table }) : `${at} ${big}`);
+    }
     else if (p.kind === 'not-a-column') reds.push(columnRed(String(p.column), String(p.table)));
     else if (p.kind === 'refused' && typeof p.index === 'number' && isRec(checks[p.index]) && tables[checks[p.index].table]) {
       // bareguard names no column of a check it refuses; the person is told the wrong column first, as before
@@ -295,12 +334,24 @@ const rowNumbers = (items) => {
 /**
  * The ONE owner of the words of a sheet gap bareguard has no sentence for (fwdloop M25 am1f: an `empty-rows` gap reads bareloop's sentence, from its typed row items and the sheet its check reads, always named:
  * a gap carries no table of its own, so the caller hands the check's `table`). Null for every other gap: it keeps its own words.
- * @param {any} gap @param {unknown} table the `table` of the check the gap belongs to @returns {string|null}
+ * @param {any} gap @param {unknown} table the `table` of the check the gap belongs to @param {number} [leftOut] blank lines the table holds no row for (src/csv.js `sheetTable`) @returns {string|null}
  */
-export function sheetGapWords(gap, table) {
+export function sheetGapWords(gap, table, leftOut = 0) {
   if (gap?.kind !== 'empty-rows' || !Array.isArray(gap.items) || typeof table !== 'string') return null;
-  const rows = rowNumbers(gap.items);
+  const rows = rowsToName([gap], leftOut);
   return rows.length > 0 ? refusalWords('sheet-rule', 'empty-rows', { rows, table }) : null;
+}
+
+/**
+ * THE ONE maker of the row list a person reads: the gaps' rows, sorted, the first `ROWS_NAMED`; when there are more, one last entry says how many (`99,980 more`), so the sentence joins it like any list. The count holds
+ * what is not listed: bareguard lists only the first items of a gap (`itemsTotal`), and an empty-row gap's table may leave blank lines out (`leftOut`).
+ * @param {any[]} gaps each with `items` @param {number} [leftOut] @returns {(number|string)[]}
+ */
+function rowsToName(gaps, leftOut = 0) {
+  const rows = rowNumbers(gaps.flatMap((g) => g.items));
+  const unlisted = gaps.reduce((n, g) => n + (typeof g.itemsTotal === 'number' ? g.itemsTotal - g.items.length : 0) + (g.kind === 'empty-rows' ? leftOut : 0), 0);
+  const rest = rows.length + unlisted - ROWS_NAMED;
+  return rest > 0 && rows.length > 0 ? [...rows.slice(0, ROWS_NAMED), rowsNotNamed(rest)] : rows;
 }
 
 /**
@@ -315,7 +366,8 @@ export function emptyRowSentences(roles, tables) {
  * The ONE place a `table` check is run on a sheet outside the close: the draft's sheet (M10b am5, fwdloop M25 am1b). A table check judges the sheet itself, so bareguard's `runTableChecks` (the run's own
  * evaluation path) can run it at $0, no model, no answer. Only a `red` verdict counts: a sheet bareguard cannot read as a table, or a rubric it refuses, is `null` here (`sheetCheckReds` has said so).
  * `rows` are the failing rows' sheet numbers, sorted, from the gaps' typed `items`; none when a gap names no row (a row count). `what` is bareguard's words without the check's id.
- * @param {any} check a table check with an id @param {Record<string, {header: string[], rows: any[]}>} tables @returns {{what: string, rows: number[]}|null}
+ * `rows` is the list a person reads (`rowsToName`): past `ROWS_NAMED` it ends with the words of the rest.
+ * @param {any} check a table check with an id @param {Record<string, {header: string[], rows: any[], blankRowsLeftOut?: number}>} tables @returns {{what: string, rows: (number|string)[]}|null}
  */
 export function tableCheckFailsOnInput(check, tables) {
   if (!isRec(check) || check.rule !== 'table' || typeof check.table !== 'string' || !isRec(tables[check.table])) return null;
@@ -330,6 +382,6 @@ export function tableCheckFailsOnInput(check, tables) {
   if (row?.verdict !== 'red') return null;
   const gaps = Array.isArray(row.gaps) ? row.gaps : [];
   const named = gaps.length > 0 && gaps.every((/** @type {any} */ g) => Array.isArray(g.items) && g.items.length > 0);
-  const said = gaps.map((/** @type {any} */ g) => sheetGapWords(g, check.table)).find((w) => w !== null) ?? renderGaps(gaps);
-  return { what: said.startsWith(`${check.id}: `) ? said.slice(check.id.length + 2) : said, rows: named ? rowNumbers(gaps.flatMap((/** @type {any} */ g) => g.items)) : [] };
+  const said = gaps.map((/** @type {any} */ g) => sheetGapWords(g, check.table, tables[check.table].blankRowsLeftOut)).find((w) => w !== null) ?? renderGaps(gaps);
+  return { what: said.startsWith(`${check.id}: `) ? said.slice(check.id.length + 2) : said, rows: named ? rowsToName(gaps, tables[check.table].blankRowsLeftOut) : [] };
 }

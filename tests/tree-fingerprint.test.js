@@ -95,3 +95,14 @@ test('7. a dangling untracked link counts nothing; a link to a non-ignored targe
   writeFileSync(join(other, 'f.txt'), 'two');
   assert.notEqual(await treeIdentity(dir), one, 'the content behind the link is what counts');
 });
+
+test('a link to a file whose name starts with ":" counts, even where its repo ignores the name without the ":"', async (t) => {
+  const dir = patient(t, null);
+  const other = patient(t, 'x\n');
+  writeFileSync(join(other, ':x'), 'one'); // not ignored there; git reads a bare ":x" as pathspec magic for "x", which is ignored
+  symlinkSync(join(other, ':x'), join(dir, 'link'));
+  const id = await treeIdentity(dir);
+  assert.ok(id);
+  writeFileSync(join(other, ':x'), 'two');
+  assert.notEqual(await treeIdentity(dir), id);
+});

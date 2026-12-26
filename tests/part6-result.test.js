@@ -14,7 +14,7 @@ import { makePart5World } from './part5-world.mjs';
 import { createPanelServer, getAcceptContext, getRunDetail } from '../src/panel/server.js';
 import { planFromSpec } from '../src/panel/jobplan.js';
 import { factPartOf, factSentence } from '../src/facts.js';
-import { refusalWords } from '../src/refusalwords.js';
+import { refusalWords, SCHEDULE_WORDS } from '../src/refusalwords.js';
 
 const FX = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'part5');
 const STEP = join(FX, 'mve5y8fa.step-1-2026-10-18.json');
@@ -68,7 +68,7 @@ test('the Accept door reads the clock it is handed: 3 hours after the run waits,
   assert.equal(getRunDetail('mve5y8fa', at(61 * 24 * HOUR_MS)).accept, false, 'past the 60-day door');
 });
 
-test('the panel\'s one clock reaches every Accept reader: run page, runs list, job grid and the needs-remove route agree, 3 hours after and 61 days after', async () => {
+test('the panel\'s one clock reaches every Accept reader: run page and its NEXT, runs list, job grid, schedule row, needs-remove and the Accept door agree, 3 hours after and 61 days after', async () => {
   for (const [ms, waiting] of [[3 * HOUR_MS, true], [61 * 24 * HOUR_MS, false]]) {
     const w = await world(FIXTURE_END_MS + ms);
     // the job grid is for Tickets jobs: RE-SHAPE the real job-start so it read a ticket
@@ -77,7 +77,17 @@ test('the panel\'s one clock reaches every Accept reader: run page, runs list, j
     const old = new Date(Date.now() - 3 * HOUR_MS); // rewritten just now: age it again, or the run reads as still live
     utimesSync(spine, old, old);
     const when = `${ms / HOUR_MS}h after`;
-    assert.equal((await w.get('/api/runs/mve5y8fa')).body.accept, waiting, `run page, ${when}`);
+    // the job has a schedule, so its run page reads whether the newest run waits (RE-SHAPE: the real job had none)
+    const spec = JSON.parse(readFileSync(join(FX, 'mve5y8fa.resolved-spec.json'), 'utf8'));
+    mkdirSync(join(w.home, 'triggers', spec.job), { recursive: true });
+    writeFileSync(join(w.home, 'triggers', spec.job, 'schedule.json'), JSON.stringify({ trigger: { kind: 'daily', hour: 9, minute: 0 }, specHash: 'x', spec }));
+    const detail = (await w.get('/api/runs/mve5y8fa')).body;
+    assert.equal(detail.accept, waiting, `run page, ${when}`);
+    assert.equal(JSON.stringify(detail).includes('press Accept'), waiting, `run page NEXT, ${when}`);
+    assert.equal(detail.schedule.line2.includes(SCHEDULE_WORDS.acceptWaiting), waiting, `schedule row, ${when}`);
+    // empty words: a waiting run is refused for the words, an expired one for not waiting; neither starts anything
+    const rerun = await fetch(`${w.base}/api/runs/mve5y8fa/rerun`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-bareloop-token': w.token }, body: '{"text":""}' });
+    assert.equal((await rerun.json()).error, waiting ? refusalWords('run-route', 'rerun-words', {}) : refusalWords('run-route', 'not-waiting-other', { what: 'rerun' }), `Accept door route, ${when}`);
     const listed = (await w.get('/api/runs')).body.runs.find((r) => r.runid === 'mve5y8fa');
     assert.equal(listed.needs, waiting ? 'Accept' : null, `runs list, ${when}`);
     const grid = (await w.get('/api/runs/mve5y8fa/grid')).body;

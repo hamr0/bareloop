@@ -473,7 +473,8 @@ export async function treeIdentity(workdir) {
       let real;
       try { real = await realpath(abs); } catch { continue; } // dangling: nothing behind it
       const top = await g2(dirname(real), ['rev-parse', '--show-toplevel']);
-      if (top !== null && await g2(top, ['check-ignore', '-q', '--', relative(top, real)]) !== null) continue; // ignored THERE: nothing
+      // `./`: check-ignore reads a leading ":" as pathspec magic (":x" is asked as "x") and takes no `--literal-pathspecs`
+      if (top !== null && await g2(top, ['check-ignore', '-q', '--', `./${relative(top, real)}`]) !== null) continue; // ignored THERE: nothing
       if ((await lstat(real)).isDirectory()) for (const f of await filesUnder(real)) entries.push([`${p}/${f}`, join(real, f)]);
       else entries.push([p, real]);
     }

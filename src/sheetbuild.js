@@ -13,7 +13,7 @@
 // Adapted: fwd's `buildSheetChecks` rewrote a declaration's `close.sheet`; bareloop has no such declaration (the checks live in the stage S3 builds), so it takes the suggestions and the sheet lines and returns the
 // built result as data. fwd's `tableChecksFailingOnInput` read a declaration the same way; here it is `tableCheckFailsOnInput` (src/sheetchecks.js) over one check.
 import { rubricVocabulary, claimSchema, groundedLiterals } from 'bareguard';
-import { SHEET_RULES, sheetCheckColumns, sheetCheckReds, bareguardChecks, commaNumberColumns, unclearNumberColumn, tableCheckFailsOnInput } from './sheetchecks.js';
+import { SHEET_RULES, sheetCheckColumns, sheetCheckReds, bareguardChecks, commaNumberColumns, unclearNumberColumn, unclearNumberWords, tableCheckFailsOnInput } from './sheetchecks.js';
 import { isColumnChoiceRule } from './sheetoffer.js';
 import { wordsSaidOn } from './rubricstep.js';
 import { lineRules } from './jobline.js';
@@ -40,7 +40,7 @@ export function toSuggestion(ai) {
 
 /**
  * @typedef {{check: any, covers: number[]}} Placed
- * @typedef {{line: number, rule: number, text: string, table: string, what: string, rows: number[]}} RuleFail a file check a `~` rule holds that already fails on the draft's sheet (fwdloop M25 am1b); one per rule it covers
+ * @typedef {{line: number, rule: number, text: string, table: string, what: string, rows: (number|string)[]}} RuleFail a file check a `~` rule holds that already fails on the draft's sheet (fwdloop M25 am1b); one per rule it covers
  * @typedef {{rule: number, text: string, state: 'built'|'column'|'agent-row'|'not-checked', reason: string|null, id: string|null}} RuleState
  * Code's own `$` `[default]` checks of a line (fwdloop M25 am1a + am1e), `row: 'default'`, covering no rule, never droppable: `l<line>d1`, the row count the worker answers (bareguard `rowCount` claim, no column), and
  * `l<line>d2`, `noEmptyRows`. `defaultRows` always carries both; `checks` carries `d1` only while a file check stands and no cells check does (a step with no answer would otherwise be asked for nothing).
@@ -87,7 +87,7 @@ export async function buildSheetLine({ line, tables, suggestions }) {
     if (f.rule === 'cells' && claimSchema(bareguardChecks([probe])[0]) === null) { refuse('claimSchema', refusalWords('sheet-build', 'no-answer-box', {})); continue; }
     // fwdloop M25 am1c: the person reads this one as the rule's reason, so it is the sentence alone, with no helper name in front
     const unclear = unclearNumberColumn(probe, tables[role]);
-    if (unclear !== null) { const why = refusalWords('sheet-build', 'unclear-numbers', { column: unclear.column, cell: unclear.cell }); refuse('unclearNumbers', why, why); continue; }
+    if (unclear !== null) { const why = unclearNumberWords(unclear); refuse('unclearNumbers', why, why); continue; }
     const fail = f.rule === 'table' ? tableCheckFailsOnInput(probe, tables) : null;
     if (fail !== null && nums.length > 0) { for (const n of nums) ruleFails.push({ line: line.n, rule: n, text: rules[n - 1], table: role, what: fail.what, rows: fail.rows }); continue; }
     if (fail !== null) { refuse('runTableChecks', refusalWords('sheet-build', 'table-fails', {})); continue; }

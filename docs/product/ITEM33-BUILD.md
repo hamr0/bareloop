@@ -6902,3 +6902,59 @@ Box words, 2026-12-23 (run mxcc800h, F453; POC `.claude/scratch/boxwords`): `she
 - A check with `allowEmpty` says what it does with a blank cell, on the card, in the goal and on the report line.
 - A `found` check reads `whether any <Column> cell is exactly "SARL"`.
 - A run frozen before on a sheet with a blank line does not stop on resume: a resume pays for tries and a replan and ends `step-red`, and Accept is refused (`door-accept-red`).
+
+## Addendum 2026-12-24: changed input note at Accept
+
+Approved by hamr 2026-12-24. Basis: FINDINGS F458 (the $0 look; an extra spine record moves the last-entry marker, so none is added). fwdloop ships the same idea (its v0.48.0).
+
+While a rubric job on local files waits at the review door, code compares each file input at the person's own path with the frozen copy and says so in bold red above the Accept button, on the Run tab and on the Result tab's "Your call" card:
+
+- changed: `NOTE: The file <name> has changed. These results are from the copy taken at <MM/DD HH:MM>. To use the new file, press Reuse workflow.`
+- gone: `NOTE: The file <name> is no longer at <path>. These results are from the copy taken at <MM/DD HH:MM>.`
+- unreadable: `NOTE: The file <name> could not be checked for changes.`
+
+Rules:
+
+1. `<name>` is the file's own name. When another file input of the run has the same name and a different path, the changed and could-not-be-checked sentences show the full path instead (also when only one of the two changed).
+2. One NOTE line per file that is not the same. Unchanged = nothing at all, page byte-identical to today.
+3. Shown only while the run waits at its door (`doorWaiting`, the one owner; `detail.accept === true`). Once answered, code does not look again.
+4. At Accept the engine looks again. When the accept is honoured, the existing `door-decision` record gains ONE field, `inputChanged: [sentence, ...]` (absent when empty). NO new spine record type (F458: an extra record moves the last-entry marker). A refused accept, a pause and a rerun carry no field.
+5. The Audit shows one GREY line per entry at the door part, the sentence alone: no "NOTE: ", and without "To use the new file, press Reuse workflow." (that tail belongs only to the waiting screen). It costs $0. The run's colour, status word and door words do not change.
+6. Terminal: the door preview (`run-u --door <id>` with no decision) prints the NOTE lines, and an accept prints them too. If the end-of-run door printout uses the same renderer it may show them as well.
+7. The saved report and every delivered file are never touched. Nothing reruns, nothing is spent, no new button.
+8. Only rubric jobs on local files (`isRubricFilesManifest`). Rows with `url`, `ticket` or `mcp` are not looked at. Repo jobs: nothing.
+9. An open page of a run that waits is fetched again every 10 s, so the NOTE appears without a reload; the redraw keeps the folds the person had open (added 2026-12-25).
+
+The look (`src/changedinput.js`): non-blocking open, fstat before any read, regular files only; a live size that differs from the recorded byte size is `changed` without reading; live bytes are hashed and dropped. A file input with no single absolute path, no recorded sha256, or a copy time that cannot be read reads "could not be checked", never "same". Copy time = `source.json` `fetchedAt`, local time.
+
+## Addendum 2026-12-25: "Is the last row a total?"
+
+Approved by hamr 2026-12-25 ("yes, build it, ask on every sheet"). Basis: FINDINGS F460. The bigger design of 2026-12-24 (Skip it / Count it, and the detection it rested on) was WITHDRAWN as too complicated; this replaces it.
+
+Every CSV input of a rubric job that is a local file (not a web, ticket or MCP row) and has at least 2 data rows is asked once, at $0, before any AI call, on a fresh draft and on a Reuse. The signed words:
+
+- box line `About sheet "<input label>"`; question `Is the last row a total?`; under it the row, cells joined with ", " (secret-masked, clipped to 200 characters);
+- buttons `Yes, leave it out` and `No, count it`;
+- report line, only when a row was left out: `Sheet "<label>": rows <first> to <last> were read. Row <n> was left out: <row>`.
+
+A last row whose cells are all empty (the empty-row stop's own meaning) is not asked about and not dropped: that stop names it when it is as wide as the header; a row of another width is not named.
+
+No detection, no check, no guess. Yes drops the last record from the run's OWN copy (cut on the decoded text, written as UTF-8) and commits it as the seed; the person's file is never touched; no signed field, range or check is added. No changes nothing. The record is one field, `lastRow`, on the input's `source.json` row (the answer; when left out also the line, its text, the first and last line read, and the person's file's sha256 and size, which the changed-input look compares with). One owner: `src/lastrow.js`.
+
+A scheduled start never asks: it uses the answer recorded, by input label, by the run its schedule came from, and counts the row when there is none. A Revise / Start over asks again, so a wrong click can be changed. A resume keeps the copy it has and does not ask.
+
+Known limits: with two summary rows at the bottom only the last one goes. A scheduled job reuses the last answer, so a later sheet with no total row loses a real row; the report names it.
+
+Seen live: hamr's walk of 2026-12-25 (fresh draft, Yes, one sheet), passed. No: seen by the operator on a scratch panel ($0, fake key; the row is kept), not walked by hamr. Test-proven only: two sheets, Reuse, Revise / Start over, a scheduled start, the changed-file note after a Yes.
+
+## Addendum 2026-12-25b: three sheet messages
+
+Words signed by hamr 2026-12-24, build go 2026-12-25. The words themselves change no check, verdict, hash or money rule; one stop was added after them (the last paragraph). The signed sentences:
+
+1. Too big: `The sheet "sales" is too big to check: 520,000 cells, and the most is 500,000.`
+2. uniqueCount: `count of different Name values (blank cells are not counted)`
+3. daysSince: `days since Due as of 2026-01-10 (below 0 when Due is later)`
+
+The limit is read from bareguard (`rubricVocabulary.cells.tableMaxCells`). One owner of "too big, and how many cells": `sheetTooBigWords` (`src/sheetchecks.js`). Test-proven only.
+
+The stop (hamr 2026-12-25, "A"): a too-big CSV input stops DRAFTING at its start, before any AI call, with sentence 1. It is the same one look as the empty-row stop (`authorCloseForJob`, stop `sheet-rule-fails`): every too-big sheet gets its own sentence, beside any other sheet's empty-row sentence, in one stop. Before, drafting made its AI calls, put the sentence in a Not checked reason and could go on with the sheet unchecked. A sheet exactly at the limit, a malformed sheet within it, and the run-start refusal are unchanged. "Is the last row a total?" is still asked first. Test-proven only.

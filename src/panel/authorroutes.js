@@ -170,7 +170,7 @@ export function createAuthorRoutes(opts) {
    * @param {any} card the form (fields only)
    * @param {{spec: any, workflowKey: string}|null} reuse
    * @param {import('../jobblock.js').JobInput[]} inputs the parsed Inputs
-   * @param {{headless?: boolean}} [o]
+   * @param {{headless?: boolean, lastRows?: Record<string, 'yes'|'no'>}} [o] `lastRows` (headless only): what the run the schedule came from answered to "Is the last row a total?", by input label
    * @returns {Promise<{ok: true, session: ReturnType<typeof createSession>}|{ok: false, status: number, error: string, box: import('./refusal.js').RefusalBox|null}>}
    */
   function startSession(card, reuse, inputs, o = {}) {
@@ -221,6 +221,7 @@ export function createAuthorRoutes(opts) {
         if (!picked.ok) return { ok: /** @type {false} */ (false), status: 400, error: refusalWords('start-session', 'no-new-ticket', { say: /** @type {any} */ (picked).say }), box: BOX.inputs };
         const session = createSession(cardFields(card), {
           env: envNow(), sessionsRoot: opts.sessionsRoot, ...(opts.home !== undefined ? { home: opts.home } : {}), ...(reuse ? { reuse } : {}), flow: { flowType: flow.flowType, pick: flow.pick }, ...(typeof card.carryFrom === 'string' ? { carryFrom: card.carryFrom, carryKind: card.carryKind } : {}), ...(sch.trigger ? { schedule: sch.trigger } : {}), ...(opts.sessionDeps ?? {}),
+          ...(o.headless ? { recordedLastRows: o.lastRows ?? {} } : {}),
         });
         (o.headless ? headless : sessions).set(session.id, session);
         return { ok: /** @type {true} */ (true), session };

@@ -23,7 +23,7 @@
 // The ceiling parse and the crash record below are here for the same one reason,
 // not because they are readouts: the runner is a script, and a rule no test can
 // reach is a rule nothing checks.
-import { scrubRaw } from './text.js';
+import { scrubRaw, failedCallOf } from './text.js';
 import { checkTimedOutText } from './kinds.js';
 import { survivorsText } from './shell.js';
 export { checkTimedOutText };
@@ -411,7 +411,7 @@ export function declarationRecord(declaration) {
  * @param {any} r @returns {string} */
 function said1(r) {
   const red = /** @type {PlainRed} */ ({ code: String(r?.code ?? ''), path: String(r?.path ?? ''), detail: String(r?.detail ?? '') });
-  if (red.code.startsWith('rubric-')) return fullText(red.detail);
+  if (red.code.startsWith('rubric-') || red.code === 'call-failed') return fullText(red.detail); // a failed call's error is quoted whole: the part that names the fault is at its end
   return isRubricShape(red) ? rubricShapeSentence(red) : safeText(red.detail);
 }
 
@@ -422,6 +422,21 @@ function said1(r) {
 
 /** the reason inside a `scout-absent` red's detail: `the survey is ABSENT (<reason>) — an absent facts object ...` (src/authorflow.js) */
 const SCOUT_REASON_RE = /^the survey is [^(]*\((.*)\) — an absent facts/s;
+
+/** the call's own name (`failed.label`) to its `call-failed` row; a drafting call with no row of its own is said as its bare error, as a `provider-red` stop says it */
+const CALL_FAILED_ROWS = /** @type {[RegExp, (error: string) => string][]} */ ([
+  [/^page-map$/, (error) => refusalWords('page-look', 'call-failed', { error })],
+  [/^sheet-map$/, (error) => refusalWords('sheet-look', 'call-failed', { error })],
+  [/^shape-map$/, (error) => refusalWords('shape-look', 'call-failed', { error })],
+  [/^input-look/, (error) => refusalWords('look-absent', 'call-failed', { error })],
+  [/^author-scout/, (error) => refusalWords('survey-absent', 'call-failed', { error })],
+  [/^dest-point$/, (error) => refusalWords('folder-check', 'call-failed', { error })],
+  [/^note-ask$/, (error) => refusalWords('note-question', 'call-failed', { error })],
+  [/^review-pick$/, (error) => refusalWords('review-question', 'call-failed', { error })],
+]);
+
+/** @param {{label: string, failed: string}} call @returns {string} */
+const failedCallWords = ({ label, failed }) => CALL_FAILED_ROWS.find(([re]) => re.test(label))?.[1](failed) ?? failed;
 
 /**
  * ONE owner of the plain sentence for every drafting stop code (hamr 2026-10-09: "a user should get a reason they can
@@ -453,6 +468,8 @@ export const STOP_HEADS = {
 
 /** the "What to do" for the stops where "draft again" is not the right advice */
 const STOP_TODO = /** @type {Record<string, string>} */ ({
+  // a provider failure is no fault of the job, so it never asks for the whole job again (a rubric job too)
+  'provider-red': refusalWords('todo', 'draft-again', {}),
   refused: refusalWords('todo', 'refused', {}),
   'interview-incomplete': refusalWords('todo', 'interview-incomplete', {}),
   'non-code-source': refusalWords('todo', 'non-code-source', {}),
@@ -472,12 +489,15 @@ const DRAFT_AGAIN = refusalWords('todo', 'draft-again', {});
 const STOP_UNKNOWN = refusalWords('draft-stop', 'unknown', {});
 
 /**
- * @param {{stop: string, reds?: PlainRed[]|null, refusal?: {detail?: string}|null,
- *   spend?: {knownUsd?: number|null, spendComplete?: boolean|null}|null, wholeJob?: boolean}} o `wholeJob` - a rubric job on the person's
+ * @param {{stop: string, reds?: PlainRed[]|null, refusal?: {detail?: string}|null, calls?: Parameters<typeof failedCallOf>[0],
+ *   spend?: {knownUsd?: number|null, spendComplete?: boolean|null}|null, wholeJob?: boolean}} o `calls` - the drafting book's calls: a `pricing-red` whose unknown cost is only failed calls is SAID as the provider failure (F461). `wholeJob` - a rubric job on the person's
  *   own inputs (PART 1c, I1): a failed draft asks nothing piecemeal; the person reviews the whole job and submits it again
  * @returns {string}
  */
-export function draftStopText({ stop, reds = null, refusal = null, spend = null, wholeJob = false }) {
+export function draftStopText({ stop, reds = null, refusal = null, spend = null, wholeJob = false, calls = null }) {
+  // F461: the stop code stays `pricing-red` (the money rule is the same); only the words change
+  const failed = stop === 'pricing-red' ? failedCallOf(calls) : null;
+  if (failed !== null) return draftStopText({ stop: 'provider-red', reds: [{ code: 'call-failed', path: failed.label, detail: failedCallWords(failed) }], spend, wholeJob });
   const spent = spendText(spend);
   // PRD v1.107 Part 5b: too many early asks - the code-owned list (every ask and its reading) is the whole message, quoted in full
   if (stop === 'look-asks-too-many') {

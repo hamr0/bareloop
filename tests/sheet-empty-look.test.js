@@ -69,6 +69,56 @@ test('drafting with two sheets that each hold an empty row says one sentence per
   assert.ok(draftStopText({ stop: r.stop, reds: r.reds, spend: null }).startsWith(`${want.join('\n')}\n`));
 });
 
+// a sheet over bareguard's cell cap (500,000) stops at the same look, in `sheetTooBigWords`' sentence (hamr 2026-12-25)
+const COLS = Array.from({ length: 100 }, (_, i) => `c${i}`);
+const wide = (/** @type {number} */ rows) => `${COLS.join(',')}\n${`${COLS.map(() => '1').join(',')}\n`.repeat(rows)}`;
+const BIG = wide(5001);
+const TOO_BIG = 'The sheet "sales" is too big to check: 500,100 cells, and the most is 500,000.';
+
+/** drafting over the sheets given by label, a provider that counts its calls */
+async function draftOver(/** @type {[string, string][]} */ sheets) {
+  const dir = tmp();
+  const inputs = sheets.map(([label, csv], i) => { const value = join(dir, `s${i}.csv`); writeFileSync(value, csv); return { n: i + 1, label, value }; });
+  const prep = await proveRubricInputs({ inputs, into: join(tmp(), 'seed') });
+  if (!prep.ok) throw new Error(prep.error);
+  let calls = 0;
+  const called = async () => { calls += 1; return reply({ text: '{"facts":[]}', costUsd: 0.001 }); };
+  const r = await authorCloseForJob({
+    answers: { 1: '1. Check the sales' }, verdictType: 'soft-green', repoPath: prep.prep.tree, lang: RUBRIC_LANG,
+    jobLines: [{ n: 1, text: 'Check the sales', rule: '', rules: [] }], inputs, writeScope: ['output/'], provider: { generate: called }, ceilingUsd: 1,
+    generate: called, editGenerate: called, confirmGenerate: called,
+  });
+  return { r, calls };
+}
+
+test('drafting on a sheet over the cell cap stops at its start, before any model call, with the sentence alone', async () => {
+  const { r, calls } = await draftOver([['sales', BIG]]);
+  assert.equal(calls, 0);
+  assert.equal(r.ok, false);
+  assert.equal(r.stop, 'sheet-rule-fails');
+  assert.deepEqual(r.reds.map((x) => x.detail), [TOO_BIG]);
+  assert.equal(draftStopText({ stop: r.stop, reds: r.reds, spend: { knownUsd: 0, spendComplete: true } }), `${TOO_BIG}\nSpent so far: $0.00.`);
+});
+
+test('a sheet exactly at the cell cap is not stopped: drafting goes on to the model', async () => {
+  const { r, calls } = await draftOver([['sales', wide(5000)]]);
+  assert.ok(calls > 0, 'the model was called');
+  assert.notEqual(r.stop, 'sheet-rule-fails');
+});
+
+test('two sheets over the cap and one with an empty row are all said, one sentence each, in one stop', async () => {
+  const { r, calls } = await draftOver([['sales', BIG], ['jan', GAP], ['feb', BIG]]);
+  assert.equal(calls, 0);
+  assert.equal(r.stop, 'sheet-rule-fails');
+  assert.deepEqual(r.reds.map((x) => x.detail), [TOO_BIG, SENTENCE.replace('"sales"', '"jan"'), TOO_BIG.replace('"sales"', '"feb"')]);
+});
+
+test('a small sheet that is no table (a ragged row) is not stopped by this look: it drafts as before', async () => {
+  const { r, calls } = await draftOver([['sales', 'Item,Amount\nA,2,9\nB,4\n']]);
+  assert.ok(calls > 0, 'the model was called');
+  assert.notEqual(r.stop, 'sheet-rule-fails');
+});
+
 /** a signed spec over a sheet, run by the real runner; `checks` are its sheet checks */
 async function run(/** @type {string} */ csv, /** @type {any[]} */ checks, /** @type {number[]} */ claimed = [2, 4]) {
   const dir = tmp();
