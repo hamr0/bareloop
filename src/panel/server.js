@@ -1807,6 +1807,7 @@ function genericResultOf(runid, row, records, spec, opts) {
     },
     // R8: why the run ended, in the Run tab's own words (`detail.ended.reason`): the ticket grid's opened row says it for a run that did not pass
     endedWords: typeof detail?.ended?.reason === 'string' && detail.ended.reason !== '' ? detail.ended.reason : null,
+    ...(detail?.ended?.lineBreak ? { lineBreak: true } : {}),
     door: { head: DOOR_WORDS.waiting.head, ask: RESULT_DOOR_ASK },
   };
 }
