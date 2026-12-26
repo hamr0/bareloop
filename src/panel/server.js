@@ -47,7 +47,7 @@ import { jobTypeLine, sourceOf } from '../sourcedefaults.js';
 import { rangeTokens } from '../rangereview.js';
 import { draftingPartFor, sessionDirForRow, readDraftSteps, readDraftLedger, mmss, stepped } from '../draftspend.js';
 import { isAgree } from '../pagemap.js';
-import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduledWords, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS, withResume, panelMoney2, actionWords } from '../refusalwords.js';
+import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduledWords, acceptRefusalSentence, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS, withResume, panelMoney2, actionWords } from '../refusalwords.js';
 import { newCardChoices } from '../schedulechoices.js';
 import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
@@ -65,7 +65,7 @@ import { buildJobGrid } from './jobgrid.js';
 import { TICKET_LOOK_MS } from '../triggertickets.js';
 import { createStarter } from './schedulestart.js';
 import { createScheduler } from './scheduler.js';
-import { doorWaiting, heldScheduled } from '../reviewdoor.js';
+import { doorWaiting, heldScheduled, doorRefusal } from '../reviewdoor.js';
 import { changedInputs } from '../changedinput.js';
 import { createAuthorRoutes, mintToken, checkHostGuard } from './authorroutes.js';
 import { createRunRoutes } from './runroutes.js';
@@ -2467,10 +2467,17 @@ function getRunDetailBody(runid, opts) {
     placeRules: checksRead ? checksRead.placeRules : null,
     // T Part 8: is this run waiting for the person's Accept? The SAME answer fills the runs list's Needs-you tag (`doorWaiting`, one owner)
     // While it waits (and only then) the server also looks at the file inputs and words what changed (`changedInput`, absent when nothing did)
+    // and words the last refused Accept (`acceptRefusal`, absent when there is none), from the run's own record
     ...(() => {
       const accept = !runIsAlive(row) && doorWaiting(rawSpineRecords, { now: opts.now });
-      const notes = accept ? changedInputs({ spinePath: row.spine, spec: signedSpecForRun(row, rawSpineRecords)?.spec ?? null }).map((c) => c.note) : [];
-      return { accept, ...(notes.length > 0 ? { changedInput: notes } : {}) };
+      const signed = accept ? signedSpecForRun(row, rawSpineRecords) : null;
+      const notes = accept ? changedInputs({ spinePath: row.spine, spec: signed?.spec ?? null }).map((c) => c.note) : [];
+      const refused = accept ? doorRefusal(rawSpineRecords) : null;
+      return {
+        accept,
+        ...(notes.length > 0 ? { changedInput: notes } : {}),
+        ...(refused === null ? {} : { acceptRefusal: acceptRefusalLine(refused, row, signed) }),
+      };
     })(),
     // PRD v1.107 Part 6: the Result tab shows for a rubric run whose signed close has a rubric-step stage, never otherwise; `delivered` is the
     // files the run's own `destination-written` records name (the Result tab's downloads index into this list, never a path from a request)
@@ -3236,6 +3243,21 @@ function stageKindMetaFromSpec(spec) {
  */
 function stageQuestionsOfSpec(spec) {
   return new Map([...(stageKindMetaFromSpec(spec) ?? new Map())].map(([n, m]) => [n, m.question]));
+}
+
+/**
+ * A refused `door-decision` record in the page's words: when, then the one sentence ({@link acceptRefusalSentence}, the accept route's own).
+ * A record from before `stages` was kept is read from its `stage`; one that names nothing a person can read says the fixed sentence.
+ * @param {any} rec @param {{spine: string}} row @param {{spec: any, specPath: string}|null} signed
+ * @returns {string}
+ */
+function acceptRefusalLine(rec, row, signed) {
+  const stages = Array.isArray(rec.stages) ? rec.stages : (typeof rec.stage === 'string' ? [rec.stage] : []);
+  const questions = signed ? stageQuestionsOfSpec(signed.spec) : new Map();
+  const sentence = acceptRefusalSentence({ stages, outside: rec.outside ?? null }, (n) => questions.get(n) ?? null)
+    ?? refusalWords('engine-refusal', 'accept-failed', { logFile: join(dirname(signed?.specPath ?? row.spine), 'run.log') });
+  const at = Date.parse(rec.ts);
+  return Number.isFinite(at) ? `${dateTimeWords(at)} · ${sentence}` : sentence;
 }
 
 /**

@@ -2454,6 +2454,25 @@ export function doorRedStagesOf(tail) {
 }
 
 /**
+ * The ONE sentence for why an Accept was refused, from the failed stage names and the files-outside gap: the engine's log road (the accept
+ * route) and the spine's refused `door-decision` record (the run detail) both word it here. `null` = neither names a reason a person can read;
+ * each caller then says its own fixed sentence, never a stage id.
+ * @param {{stages: string[], outside: {n: number, prefixes: string, files: string[]}|null}} why
+ * @param {(stage: string) => string|null} questionOf stage name to the panel's plain question (`null` = none)
+ * @returns {string|null}
+ */
+export function acceptRefusalSentence({ stages, outside }, questionOf) {
+  if (outside !== null) {
+    return refusalWords('engine-refusal', 'accept-outside', { outside: refusalWords('engine-refusal', 'outside', { n: outside.n, prefixes: outside.prefixes, files: outside.files }) });
+  }
+  const asked = stages.map((n) => questionOf(n)).filter((q) => typeof q === 'string' && q !== '');
+  if (asked.length === 0) return null;
+  const shown = asked.slice(0, 3).map((q) => `"${q}"`).join('; ');
+  const more = asked.length > 3 ? ` and ${asked.length - 3} more` : '';
+  return refusalWords('engine-refusal', 'accept-checks', { shown, more });
+}
+
+/**
  * The files a refused Accept says lie outside the allowed folders, read back from the files-changed stage's gap lines
  * (`<n> changed file(s) lie outside <prefixes>` then one `close:   <path>` per file; the row `files-changed/outside` writes the first line), or null when the tail carries no such gap.
  * No stage name is read: the gap's own words are the reason.

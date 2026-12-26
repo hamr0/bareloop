@@ -2867,6 +2867,7 @@
     });
   }
   // ONE Accept handler for the Run tab's action bar and the Result tab's door (PRD v1.107 Part 6): same route, same words. `host` is where a refusal is written.
+  // A refusal the run RECORDED is not written here (a redraw would take it away): the run is read again and drawn from `detail.acceptRefusal`.
   function acceptDoor(detail, accBtn, host){
     accBtn.disabled = true;
     authorPost("/api/runs/" + encodeURIComponent(detail.runid) + "/accept", {}).then(function(res){
@@ -2876,6 +2877,7 @@
         return;
       }
       accBtn.disabled = false;
+      if(res.body && res.body.recorded === true){ refreshOpenRun(true); return; }
       host.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="accept-err">' + escapeXml((res.body && res.body.error) || PW.refusedNoReason) + '</span>');
     }).catch(function(x){ accBtn.disabled = false; host.insertAdjacentHTML("beforeend", '<span class="resume-err" data-testid="accept-err">' + escapeXml(PW.noReply) + '</span>'); });
   }
@@ -2922,6 +2924,7 @@
     if(!live && detail.canRemoveFromNeeds === true){
       html += '<button class="btn" type="button" data-testid="btn-needs-remove">Remove from Needs you</button>';
     }
+    if(!live && detail.accept === true && detail.acceptRefusal) html = changedInputHtml([detail.acceptRefusal], "run-accept-refused") + html;
     if(!live && detail.accept === true && detail.changedInput) html = changedInputHtml(detail.changedInput, "run-changed-input") + html;
     bar.innerHTML = html;
     bar.hidden = html === "";
@@ -4652,11 +4655,12 @@
     var steps = run.steps ? resultField("Steps", '<div class="ro-value" data-testid="result-steps">' + escapeXml(run.steps) + '</div>') : "";
     return resultHeadHtml(detail, money, time, "") + resultTicketCard(data.ticket) + resultJobCard(data, lines, tail) + resultRanCard(data, detail, steps) +
       resultChangedCard(data.changed, data.work) + resultChecksCard(data.checks) + resultWorkCard(data.work) +
-      (detail.accept === true && !detail.live ? resultDoorHtml(data.door, detail.changedInput) : "");
+      (detail.accept === true && !detail.live ? resultDoorHtml(data.door, detail.changedInput, detail.acceptRefusal) : "");
   }
-  function resultDoorHtml(door, changed){
+  function resultDoorHtml(door, changed, refused){
     return '<div class="job-card" id="result-door-card" data-testid="result-door"><h4>Your call</h4><div class="field"><div class="ro-value"><b class="st-word">' + escapeXml(door.head) + '</b> \u2014 ' + escapeXml(door.ask) + '</div></div>' +
       (changed && changed.length ? changedInputHtml(changed, "result-changed-input") : "") +
+      (refused ? changedInputHtml([refused], "result-accept-refused") : "") +
       '<div class="run-actions" style="margin:6px 0 0;"><button class="btn primary" type="button" data-testid="result-accept">Accept</button>' +
       '<button class="btn" type="button" data-testid="result-rerun-open">Rerun with my words</button>' +
       '<button class="btn" type="button" data-testid="result-pause">Pause</button></div>' +
@@ -4727,7 +4731,7 @@
     if(r.unsure) h += '<div class="tg-line hint" data-testid="grid-unsure-line">' + escapeXml(r.unsureSay || "") + '</div>';
     if(!rd) h += '<div class="tg-line hint" data-testid="grid-loading">loading this run…</div>';
     else if(rd.none) h += "";
-    else if(rd.kind !== "generic") h += rubricResultHtml(rd, detail || { parts: [] }, canAct ? resultDoorHtml(rd.door, detail && detail.changedInput) : "");
+    else if(rd.kind !== "generic") h += rubricResultHtml(rd, detail || { parts: [] }, canAct ? resultDoorHtml(rd.door, detail && detail.changedInput, detail && detail.acceptRefusal) : "");
     else {
       var c = rd.changed;
       if(c){
@@ -4737,7 +4741,7 @@
       } else h += '<div class="tg-line" data-testid="grid-changed">no edit was recorded for this run</div>';
       h += '<div class="tg-line" data-testid="grid-checks">' + tgChecksLine(rd.checks) + '</div>';
       if(rd.work) h += '<div class="tg-line" data-testid="grid-work">work: branch ' + escapeXml(rd.work.branch) + ' &middot; <code>' + escapeXml(rd.work.merge) + '</code> &middot; <code>' + escapeXml(rd.work.drop) + '</code></div>';
-      if(canAct) h += resultDoorHtml(rd.door, detail && detail.changedInput);
+      if(canAct) h += resultDoorHtml(rd.door, detail && detail.changedInput, detail && detail.acceptRefusal);
     }
     if(r.needs === "Accept" && !canAct) h += '<div class="tg-line hint" data-testid="grid-door-elsewhere">this run waits for your answer: open it with the run id below.</div>';
     return h + '<div class="tg-line"><button class="tk-rl" type="button" data-testid="ticket-run" data-run="' + escapeXml(r.runId) + '">' + escapeXml(r.runId) + '</button></div>';
@@ -4912,7 +4916,7 @@
       }).join("");
     var h = resultHeadHtml(detail, resultField("Money", '<div class="ro-value" data-testid="result-counters">' + escapeXml(counters[0] || "") + '</div>'),
       resultField("Time", '<div class="ro-value">' + escapeXml((counters[1] || "").replace(/^took /, "")) + '</div>'), tail);
-    h += rubricResultHtml(data, detail, detail.accept === true && !detail.live ? resultDoorHtml(data.door, detail.changedInput) : "");
+    h += rubricResultHtml(data, detail, detail.accept === true && !detail.live ? resultDoorHtml(data.door, detail.changedInput, detail.acceptRefusal) : "");
     paintResultBody(body, h, detail, typed, rerunOpen);
   }
   // the one tail of both Result tabs: draw, then put back what the person was typing and wire the door

@@ -23,9 +23,10 @@ import { checkMonthlyRoom, monthlyRefusalText } from '../monthly.js';
 import { ConfigError } from '../config.js';
 import { keysForDoor } from '../keysfile.js';
 import { jobSpecHash, validateJob } from '../job.js';
-import { stopFilePath } from '../legs.js';
+import { stopFilePath, readSpine } from '../legs.js';
+import { refusedAccepts } from '../reviewdoor.js';
 import { appendNeedsRemoved } from '../runlist.js';
-import { refusalWords, guardRefusedLine, isPlainRefusalLine, doorRedStagesOf, outsideGapOf, panelMoney2 } from '../refusalwords.js';
+import { refusalWords, guardRefusedLine, isPlainRefusalLine, doorRedStagesOf, outsideGapOf, acceptRefusalSentence, panelMoney2 } from '../refusalwords.js';
 import { sendJson } from './http.js';
 
 /** the tail of an engine log shown to the person when the engine refuses at start (bytes) */
@@ -99,31 +100,14 @@ export function engineRefusalWords(tail, kind, logFile, questionOf = () => null)
   for (const line of String(tail ?? '').split('\n').map((l) => l.trim())) {
     if (line !== '' && isPlainRefusalLine(line) && !raw.test(line)) {
       // RULED 2026-10-16 (A): a refused Accept names each failed check by the panel's own plain question
-      const outside = kind === 'accept' ? outsideFilesOf(tail) : null;
-      if (outside !== null) return refusalWords('engine-refusal', 'accept-outside', { outside });
-      const asked = kind === 'accept' ? doorRedStagesOf(tail).map((n) => questionOf(n)).filter((q) => typeof q === 'string' && q !== '') : [];
-      if (asked.length > 0) {
-        const shown = asked.slice(0, 3).map((q) => `"${q}"`).join('; ');
-        const more = asked.length > 3 ? ` and ${asked.length - 3} more` : '';
-        return refusalWords('engine-refusal', 'accept-checks', { shown, more });
-      }
-      return line;
+      const named = kind === 'accept' ? acceptRefusalSentence({ stages: doorRedStagesOf(tail), outside: outsideGapOf(tail) }, questionOf) : null;
+      return named ?? line;
     }
   }
   if (kind === 'resume') return refusalWords('engine-refusal', 'not-started', { action: 'Resume', logFile });
   if (kind === 'rerun') return refusalWords('engine-refusal', 'not-started', { action: 'Rerun', logFile });
   if (kind === 'pause') return refusalWords('engine-refusal', 'pause-failed', { logFile });
   return refusalWords('engine-refusal', 'accept-failed', { logFile });
-}
-
-/**
- * The real gap of a files-changed refusal, in plain words from the stage's own gap lines (the table's `files-changed/outside` line, then one `close:   <path>` per file, src/kinds.js runFilesChanged; read by `outsideGapOf` in the table), or null
- * when the refusal carries no such gap. No stage name is read: the gap's own words are the reason.
- * @param {string} tail @returns {string|null}
- */
-function outsideFilesOf(tail) {
-  const gap = outsideGapOf(tail);
-  return gap === null ? null : refusalWords('engine-refusal', 'outside', { n: gap.n, prefixes: gap.prefixes, files: gap.files });
 }
 
 /**
@@ -221,6 +205,9 @@ export function createRunRoutes(opts) {
       // last, so no flag lookup in the engine can land on the person's words
       ...(decide === 'rerun' ? ['--text', text] : []),
     ];
+    // was a refusal of THIS click put on the run's spine? (the page then draws it from the run's detail instead of appending words of its own)
+    const refusedSoFar = () => refusedAccepts(readSpine(ctx.row.spine, 'view').records).length;
+    const refusedBefore = decide === 'accept' ? refusedSoFar() : 0;
     const { logFile, fd: logFd, offset: logFrom } = openActionLog(dir, decide, runid);
     const child = spawnFn('setsid', args, { detached: true, stdio: ['ignore', logFd ?? 'ignore', logFd ?? 'ignore'], env: envNow() });
     if (logFd !== null) { try { closeSync(logFd); } catch { /* the child holds its own copy */ } }
@@ -243,7 +230,7 @@ export function createRunRoutes(opts) {
       child.once('exit', (/** @type {number|null} */ code) => {
         clearTimeout(timer);
         if (code === 0) finish(200, { ok: true, ...answered, ...wordsOf(false), runid, log: logFile });
-        else finish(409, { ok: false, error: engineRefusalWords(readLogTail(logFile, logFrom), decide, logFile, questionOf), log: logFile });
+        else finish(409, { ok: false, error: engineRefusalWords(readLogTail(logFile, logFrom), decide, logFile, questionOf), log: logFile, ...(decide === 'accept' ? { recorded: refusedSoFar() > refusedBefore } : {}) });
       });
       child.once('error', (/** @type {Error} */ e) => {
         clearTimeout(timer);
