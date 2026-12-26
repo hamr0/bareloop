@@ -574,12 +574,11 @@ function providerSaid(summary) {
   return typeof d === 'string' ? d.replace(/^worker loop: /, '').trim() : '';
 }
 
-/** the plain words for a failed AI call (a connection or service fault, unless the record says it was not one), secret-masked; `null` for an answer cut off at its length limit, which is none (F229) @param {any} summary */
+/** the plain words for a failed AI call, secret-masked; `null` for an answer cut off at its length limit, which is none (F229) @param {any} summary */
 function providerEndWords(summary) {
   const said = providerSaid(summary);
   if (/^(native session: )?truncated:/.test(said)) return null;
-  const detail = detailOf(redactSecrets(said));
-  return summary.lastEscalation?.serviceFault === false ? refusalWords('run-ended', 'provider-other', { detail }) : refusalWords('run-ended', 'provider', { detail });
+  return refusalWords('run-ended', 'provider', { detail: detailOf(redactSecrets(said)) });
 }
 
 /** the Ended sentence of a provider failure; `lineBreak` marks the two-line one, the only reason the page breaks @param {any} summary @returns {{reason: string, lineBreak?: true}} */

@@ -224,12 +224,6 @@ export function callCasualty(err) {
   return typeof e?.code === 'string' && UNREACHED_CODES.has(e.code) ? said : null;
 }
 
-/** a connection or service fault: by the error's code or HTTP status, or a few network phrases in its message (isTransportFailure) @param {any} err */
-export function isServiceFault(err) {
-  const status = err?.status ?? err?.statusCode;
-  return callCasualty(err) !== null || isTransportFailure(err) || status === 408 || status === 429 || status >= 500;
-}
-
 /** node's codes for a request that never reached the provider (read by `code`, never by the words of a message) */
 const UNREACHED_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE']);
 

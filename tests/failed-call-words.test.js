@@ -51,7 +51,7 @@ async function unpriced() {
 
 const PRICE_WORDS = [/price/i, /Settings/, /raise the cap/];
 const noPriceWords = (/** @type {string} */ text) => { for (const re of PRICE_WORDS) assert.doesNotMatch(text, re, text); };
-const HEAD = 'The AI provider failed before a usable plan came back — a connection or service fault, not a problem with your job.';
+const HEAD = 'The AI call failed before a usable plan came back.';
 const PRICING = 'Drafting stopped: the cost of a call could not be priced, so the cap cannot be enforced. Spent so far: at least $0.00.\nWhat to do: raise the cap or fix the price in Settings, then draft again.';
 
 // ------------------------------------------------------------------ the real session door

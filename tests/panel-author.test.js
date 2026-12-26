@@ -1340,7 +1340,7 @@ test('P7 item 6: ANY drafting stop says why in plain words on the card — a pro
   const shown = session.state.error;
   assert.equal(session.state.phase, 'refused');
   assert.doesNotMatch(shown, /^Stopped: provider-red$/);
-  assert.match(shown, /AI provider failed/);
+  assert.match(shown, /The AI call failed before a usable plan came back\./);
   assert.match(shown, /socket hang up/, 'the reason the stop carried is quoted');
   assert.match(shown, /Spent so far: \$0\.04/);
   assert.match(shown, /What to do: draft again/);

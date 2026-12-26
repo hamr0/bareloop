@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
 import { createPanelServer, endedFor, getRunDetail, getStartFrom, listRuns } from '../src/panel/server.js';
 import { appendRun } from '../src/runlist.js';
 import { jobSpecHash } from '../src/job.js';
@@ -145,7 +146,7 @@ test('endedFor: the table — every outcome maps to its fixed reason, next line 
 
   const dead = { category: 'provider-red', detail: 'HTTP 503' };
   const prov = live('provider-red', { stopReason: 'HTTP 503', lastEscalation: dead, o: { resume: ok } });
-  assert.equal(prov.reason, 'The AI provider failed — a connection or service fault, not a problem with your job.\nWhat it said: HTTP 503');
+  assert.equal(prov.reason, 'The AI call failed.\nWhat it said: HTTP 503');
   assert.equal(prov.next, 'Resume.');
   assert.equal(prov.line, 'the model provider failed — resume', 'one provider-failure wording (hamr 2026-11-26)');
   assert.equal(live('provider-red', { stopReason: 'HTTP 503' }).line, 'the model provider failed');
@@ -623,10 +624,10 @@ test('isReusableGreen: one spelling - green and already-green reuse; satisfied, 
 });
 
 // ---------------------------------------------------------------------------
-// a run the AI provider cut off says it in plain words (hamr "A", 2026-12-26)
+// a run whose AI call failed says it in plain words (hamr "A", 2026-12-26)
 // ---------------------------------------------------------------------------
 
-const FAULT = 'The AI provider failed — a connection or service fault, not a problem with your job.';
+const FAULT = 'The AI call failed.';
 const faultWords = (said) => `${FAULT}\nWhat it said: ${said}`;
 /** run my3yrp01's own records (hamr read the old sentence off it, wifi off), the signed hash swapped for the fixture spec's */
 const MY3YRP01 = readFileSync(fileURLToPath(new URL('./fixtures/provider-red/u-my3yrp01.jsonl', import.meta.url)), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -692,16 +693,15 @@ test('a resumed leg that only the provider ended says the same under its divider
 });
 
 // ---------------------------------------------------------------------------
-// "a connection or service fault" is said only when it is one (hamr 2026-12-26)
+// one failed AI call, one sentence, whatever the error: nothing sorts it (hamr 2026-12-26)
 // ---------------------------------------------------------------------------
 
 const { ProviderError, HaltError } = createRequire(import.meta.url)('bare-agent');
-const NOT_SERVICE = {
+const { OpenAIProvider } = createRequire(import.meta.url)('bare-agent/providers');
+const ERRORS = {
   'a 400': () => new ProviderError('[OpenAIProvider] maximum context length exceeded', { status: 400 }),
   'a 401': () => new ProviderError('[OpenAIProvider] Authentication Fails', { status: 401 }),
   'our own TypeError': () => new TypeError("Cannot read properties of undefined (reading 'x')"),
-};
-const SERVICE = {
   'a refused connection': () => Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:9'), { code: 'ECONNREFUSED' }),
   'a hang up': () => Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }),
   'a 408': () => new ProviderError('request timeout', { status: 408 }),
@@ -721,27 +721,42 @@ function detailOfRun(runid, esc) {
 }
 
 for (const [where, n] of [['the scout', 0], ['a step', 2]]) {
-  for (const [name, thrower] of Object.entries(NOT_SERVICE)) {
-    test(`${name} at ${where} is not called a connection or service fault`, async (t) => {
-      const { outcome, esc } = await thrownAt(t, n, thrower);
+  for (const [name, thrower] of Object.entries(ERRORS)) {
+    test(`${name} at ${where} reads the one sentence and what the provider said`, async (t) => {
+      const { outcome, events, esc } = await thrownAt(t, n, thrower);
       assert.equal(outcome, 'provider-red');
-      assert.equal(esc.serviceFault, false);
-      const d = detailOfRun('other1', esc);
-      const said = `The AI call failed.\nWhat it said: ${thrower().message}`;
+      assert.equal(events.filter((e) => 'serviceFault' in e).length, 0);
+      const d = detailOfRun('one1', esc);
+      const said = faultWords(thrower().message);
       assert.equal(d.ended.reason, said);
       assert.equal(d.ended.lineBreak, true);
       assert.equal(d.ended.next, 'Resume.');
       assert.equal(d.stopReason, said, 'the why row');
     });
   }
-  for (const [name, thrower] of Object.entries(SERVICE)) {
-    test(`${name} at ${where} stays a connection or service fault, its record without the new field`, async (t) => {
-      const { outcome, esc } = await thrownAt(t, n, thrower);
-      assert.equal(outcome, 'provider-red');
-      assert.ok(!('serviceFault' in esc), JSON.stringify(esc));
-      assert.equal(detailOfRun('svc1', esc).ended.reason, faultWords(thrower().message));
+  test(`a real provider answered 503 with an HTML page at ${where} reads the same sentence`, async (t) => {
+    const server = createServer((q, res) => { q.resume(); q.on('end', () => { res.writeHead(503, { 'content-type': 'text/html' }); res.end('<html><body>503 Service Unavailable</body></html>'); }); });
+    await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    const real = new OpenAIProvider({ apiKey: 'test-key', model: 'deepseek-flash', baseUrl: `http://127.0.0.1:${/** @type {any} */ (server.address()).port}/v1` });
+    const wd = makePatient(t);
+    const scripted = dyingAt([{ text: 'scout notes' }, { text: PLAN(wd) }], Infinity);
+    let i = 0;
+    let thrown = '';
+    const { outcome, events } = await go(wd, {
+      ...scripted,
+      /** @param {any[]} args */
+      async generate(...args) {
+        if (i++ < n) return scripted.generate(args[0], args[1]);
+        try { return await real.generate(...args); } catch (e) { thrown = /** @type {Error} */ (e).message; throw e; }
+      },
     });
-  }
+    assert.equal(outcome, 'provider-red');
+    assert.ok(thrown, 'the real provider threw');
+    assert.equal(events.filter((e) => 'serviceFault' in e).length, 0);
+    const reason = detailOfRun('html1', events.findLast((e) => e.type === 'escalation')).ended.reason;
+    assert.equal(reason, faultWords(thrown.length > 120 ? `${thrown.slice(0, 120)}…` : thrown));
+  });
   test(`an answer cut off at its length limit at ${where} never gets the field`, async (t) => {
     const wd = makePatient(t);
     // a step's cut-off is a bounded attempt, so the step case cuts the plan draft, its other provider-red route
@@ -758,7 +773,7 @@ for (const [where, n] of [['the scout', 0], ['a step', 2]]) {
   });
 }
 
-test('an empty provider error is the first sentence alone', () => {
+test('an empty provider error is the first sentence alone, and an old record\'s serviceFault is not read', () => {
   const e = providerRed('', { lastEscalation: { category: 'provider-red', serviceFault: false } });
   assert.equal(e.reason, 'The AI call failed.');
   assert.equal(e.lineBreak, undefined);

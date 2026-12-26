@@ -211,5 +211,5 @@ test('a run the AI provider cut off: the opened row keeps the reason\'s two line
   assert.match(plain, /<div class="tg-line" data-testid="grid-why">failed: Goal not met/, 'a one-line reason has no extra class');
   writeFileSync(spine, `${lines.join('\n')}\n`);
   const cut = fns.tgOpenHtml(row, getRunResult('mw6lmvdg', { home: w.home }), false);
-  assert.match(cut, /<div class="tg-line two-lines" data-testid="grid-why">failed: The AI provider failed [^<]*\nWhat it said: socket hang up<\/div>/);
+  assert.match(cut, /<div class="tg-line two-lines" data-testid="grid-why">failed: The AI call failed\.\nWhat it said: socket hang up<\/div>/);
 });
