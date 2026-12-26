@@ -2649,3 +2649,5 @@ Left as is (hamr 2026-11-25): run mvtatlxw's Audit "9 passed · 8 not checked" i
 
 - [x] The reason of a refused Accept stays on the page, on the Run tab and the Result tab, read from the run's own record (F462). Walked by hamr 2026-12-26 (F462).
 - [x] An AI that cannot be reached says one thing in the panel on every drafting job, repo jobs too: the provider failed, what failed, draft again (F461). The terminal drafting command (`scripts/run-author.mjs`) does not say it. Test-proven only.
+- [x] A run whose AI call failed reads `The AI call failed.` plus the provider's own error; no error is sorted to say why (F461). The ENDED and `why:` rows walked by hamr 2026-12-26 on an old run; every other cause test-proven only.
+- [x] The screens of a failed draft: a refusal shows one part a line, an unreachable provider under the Model box is said in words, and a failed first look takes the `✗` (F461). The first and third walked by hamr 2026-12-26 with wifi off; the Model box line seen by the operator only.
