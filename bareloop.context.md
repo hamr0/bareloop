@@ -3605,8 +3605,11 @@ key you want first (the panel picks the row by the Model menu).
   numbers and the engine's own recorded detail slotted in — never model text. The table:
   green/already-green → "Goal met." (a `destination-refused` record turns it into "…the output
   could not be delivered (detail)."); cap-halt → "Money cap reached ($X of $Y)." / "Raise the cap,
-  then Resume."; wall-halt → "Time cap reached."; provider-red → "The model provider failed
-  (detail)."; step-stalled → "A step stopped making progress."; plan-red/check-red/step-red/escalated
+  then Resume."; wall-halt → "Time cap reached."; provider-red → "The AI provider failed — a
+  connection or service fault, not a problem with your job." with "What it said: (the last
+  escalation's own detail)" on a second line when there is one (the summary box's `why:` row reads
+  the same; an answer cut off at its length limit keeps "The model provider failed (detail).");
+  step-stalled → "A step stopped making progress."; plan-red/check-red/step-red/escalated
   → "Goal not met — the checks said no (last gap)."; close-red → "The check itself broke
   (instrument fault), not your goal."; `escalated` is a terminal and never resumable — its escalation of
   category `cap-halt` with `spend.strikes` is the STRIKE governor, read "The fix loop stopped improving
