@@ -11,7 +11,7 @@
 import { createRequire } from 'node:module';
 import { refusalWords } from './refusalwords.js';
 import { redactSecrets } from './validate.js';
-import { isOutputCutOff, isTransportFailure } from './transport.js';
+import { isOutputCutOff } from './transport.js';
 
 const require = createRequire(import.meta.url);
 const { HaltError } = require('bare-agent');
