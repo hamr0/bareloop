@@ -224,7 +224,7 @@ export function callCasualty(err) {
   return typeof e?.code === 'string' && UNREACHED_CODES.has(e.code) ? said : null;
 }
 
-/** whether a provider call's throw is a connection or service fault, read off the error and never its words @param {any} err */
+/** a connection or service fault: by the error's code or HTTP status, or a few network phrases in its message (isTransportFailure) @param {any} err */
 export function isServiceFault(err) {
   const status = err?.status ?? err?.statusCode;
   return callCasualty(err) !== null || isTransportFailure(err) || status === 408 || status === 429 || status >= 500;
