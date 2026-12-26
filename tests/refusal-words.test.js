@@ -62,7 +62,7 @@ test('every row renders plain words: no internal jargon, a real sentence', () =>
 
 test('no row says why an AI call failed: nothing sorts the error (hamr 2026-12-26)', () => {
   const facts = new Proxy({}, { get: (_t, name) => `<${String(name)}>` });
-  const guess = /service fault|connection fault|transport, not logic|transport fault|not a problem with your job/;
+  const guess = /service fault|connection fault|transport, not logic|transport fault|transport retry|not a problem with your job/;
   assert.deepEqual(Object.entries(REFUSAL_WORDS).filter(([, row]) => guess.test(row(facts))).map(([key]) => key), []);
 });
 

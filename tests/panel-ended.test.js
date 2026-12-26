@@ -757,19 +757,18 @@ for (const [where, n] of [['the scout', 0], ['a step', 2]]) {
     const reason = detailOfRun('html1', events.findLast((e) => e.type === 'escalation')).ended.reason;
     assert.equal(reason, faultWords(thrown.length > 120 ? `${thrown.slice(0, 120)}…` : thrown));
   });
-  test(`an answer cut off at its length limit at ${where} never gets the field`, async (t) => {
+  test(`an answer cut off at its length limit at ${where} keeps the cut-off words, not the failed-call sentence`, async (t) => {
     const wd = makePatient(t);
     // a step's cut-off is a bounded attempt, so the step case cuts the plan draft, its other provider-red route
     const script = n === 0 ? [{ text: 'half', stopReason: 'max_tokens' }] : [{ text: 'scout notes' }, { text: 'half', stopReason: 'max_tokens' }];
     const { events } = await go(wd, dyingAt(script, 9));
     const esc = events.findLast((e) => e.type === 'escalation');
     assert.equal(esc.category, 'provider-red');
-    assert.ok(!('serviceFault' in esc));
     assert.match(detailOfRun('cut2', esc).ended.reason, /^The model provider failed \(/);
   });
-  test(`the budget gate at ${where} never gets the field`, async (t) => {
-    const { events } = await thrownAt(t, n, () => new HaltError('cap', { rule: 'budget' }));
-    assert.equal(events.filter((e) => 'serviceFault' in e).length, 0);
+  test(`the budget gate at ${where} ends cap-halt, not provider-red`, async (t) => {
+    const { outcome } = await thrownAt(t, n, () => new HaltError('cap', { rule: 'budget' }));
+    assert.equal(outcome, 'cap-halt');
   });
 }
 

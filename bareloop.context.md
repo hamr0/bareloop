@@ -655,7 +655,10 @@ a step, or test it without a provider.
 **Drafting stops and try-3 questions (P7, F215).** (1) A drafter round cut off at the output cap (bare-agent tags it
 `error: 'truncated:max_tokens'`, neutral `stopReason: 'max_tokens'`) is a FAILED TRY on `askStructured`'s retry ladder with the
 reason "the AI's answer was cut off at the output limit" (`axis: 'output-truncated'`) — NOT `provider-red`; all attempts stay
-booked, `AUTHOR_MAX_TOKENS` is never raised, and only a real transport failure stays `provider-red`. `draftStopText`
+booked, `AUTHOR_MAX_TOKENS` is never raised. At drafting, `provider-red` means a call that gave no usable answer: the
+connection was refused, unreachable, dropped or timed out, or the round came back with an `error` that is not a cut-off
+(a refusal, a context overflow). An HTTP error status the provider throws (400, 401, 429, 500) is not filed as
+`provider-red` there; the panel reads `internal error: <message>`. `draftStopText`
 (`src/authorreadout.js`) words EVERY drafting stop from one table (`STOP_HEADS` for the sentence, `STOP_TODO` where "draft again" is the wrong advice; a code the table lacks reads one generic sentence, never the raw code); the panel puts it on the failed step. (2)
 `authorClose({ offerQuestions })` (default `false`; the CLI never sets it) offers the optional `questions` property on the LAST
 try of the full ladder only, and only when the two tries before it both failed — validation OR the seed read (hamr ruled 2026-10-10; this DIFFERS
@@ -1367,7 +1370,9 @@ ambiguity, not a merge. `resolveHumanRuling(fresh, held)` is the exported seam t
 `branch-red` is the WORK BRANCH refusing (below): the patient is not a git checkout, its
 branch namespace has no free name, or a resume's recorded branch is gone. Zero tokens, and
 never a fallback to working on the branch the run was handed. `provider-red` is a
-transport throw, or a scout or first-draft round the API cut off mid-generation
+model call that threw (a dropped or refused connection, an HTTP error such as 400 or 401,
+any other error out of the call: nothing sorts them, so it is not proof of a network
+fault; read the escalation's `detail`), or a scout or first-draft round the API cut off mid-generation
 (`truncated:max_tokens`, BA-6 — before which it laundered into a clean finish, F25): no
 verdict exists and the failed round's spend is only partly known (F6). A REPLAN answer cut
 off at `max_tokens` is NOT provider-red (hamr 2026-10-16, F229): the half answer is never
@@ -2194,7 +2199,7 @@ a green.
 where the close judged the tree, the bounded fix loop spent its attempts with money still
 on the table, and the close was still red. Everything else non-green is a **casualty** and
 keeps its own name: `cap-halt`/`wall-halt` (governance), `provider-red`/`step-stalled`
-(transport), `close-red`/`close-unsupported` (the close FAULTED and rendered no judgment),
+(the model call failed or stopped answering), `close-red`/`close-unsupported` (the close FAULTED and rendered no judgment),
 `recipe-stale` (refused at the door), `plan-red`/`step-red:*`/`check-red` (the flow stopped
 before the close ever judged). All of them are recorded in full on the history row, which
 is where D6 puts the detail a human reads; the coarse status ladder is left alone.
@@ -2788,7 +2793,7 @@ detail` from the last `escalation` record, every part present that record actual
 (`category` dropped when it duplicates the outcome already shown beside it; `detail` trimmed at
 400 chars with an explicit `…[+N chars]` marker, never silent) — `decision` alone is the generic
 one-line prose every category shares ("the provider path failed mid-run…" fires for every
-transport casualty); **`detail` is what actually killed THIS run** (a TLS "bad record mac", a
+`provider-red`); **`detail` is what actually killed THIS run** (a TLS "bad record mac", a
 specific mypy error) and is the reason a stop is explained, never the decision prose alone.
 Falls back to the bare outcome string for a pre-escalation red (`plan-red`/`job-red`/
 `smoke-red`). `ending.escalation` carries that same last escalation record whenever it falls
