@@ -227,14 +227,6 @@ export function callCasualty(err) {
 /** node's codes for a request that never reached the provider (read by `code`, never by the words of a message) */
 const UNREACHED_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE']);
 
-/**
- * Do the looks' one transport retry skip this casualty? Only for an address that names no reachable host with NO cap set: those threw before they were
- * admitted above, so they gain no second request. With a cap the retry branch sends nothing (the failed call is booked unpriced and the cap check stops
- * the look), so it is taken as for a dropped connection and the draft stops the same way. Every other casualty is retried as before.
- * @param {any} err @param {number|null|undefined} ceilingUsd @returns {boolean}
- */
-export const skipsRetry = (err, ceilingUsd) => (ceilingUsd === null || ceilingUsd === undefined) && (err?.code === 'ENOTFOUND' || err?.code === 'EHOSTUNREACH');
-
 // ── THE RAW MODEL OUTPUT, AS A PERSISTED RECORD ─────────────────────────────
 //
 // Run mslhn707 died on a survey that broke JSON at position 1339 and left NO

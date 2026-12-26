@@ -7,7 +7,7 @@
 // Throws away: nothing silently. A word that is no column and gets no offer comes back in `dropped` with its reason code (src/pagedropwords.js, the one table) and as a Not-checked line.
 // Third outcomes: an unreadable answer twice (stop), a cut-off answer (unreadable), a failed call (stop, its reason).
 // A rule the model gave no word for is left alone: this look adds checks, it removes none. A .docx's headings (fwd's applyDocWords) are not in bareloop.
-import { scrubRaw, tallyCalls, capStop, callCasualty, skipsRetry, bookCall } from './text.js';
+import { scrubRaw, tallyCalls, capStop, callCasualty, bookCall } from './text.js';
 import { redactSecrets } from './validate.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
 import { isRateLimited, rateLimitWaitMs } from './ratelimit.js';
@@ -239,7 +239,7 @@ export async function runSheetLook({
           if (casualty === null) throw e;
           // the failed attempt may already be billed: it is booked UNPRICED, so the spend stays "not complete" (never a $0)
           record({ error: casualty }, attempts);
-          if (!transportRetried && !skipsRetry(e, ceilingUsd)) { transportRetried = true; continue; }
+          if (!transportRetried) { transportRetried = true; continue; }
           met.stop = { reason: refusalWords('sheet-look', 'call-failed', { error: redactSecrets(casualty) }), cause: SURVEY_CAUSES.CALL_FAILED, budgetStop: null };
           return { error: 'stopped' };
         }

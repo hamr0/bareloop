@@ -319,11 +319,11 @@ test('Abandon while the first look is waiting: the session stays abandoned', asy
   assert.equal(s.state.phase, 'abandoned');
 });
 
-test('the looks retry what they retried before and no more: a refused call once, a host that does not exist not at all', async () => {
+test('a look asks again once with no cap and never with one, the same for a refused call and a host that does not exist', async () => {
   const jobLines = [{ n: 1, text: 'Say the total', rule: 'the total is right', rules: ['the total is right'] }];
   const texts = { sales: 'Item,Amount\nApple,10\nPear,22\n' };
   const inputs = [{ n: 1, label: 'sales' }];
-  for (const [code, requests, ceilingUsd] of /** @type {const} */ ([['ECONNREFUSED', 2, null], ['EPIPE', 2, null], ['ENOTFOUND', 1, null], ['EHOSTUNREACH', 1, null], ['ECONNREFUSED', 1, 1], ['ENOTFOUND', 1, 1]])) {
+  for (const [code, requests, ceilingUsd] of /** @type {const} */ ([['ECONNREFUSED', 2, null], ['EPIPE', 2, null], ['ENOTFOUND', 2, null], ['EHOSTUNREACH', 2, null], ['ECONNREFUSED', 1, 1], ['ENOTFOUND', 1, 1]])) {
     let n = 0;
     const provider = { generate: async () => { n += 1; throw shaped(code); } };
     const base = { jobLines, provider, ceilingUsd, onCall: () => {}, sleep: async () => {} };

@@ -6,7 +6,7 @@
 // reply, no prose); code reads it. Failure is OPEN toward "change": a call that does not finish, or a reply that is not exactly the typed one, is today's D flow (a wrong review road is the costly mistake,
 // and a wrong change road is just what the person had before). The call/book/retry pattern is src/destpoint.js's `runDestPoint`.
 
-import { tallyCalls, capStop, callCasualty, skipsRetry, bookCall } from './text.js';
+import { tallyCalls, capStop, callCasualty, bookCall } from './text.js';
 import { redactSecrets } from './validate.js';
 import { refusalWords } from './refusalwords.js';
 import { isTransportFailure, isOutputCutOff } from './transport.js';
@@ -97,7 +97,7 @@ export async function runReviewPick({
       const casualty = callCasualty(e) ?? (isTransportFailure(e) ? String(/** @type {any} */ (e)?.message ?? e) : null);
       if (casualty === null) throw e;
       record({ error: casualty });
-      if (!transportRetried && !skipsRetry(e, ceilingUsd)) { transportRetried = true; continue; }
+      if (!transportRetried) { transportRetried = true; continue; }
       return absent(refusalWords('review-question', 'call-failed', { error: redactSecrets(casualty) }));
     }
     record(r);
