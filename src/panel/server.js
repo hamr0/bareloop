@@ -493,7 +493,7 @@ const GOAL_NOT_MET = new Set(['plan-red', 'check-red', 'step-red', 'escalated'])
  *   `worktree` (P6 item 1): the run's worktree in the person's repo, from {@link worktreeOfRun}; absent for every other run
  *   `waiting`: the run waits at its review door for the person's Accept ({@link doorWaiting}); a reusable green then says so first in NEXT
  *   `exportName` (PRD v1.114): the run's `job (run-N)` name; a green worktree run (a repo job) shows the export command to copy beside the merge text
- * @returns {{reason: string, next: string, rows?: [string, string][], line: string, actions: {id: string, label: string}[]}|null}
+ * @returns {{reason: string, next: string, rows?: [string, string][], line: string, actions: {id: string, label: string}[], lineBreak?: true}|null}
  */
 export function endedFor(summary, death, o = {}) {
   const base = withReuseAction(endedBase(summary, death, o));
@@ -580,9 +580,11 @@ function providerFaultWords(summary) {
   return /^(native session: )?truncated:/.test(said) ? null : refusalWords('run-ended', 'provider', { detail: detailOf(redactSecrets(said)) });
 }
 
-/** the Ended sentence of a provider failure @param {any} summary */
+/** the Ended sentence of a provider failure; `lineBreak` marks the two-line one, the only reason the page breaks @param {any} summary @returns {{reason: string, lineBreak?: true}} */
 function providerReason(summary) {
-  return providerFaultWords(summary) ?? refusalWords('run-ended', 'provider-cut', { detail: detailOf(summary.stopReason) });
+  const fault = providerFaultWords(summary);
+  if (fault === null) return { reason: refusalWords('run-ended', 'provider-cut', { detail: detailOf(summary.stopReason) }) };
+  return { reason: fault, ...(fault.includes('\n') ? { lineBreak: /** @type {const} */ (true) } : {}) };
 }
 
 /** @param {any} summary @param {any} death @param {any} o */
@@ -652,7 +654,7 @@ function endedBase(summary, death, o) {
     }
     if (e.end === 'provider') {
       return {
-        reason: providerReason(summary), next: CHANGE, line: refusalWords('run-line', 'provider-failed', {}), actions: [],
+        ...providerReason(summary), next: CHANGE, line: refusalWords('run-line', 'provider-failed', {}), actions: [],
       };
     }
   }
@@ -710,7 +712,7 @@ function endedBase(summary, death, o) {
   }
   if (outcome === 'provider-red') {
     return {
-      reason: providerReason(summary),
+      ...providerReason(summary),
       ...resumeOr('Resume.'),
       line: withResume(refusalWords('run-line', 'provider-failed', {}), resumeOk),
       actions: resumeOk ? RESUME : [],

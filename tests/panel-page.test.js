@@ -2596,8 +2596,12 @@ test('the server words that hold newlines keep one part a line: every element pa
   }
 });
 
-test('the ENDED reason and the why row keep the server\'s line break, and only those two texts', () => {
+test('the ENDED reason and the why row keep the server\'s line break only when the Ended block asks for it: no other ending\'s layout changes', () => {
   const html = readFileSync(PAGE_PATH, 'utf8');
-  for (const id of ['ended-reason', 'summary-why']) assert.match(html, new RegExp(`\\[data-testid="${id}"\\]\\{white-space:pre-wrap;`), id);
-  assert.match(html, /<span class="sum-val" data-testid="summary-why">' \+ escapeXml\(detail\.stopReason /);
+  assert.match(html, /\.two-lines\{white-space:pre-wrap;/);
+  const summaryRow = loadFns(html, ['escapeXml', 'summaryRow'], 'summaryRow');
+  assert.match(summaryRow('ENDED', 'a\nb', 'ended-reason', false, '', '', 'two-lines'), /<span class="ended-text two-lines" data-testid="ended-reason">a\nb<\/span>/);
+  assert.match(summaryRow('ENDED', 'a', 'ended-reason', false), /<span class="ended-text" data-testid="ended-reason">a<\/span>/);
+  assert.match(extractFnSource(html, 'renderEnded'), /"ended-reason", false, "", "", e\.lineBreak \? "two-lines" : ""\)/);
+  assert.match(html, /<span class="sum-val' \+ \(detail\.ended && detail\.ended\.lineBreak \? " two-lines" : ""\) \+ '" data-testid="summary-why">/);
 });

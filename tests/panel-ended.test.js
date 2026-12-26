@@ -656,6 +656,14 @@ test('a provider failure: the worker prefix is dropped, no detail is the first l
   assert.equal(e.next, 'Change the job: press Reuse workflow.');
 });
 
+test('only the two-line sentence asks the page to break it: every other ending, a gap with newlines included, lays out as before', () => {
+  assert.equal(providerRed('socket hang up').lineBreak, true);
+  assert.equal(providerRed('worker loop: truncated:max_tokens').lineBreak, undefined);
+  assert.equal(providerRed(undefined).lineBreak, undefined, 'one line');
+  const gap = endedFor({ outcome: 'plan-red', stopReason: 'close stage "t" failed:\nnot ok 1', spentUsd: 1, budgetUsd: 8 }, { died: false, lastThing: null }, {});
+  assert.equal(gap.lineBreak, undefined);
+});
+
 test('a provider failure: a secret is masked and the detail is cut to 120 characters', () => {
   const key = `sk-ant-${'a1B2'.repeat(10)}`;
   const masked = providerRed(`401 bad key ${key}`).reason;
