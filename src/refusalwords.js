@@ -885,9 +885,9 @@ export const REFUSAL_WORDS = {
   'stall-halt/allowance': (f) => '          (if the allowance is what actually ran out underneath the stall, that preview says so and refuses — it is read there, not asserted here)',
   'check-timeout/head': (f) => '\nCHECK TIMEOUT — your tests did not finish inside their limit, so nothing was judged. The tree, the plan and the steps already finished STAND.',
   'check-timeout/hash-same': (f) => '          (no spec edit, so the hash is unchanged — the check runs again at the start of the resumed leg)',
-  'provider-red/head': (f) => '\nPROVIDER-RED — the transport retry above also failed; no close ever rendered a verdict. The tree, the plan and the steps already finished STAND.',
+  'provider-red/head': (f) => '\nPROVIDER-RED — the AI call failed; no close ever rendered a verdict. The tree, the plan and the steps already finished STAND.',
   'provider-red/hash-same': (f) => '          (no spec edit, so the hash is unchanged — this re-enters at the recorded step and re-pays for none of the ones before it)',
-  'provider-red/allowance': (f) => '          (if the allowance is what actually ran out underneath the transport fault, that preview says so and refuses — it is read there, not asserted here)',
+  'provider-red/allowance': (f) => '          (if the allowance is what actually ran out underneath the failed call, that preview says so and refuses — it is read there, not asserted here)',
   'sheet-totals/not-added': (f) => `\nSHEET TOTALS  not added to the report - ${f.error}`,
   'run-stop/destination': (f) => `DESTINATION-RED — ${f.stop}. See ${f.spine}`,
   'cli-job/neither': (f) => `give one of --job <key> (one of: ${f.keys}) or --spec <path to resolved-spec.json> `
@@ -969,7 +969,7 @@ export const REFUSAL_WORDS = {
     + 'is unstable and a person at seed is an interview, not a measurement. This stage has no seed baseline '
     + 'and contributes none.',
   // the drafting stops (src/authorreadout.js draftStopText, signingStopText): what happened, what it cost, what to do. The matchers (which red is which) stay at the site; the words are here.
-  'draft-stop/provider-red': () => 'The AI provider failed before a usable plan came back — a connection or service fault, not a problem with your job.',
+  'draft-stop/provider-red': () => 'The AI call failed before a usable plan came back.',
   'draft-stop/artifact-red': () => 'The AI answered, but its answer could not be used as a plan.',
   'draft-stop/cap-halt': () => 'Drafting stopped on your cost cap.',
   'draft-stop/pricing-red': () => 'Drafting stopped: the cost of a call could not be priced, so the cap cannot be enforced.',
@@ -1120,7 +1120,9 @@ export const REFUSAL_WORDS = {
   'run-ended/money-cap': (f) => `Money cap reached${f.spent === undefined ? '' : ` (${f.spent} of ${f.budget})`}.`,
   'run-ended/fix-loop': (f) => `The fix loop stopped improving (${f.strikes} of ${f.limit} tries, no check got better).`,
   'run-ended/time-cap': () => 'Time cap reached.',
-  'run-ended/provider': (f) => `The model provider failed${f.detail ? ` (${f.detail})` : ''}.`,
+  'run-ended/provider': (f) => `The AI call failed.${f.detail ? `\nWhat it said: ${f.detail}` : ''}`,
+  // an answer cut off at its length limit ends provider-red too (F229), and nothing was wrong with the connection
+  'run-ended/provider-cut': (f) => `The model provider failed${f.detail ? ` (${f.detail})` : ''}.`,
   'run-ended/not-delivered': () => 'Goal met, but the output could not be delivered.',
   'run-ended/you-stopped': () => 'You pressed Stop.',
   'run-ended/stalled': () => 'A step stopped making progress.',
@@ -1565,7 +1567,7 @@ export const REFUSAL_WORDS = {
   'loop-halt/option-change-middle': () => 'change the middle/harness',
   'loop-halt/gate-red': () => 'The gate denied an action mid-run \u2014 the harness asked for something outside its scope.',
   'loop-halt/option-widen-scope': () => 'widen the write scope deliberately',
-  'loop-halt/provider-red': () => 'The provider path failed mid-run (transport, not logic) \u2014 no verdict exists and the spend for the failed call is unknown (F6).',
+  'loop-halt/provider-red': () => 'The provider path failed mid-run \u2014 no verdict exists and the spend for the failed call is unknown (F6).',
   'loop-halt/step-variance': () => 'A step consumed a large share of the run with its exits still red \u2014 the meter stopped it before another attempt.',
   'loop-halt/option-replan': () => 'let the planner re-allocate what is left (replan)',
   'loop-halt/wall-halt': () => 'The run reached its wall-clock cap \u2014 time ran out, not capability. Nothing is discarded: the last verdict rendered stands, and the stop is the checkpoint.',
@@ -1609,7 +1611,7 @@ export const REFUSAL_WORDS = {
   'author-try/no-check-failing': () => 'no check was failing at the starting point, so none of them could tell a finished job from an unfinished one',
 
   // why the authoring scout's survey (src/authorscout.js classifySurvey) or its look at the inputs came back absent
-  'survey-absent/call-failed': (f) => `the survey call failed: ${f.error}`,
+  'survey-absent/call-failed': (f) => `the first look at your repo failed: ${f.error}`,
   'survey-absent/empty': () => 'the survey came back EMPTY and nothing failed to explain it — the scout did not complete',
   'survey-absent/short': (f) => `survey ${f.bytes} bytes < ${f.min} — the scout did not complete`,
   'survey-absent/no-artifact': (f) => `no artifact in the survey: ${f.red}`,
@@ -1938,6 +1940,7 @@ export const REFUSAL_WORDS = {
   'model-list/error': () => 'The provider answered with an error.',
   'model-list/timeout': () => 'The provider did not answer in 4 seconds.',
   'model-list/unreachable': () => 'Could not reach the provider.',
+  'model-list/can-still-start': () => 'You can still start.',
 
   // why an MCP server cannot be picked for a job (src/mcppick.js mcpPickFor) and why the added MCP paths are not used (src/mcpsources.js addedMcpPaths)
   'mcp-pick/never-checked': () => 'press check tools in Settings > MCP first',
@@ -2451,6 +2454,25 @@ export function doorRedStagesOf(tail) {
     if (row && row[2] !== 'satisfied') names.push(row[1]);
   }
   return [...new Set(names)];
+}
+
+/**
+ * The ONE sentence for why an Accept was refused, from the failed stage names and the files-outside gap: the engine's log road (the accept
+ * route) and the spine's refused `door-decision` record (the run detail) both word it here. `null` = neither names a reason a person can read;
+ * each caller then says its own fixed sentence, never a stage id.
+ * @param {{stages: string[], outside: {n: number, prefixes: string, files: string[]}|null}} why
+ * @param {(stage: string) => string|null} questionOf stage name to the panel's plain question (`null` = none)
+ * @returns {string|null}
+ */
+export function acceptRefusalSentence({ stages, outside }, questionOf) {
+  if (outside !== null) {
+    return refusalWords('engine-refusal', 'accept-outside', { outside: refusalWords('engine-refusal', 'outside', { n: outside.n, prefixes: outside.prefixes, files: outside.files }) });
+  }
+  const asked = stages.map((n) => questionOf(n)).filter((q) => typeof q === 'string' && q !== '');
+  if (asked.length === 0) return null;
+  const shown = asked.slice(0, 3).map((q) => `"${q}"`).join('; ');
+  const more = asked.length > 3 ? ` and ${asked.length - 3} more` : '';
+  return refusalWords('engine-refusal', 'accept-checks', { shown, more });
 }
 
 /**

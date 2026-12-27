@@ -13,7 +13,10 @@ import { fileURLToPath } from 'node:url';
 import { main } from '../src/userrun.js';
 import { jobSpecHash } from '../src/job.js';
 import { proveRubricInputs } from '../src/source.js';
-import { answerReviewDoor, doorWaiting } from '../src/reviewdoor.js';
+import * as reviewdoor from '../src/reviewdoor.js';
+import { engineRefusalWords } from '../src/panel/runroutes.js';
+import { dateTimeWords, stageQuestionsByName } from '../src/refusalwords.js';
+import { keysHome, makeRun, panel, specOf } from './trigger-world.mjs';
 import { readRunList } from '../src/runlist.js';
 import { readSpine } from '../src/legs.js';
 import { getRunDetail } from '../src/panel/server.js';
@@ -25,6 +28,7 @@ const tmp = (p = 'ci-') => { const d = mkdtempSync(join(tmpdir(), p)); dirs.push
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const two = (n) => String(n).padStart(2, '0');
 const stamp = (iso) => { const d = new Date(iso); return `${two(d.getMonth() + 1)}/${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+const { answerReviewDoor, doorWaiting } = reviewdoor;
 const look = async (w) => (await import('../src/changedinput.js')).changedInputs({ spinePath: w.spine, spec: w.spec });
 const TAIL = ' To use the new file, press Reuse workflow.';
 
@@ -295,7 +299,7 @@ test('page, Result tab: each NOTE line sits above the buttons, escaped; with non
   assert.equal(f(DOOR, undefined), f(DOOR, []));
   assert.equal(f(DOOR, undefined).includes('changed-input'), false);
   // both tabs hand the lines over
-  assert.equal([...PAGE.matchAll(/resultDoorHtml\((?:data|rd)\.door, detail(?: && detail)?\.changedInput\)/g)].length, [...PAGE.matchAll(/resultDoorHtml\((?:data|rd)\.door/g)].length);
+  assert.equal([...PAGE.matchAll(/resultDoorHtml\((?:data|rd)\.door, detail(?: && detail)?\.changedInput, detail(?: && detail)?\.acceptRefusal\)/g)].length, [...PAGE.matchAll(/resultDoorHtml\((?:data|rd)\.door/g)].length);
 });
 
 test('page, Run tab: the NOTE lines sit above the action buttons; with none the bar is byte for byte what it was', () => {
@@ -351,6 +355,7 @@ function openPage(first) {
         return null;
       },
       querySelectorAll: () => [],
+      insertAdjacentHTML(_where, more) { html += more; },
       getAttribute: () => 'false', click() {},
     };
   };
@@ -373,21 +378,31 @@ function openPage(first) {
     return Promise.resolve({});
   };
   const fns = ['escapeXml', 'changedInputHtml', 'renderRunActions', 'resultDoorHtml', 'syncResultTab', 'clearResult', 'loadResult', 'renderResult', 'paintResultBody',
-    'resultTabShown', 'statusSigOf', 'selectRun', 'sig', 'withScrollPreserved', 'refreshRunsList', 'refreshOpenRun', 'pollTick'].map(src).join('\n');
+    'resultTabShown', 'statusSigOf', 'selectRun', 'sig', 'withScrollPreserved', 'refreshRunsList', 'refreshOpenRun', 'pollTick', 'acceptDoor'].map(src).join('\n');
   // every page-level `var` the functions read is declared as the page declares it
   const vars = [...PAGE.matchAll(/^ {2}var (currentRunid|selectToken|runIsLive|openRefetches|lastOpenFetchAt|openStatusSig|resultDetail|resultData|lastRunDetailSig|lastRunsListRefreshAt|lastRunsPayloadSig|lastRunsSig|pollFailStreak|POLL_MS|RUNS_LIST_POLL_MS)\b[^;\n]*;/gm)].map((m) => m[0]).join('\n');
-  const page = new Function('document', 'getJSON', 'Date', 'rebuild', `${vars}
+  const authorPost = () => Promise.resolve(server.reply);
+  const page = new Function('document', 'getJSON', 'Date', 'rebuild', 'authorPost', `var PW = { refusedNoReason: 'no reason given', noReply: 'no reply' };
+    ${vars}
     var stopAsked = {}, resultGrid = null, gridUi = {}, gridRowData = {}, lastLegDividers = [], lastJobToolsList = null, runsFilterBar = { refresh(){} };
     function hideImportView(){} function clearSelection(){} function paintRunsList(){} function renderAudit(){} function renderJob(){} function paintOnline(){} function setRunsData(){} function tickSince(){}
     function resultHeadHtml(){ return ""; } function resultField(){ return ""; } function wireResultDoor(){} function rubricResultHtml(data, detail, door){ return door; }
     function renderRun(detail){ rebuild(); renderRunActions(detail); syncResultTab(detail); }
     ${fns}
-    return { selectRun: selectRun, pollTick: pollTick };`)(document, getJSON, { now: () => clock.now }, rebuild);
+    return { selectRun: selectRun, pollTick: pollTick, acceptDoor: acceptDoor };`)(document, getJSON, { now: () => clock.now }, rebuild, authorPost);
   const settle = () => new Promise((r) => setTimeout(r, 1));
   return {
     server, paints, els, pane,
     openFolds: () => ({ toggles: pane.toggles.filter((t) => t.open).map((t) => t.getAttribute()), details: pane.details.map((d) => d.open) }),
     detailFetches: () => fetched.filter((u) => u === '/api/runs/r1').length,
+    /** press Accept on one tab; `server.reply` is what the accept route answers. Returns the button. */
+    async press(hostId) {
+      const btn = { disabled: false };
+      page.acceptDoor(server.detail, btn, document.getElementById(hostId));
+      await settle();
+      return btn;
+    },
+    count: (id, testid) => (els[id]?.innerHTML ?? '').split(`data-testid="${testid}"`).length - 1,
     async open() { page.selectRun('r1'); await settle(); },
     /** `ms` of the page's own 2 s poll */
     async wait(ms) { for (let t = 0; t < ms; t += 2000) { clock.now += 2000; page.pollTick(); await settle(); } },
@@ -467,4 +482,160 @@ test('page, open: a RUNNING run\'s redraw reopens nothing, as before', async () 
   p.server.detail = { ...live, spentUsd: 1 };
   await p.wait(2_000);
   assert.deepEqual(p.openFolds(), { toggles: [], details: [false, true, false] });
+});
+
+// ------------------------------------------------------------------ the reason of a refused Accept stays on the page (F462)
+const LOG = '/x/run.log';
+const questionsFor = (file) => (n) => stageQuestionsByName(specFor(file)).get(n) ?? null;
+const refusedOf = (w) => w.read().filter((e) => e.type === 'door-decision' && e.decision === 'accept' && e.honoured === false);
+/** a stray file outside output/: the files-changed stage says no */
+const strayIn = (w, name = 'stray.txt') => writeFileSync(join(w.tree, name), 'outside output/\n');
+/** the delivered step file now quotes a line that is not the newest release: the rubric stage says no */
+const breakQuote = (w) => writeFileSync(join(w.tree, 'output', 'steps', '1.json'), `${JSON.stringify({ results: [{ quote: '## [9.9.9] - 2030-01-01', values: {} }] })}\n`);
+
+for (const [label, breakIt] of [['one failed check', breakQuote], ['files changed outside', (w) => strayIn(w)]]) {
+  test(`refused Accept (${label}): ONE record with the failed stages; the log road and the record road word it the same; the detail carries time then sentence`, async () => {
+    const w = await greenWorld();
+    assert.equal('acceptRefusal' in w.detail(), false, 'nothing refused yet');
+    breakIt(w);
+    const before = w.read().length;
+    const a = await w.door('accept');
+    assert.notEqual(a.code, 0, a.text);
+    assert.deepEqual(w.read().slice(before).map((e) => e.type), ['door-decision'], 'one record, no new type');
+    const rec = refusedOf(w)[0];
+    assert.ok(Array.isArray(rec.stages) && rec.stages.length >= 1, JSON.stringify(rec));
+    assert.ok(rec.stages.includes(rec.stage), 'the old field stays');
+    assert.equal(rec.reason, 'the tree moved under the signer');
+    const fromLog = engineRefusalWords(a.text, 'accept', LOG, questionsFor(w.file));
+    assert.equal(w.detail().acceptRefusal, `${dateTimeWords(Date.parse(rec.ts))} · ${fromLog}`);
+    assert.match(fromLog, /^Accept did not go through: .*Nothing was recorded\.$/);
+    if (label === 'files changed outside') {
+      assert.deepEqual(rec.outside, { n: 1, prefixes: 'output/', files: ['stray.txt'] });
+      assert.equal(fromLog, 'Accept did not go through: a file changed outside output/: stray.txt. Nothing was recorded.');
+    } else {
+      assert.equal('outside' in rec, false);
+      assert.equal(fromLog, `Accept did not go through: the check "${questionsFor(w.file)('line-1-newest-release')}" said no. Nothing was recorded.`);
+    }
+    process.stdout.write(`# SENTENCE ${label}: ${w.detail().acceptRefusal}\n`);
+  });
+}
+
+test('the outside file names on the record are masked like every other recorded text', async () => {
+  const w = await greenWorld();
+  const key = 'AKIAIOSFODNN7EXAMPLE';
+  strayIn(w, `${key}.txt`);
+  assert.notEqual((await w.door('accept')).code, 0);
+  assert.equal(JSON.stringify(refusedOf(w)[0]).includes(key), false);
+  assert.equal(w.detail().acceptRefusal.includes(key), false);
+});
+
+test('the detail has the refusal only while the run waits: a pause keeps it, an accept drops it', async () => {
+  const w = await greenWorld();
+  strayIn(w);
+  assert.notEqual((await w.door('accept')).code, 0);
+  assert.equal((await w.door('pause')).code, 0);
+  assert.match(w.detail().acceptRefusal, /stray\.txt/);
+  assert.equal('acceptRefusal' in w.detail(61 * 86_400_000), false, 'the door expired: not waiting');
+  rmSync(join(w.tree, 'stray.txt'));
+  const a = await w.door('accept');
+  assert.equal(a.code, 0, a.text);
+  assert.equal('acceptRefusal' in w.detail(), false);
+});
+
+test('doorRefusal: the newest refused accept after the latest door; cleared by an honoured accept or rerun, not by a pause', () => {
+  const { doorRefusal } = reviewdoor;
+  const door = { type: 'review-door', ts: '2026-12-01T10:00:00.000Z' };
+  const no = (stage) => ({ type: 'door-decision', decision: 'accept', honoured: false, stage });
+  const yes = (decision) => ({ type: 'door-decision', decision, honoured: true });
+  assert.equal(doorRefusal([]), null);
+  assert.equal(doorRefusal([no('a')]), null, 'no door');
+  assert.equal(doorRefusal([door]), null);
+  assert.equal(doorRefusal([door, no('a'), no('b')]).stage, 'b', 'newest wins');
+  assert.equal(doorRefusal([door, no('a'), yes('pause')]).stage, 'a');
+  assert.equal(doorRefusal([door, no('a'), yes('accept')]), null);
+  assert.equal(doorRefusal([door, no('a'), yes('rerun')]), null);
+  assert.equal(doorRefusal([door, no('a'), door]), null, 'a refusal before a newer door');
+});
+
+test('an old-shape record (no stages field) is worded from its stage; with no nameable reason it says the fixed sentence, never a code', async () => {
+  const home = keysHome();
+  const spec = { ...specFor('/nowhere/CHANGELOG.md'), job: 'old-shape' };
+  const run = makeRun(home, { runid: 'o1', spec, outcome: 'green' });
+  const add = (r) => appendFileSync(run.spine, `${JSON.stringify(r)}\n`);
+  const ts = new Date().toISOString();
+  const detail = () => getRunDetail('o1', { home });
+  add({ type: 'review-door', outcome: 'green', ts, seq: 20 });
+  add({ type: 'door-decision', decision: 'accept', honoured: false, stage: 'line-1-newest-release', reason: 'x', ts, seq: 21 });
+  assert.equal(detail().acceptRefusal, `${dateTimeWords(Date.parse(ts))} · Accept did not go through: the check "${questionsFor('/x')('line-1-newest-release')}" said no. Nothing was recorded.`);
+  add({ type: 'door-decision', decision: 'accept', honoured: false, stage: null, reason: 'x', ts, seq: 22 });
+  assert.equal(detail().acceptRefusal, `${dateTimeWords(Date.parse(ts))} · Accept did not go through. Nothing was recorded. The details are in ${run.out}/run.log.`);
+});
+
+test('the accept route says `recorded` only when a refused record newer than the click is on the spine', async () => {
+  const home = keysHome();
+  const spec = specOf({ job: 'acc-job', files: true });
+  const run = makeRun(home, { runid: 'a1', spec, outcome: 'green' });
+  const add = (r) => appendFileSync(run.spine, `${JSON.stringify(r)}\n`);
+  const refusal = { type: 'door-decision', decision: 'accept', honoured: false, stage: 'suite-green', ts: new Date().toISOString(), seq: 21 };
+  add({ type: 'review-door', outcome: 'green', ts: new Date().toISOString(), seq: 20 });
+  add(refusal);
+  let records = false;
+  const spawnFn = () => {
+    const handlers = {};
+    if (records) add(refusal);
+    const child = { unref() {}, once(ev, h) { handlers[ev] = h; return child; } };
+    setImmediate(() => handlers.exit?.(2));
+    return child;
+  };
+  const p = await panel({ home, spawnFn });
+  const old = await p.post('/api/runs/a1/accept', {});
+  assert.equal(old.status, 409);
+  assert.equal(old.body.recorded, false, 'an older refusal is not this click');
+  records = true;
+  assert.equal((await p.post('/api/runs/a1/accept', {})).body.recorded, true);
+});
+
+const REFUSED = '12/26 10:00 · Accept did not go through: a file changed outside output/: a<b>.txt. Nothing was recorded.';
+const onceEach = (p) => ({
+  run: p.count('run-actions', 'run-accept-refused'), result: p.count('result-body', 'result-accept-refused'),
+  appended: p.count('run-actions', 'accept-err') + p.count('result-body', 'accept-err'),
+});
+
+test('page: a refused and recorded Accept appends nothing; the line is drawn once on each tab, escaped, above Accept, and survives later refetches', async () => {
+  const p = openPage(waiting());
+  await p.open();
+  p.server.reply = { status: 409, body: { ok: false, error: 'raw route words', recorded: true } };
+  p.server.detail = waiting({ acceptRefusal: REFUSED });
+  const btn = await p.press('run-actions');
+  assert.equal(btn.disabled, false);
+  assert.deepEqual(onceEach(p), { run: 1, result: 1, appended: 0 });
+  p.server.detail = waiting({ acceptRefusal: REFUSED, changedInput: NOTE });
+  await p.wait(12_000);
+  assert.deepEqual(onceEach(p), { run: 1, result: 1, appended: 0 });
+  for (const [id, button] of [['run-actions', 'btn-accept-run'], ['result-body', 'result-accept']]) {
+    const h = p.els[id].innerHTML;
+    assert.ok(h.includes('a&lt;b&gt;.txt'), id);
+    assert.ok(h.indexOf('accept-refused') < h.indexOf(`data-testid="${button}"`), id);
+  }
+});
+
+test('page: an accept still going (202) that then refuses: the line appears on the next refetch', async () => {
+  const p = openPage(waiting());
+  await p.open();
+  p.server.reply = { status: 202, body: { ok: true, pending: true, words: 'still re-checking' } };
+  await p.press('run-actions');
+  p.server.detail = waiting({ acceptRefusal: REFUSED });
+  await p.wait(12_000);
+  assert.deepEqual(onceEach(p), { run: 1, result: 1, appended: 0 });
+});
+
+test('page: an unrecorded refusal still shows its appended text', async () => {
+  for (const [body, words] of [[{ ok: false, error: 'not waiting', recorded: false }, 'not waiting'], [{ ok: false }, 'no reason given']]) {
+    const p = openPage(waiting());
+    await p.open();
+    p.server.reply = { status: 409, body };
+    const btn = await p.press('run-actions');
+    assert.equal(btn.disabled, false);
+    assert.ok(p.els['run-actions'].innerHTML.endsWith(`<span class="resume-err" data-testid="accept-err">${words}</span>`), p.els['run-actions'].innerHTML);
+  }
 });

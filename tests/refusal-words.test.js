@@ -60,6 +60,12 @@ test('every row renders plain words: no internal jargon, a real sentence', () =>
   assert.deepEqual(bad, []);
 });
 
+test('no row says why an AI call failed: nothing sorts the error (hamr 2026-12-26)', () => {
+  const facts = new Proxy({}, { get: (_t, name) => `<${String(name)}>` });
+  const guess = /service fault|connection fault|transport, not logic|transport fault|transport retry|not a problem with your job/;
+  assert.deepEqual(Object.entries(REFUSAL_WORDS).filter(([, row]) => guess.test(row(facts))).map(([key]) => key), []);
+});
+
 test('an unknown code says honestly it has no plain wording yet, and the raw error rides after a known sentence', () => {
   assert.match(refusalWords('no-such-code', 'x', {}), /no plain wording for this yet/);
   assert.match(refusalWords('source-git-failed', 'list', { dir: '/a', details: 'boom' }), /^bareloop could not list the files in \/a\..* \(details: boom\)$/);

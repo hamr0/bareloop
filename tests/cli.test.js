@@ -380,6 +380,7 @@ test('bareloop run: after a NON-money halt the bundle resume line keeps the leg\
   });
   const text = out.text();
   assert.doesNotMatch(text, /MONEY HALT/, text);
+  assert.match(text, /^PROVIDER-RED — the AI call failed; no close ever rendered a verdict\./m, text);
   const line = text.split('\n').find((l) => /bareloop run .* --resume /.test(l));
   assert.ok(line, `a provider-red run prints a resume line:\n${text}\n${err.text()}`);
   assert.match(line, /--budget 1\.5 --wall 20 --resume /);

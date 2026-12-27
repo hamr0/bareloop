@@ -967,7 +967,7 @@ test('runAuthorScout: a persisted raw is SCRUBBED — masked, never deleted, and
 // The raw's TEXT is scrubbed at creation; the verdict is STAMPED on afterwards,
 // and a stamp that skips the boundary the text rode is the same hole one field
 // over. `classifySurvey` quotes the transport's own error prose verbatim into
-// `reason` (`the survey call failed: <meta.error>`), and provider prose is the
+// `reason` (`the first look at your repo failed: <meta.error>`), and provider prose is the
 // one string in this module nobody wrote and nobody bounds.
 test('runAuthorScout: the STAMPED verdict rides the same scrub boundary as the raw it describes', async () => {
   const secret = ['sk', 'live', 'C1b2C3d4E5f6G7h8I9j0KLMN'].join('-');
@@ -982,7 +982,7 @@ test('runAuthorScout: the STAMPED verdict rides the same scrub boundary as the r
   assert.deepEqual(scanSecrets(JSON.stringify(r.raws)), [],
     'the stamped reason is PERSISTED — a record that captures a key captures it forever');
   assert.ok(r.raws[0].reason.includes('[REDACTED:'), 'the mask is the shared redactor, not a silent deletion');
-  assert.match(r.raws[0].reason, /the survey call failed/, 'everything around the token survives — the raw is the autopsy');
+  assert.match(r.raws[0].reason, /the first look at your repo failed/, 'everything around the token survives — the raw is the autopsy');
   assert.equal(r.raws[0].cause, SURVEY_CAUSES.CALL_FAILED, 'the typed cause is enumerated and passes through untouched');
 });
 

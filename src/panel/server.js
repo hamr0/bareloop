@@ -47,7 +47,8 @@ import { jobTypeLine, sourceOf } from '../sourcedefaults.js';
 import { rangeTokens } from '../rangereview.js';
 import { draftingPartFor, sessionDirForRow, readDraftSteps, readDraftLedger, mmss, stepped } from '../draftspend.js';
 import { isAgree } from '../pagemap.js';
-import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduledWords, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS, withResume, panelMoney2, actionWords } from '../refusalwords.js';
+import { readingOfQuestion, refusalWords, pageWordsJson, stageQuestionsByName, catchUpWords, dateTimeWords, jobScheduleWords, lowerFirst, scheduleCardFill, scheduledWords, acceptRefusalSentence, sectionThisRunWords, skippedWords, startedAuditWords, startedWords, triesTailWords, SCHEDULE_WORDS, withResume, panelMoney2, actionWords } from '../refusalwords.js';
+import { redactSecrets } from '../validate.js';
 import { newCardChoices } from '../schedulechoices.js';
 import {
   replayOne, parseJsonl, resolveSiblings, isSidecarByName,
@@ -65,7 +66,7 @@ import { buildJobGrid } from './jobgrid.js';
 import { TICKET_LOOK_MS } from '../triggertickets.js';
 import { createStarter } from './schedulestart.js';
 import { createScheduler } from './scheduler.js';
-import { doorWaiting, heldScheduled } from '../reviewdoor.js';
+import { doorWaiting, heldScheduled, doorRefusal } from '../reviewdoor.js';
 import { changedInputs } from '../changedinput.js';
 import { createAuthorRoutes, mintToken, checkHostGuard } from './authorroutes.js';
 import { createRunRoutes } from './runroutes.js';
@@ -492,7 +493,7 @@ const GOAL_NOT_MET = new Set(['plan-red', 'check-red', 'step-red', 'escalated'])
  *   `worktree` (P6 item 1): the run's worktree in the person's repo, from {@link worktreeOfRun}; absent for every other run
  *   `waiting`: the run waits at its review door for the person's Accept ({@link doorWaiting}); a reusable green then says so first in NEXT
  *   `exportName` (PRD v1.114): the run's `job (run-N)` name; a green worktree run (a repo job) shows the export command to copy beside the merge text
- * @returns {{reason: string, next: string, rows?: [string, string][], line: string, actions: {id: string, label: string}[]}|null}
+ * @returns {{reason: string, next: string, rows?: [string, string][], line: string, actions: {id: string, label: string}[], lineBreak?: true}|null}
  */
 export function endedFor(summary, death, o = {}) {
   const base = withReuseAction(endedBase(summary, death, o));
@@ -561,6 +562,32 @@ function capFacts(summary) {
   return typeof summary.spentUsd === 'number' && typeof summary.budgetUsd === 'number' ? { spent: panelMoney2(summary.spentUsd), budget: panelMoney2(summary.budgetUsd) } : {};
 }
 
+/** a detail as an Ended sentence quotes it, cut to its length @param {string|null} s */
+function detailOf(s) {
+  if (typeof s !== 'string' || s.length === 0) return '';
+  return s.length > 120 ? `${s.slice(0, 120)}…` : s;
+}
+
+/** what the provider said: the leg's last escalation's own `detail`, without the engine's `worker loop: ` prefix (never parsed out of `stopReason`) @param {any} summary @returns {string} */
+function providerSaid(summary) {
+  const d = summary.lastEscalation?.detail;
+  return typeof d === 'string' ? d.replace(/^worker loop: /, '').trim() : '';
+}
+
+/** the plain words for a failed AI call, secret-masked; `null` for an answer cut off at its length limit, which is none (F229) @param {any} summary */
+function providerEndWords(summary) {
+  const said = providerSaid(summary);
+  if (/^(native session: )?truncated:/.test(said)) return null;
+  return refusalWords('run-ended', 'provider', { detail: detailOf(redactSecrets(said)) });
+}
+
+/** the Ended sentence of a provider failure; `lineBreak` marks the two-line one, the only reason the page breaks @param {any} summary @returns {{reason: string, lineBreak?: true}} */
+function providerReason(summary) {
+  const fault = providerEndWords(summary);
+  if (fault === null) return { reason: refusalWords('run-ended', 'provider-cut', { detail: detailOf(summary.stopReason) }) };
+  return { reason: fault, ...(fault.includes('\n') ? { lineBreak: /** @type {const} */ (true) } : {}) };
+}
+
 /** @param {any} summary @param {any} death @param {any} o */
 function endedBase(summary, death, o) {
   const resumeOk = !!(o.resume && o.resume.ok);
@@ -570,10 +597,6 @@ function endedBase(summary, death, o) {
    *  run, never a rerun. Offered on GREEN rows only; every red row says "Change the job: press Reuse workflow" instead. */
   const REUSE = [{ id: 'reuse', label: 'Reuse workflow' }];
   const CHANGE = 'Change the job: press Reuse workflow.';
-  const detailOf = (/** @type {string|null} */ s) => {
-    if (typeof s !== 'string' || s.length === 0) return '';
-    return s.length > 120 ? `${s.slice(0, 120)}…` : s;
-  };
   /** a resumable ending whose Resume the engine would refuse: say so, never offer the button */
   const resumeOr = (/** @type {string} */ okNext) => ({ next: resumeOk ? okNext : `${refusalWords('resume-plan', 'unavailable', { why: o.resume && o.resume.why ? o.resume.why : '' })} ${CHANGE}` });
   /** the same, for a two-step ending: rows when the engine would accept the resume, else the one "not available" sentence */
@@ -631,9 +654,8 @@ function endedBase(summary, death, o) {
       return { reason: refusalWords('run-ended', 'time-cap', {}), next: CHANGE, line: refusalWords('run-line', 'time-cap', {}), actions: [] };
     }
     if (e.end === 'provider') {
-      const d = detailOf(summary.stopReason);
       return {
-        reason: refusalWords('run-ended', 'provider', { detail: d }), next: CHANGE, line: refusalWords('run-line', 'provider-failed', {}), actions: [],
+        ...providerReason(summary), next: CHANGE, line: refusalWords('run-line', 'provider-failed', {}), actions: [],
       };
     }
   }
@@ -690,9 +712,8 @@ function endedBase(summary, death, o) {
     };
   }
   if (outcome === 'provider-red') {
-    const d = detailOf(summary.stopReason);
     return {
-      reason: refusalWords('run-ended', 'provider', { detail: d }),
+      ...providerReason(summary),
       ...resumeOr('Resume.'),
       line: withResume(refusalWords('run-line', 'provider-failed', {}), resumeOk),
       actions: resumeOk ? RESUME : [],
@@ -1787,6 +1808,7 @@ function genericResultOf(runid, row, records, spec, opts) {
     },
     // R8: why the run ended, in the Run tab's own words (`detail.ended.reason`): the ticket grid's opened row says it for a run that did not pass
     endedWords: typeof detail?.ended?.reason === 'string' && detail.ended.reason !== '' ? detail.ended.reason : null,
+    ...(detail?.ended?.lineBreak ? { lineBreak: true } : {}),
     door: { head: DOOR_WORDS.waiting.head, ask: RESULT_DOOR_ASK },
   };
 }
@@ -2356,7 +2378,8 @@ function getRunDetailBody(runid, opts) {
     endedAt: currentLegView(rawSpineRecords)?.endedTs,
     outcome: summary.outcome,
     died: death.died,
-    stopReason: death.died ? death.why : summary.stopReason,
+    // the why row: a provider fault the Ended block says in plain words reads the same there
+    stopReason: death.died ? death.why : (ended && ended.reason === providerEndWords(summary) ? ended.reason : summary.stopReason),
     // P5 item 1: the Ended block — `{reason, next, line, actions}` (code-owned fixed
     // sentences, {@link endedFor}), `null` while the run is live. `resume` carries the
     // numbers the Resume confirm box prefills (the signed caps, spent so far); `null`
@@ -2467,10 +2490,17 @@ function getRunDetailBody(runid, opts) {
     placeRules: checksRead ? checksRead.placeRules : null,
     // T Part 8: is this run waiting for the person's Accept? The SAME answer fills the runs list's Needs-you tag (`doorWaiting`, one owner)
     // While it waits (and only then) the server also looks at the file inputs and words what changed (`changedInput`, absent when nothing did)
+    // and words the last refused Accept (`acceptRefusal`, absent when there is none), from the run's own record
     ...(() => {
       const accept = !runIsAlive(row) && doorWaiting(rawSpineRecords, { now: opts.now });
-      const notes = accept ? changedInputs({ spinePath: row.spine, spec: signedSpecForRun(row, rawSpineRecords)?.spec ?? null }).map((c) => c.note) : [];
-      return { accept, ...(notes.length > 0 ? { changedInput: notes } : {}) };
+      const signed = accept ? signedSpecForRun(row, rawSpineRecords) : null;
+      const notes = accept ? changedInputs({ spinePath: row.spine, spec: signed?.spec ?? null }).map((c) => c.note) : [];
+      const refused = accept ? doorRefusal(rawSpineRecords) : null;
+      return {
+        accept,
+        ...(notes.length > 0 ? { changedInput: notes } : {}),
+        ...(refused === null ? {} : { acceptRefusal: acceptRefusalLine(refused, row, signed) }),
+      };
     })(),
     // PRD v1.107 Part 6: the Result tab shows for a rubric run whose signed close has a rubric-step stage, never otherwise; `delivered` is the
     // files the run's own `destination-written` records name (the Result tab's downloads index into this list, never a path from a request)
@@ -3236,6 +3266,21 @@ function stageKindMetaFromSpec(spec) {
  */
 function stageQuestionsOfSpec(spec) {
   return new Map([...(stageKindMetaFromSpec(spec) ?? new Map())].map(([n, m]) => [n, m.question]));
+}
+
+/**
+ * A refused `door-decision` record in the page's words: when, then the one sentence ({@link acceptRefusalSentence}, the accept route's own).
+ * A record from before `stages` was kept is read from its `stage`; one that names nothing a person can read says the fixed sentence.
+ * @param {any} rec @param {{spine: string}} row @param {{spec: any, specPath: string}|null} signed
+ * @returns {string}
+ */
+function acceptRefusalLine(rec, row, signed) {
+  const stages = Array.isArray(rec.stages) ? rec.stages : (typeof rec.stage === 'string' ? [rec.stage] : []);
+  const questions = signed ? stageQuestionsOfSpec(signed.spec) : new Map();
+  const sentence = acceptRefusalSentence({ stages, outside: rec.outside ?? null }, (n) => questions.get(n) ?? null)
+    ?? refusalWords('engine-refusal', 'accept-failed', { logFile: join(dirname(signed?.specPath ?? row.spine), 'run.log') });
+  const at = Date.parse(rec.ts);
+  return Number.isFinite(at) ? `${dateTimeWords(at)} · ${sentence}` : sentence;
 }
 
 /**

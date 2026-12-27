@@ -2580,3 +2580,28 @@ test('F428: every generic read-failure fallback goes through staleLineOr (one ow
   }
   assert.doesNotMatch(html, /r\.error === STALE_TOKEN|\.error === STALE_TOKEN_LINE/, 'no per-site string check of the stale line');
 });
+
+test('the server words that hold newlines keep one part a line: every element paintRefusal and the chat action error write into is pre-wrap and wraps a long word', () => {
+  const html = readFileSync(PAGE_PATH, 'utf8');
+  const boxIds = [...String(/var REFUSAL_ERR_IDS = \{([^}]*)\}/.exec(html)?.[1]).matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(boxIds.length >= 6, 'the box lines paintRefusal writes into');
+  const css = [...html.slice(html.indexOf('<style>'), html.indexOf('</style>')).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selectors: m[1].replace(/\/\*[\s\S]*?\*\//g, '').split(',').map((x) => x.trim()), body: m[2] }));
+  for (const id of [...boxIds, 'chat-card-error', 'chat-action-error']) {
+    const tag = new RegExp(`<div[^>]* id="${id}"[^>]*>`).exec(html)?.[0];
+    assert.ok(tag, id);
+    const names = [`#${id}`, ...String(/ class="([^"]*)"/.exec(tag)?.[1] ?? '').split(' ').filter(Boolean).flatMap((c) => [`.${c}`, `.${c}:not(:empty)`])];
+    const body = css.filter((r) => r.selectors.some((x) => names.includes(x))).map((r) => r.body).join(';');
+    assert.match(body, /white-space:\s*pre-wrap/, `${id}: the newlines show`);
+    assert.match(body, /overflow-wrap:\s*anywhere/, `${id}: a long word still wraps`);
+  }
+});
+
+test('the ENDED reason and the why row keep the server\'s line break only when the Ended block asks for it: no other ending\'s layout changes', () => {
+  const html = readFileSync(PAGE_PATH, 'utf8');
+  assert.match(html, /\.two-lines\{white-space:pre-wrap;/);
+  const summaryRow = loadFns(html, ['escapeXml', 'summaryRow'], 'summaryRow');
+  assert.match(summaryRow('ENDED', 'a\nb', 'ended-reason', false, '', '', 'two-lines'), /<span class="ended-text two-lines" data-testid="ended-reason">a\nb<\/span>/);
+  assert.match(summaryRow('ENDED', 'a', 'ended-reason', false), /<span class="ended-text" data-testid="ended-reason">a<\/span>/);
+  assert.match(extractFnSource(html, 'renderEnded'), /"ended-reason", false, "", "", e\.lineBreak \? "two-lines" : ""\)/);
+  assert.match(html, /<span class="sum-val' \+ \(detail\.ended && detail\.ended\.lineBreak \? " two-lines" : ""\) \+ '" data-testid="summary-why">/);
+});

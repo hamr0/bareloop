@@ -682,6 +682,10 @@ export async function authorCloseForJob({
     onPhase('scout-done', { state: survey?.state ?? null, facts: Object.keys(survey?.facts ?? {}).length });
   }
 
+  // A FIRST LOOK THAT DID NOT COME BACK (refused, dropped, timed out, empty, unreadable, capped) starts nothing after it: no listing, no pointing call, no asks, no `author` phase. `authorFn` is still
+  // called at once — it owns the refusal, its stop, reds and cost — so the look stays the running step and the one that failed
+  const looked = survey?.state === 'PRESENT';
+
   // THE DESTINATION CHECK: a scout that came back with facts is the first moment code knows where the code and the tests are; no scout, no facts, nothing to check (fail-open, nothing invented)
   if (typeof destCheck === 'function' && isRepo && survey?.state === 'PRESENT' && survey.facts && typeof survey.facts === 'object') {
     const dc = await destCheck({ facts: survey.facts });
@@ -925,7 +929,7 @@ export async function authorCloseForJob({
 
   /** @type {any} */
   let seeds = listing;
-  if (seeds == null) {
+  if (seeds == null && looked) {
     onPhase('listing', {});
     seeds = await listingFn({
       workdir, seedRef: seed, sourcePaths: survey?.facts?.sourcePaths, testPaths: survey?.facts?.testPaths,
@@ -936,7 +940,7 @@ export async function authorCloseForJob({
   }
 
   // a repo job's `~` rule rows (a rule is kept only when code finds a repo path in the person's own words that the write fence keeps; every other rule is asked about, as a rubric rule is), once the listing is read
-  if (repoBlock !== null && seeds != null && seeds.stop == null && Array.isArray(seeds.files)) {
+  if (repoBlock !== null && looked && seeds != null && seeds.stop == null && Array.isArray(seeds.files)) {
     repoBlock.setGuards(classGuards({ verdictType: picked, lang }).map((g) => g.name), Array.isArray(writeScope) && writeScope.length ? writeScope : null);
     repoBlock.setListing(seeds.files);
     repoBlock.fromJob(jobLines ?? []);
@@ -963,7 +967,7 @@ export async function authorCloseForJob({
   // it), so a number spelled at this call site could disagree with the one the
   // loop obeys — `author-call` carries the enforced cap instead, from where it
   // is computed.
-  onPhase('author', {});
+  if (looked) onPhase('author', {});
   /** the answers text the later stages read; the try-3 redraft replaces it (the person's answers are new `~` rules) @type {Record<string|number, any>} */
   let stageAnswers = interview.answers;
   let authored = await authorFn({

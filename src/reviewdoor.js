@@ -39,7 +39,7 @@ import { runStages } from './ralph.js';
 import { redactSecrets } from './validate.js';
 import { applyDoorDecision, PAUSE_TTL_MS } from './reuse.js';
 import { checkStageByteSignature } from './close-integrity.js';
-import { refusalWords } from './refusalwords.js';
+import { refusalWords, outsideGapOf } from './refusalwords.js';
 import { jobTextsOf } from './rubricstep.js';
 
 /** the door's own record, off the run's spine — the LAST one, because a run that
@@ -87,6 +87,29 @@ export function doorWaiting(events, opts = {}) {
   if (!door || !doorAgeGate(door, opts.now ? { now: opts.now } : {}).ok) return false;
   const at = events.lastIndexOf(door);
   return !events.slice(at + 1).some((e) => e?.type === 'door-decision' && e.honoured === true && (e.decision === 'accept' || e.decision === 'rerun'));
+}
+
+/** Every refused Accept on a spine (`door-decision`, `honoured: false`), in order. @param {any[]} events the run's spine, parsed @returns {any[]} */
+export function refusedAccepts(events) {
+  return Array.isArray(events) ? events.filter((e) => e?.type === 'door-decision' && e.decision === 'accept' && e.honoured === false) : [];
+}
+
+/**
+ * The refusal the person still has to be told: the newest refused Accept after the run's latest door record, or `null`. An honoured
+ * `accept` or `rerun` after it clears it; a `pause` does not. Whether the door still waits is {@link doorWaiting}'s question.
+ * @param {any[]} events the run's spine, parsed
+ * @returns {any|null}
+ */
+export function doorRefusal(events) {
+  const door = doorRecordOf(events);
+  if (!door) return null;
+  let newest = null;
+  for (const e of events.slice(events.lastIndexOf(door) + 1)) {
+    if (e?.type !== 'door-decision') continue;
+    if (e.honoured === true && (e.decision === 'accept' || e.decision === 'rerun')) newest = null;
+    else if (e.decision === 'accept' && e.honoured === false) newest = e;
+  }
+  return newest;
 }
 
 /**
@@ -195,10 +218,22 @@ export async function answerReviewDoor({
     out.mechanical = proof.reading;
     if (!proof.ok) {
       out.reds = red('door-accept-red', proof.detail, proof.reading.stage ? `stage.${proof.reading.stage}` : 'close');
-      // NOTHING IS RECORDED on a refusal. A disposition the machine would not
-      // honour is not a disposition the record should carry: the person's answer
-      // was about a tree that no longer exists.
-      if (emit) emit('door-decision', { decision: 'accept', honoured: false, stage: proof.reading.stage ?? null, reason: refusalWords('review-door', 'tree-moved', {}) });
+      // NO DISPOSITION is recorded on a refusal. One the machine would not honour
+      // is not one the record should carry: the person's answer was about a tree
+      // that no longer exists. What is recorded is the refusal (`honoured: false`).
+      // the record is the one source the panel words the refusal from: every stage that did not pass, and the files-outside gap when that is it
+      const stages = [...new Set([proof.reading.stage, ...proof.reading.stages.filter((/** @type {any} */ s) => s.verdict !== 'satisfied').map((/** @type {any} */ s) => s.name)].filter(Boolean))];
+      const gap = outsideGapOf(proof.detail);
+      if (emit) {
+        emit('door-decision', {
+          decision: 'accept',
+          honoured: false,
+          stage: proof.reading.stage ?? null,
+          reason: refusalWords('review-door', 'tree-moved', {}),
+          ...(stages.length > 0 ? { stages } : {}),
+          ...(gap === null ? {} : { outside: { ...gap, files: gap.files.map((f) => redactSecrets(f)) } }),
+        });
+      }
       return out;
     }
   }

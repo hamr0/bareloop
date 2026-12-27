@@ -3,7 +3,7 @@
 // every other job's tab (generic or rubric) is drawn exactly as before.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeGridWorld } from './ticket-grid-world.mjs';
@@ -196,4 +196,20 @@ test('a close stage that failed (outer-close) carries no tries: the line never s
   assert.equal(fns.stageTriedText({ passed: true, tries: 3 }), '');
   assert.equal(fns.stageTriedText({ passed: false, tries: 1 }), '');
   assert.equal(fns.stageTriedText({ passed: false, tries: 3 }), ' (tried 3 times)');
+});
+
+test('a run the AI provider cut off: the opened row keeps the reason\'s two lines (the server\'s own mark); every other ending\'s why row is drawn as before', () => {
+  const w = makeGridWorld();
+  const spine = join(w.root, 'session-mw6lmvdg', 'source-seed', 'tk-grid-bareloop', 'u-mw6lmvdg.jsonl');
+  const lines = readFileSync(spine, 'utf8').split('\n').filter(Boolean).flatMap((l) => {
+    const e = JSON.parse(l);
+    if (e.type !== 'job-end') return [l];
+    return [{ type: 'escalation', category: 'provider-red', detail: 'worker loop: socket hang up', ts: e.ts }, { ...e, outcome: 'escalated' }].map((x) => JSON.stringify(x));
+  });
+  const row = getJobGrid('mw3gso0m', { home: w.home, now: () => NOW }).groups.flatMap((g) => g.rows).find((r) => r.runId === 'mw6lmvdg');
+  const plain = fns.tgOpenHtml(row, getRunResult('mw6lmvdg', { home: w.home }), false);
+  assert.match(plain, /<div class="tg-line" data-testid="grid-why">failed: Goal not met/, 'a one-line reason has no extra class');
+  writeFileSync(spine, `${lines.join('\n')}\n`);
+  const cut = fns.tgOpenHtml(row, getRunResult('mw6lmvdg', { home: w.home }), false);
+  assert.match(cut, /<div class="tg-line two-lines" data-testid="grid-why">failed: The AI call failed\.\nWhat it said: socket hang up<\/div>/);
 });

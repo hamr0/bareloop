@@ -2355,14 +2355,13 @@ async function execute(ctx) {
     out(`  resume  ${INVOKE} --resume ${runid}${SHIM_TAIL}${SCOUT_TAIL}${DRAFT_TAIL}${REGISTRY_TAIL} --approve ${PRINT_APPROVE}`);
     out(refusalWords('check-timeout', 'hash-same', {}));
   }
-  // PRD v1.80 TODO #4 / F115 — provider-red JOINS the resumable set. The one
-  // transport retry (src/planrun.js's `withTransportRetry`) already ran and
-  // still failed, so `spent` above is already a FLOOR (`je.spendComplete ===
-  // false` from src/run.js's F44 branch) — never rounded up to exact. What is
-  // added here is WHERE the death landed, read back off this run's own spine
-  // through the SAME reader `--resume` uses (never a second one), and the
-  // exact, copy-pasteable command. No cost/step threshold decides anything
-  // here — that decision is hamr's, case by case, off this readout.
+  // PRD v1.80 TODO #4 / F115 — provider-red JOINS the resumable set. `spent`
+  // above is a FLOOR on every provider-red (src/run.js's F44 branch), never
+  // rounded up to exact. What is added here is WHERE the death landed, read
+  // back off this run's own spine through the SAME reader `--resume` uses
+  // (never a second one), and the exact, copy-pasteable command. No cost/step
+  // threshold decides anything here — that decision is hamr's, case by case,
+  // off this readout.
   if (outcome === 'provider-red') {
     const pr = readResume(events, { direct: true, resumableOutcomes: RESUMABLE_HALTS });
     const seed = pr.restart?.seed ?? null;

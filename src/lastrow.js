@@ -2,7 +2,6 @@
 // the input's `source.json` row (`lastRow`) and the report's line. No detection and no guess: the person says, per sheet. The person's file is never written.
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { parseCsv } from './csv.js';
 import { decodeInputBytes } from './text.js';
@@ -10,10 +9,10 @@ import { redactSecrets } from './validate.js';
 import { isSheetInput } from './inputlook.js';
 import { commitFrozenFiles } from './source.js';
 import { emptyRowSentences } from './sheetchecks.js';
+import { sha256Of } from './rubricstep.js';
 
 /** the most of a row's text that is shown */
 const ROW_SHOWN = 200;
-const sha256 = (/** @type {Buffer} */ b) => createHash('sha256').update(b).digest('hex');
 
 /**
  * The last row of a sheet and the sheet without it, or null when there are fewer than 2 data rows (leaving the only one out would empty the sheet) or the last row's cells are all empty. The cut is made on the DECODED text, just before the line the
@@ -72,7 +71,7 @@ export async function settleLastRow({ tree, manifestPath, label, found, answer }
     const commit = await commitFrozenFiles(tree, 'bareloop: run start - a sheet without its last row');
     if (!commit.ok) return commit;
     row.lastRow = { answer: 'yes', row: found.row, from: found.from, to: found.to, text: found.text, sha256: row.sha256, bytes: before.length };
-    row.sha256 = sha256(found.kept);
+    row.sha256 = sha256Of(found.kept);
     manifest.files = manifest.files.map((/** @type {any} */ m) => (`input/${m.path}` === row.rel ? { ...m, bytes: found.kept.length, ...(m.sha256 === undefined ? {} : { sha256: row.sha256 }) } : m));
     manifest.seed = commit.seed;
   }

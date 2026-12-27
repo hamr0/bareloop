@@ -282,6 +282,8 @@ export function createAuthorRoutes(opts) {
           keyProblem: null,
           reachability: {
             checked: true, reachable: r.reachable, modelListed: r.modelListed, status: r.status, note: r.note,
+            // the card's whole sentence for a provider nothing could reach (the page types none of it); `note` keeps the detail
+            say: r.status === 'unreachable' ? `${refusalWords('model-list', 'unreachable', {})} ${refusalWords('model-list', 'can-still-start', {})}` : null,
           },
         });
       });
