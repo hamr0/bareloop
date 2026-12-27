@@ -5,7 +5,7 @@ All notable changes to bareloop are documented here. Format:
 [SemVer](https://semver.org/spec/v2.0.0.html). Pre-1.0: **minor** = a ladder rung or
 feature lands, **patch** = docs, fixes, scaffolding.
 
-## [Unreleased]
+## [0.70.1] - 2026-12-27
 
 ### Fixed
 - The reason of a refused Accept now stays on the page. In 0.70.0, a page open on a run waiting for your Accept is read again every 10 seconds, and that redraw took the red reason away; an Accept that was still checking when the page stopped waiting never showed its reason at all. The reason is now read from the run's own record and drawn above the Accept button on the Run tab and the Result tab, with the time in front (`12/26 10:00 · Accept did not go through: ...`). It stays until an Accept or a Rerun goes through. The refused `door-decision` record carries the failed stages (`stages`) and, for files changed outside the allowed folders, `outside`; no record type is new. A refusal that puts nothing on the run's record shows as before. Seen live on 2026-12-26; the case of an Accept still checking when the page stopped waiting is test-proven only.
